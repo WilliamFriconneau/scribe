@@ -384,6 +384,7 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
         id: note.id.clone(),
         csrf: csrf_token(&headers),
         before: (view.fait == "renomme").then(|| note.history.last().map(|version| version.title.clone())).flatten(),
+        action: rename_action(&space, &view),
     });
     let body = render(&tree, &space, &view, all, switch.as_deref().unwrap_or(""), edit.as_ref(), language);
     memory_page(language, tree.label(&space), &body)
@@ -395,38 +396,54 @@ struct Edit {
     csrf: String,
     /// The title before the rename just made.
     before: Option<String>,
+    /// Where the rename forms post, with the way the folder is looked at.
+    action: String,
 }
 
-/// The rename field of a note and, just after a rename, the way back.
-fn rename_block(space: &str, edit: &Edit, name: &str, language: Language) -> String {
-    let form = |title: &str, inner: String| {
-        format!(
-            "<form method=\"post\" action=\"/app/explorer/{}/renommer\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"id\" value=\"{}\">{title}{inner}</form>",
-            enc(space),
-            escape(&edit.csrf),
-            escape(&edit.id),
-        )
-    };
-    let mut out = String::new();
-    if let Some(before) = &edit.before {
-        let hidden = format!("<input type=\"hidden\" name=\"titre\" value=\"{}\">", escape(before));
-        out.push_str(&format!(
-            "<div class=\"xp-done\" role=\"status\"><span>{}</span>{}</div>",
-            language.text(i18n::XP_RENAMED),
-            form(&hidden, format!("<button class=\"secondary small\" type=\"submit\">{}</button>", language.text(i18n::XP_UNDO))),
-        ));
+/// The address the rename forms post to: the folder's, with its list, sort, search and page.
+fn rename_action(space: &str, view: &View) -> String {
+    let number = view.page.map(|number| number.to_string()).unwrap_or_default();
+    let folder = address(space, view.list(), view.sort(), &[("q", &view.q), ("page", &number)]);
+    match folder.split_once('?') {
+        Some((path, query)) => format!("{path}/renommer?{query}"),
+        None => format!("{folder}/renommer"),
     }
+}
+
+/// One rename form: the chosen note, then what the form shows.
+fn rename_form(edit: &Edit, title: &str, inner: String) -> String {
+    format!(
+        "<form method=\"post\" action=\"{}\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"id\" value=\"{}\">{title}{inner}</form>",
+        escape(&edit.action),
+        escape(&edit.csrf),
+        escape(&edit.id),
+    )
+}
+
+/// Just after a rename: says so and offers the way back. Drawn at the top of the panel, so it
+/// is seen without scrolling.
+fn done_block(edit: &Edit, language: Language) -> String {
+    let Some(before) = &edit.before else { return String::new() };
+    let hidden = format!("<input type=\"hidden\" name=\"titre\" value=\"{}\">", escape(before));
+    format!(
+        "<div class=\"xp-done\" role=\"status\"><span>{}</span>{}</div>",
+        language.text(i18n::XP_RENAMED),
+        rename_form(edit, &hidden, format!("<button class=\"secondary small\" type=\"submit\">{}</button>", language.text(i18n::XP_UNDO))),
+    )
+}
+
+/// The rename field of a note.
+fn rename_block(edit: &Edit, name: &str, language: Language) -> String {
     let field = format!(
         "<label for=\"xp-title\">{}</label><input id=\"xp-title\" type=\"text\" name=\"titre\" maxlength=\"{TITLE_MAX}\" required value=\"{}\">",
         language.text(i18n::XP_NEW_NAME),
         escape(name)
     );
-    out.push_str(&format!(
+    format!(
         "<details class=\"xp-rename\"><summary>{}</summary>{}</details>",
         language.text(i18n::XP_RENAME),
-        form(&field, format!("<button type=\"submit\">{}</button>", language.text(i18n::XP_RENAME))),
-    ));
-    out
+        rename_form(edit, &field, format!("<button type=\"submit\">{}</button>", language.text(i18n::XP_RENAME))),
+    )
 }
 
 #[derive(Deserialize)]
@@ -444,6 +461,7 @@ pub(crate) async fn rename(
     AxumState(app): AxumState<App>,
     headers: HeaderMap,
     Path(space): Path<String>,
+    Query(view): Query<View>,
     Form(asked): Form<Rename>,
 ) -> Response {
     let language = Language::negotiate(&headers);
@@ -475,7 +493,9 @@ pub(crate) async fn rename(
     if title.chars().count() > TITLE_MAX && !note.history.iter().any(|version| version.title == asked.titre) {
         return refused(StatusCode::BAD_REQUEST, language.text(i18n::XP_TITLE_LONG));
     }
-    let back = format!("/app/explorer/{}?sel=n:{}", enc(&space), enc(&note.id));
+    let number = view.page.map(|number| number.to_string()).unwrap_or_default();
+    let chosen = format!("n:{}", note.id);
+    let back = address(&space, view.list(), view.sort(), &[("q", &view.q), ("page", &number), ("sel", &chosen)]);
     if title == note.title || (!title.is_empty() && title == crate::site::note_title(note)) {
         return Redirect::to(&back).into_response();
     }
@@ -652,10 +672,11 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
         path.push(tree.label(space));
         let date = item.at.map(|at| page_date(at, language)).unwrap_or_else(|| "—".to_string());
         out.push_str(&format!(
-            "<aside class=\"xp-panel\" aria-label=\"{}\"><a class=\"xp-close\" href=\"{}\">‹ {}</a><div class=\"xp-big\">{}</div><h2>{}</h2><p class=\"xp-kind\">{}</p><dl><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd></dl><p><a class=\"btn\" href=\"{}\">{}</a></p>{}</aside>",
+            "<aside class=\"xp-panel\" aria-label=\"{}\"><a class=\"xp-close\" href=\"{}\">‹ {}</a>{}<div class=\"xp-big\">{}</div><h2>{}</h2><p class=\"xp-kind\">{}</p><dl><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd></dl><p><a class=\"btn\" href=\"{}\">{}</a></p>{}</aside>",
             language.text(i18n::XP_PREVIEW),
             escape(&here("")),
             language.text(i18n::XP_CLOSE),
+            edit.map(|edit| done_block(edit, language)).unwrap_or_default(),
             item.visual,
             escape(&item.name),
             escape(&item.kind),
@@ -667,7 +688,7 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
             escape(&item.size),
             escape(&item.href),
             language.text(i18n::XP_OPEN),
-            edit.map(|edit| rename_block(space, edit, &item.name, language)).unwrap_or_default(),
+            edit.map(|edit| rename_block(edit, &item.name, language)).unwrap_or_default(),
         ));
     }
     out.push_str("</div>");

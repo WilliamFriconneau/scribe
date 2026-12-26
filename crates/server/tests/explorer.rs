@@ -297,4 +297,16 @@ async fn a_note_is_renamed_then_the_rename_is_undone() {
     let (status, _) = send(&app, post(&alice, "c", &previous)).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
     assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
+
+    // La liste et le tri choisis restent apres un renommage.
+    let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?v=liste&tri=date&sel=n:{id}")).await;
+    assert!(shown.contains("action=\"/app/explorer/chalet/renommer?v=liste&amp;tri=date\""), "{shown}");
+    let request = Request::post("/app/explorer/chalet/renommer?v=liste&tri=date")
+        .header("cookie", &alice)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(format!("csrf=c&id={id}&titre=Cave")))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let back = response.headers()["location"].to_str().unwrap().to_string();
+    assert!(back.starts_with("/app/explorer/chalet?v=liste&tri=date&sel=n"), "{back}");
 }
