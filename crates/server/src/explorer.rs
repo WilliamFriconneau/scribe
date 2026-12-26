@@ -386,8 +386,13 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
     let now = arcula_core::now();
     // Who can read a folder: the owner, the connected applications, and the active keys
     // granted that folder. Read before the memory is released, like the rest.
-    let keys = store.list_keys(&account).unwrap_or_default();
-    let grants = store.oauth_grants(&account).unwrap_or_default();
+    let (keys, grants) = {
+        let meta = app.store.read();
+        (
+            meta.list_keys(&account).unwrap_or_default(),
+            meta.oauth_grants(&account).unwrap_or_default(),
+        )
+    };
     let mut all = items(&state, &account, &tree, &cards, &space, &view, language);
     // The title written inside a manifest is read once the memory is released: reading it
     // takes the same lock.
@@ -671,7 +676,7 @@ fn move_block(edit: &Edit, name: &str, space: &str, view: &View, moving: &MoveVi
             let now = language.format(i18n::XP_MOVE_NOW, &[("readers", &escape(&confirm.before))]);
             let after = language.format(i18n::XP_MOVE_AFTER, &[("readers", &escape(&confirm.after))]);
             return format!(
-                r#"<div class="xp-move-confirm" role="region" aria-label="{title}"><p class="xp-move-status"><strong>{status}</strong></p><p>{now}</p><p>{after}</p><p class="hint">{keep}</p><form method="post" action="{action}"><input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="id" value="{id}"><input type="hidden" name="vers" value="{target}"><button type="submit">{button}</button></form><a class="xp-cancel" href="{back}">{cancel}</a></div>"#,
+                r#"<div class="xp-move-confirm" role="region" aria-label="{title}"><p class="xp-move-title"><strong>{title}</strong></p><p class="xp-move-status"><strong>{status}</strong></p><p>{now}</p><p>{after}</p><p class="hint">{keep}</p><form method="post" action="{action}"><input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="id" value="{id}"><input type="hidden" name="vers" value="{target}"><button type="submit">{button}</button></form><a class="xp-cancel" href="{back}">{cancel}</a></div>"#,
                 title = escape(&language.format(i18n::XP_MOVE_TITLE, &[("name", name)])),
                 status = escape(&confirm.status),
                 now = now,
@@ -718,7 +723,8 @@ fn move_block(edit: &Edit, name: &str, space: &str, view: &View, moving: &MoveVi
     };
     let open = if error.is_empty() { "" } else { " open" };
     format!(
-        r#"<details class="xp-move"{open}><summary>{title}</summary>{error}{body}</details>"#,
+        r#"<details class="xp-move"{open}><summary>{label}</summary><p class="xp-move-title"><strong>{title}</strong></p>{error}{body}</details>"#,
+        label = escape(language.text(i18n::XP_MOVE)),
         title = escape(&language.format(i18n::XP_MOVE_TITLE, &[("name", name)])),
         error = error,
         body = body,
