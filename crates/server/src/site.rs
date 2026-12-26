@@ -191,23 +191,20 @@ pub(crate) fn is_private(address: IpAddr) -> bool {
     }
 }
 
-/// Absolute address the visitor reached this instance through. Behind the
-/// reverse proxy the scheme comes from `X-Forwarded-Proto`, so the account and
-/// settings pages show the https:// address that actually works. A public
-/// instance defaults to https; `ARCULA_PUBLIC_URL` overrides everything.
-///
-/// Any request that went through a proxy (`X-Forwarded-Proto` or
-/// `CF-Visitor` present) counts as reachable beyond this machine, so the
-/// generated address is https even when the proxy hop itself is plain http;
-/// only a direct connection without proxy headers stays plain http, for local
-/// and private-network visitors.
-/// Base address advertised by the OAuth discovery metadata. The instance is
-/// reachable under several public hosts (`ARCULA_PUBLIC_URL`, comma separated):
-/// the request host wins when it is one of them, any other host falls back to
-/// the first address. Access tokens are opaque and carry no issuer, so a token
-/// issued through one host stays valid on the other.
+/// Base address advertised by the OAuth discovery metadata and the OIDC
+/// callback. The instance is reachable under several public hosts
+/// (`ARCULA_PUBLIC_URL`, comma separated): the request host wins when it is
+/// one of them, any other host falls back to the first address. Access tokens
+/// are opaque and carry no issuer, so a token issued through one host stays
+/// valid on the other.
 pub(crate) fn oauth_base(app: &App, headers: &HeaderMap) -> String {
-    external_base(app, headers)
+    if let Ok(list) = std::env::var("ARCULA_PUBLIC_URL") {
+        let request_host = headers.get(header::HOST).and_then(|value| value.to_str().ok());
+        if let Some(base) = pick_public_base(&list, request_host) {
+            return base;
+        }
+    }
+    reached_base(app, headers)
 }
 
 /// Host part of an address or of a `Host` header: scheme, path and port removed, lower case.
@@ -219,15 +216,25 @@ fn host_of(raw: &str) -> String {
     raw.to_ascii_lowercase()
 }
 
+/// All addresses of `ARCULA_PUBLIC_URL`, in order, without trailing slash.
+fn public_bases(list: &str) -> Vec<String> {
+    list.split(',')
+        .map(|part| part.trim().trim_end_matches('/').to_string())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// First public address of `ARCULA_PUBLIC_URL`: the one every page shows and
+/// every copy button offers, whatever address the visitor came through.
+pub(crate) fn primary_public_base(list: &str) -> Option<String> {
+    public_bases(list).into_iter().next()
+}
+
 /// Public address to use for a request. `list` is the value of `ARCULA_PUBLIC_URL`: one address
 /// or several separated by commas. The address whose host is the request host wins; any other
 /// host falls back to the first address. `None` when the list holds no address.
 pub(crate) fn pick_public_base(list: &str, request_host: Option<&str>) -> Option<String> {
-    let bases: Vec<String> = list
-        .split(',')
-        .map(|part| part.trim().trim_end_matches('/').to_string())
-        .filter(|part| !part.is_empty())
-        .collect();
+    let bases = public_bases(list);
     if let Some(host) = request_host.map(host_of) {
         if let Some(found) = bases.iter().find(|base| host_of(base) == host) {
             return Some(found.clone());
@@ -236,13 +243,80 @@ pub(crate) fn pick_public_base(list: &str, request_host: Option<&str>) -> Option
     bases.into_iter().next()
 }
 
+/// Where to send a human page opened on another listed address: the same page
+/// on the first address, query included. `None` on the first address, on an
+/// unknown host, and on machine endpoints (assistants, deposits, keys) that
+/// must keep answering on the old address without a redirect.
+pub(crate) fn old_address_page_redirect(
+    list: &str,
+    request_host: Option<&str>,
+    path_and_query: &str,
+) -> Option<String> {
+    let bases = public_bases(list);
+    let primary = bases.first()?;
+    let host = host_of(request_host?);
+    if bases.len() < 2 || host == host_of(primary) {
+        return None;
+    }
+    if !bases.iter().skip(1).any(|base| host_of(base) == host) {
+        return None;
+    }
+    let path = path_and_query.split('?').next().unwrap_or("/");
+    if is_machine_path(path) {
+        return None;
+    }
+    Some(format!("{primary}{path_and_query}"))
+}
+
+/// Endpoints used by connected assistants and applications: they answer on
+/// every listed address, without a redirect to the first one.
+fn is_machine_path(path: &str) -> bool {
+    path == "/healthz"
+        || path == "/mcp"
+        || path.starts_with("/mcp/")
+        || path.starts_with("/oauth")
+        || path.starts_with("/.well-known/")
+        || path == "/register"
+        || path == "/token"
+        || path == "/revoke"
+        || path == "/authorize"
+        || path.starts_with("/authorize/")
+        || path.starts_with("/auth/")
+        || path.starts_with("/voice/upload")
+        || path.starts_with("/voice/task")
+        || path == "/voice/settings"
+        || path.starts_with("/voice/keys")
+        || path.starts_with("/v1/")
+        || path == "/logo.svg"
+        || path == "/favicon-32.png"
+        || path == "/apple-touch-icon.png"
+        || path.starts_with("/font/")
+        || path.starts_with("/dash/vendor/")
+}
+
+/// Address every page shows and every copy button offers for this request:
+/// the first address of `ARCULA_PUBLIC_URL` when it is set; otherwise the
+/// address the visitor reached this instance through.
 pub(crate) fn external_base(app: &App, headers: &HeaderMap) -> String {
     if let Ok(list) = std::env::var("ARCULA_PUBLIC_URL") {
-        let request_host = headers.get(header::HOST).and_then(|value| value.to_str().ok());
-        if let Some(base) = pick_public_base(&list, request_host) {
+        if let Some(base) = primary_public_base(&list) {
             return base;
         }
     }
+    reached_base(app, headers)
+}
+
+/// Absolute address the visitor reached this instance through. Behind the
+/// reverse proxy the scheme comes from `X-Forwarded-Proto`, so a local or
+/// private instance shows the address that actually works; a public instance
+/// defaults to https.
+///
+/// Any request that went through a proxy (`X-Forwarded-Proto` or
+/// `CF-Visitor` present) counts as reachable beyond this machine, so the
+/// generated address is https even when the proxy hop itself is plain http;
+/// only a direct connection without proxy headers stays plain http, for local
+/// and private-network visitors.
+fn reached_base(app: &App, headers: &HeaderMap) -> String {
     let host = headers
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
@@ -7469,6 +7543,45 @@ mod feed_filter_tests {
         );
         assert_eq!(pick_public_base("  , ", Some("x.test")), None);
         assert_eq!(pick_public_base("", None), None);
+    }
+
+    #[test]
+    fn first_public_address_is_shown_and_old_pages_go_to_it() {
+        let list = "https://scribe.example.test, https://arcula.example.test/";
+        assert_eq!(primary_public_base(list), Some("https://scribe.example.test".to_string()));
+        assert_eq!(
+            old_address_page_redirect(list, Some("ARcULA.example.test:443"), "/settings?x=1"),
+            Some("https://scribe.example.test/settings?x=1".to_string())
+        );
+        assert_eq!(old_address_page_redirect(list, Some("scribe.example.test"), "/"), None);
+        assert_eq!(old_address_page_redirect(list, Some("other.example.test"), "/"), None);
+        assert_eq!(old_address_page_redirect("https://solo.example.test", Some("solo.example.test"), "/"), None);
+        // Machine endpoints keep answering on the old address without a redirect.
+        for path in [
+            "/healthz",
+            "/mcp",
+            "/mcp/info",
+            "/oauth2/start",
+            "/.well-known/oauth-authorization-server",
+            "/register",
+            "/authorize?client_id=x",
+            "/token",
+            "/revoke",
+            "/auth/loculus/callback",
+            "/voice/upload/start",
+            "/voice/task/1",
+            "/voice/tasks",
+            "/voice/settings",
+            "/voice/keys",
+            "/v1/audio/transcriptions",
+        ] {
+            assert_eq!(
+                old_address_page_redirect(list, Some("arcula.example.test"), path),
+                None,
+                "{path}"
+            );
+        }
+        assert_eq!(primary_public_base("  , "), None);
     }
 }
 

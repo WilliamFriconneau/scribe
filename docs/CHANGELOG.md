@@ -4,6 +4,11 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## À paraître
+
+- L'adresse affichée et copiée dans le site (compte, connexions, guide, clés, invitations) est toujours l'adresse principale de Scribe, même si la page a été ouverte par l'ancienne adresse.
+- Une page ouverte par un humain sur l'ancienne adresse renvoie vers la même page sur la nouvelle ; les assistants et applications déjà reliés à l'ancienne adresse continuent de fonctionner sans changement.
+
 ## 0.1.90
 
 - Un coffre peut maintenant porter ses tâches en cartes, avec un tableau par coffre : une carte

@@ -427,6 +427,7 @@ pub fn router_with_app(app: App) -> Router {
             tower_http::compression::CompressionLayer::new()
                 .compress_when(DefaultPredicate::new().and(SizeAbove::new(1024)).and(text_like)),
         )
+        .layer(axum::middleware::from_fn(primary_address_pages))
         .with_state(app)
 }
 
@@ -558,6 +559,28 @@ async fn no_store(request: axum::extract::Request, next: Next) -> Response {
         header::HeaderValue::from_static("no-store"),
     );
     response
+}
+
+/// A human page opened on another address listed in `ARCULA_PUBLIC_URL` goes
+/// to the same page on the first address. Machine endpoints keep answering on
+/// the address an assistant or an application already uses.
+async fn primary_address_pages(request: Request, next: Next) -> Response {
+    if matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD) {
+        if let Ok(list) = std::env::var("ARCULA_PUBLIC_URL") {
+            let host = request
+                .headers()
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok());
+            if let Some(path_and_query) = request.uri().path_and_query().map(|p| p.as_str()) {
+                if let Some(target) = site::old_address_page_redirect(&list, host, path_and_query) {
+                    if let Ok(location) = header::HeaderValue::from_str(&target) {
+                        return (StatusCode::FOUND, [(header::LOCATION, location)]).into_response();
+                    }
+                }
+            }
+        }
+    }
+    next.run(request).await
 }
 
 /// True when the request reached the origin through the public https route.
