@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The explorer: everything a folder holds (folders, notes, tables, dashboards, tasks,
-//! files), as in a desktop file manager. Read only; no script, the address holds the view.
+//! files), as in a desktop file manager. A note can be renamed; no script, the address holds
+//! the view.
 
 use std::collections::{HashMap, HashSet};
 
@@ -8,15 +9,18 @@ use arcula_core::{Card, FileStatus, Note, NoteStatus, State};
 use axum::extract::{Path, Query, State as AxumState};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
+use axum::Form;
 use serde::Deserialize;
 
 use crate::i18n::{self, Language};
-use crate::site::{current_account, escape, memory_page, page_date, unavailable};
+use crate::site::{csrf_ok, csrf_token, current_account, escape, memory_page, page_date, unavailable};
 use crate::ui::{enc, icon, TreeData};
 use crate::App;
 
 /// Items drawn on one screen.
 const PAGE: usize = 60;
+/// Longest title accepted from the rename field, in characters.
+const TITLE_MAX: usize = 300;
 
 #[derive(Deserialize, Default)]
 pub(crate) struct View {
@@ -30,12 +34,15 @@ pub(crate) struct View {
     page: Option<usize>,
     #[serde(default)]
     sel: String,
+    /// Set after a rename, to say so and offer to undo it.
+    #[serde(default)]
+    fait: String,
 }
 
 impl View {
     /// A plain opening of the folder, with no list, sort, search, page or selection asked for.
     fn landing(&self) -> bool {
-        self.v.is_empty() && self.tri.is_empty() && self.q.is_empty() && self.page.is_none() && self.sel.is_empty()
+        self.v.is_empty() && self.tri.is_empty() && self.q.is_empty() && self.page.is_none() && self.sel.is_empty() && self.fait.is_empty()
     }
 
     fn list(&self) -> bool {
@@ -373,11 +380,136 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
         let folder = format!("/app/explorer/{}", enc(&space));
         crate::codemap::switch(language, &folder, crate::codemap::Tab::Files, map, progress)
     });
-    let body = render(&tree, &space, &view, all, switch.as_deref().unwrap_or(""), language);
+    let edit = view.sel.strip_prefix("n:").and_then(|id| state.note(&account, &space, id)).filter(|note| live_note(note)).map(|note| Edit {
+        id: note.id.clone(),
+        csrf: csrf_token(&headers),
+        before: (view.fait == "renomme").then(|| note.history.last().map(|version| version.title.clone())).flatten(),
+    });
+    let body = render(&tree, &space, &view, all, switch.as_deref().unwrap_or(""), edit.as_ref(), language);
     memory_page(language, tree.label(&space), &body)
 }
 
-fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch: &str, language: Language) -> String {
+/// The chosen note, when it can be renamed.
+struct Edit {
+    id: String,
+    csrf: String,
+    /// The title before the rename just made.
+    before: Option<String>,
+}
+
+/// The rename field of a note and, just after a rename, the way back.
+fn rename_block(space: &str, edit: &Edit, name: &str, language: Language) -> String {
+    let form = |title: &str, inner: String| {
+        format!(
+            "<form method=\"post\" action=\"/app/explorer/{}/renommer\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"id\" value=\"{}\">{title}{inner}</form>",
+            enc(space),
+            escape(&edit.csrf),
+            escape(&edit.id),
+        )
+    };
+    let mut out = String::new();
+    if let Some(before) = &edit.before {
+        let hidden = format!("<input type=\"hidden\" name=\"titre\" value=\"{}\">", escape(before));
+        out.push_str(&format!(
+            "<div class=\"xp-done\" role=\"status\"><span>{}</span>{}</div>",
+            language.text(i18n::XP_RENAMED),
+            form(&hidden, format!("<button class=\"secondary small\" type=\"submit\">{}</button>", language.text(i18n::XP_UNDO))),
+        ));
+    }
+    let field = format!(
+        "<label for=\"xp-title\">{}</label><input id=\"xp-title\" type=\"text\" name=\"titre\" maxlength=\"{TITLE_MAX}\" required value=\"{}\">",
+        language.text(i18n::XP_NEW_NAME),
+        escape(name)
+    );
+    out.push_str(&format!(
+        "<details class=\"xp-rename\"><summary>{}</summary>{}</details>",
+        language.text(i18n::XP_RENAME),
+        form(&field, format!("<button type=\"submit\">{}</button>", language.text(i18n::XP_RENAME))),
+    ));
+    out
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Rename {
+    #[serde(default)]
+    csrf: String,
+    id: String,
+    #[serde(default)]
+    titre: String,
+}
+
+/// Gives a note another title: a new version of the same note, so its identifier, its text and
+/// its links stay. An empty title goes back to the one drawn from the text.
+pub(crate) async fn rename(
+    AxumState(app): AxumState<App>,
+    headers: HeaderMap,
+    Path(space): Path<String>,
+    Form(asked): Form<Rename>,
+) -> Response {
+    let language = Language::negotiate(&headers);
+    let refused = |status: StatusCode, why: &str| {
+        let title = language.text(i18n::XP_NOT_RENAMED);
+        let body = format!(
+            "<h1>{title}</h1><p>{}</p><p><a class=\"btn\" href=\"/app/explorer/{}\">{}</a></p>",
+            escape(why),
+            enc(&space),
+            language.text(i18n::EXPLORER)
+        );
+        let mut response = memory_page(language, title, &body);
+        *response.status_mut() = status;
+        response
+    };
+    if !csrf_ok(&headers, &asked.csrf) {
+        return refused(StatusCode::FORBIDDEN, language.text(i18n::XP_STALE));
+    }
+    let Some(account) = current_account(&app, &headers) else {
+        return Redirect::to("/").into_response();
+    };
+    let title = asked.titre.split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some(mut store) = app.memory(&account) else { return unavailable() };
+    let Ok(state) = store.state() else { return unavailable() };
+    let Some(note) = state.note(&account, &space, &asked.id).filter(|note| live_note(note)) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    // A title the note already had is taken back whatever its length.
+    if title.chars().count() > TITLE_MAX && !note.history.iter().any(|version| version.title == asked.titre) {
+        return refused(StatusCode::BAD_REQUEST, language.text(i18n::XP_TITLE_LONG));
+    }
+    let back = format!("/app/explorer/{}?sel=n:{}", enc(&space), enc(&note.id));
+    if title == note.title || (!title.is_empty() && title == crate::site::note_title(note)) {
+        return Redirect::to(&back).into_response();
+    }
+    let auth = arcula_core::KeyAuth::local(&account);
+    if crate::compat::guard_text(&app, &state, &auth, &[space.as_str()], &title, false).is_err() {
+        return refused(StatusCode::BAD_REQUEST, language.text(i18n::XP_TITLE_GUARDED));
+    }
+    let payload = arcula_core::NotePayload {
+        note_id: Some(note.id.clone()),
+        title,
+        body: note.body.clone(),
+        tags: note.tags.clone(),
+        links: note.links.clone(),
+        source: note.source.clone(),
+        pinned: note.pinned,
+        replaces: note.replaces.clone(),
+    };
+    let written = store.update_note_checked(
+        &account,
+        &space,
+        &asked.id,
+        "web",
+        arcula_core::now(),
+        arcula_core::EventKind::NoteUpdated,
+        &payload,
+        true,
+    );
+    match written {
+        Ok(_) => Redirect::to(&format!("{back}&fait=renomme")).into_response(),
+        Err(_) => unavailable(),
+    }
+}
+
+fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch: &str, edit: Option<&Edit>, language: Language) -> String {
     let (list, sort) = (view.list(), view.sort());
     let needle = crate::dedup::fold(view.q.trim());
     if !needle.is_empty() {
@@ -520,7 +652,7 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
         path.push(tree.label(space));
         let date = item.at.map(|at| page_date(at, language)).unwrap_or_else(|| "—".to_string());
         out.push_str(&format!(
-            "<aside class=\"xp-panel\" aria-label=\"{}\"><a class=\"xp-close\" href=\"{}\">‹ {}</a><div class=\"xp-big\">{}</div><h2>{}</h2><p class=\"xp-kind\">{}</p><dl><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd></dl><p><a class=\"btn\" href=\"{}\">{}</a></p></aside>",
+            "<aside class=\"xp-panel\" aria-label=\"{}\"><a class=\"xp-close\" href=\"{}\">‹ {}</a><div class=\"xp-big\">{}</div><h2>{}</h2><p class=\"xp-kind\">{}</p><dl><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd></dl><p><a class=\"btn\" href=\"{}\">{}</a></p>{}</aside>",
             language.text(i18n::XP_PREVIEW),
             escape(&here("")),
             language.text(i18n::XP_CLOSE),
@@ -535,6 +667,7 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
             escape(&item.size),
             escape(&item.href),
             language.text(i18n::XP_OPEN),
+            edit.map(|edit| rename_block(space, edit, &item.name, language)).unwrap_or_default(),
         ));
     }
     out.push_str("</div>");
@@ -542,6 +675,10 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
 }
 
 const CSS: &str = r#"
+  .xp-rename summary { cursor: pointer; padding: .5rem 0; }
+  .xp-rename input, .xp-rename button { width: 100%; box-sizing: border-box; margin-top: .5rem; }
+  .xp-done { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+  .xp-done form { margin: 0; }
   body:has(.xp) main { max-width: 82rem; padding-top: 1.25rem; }
   .xp { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
   .xp.xp-selected { grid-template-columns: 12rem minmax(0, 1fr) 17rem; }

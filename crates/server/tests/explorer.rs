@@ -243,3 +243,58 @@ fn a_report_is_html_under_the_limit_and_never_an_application_page() {
     assert!(!is_report("Compte rendu du mois.html", REPORT_MAX + 1), "too large to open in place");
     assert!(!is_report("notes.txt", 100));
 }
+
+/// Renommer une note garde son identifiant et son texte, s'annule, et reste chez son compte.
+#[tokio::test]
+async fn a_note_is_renamed_then_the_rename_is_undone() {
+    let (dir, guard) = scratch::scratch();
+    let path = dir.join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    store.create_account("bruno", None).unwrap();
+    store.set_setting("storage", "sqlite").unwrap();
+    let session = |name: &str| format!("arcula_session={}; arcula_csrf=c", store.create_session(name, 3600).unwrap());
+    let (alice, bruno) = (session("alice"), session("bruno"));
+    let (key, _) = store.create_key_full("alice", "poste", "admin", None, None).unwrap();
+    let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
+    ok(&app, &key, "space_create", json!({ "name": "chalet", "label": "Chalet" })).await;
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Le robinet se ferme en hiver." })).await;
+
+    let (_, body) = page(&app, &alice, "/app/explorer/chalet").await;
+    let before = names(&body);
+    let id = body.split("sel=n%3A").nth(1).or_else(|| body.split("sel=n:").nth(1)).unwrap().split('"').next().unwrap().to_string();
+    let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}")).await;
+    assert!(shown.contains("action=\"/app/explorer/chalet/renommer\""), "{shown}");
+    assert!(!shown.contains("class=\"xp-done\""), "{shown}");
+
+    let post = |cookie: &str, token: &str, title: &str| {
+        Request::post("/app/explorer/chalet/renommer")
+            .header("cookie", cookie)
+            .header("accept-language", "fr-FR")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(format!("csrf={token}&id={id}&titre={title}")))
+            .unwrap()
+    };
+    let (status, _) = send(&app, post(&alice, "faux", "Vol")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send(&app, post(&bruno, "c", "Vol")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(&app, post(&alice, "c", &"a".repeat(301))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
+
+    let (status, _) = send(&app, post(&alice, "c", "Robinet+du+jardin")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let (_, renamed) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&fait=renomme")).await;
+    assert_eq!(names(&renamed), ["Robinet du jardin"]);
+    assert!(renamed.contains("class=\"xp-done\""), "{renamed}");
+    let (_, note) = page(&app, &alice, &format!("/app/note/chalet/{id}")).await;
+    assert!(note.contains("se ferme en hiver"), "{note}");
+
+    // L'annulation renvoie le titre d'avant, ici vide : le nom retrouve celui tiré du texte.
+    let undo = renamed.split("class=\"xp-done\"").nth(1).unwrap();
+    let previous = undo.split("name=\"titre\" value=\"").nth(1).unwrap().split('"').next().unwrap().replace(' ', "+");
+    let (status, _) = send(&app, post(&alice, "c", &previous)).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
+}

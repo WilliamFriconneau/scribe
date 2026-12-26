@@ -4,6 +4,11 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## Prochaine version
+
+- Explorateur : une note se renomme depuis son aperçu, sans changer son texte ni ses liens, et
+  le renommage s’annule d’un bouton.
+
 ## 0.1.90
 
 - Un coffre peut maintenant porter ses tâches en cartes, avec un tableau par coffre : une carte
