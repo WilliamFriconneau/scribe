@@ -364,12 +364,12 @@
 
   const load = async () => {
     state("loading");
-    let buffer;
+    let buffer, bytes;
     try {
       const answer = await fetch(root.dataset.stl);
       if (!answer.ok || !answer.body) throw new Error(String(answer.status));
       const total = +root.dataset.size;
-      const bytes = new Uint8Array(total);
+      bytes = new Uint8Array(total);
       const reader = answer.body.getReader();
       let got = 0;
       for (;;) {
