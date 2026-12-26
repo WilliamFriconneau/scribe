@@ -132,6 +132,9 @@ pub enum ApiCommand {
         space: Option<String>,
         #[arg(long)]
         json: bool,
+        /// Include per-space detail.
+        #[arg(long)]
+        detail: bool,
     },
     /// List the memory spaces.
     #[command(name = "spaces_list", alias = "spaces")]
@@ -506,8 +509,8 @@ pub fn run_api(api: ApiCommand) -> Result<(), String> {
             json!({ "apply": !dry_run }),
         )?),
         ApiCommand::JanitorReview => print_json(&call_connected("janitor_review", json!({}))?),
-        ApiCommand::Stats { space, json } => {
-            let mut args = json!({});
+        ApiCommand::Stats { space, json, detail } => {
+            let mut args = json!({ "detail": detail });
             if let Some(space) = space {
                 args["space"] = json!(space);
             }

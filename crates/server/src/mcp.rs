@@ -627,7 +627,14 @@ fn stats(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failure> {
         .memory(&auth.account)
         .ok_or_else(|| Failure::new("store_unavailable", "magasin indisponible"))?;
     let state = store.state().map_err(Failure::internal)?;
-    Ok(json!(crate::stats::compute_filtered(&state, &auth.account, space, &|name| auth.allows_space(name))))
+    let detail = args.get("detail").and_then(Value::as_bool).unwrap_or(false);
+    let mut value = json!(crate::stats::compute_filtered(&state, &auth.account, space, &|name| auth.allows_space(name)));
+    if !detail {
+        if let Some(object) = value.as_object_mut() {
+            object.remove("per_space");
+        }
+    }
+    Ok(value)
 }
 
 fn strings(args: &Value, field: &str) -> Vec<String> {
@@ -810,7 +817,7 @@ fn memory_search(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failu
                 "status": note.status,
                 "tags": note.tags,
                 "updated_at": note.updated_at,
-                "snippet": note.body.chars().take(240).collect::<String>(),
+                "snippet": note.body.chars().take(120).collect::<String>(),
             })
         })
         .take(limit)

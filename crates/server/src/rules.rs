@@ -672,15 +672,27 @@ pub(crate) fn debt(state: &State, account: &str, all: &BTreeMap<String, SpaceRul
     })
 }
 
-/// Adds `write_debt` to a response when there is a debt.
-pub(crate) fn attach_debt(app: &App, state: &State, auth: &KeyAuth, space: Option<&str>, value: &mut Value) {
+fn debt_for(app: &App, state: &State, auth: &KeyAuth, space: Option<&str>) -> Value {
     let all = load(app, &auth.account);
     if all.is_empty() {
-        return;
+        return Value::Null;
     }
-    let found = debt(state, &auth.account, &all, |s| (space.is_none() || space == Some(s)) && auth.allows_space(s) && !state.is_retired(&auth.account, s), arcula_core::now());
+    debt(state, &auth.account, &all, |s| (space.is_none() || space == Some(s)) && auth.allows_space(s) && !state.is_retired(&auth.account, s), arcula_core::now())
+}
+
+/// Adds `write_debt` with its full detail (start needs the message and examples).
+pub(crate) fn attach_debt(app: &App, state: &State, auth: &KeyAuth, space: Option<&str>, value: &mut Value) {
+    let found = debt_for(app, state, auth, space);
     if !found.is_null() {
         value["write_debt"] = found;
+    }
+}
+
+/// Adds `write_debt` as its count only (other reads keep the answer light).
+pub(crate) fn attach_debt_count(app: &App, state: &State, auth: &KeyAuth, space: Option<&str>, value: &mut Value) {
+    let found = debt_for(app, state, auth, space);
+    if let Some(count) = found.get("count") {
+        value["write_debt"] = count.clone();
     }
 }
 

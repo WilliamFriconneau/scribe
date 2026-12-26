@@ -4,6 +4,15 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## Prochaine version
+
+- `recall` (et l’ancien `memory_search`) renvoie des extraits plus courts (120 caractères) avec
+  le passage autour du mot cherché, même pour un seul résultat ; `read` donne la note entière et
+  `full: true` donne tous les textes entiers.
+- `write_debt` n'est plus qu'un nombre dans `access` et `recall` ; le détail (message, exemples)
+  reste dans `start`.
+- `stats` ne renvoie plus que les totaux par défaut ; `detail: true` ajoute le détail par espace.
+
 ## 0.1.91
 
 - L'adresse affichée et copiée dans le site (compte, connexions, guide, clés,

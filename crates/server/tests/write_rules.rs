@@ -177,12 +177,13 @@ async fn warn_mode_writes_the_note_and_the_debt_is_reported_until_the_row_is_lin
     let (_, loose) = tool(&app, &key, "remember", json!({ "space": "labo", "text": "Ce soir la tension était haute\nvu au repos" })).await;
     let loose_id = loose["fact"]["id"].as_str().unwrap().to_string();
 
-    for answer in [tool(&app, &key, "start", json!({})).await.1, tool(&app, &key, "access", json!({})).await.1] {
-        assert_eq!(answer["write_debt"]["count"], 2, "{answer}");
-        assert!(answer["write_debt"]["message"].as_str().unwrap().contains("2 measures of the day without a row"));
-    }
+    let (_, start) = tool(&app, &key, "start", json!({})).await;
+    assert_eq!(start["write_debt"]["count"], 2, "{start}");
+    assert!(start["write_debt"]["message"].as_str().unwrap().contains("2 measures of the day without a row"));
+    let (_, access) = tool(&app, &key, "access", json!({})).await;
+    assert_eq!(access["write_debt"], 2, "{access}");
     let (_, recalled) = tool(&app, &key, "recall", json!({ "query": "tension", "space": "labo" })).await;
-    assert_eq!(recalled["write_debt"]["count"], 2, "{recalled}");
+    assert_eq!(recalled["write_debt"], 2, "{recalled}");
 
     // Writing the row with origin ["note", id] links it and clears that part of the debt.
     let (err, linked) = tool(
@@ -194,8 +195,9 @@ async fn warn_mode_writes_the_note_and_the_debt_is_reported_until_the_row_is_lin
     .await;
     assert!(!err, "{linked}");
     let (_, access) = tool(&app, &key, "access", json!({})).await;
-    assert_eq!(access["write_debt"]["count"], 1, "{access}");
-    assert_eq!(access["write_debt"]["items"][0]["id"], loose_id.as_str());
+    assert_eq!(access["write_debt"], 1, "{access}");
+    let (_, start) = tool(&app, &key, "start", json!({})).await;
+    assert_eq!(start["write_debt"]["items"][0]["id"], loose_id.as_str());
 
     // Retiring the note that was a mistake clears the rest.
     tool(&app, &key, "retire", json!({ "id": loose_id, "reason": "test" })).await;
