@@ -384,6 +384,11 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
         id: note.id.clone(),
         csrf: csrf_token(&headers),
         before: (view.fait == "renomme").then(|| note.history.last().map(|version| version.title.clone())).flatten(),
+        restored: view.fait == "annule",
+        back: {
+            let number = view.page.map(|number| number.to_string()).unwrap_or_default();
+            address(&space, view.list(), view.sort(), &[("q", &view.q), ("page", &number), ("sel", &view.sel)])
+        },
         action: rename_action(&space, &view),
     });
     let body = render(&tree, &space, &view, all, switch.as_deref().unwrap_or(""), edit.as_ref(), language);
@@ -396,6 +401,10 @@ struct Edit {
     csrf: String,
     /// The title before the rename just made.
     before: Option<String>,
+    /// The rename was just undone.
+    restored: bool,
+    /// The panel of the note, to leave the field without renaming.
+    back: String,
     /// Where the rename forms post, with the way the folder is looked at.
     action: String,
 }
@@ -423,8 +432,11 @@ fn rename_form(edit: &Edit, title: &str, inner: String) -> String {
 /// Just after a rename: says so and offers the way back. Drawn at the top of the panel, so it
 /// is seen without scrolling.
 fn done_block(edit: &Edit, language: Language) -> String {
+    if edit.restored {
+        return format!("<div class=\"xp-done\" role=\"status\"><span>{}</span></div>", language.text(i18n::XP_RESTORED));
+    }
     let Some(before) = &edit.before else { return String::new() };
-    let hidden = format!("<input type=\"hidden\" name=\"titre\" value=\"{}\">", escape(before));
+    let hidden = format!("<input type=\"hidden\" name=\"titre\" value=\"{}\"><input type=\"hidden\" name=\"annule\" value=\"1\">", escape(before));
     format!(
         "<div class=\"xp-done\" role=\"status\"><span>{}</span>{}</div>",
         language.text(i18n::XP_RENAMED),
@@ -442,7 +454,16 @@ fn rename_block(edit: &Edit, name: &str, language: Language) -> String {
     format!(
         "<details class=\"xp-rename\"><summary>{}</summary>{}</details>",
         language.text(i18n::XP_RENAME),
-        rename_form(edit, &field, format!("<button type=\"submit\">{}</button>", language.text(i18n::XP_RENAME))),
+        rename_form(
+            edit,
+            &field,
+            format!(
+                "<button type=\"submit\">{}</button><a class=\"xp-cancel\" href=\"{}\">{}</a>",
+                language.text(i18n::XP_SAVE),
+                escape(&edit.back),
+                language.text(i18n::XP_CANCEL),
+            ),
+        ),
     )
 }
 
@@ -453,6 +474,9 @@ pub(crate) struct Rename {
     id: String,
     #[serde(default)]
     titre: String,
+    /// Set by the way back, so the page says the old name is back.
+    #[serde(default)]
+    annule: String,
 }
 
 /// Gives a note another title: a new version of the same note, so its identifier, its text and
@@ -524,7 +548,10 @@ pub(crate) async fn rename(
         true,
     );
     match written {
-        Ok(_) => Redirect::to(&format!("{back}&fait=renomme")).into_response(),
+        Ok(_) => {
+            let done = if asked.annule.is_empty() { "renomme" } else { "annule" };
+            Redirect::to(&format!("{back}&fait={done}")).into_response()
+        }
         Err(_) => unavailable(),
     }
 }
@@ -700,6 +727,8 @@ const CSS: &str = r#"
   .xp-rename input, .xp-rename button { width: 100%; box-sizing: border-box; margin-top: .5rem; }
   .xp-done { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
   .xp-done form { margin: 0; }
+  .xp-rename input[type=text] { text-overflow: ellipsis; }
+  .xp-rename .xp-cancel { display: block; text-align: center; padding: .6rem 0; margin-top: .25rem; }
   body:has(.xp) main { max-width: 82rem; padding-top: 1.25rem; }
   .xp { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
   .xp.xp-selected { grid-template-columns: 12rem minmax(0, 1fr) 17rem; }

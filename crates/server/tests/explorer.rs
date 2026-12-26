@@ -298,6 +298,14 @@ async fn a_note_is_renamed_then_the_rename_is_undone() {
     assert_eq!(status, StatusCode::SEE_OTHER);
     assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
 
+    // L'annulation le dit, sans annoncer un renommage.
+    let request = post(&alice, "c", "Cave&annule=1");
+    let response = app.clone().oneshot(request).await.unwrap();
+    let back = response.headers()["location"].to_str().unwrap().to_string();
+    assert!(back.ends_with("&fait=annule"), "{back}");
+    let (_, restored) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&fait=annule")).await;
+    assert!(restored.contains("Ancien nom rétabli.") && !restored.contains("Note renommée."), "{restored}");
+
     // La liste et le tri choisis restent apres un renommage.
     let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?v=liste&tri=date&sel=n:{id}")).await;
     assert!(shown.contains("action=\"/app/explorer/chalet/renommer?v=liste&amp;tri=date\""), "{shown}");
