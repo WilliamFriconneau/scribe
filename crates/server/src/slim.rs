@@ -11,6 +11,15 @@ use serde_json::{json, Value};
 /// Text of a note echoed by a write: enough to recognise it, the caller has the rest.
 const ECHO_CHARS: usize = 200;
 
+/// Structural null markers kept even when empty fields are omitted (end of a page, no
+/// default space, no produced note, an absent todo): their absence would change the meaning.
+const KEEP_NULL: &[&str] = &[
+    "next_cursor", "default", "todo", "note_id", "for_agent", "current", "conflict", "fact",
+    "row", "spaces", "kinds", "tasks", "instructions", "journal", "rights", "state_review",
+    "agent", "space", "regles_administration", "items", "base", "columns", "fin",
+    "expires_at", "last_used_at", "revoked_at",
+];
+
 const NOTE_READS: &[&str] = &["recall", "list", "read", "start", "history", "review"];
 const NOTE_WRITES: &[&str] = &[
     "remember", "remember_many", "supersede", "pin", "tags_set", "confirm", "retire", "restore",
@@ -24,9 +33,6 @@ pub(crate) fn response(name: &str, args: &Value, result: &mut Value) {
     let reads = NOTE_READS.contains(&name);
     let writes = NOTE_WRITES.contains(&name);
     let full = args.get("full").and_then(Value::as_bool).unwrap_or(false);
-    if !reads && !writes && !matches!(name, "base_list" | "base_rows" | "base_add" | "base_update" | "file_list") {
-        return;
-    }
     let Some(mut value) = result["content"][0]["text"].as_str().and_then(|text| serde_json::from_str::<Value>(text).ok())
     else {
         return;
@@ -59,10 +65,34 @@ pub(crate) fn response(name: &str, args: &Value, result: &mut Value) {
                     short_echo(&mut value);
                 }
             }
-            clean_notes(&mut value, matches!(name, "recall" | "list"));
+            if reads || writes {
+                clean_notes(&mut value, matches!(name, "recall" | "list"));
+            }
         }
     }
+    if !full {
+        clean_nulls(&mut value);
+    }
     result["content"][0]["text"] = json!(value.to_string());
+}
+
+/// Drops empty (null) fields everywhere except structural markers and stored row values.
+fn clean_nulls(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(clean_nulls),
+        Value::Object(map) => {
+            map.retain(|key, value| {
+                key == "values" || KEEP_NULL.contains(&key.as_str()) || !value.is_null()
+            });
+            for (key, item) in map.iter_mut() {
+                // Stored row values and the per-space rule map keep their empty entries.
+                if key != "values" && key != "spaces" && key != "kinds" {
+                    clean_nulls(item);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 fn each(value: &mut Value, change: impl Fn(&mut Value)) {
@@ -188,6 +218,22 @@ mod tests {
         assert_eq!(out, json!([{ "fact": { "id": "a", "space": "home", "text": "bonjour", "version": 1 }, "snippet": "bonjour" }]));
         let out = run("read", json!({}), note("bonjour"));
         assert_eq!((&out["pinned"], &out["status"]), (&json!(false), &json!("active")));
+    }
+
+    #[test]
+    fn null_metadata_go_but_structural_markers_stay() {
+        let out = run("access", json!({}), json!({ "account": "a", "temporary": null, "scope": "memory" }));
+        assert_eq!(out, json!({ "account": "a", "scope": "memory" }));
+        let out = run("health_targets", json!({}), json!({ "spaces": ["s"], "default": null, "kinds": ["vitals_day"] }));
+        assert_eq!(out, json!({ "spaces": ["s"], "default": null, "kinds": ["vitals_day"] }));
+    }
+
+    #[test]
+    fn every_tool_answer_is_cleaned_unless_full() {
+        let out = run("tags", json!({}), json!({ "tags": [], "truncated": null }));
+        assert_eq!(out, json!({ "tags": [] }));
+        let files = json!({ "items": [{ "id": "f", "note": null }], "next_cursor": null });
+        assert_eq!(run("file_list", json!({ "full": true }), files.clone()), files);
     }
 
     #[test]

@@ -256,7 +256,7 @@ impl TagBook {
                     "code": "tag_similar",
                     "tag": tag,
                     "suggestion": suggestion,
-                    "detail": format!("tag \"{tag}\" is new but looks like the existing tag \"{suggestion}\"; the note is written with \"{tag}\". Use tags_set to switch to \"{suggestion}\"."),
+                    "detail": format!("new tag \"{tag}\" looks like \"{suggestion}\"; note keeps \"{tag}\". Use tags_set for \"{suggestion}\"."),
                 }));
             }
             self.counts.insert(tag.clone(), 0);

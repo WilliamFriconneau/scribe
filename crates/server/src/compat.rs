@@ -334,7 +334,7 @@ pub(crate) fn guard_text(
     Ok(vec![json!({
         "code": "personal_data",
         "kinds": kinds,
-        "message": "Le texte ressemble à des données personnelles dans un espace qui n'en doit pas contenir ; remplacez-le par une version anonymisée (supersede)",
+        "message": "Texte ressemble à données personnelles; espace interdit. Remplacer par version anonymisée (supersede)",
     })])
 }
 
@@ -1295,7 +1295,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                                 "fact": { "id": dup.clone().or_else(|| close.first().map(|c| c.0.clone())).unwrap_or_default(), "space": space },
                                 "outcome": "refused",
                                 "code": "force_not_allowed",
-                                "message": "Not written: the general rules (Règles d'administration) forbid force true. To write anyway, change the rule first, visibly, with a reason: regles_modifier (without space, force traced), then write. Otherwise supersede the existing note.",
+                                "message": "Not written: general rules forbid force true. Change rule visibly first (regles_modifier, no space, force traced), or supersede.",
                             }));
                             continue;
                         }
@@ -1306,7 +1306,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                             "outcome": "duplicate",
                             "existing_id": existing,
                             "skipped": [{ "id": existing, "reason": "identical" }],
-                            "message": "Not written: an identical note already exists in this space (existing_id). Read it, or supersede it. force true bypasses this only if the general rules allow it, and the use is traced.",
+                            "message": "Not written: identical note exists (existing_id). Read or supersede it. force true only if general rules allow; use traced.",
                         }));
                         continue;
                     } else if !close.is_empty() && crate::rules::effective_similar(&general_rules, rules_cfg.get(&space)) == "refuse" {
@@ -1315,8 +1315,8 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                             "outcome": "refused",
                             "code": "similar_refused",
                             "matches": close.iter().map(|(id, score, reason)| json!({ "id": id, "score": score, "reason": reason })).collect::<Vec<_>>(),
-                            "advice": "supersede the closest note with the new text, or change the rule visibly (regles_modifier, with a reason) before writing",
-                            "message": "Not written: a close note exists and the rules in force refuse similar notes (matches, with scores). If this restates one of them, call supersede on that id.",
+                            "advice": "supersede closest note with new text, or change rule visibly (regles_modifier, reason) first",
+                            "message": "Not written: close note exists; rules refuse similar notes (matches, scores). If restates one, supersede its id.",
                         }));
                         continue;
                     } else {
@@ -1402,8 +1402,8 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         .iter()
                         .map(|(id, score, reason)| json!({ "id": id, "score": score, "reason": reason }))
                         .collect::<Vec<_>>());
-                    result["advice"] = json!("use supersede to update the existing note instead of keeping both");
-                    result["message"] = json!("The note was written, but close notes exist (matches, with scores). If it restates one of them, call supersede on that id and retire the new note; otherwise ignore this.");
+                    result["advice"] = json!("supersede existing note; do not keep both");
+                    result["message"] = json!("Written; close notes exist (matches, scores). If restates one: supersede it and retire new note; else ignore.");
                 }
                 if links.len() > 1 {
                     result["links"] = json!(links);
@@ -1461,7 +1461,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         "reason": if replaced { "replaced" } else { "modified" },
                         "expected_version": expected,
                         "current": fact(head),
-                        "message": "Nothing was written: the note changed since you read it. Read current (its text and version), merge your change into it, then call supersede again on current.fact id with expected_version set to current.version.",
+                        "message": "Nothing written: note changed since read. Read current (text, version), merge, then supersede current.fact id with expected_version=current.version.",
                     }));
                 }
             }

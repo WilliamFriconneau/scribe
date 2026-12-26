@@ -6,6 +6,9 @@ recopier.
 
 ## Prochaine version
 
+- Les descriptions d'outils, l'aide, les guides et les consignes de départ sont plus courts, en style télégraphique ; les schémas ne répètent plus les descriptions de paramètres évidentes.
+- Les messages de refus et d'avertissement sont plus courts.
+- Les réponses des outils omettent les champs vides, sauf les repères utiles (fin de page, espace par défaut, note produite, tâche absente) ; le texte des notes n'est jamais modifié.
 - `recall` (et l’ancien `memory_search`) renvoie des extraits plus courts (120 caractères) avec
   le passage autour du mot cherché, même pour un seul résultat ; `read` donne la note entière et
   `full: true` donne tous les textes entiers.
