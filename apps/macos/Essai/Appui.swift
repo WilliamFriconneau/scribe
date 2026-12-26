@@ -3,6 +3,7 @@
 // on its buttons, the system's panels, and the screens to keep.
 
 import AppKit
+import ApplicationServices
 import CoreGraphics
 import XCTest
 
@@ -173,21 +174,65 @@ class Essai: XCTestCase {
         add(pièce)
     }
 
+    /// The button of a permission alert that refuses, found through the
+    /// accessibility tree of the process that owns the alert window. XCUITest
+    /// can attach its application lookup to the notification widgets instead.
+    private func refuserParAccessibilite() -> Bool {
+        guard let liste = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+        ) as? [[String: Any]] else { return false }
+        var pids = Set<pid_t>()
+        for fenetre in liste {
+            let nom = fenetre[kCGWindowOwnerName as String] as? String ?? ""
+            let pid = fenetre[kCGWindowOwnerPID as String] as? pid_t ?? 0
+            let paquet = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+            let noms = (nom + " " + paquet).lowercased()
+            if noms.contains("usernotification") || noms.contains("tccd") || noms.contains("securityagent") {
+                pids.insert(pid)
+            }
+        }
+        for pid in pids {
+            let application = AXUIElementCreateApplication(pid)
+            if let bouton = boutonDeRefus(application, profondeur: 0) {
+                if AXUIElementPerformAction(bouton, kAXPressAction as CFString) == .success {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func attribut(_ element: AXUIElement, _ nom: String) -> CFTypeRef? {
+        var valeur: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, nom as CFString, &valeur) == .success else { return nil }
+        return valeur
+    }
+
+    private func boutonDeRefus(_ element: AXUIElement, profondeur: Int) -> AXUIElement? {
+        if profondeur > 14 { return nil }
+        let role = attribut(element, kAXRoleAttribute as String) as? String ?? ""
+        if role == (kAXButtonRole as String) {
+            let titres = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].compactMap {
+                attribut(element, $0 as String) as? String
+            }
+            if titres.contains(where: { Self.refusDeLaDemande.contains($0) }) {
+                return element
+            }
+        }
+        let enfants = attribut(element, kAXChildrenAttribute as String) as? [AXUIElement] ?? []
+        for enfant in enfants {
+            if let trouvé = boutonDeRefus(enfant, profondeur: profondeur + 1) { return trouvé }
+        }
+        return nil
+    }
+
     /// macOS may ask for the microphone while the app only reads back its
     /// own recordings, and the question covers the app. It is refused, never
     /// granted: the trials use a pretend microphone. The question can come
     /// from the system process, or as an alert of the app itself.
     @discardableResult
     func refuserLeMicro() -> Bool {
-        let système = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
-        let question = système.buttons.matching(
-            NSPredicate(format: "label IN %@ OR title IN %@",
-                        Self.refusDeLaDemande, Self.refusDeLaDemande)
-        ).firstMatch
-        if question.waitForExistence(timeout: 2) {
-            question.click()
-            return true
-        }
+        if refuserParAccessibilite() { return true }
         for libellé in Self.refusDeLaDemande {
             let dansApplication = app.alerts.buttons[libellé]
             if dansApplication.exists {
