@@ -173,20 +173,57 @@ class Essai: XCTestCase {
         add(pièce)
     }
 
+    /// Processes that may own a permission alert on screen: the system
+    /// alert service (by name or bundle), the privacy daemon and the security
+    /// agents. The notification widgets share a name prefix and are left out.
+    private static let processusDesDemandes = [
+        "usernotification", "com.apple.tccd", "securityagent",
+        "coreservicesuia", "privacy", "consent",
+    ]
+
+    /// The window owners on screen whose name or bundle can carry a
+    /// permission question, targeted by their bundle URL. A bundle identifier
+    /// lookup can land on the notification widgets instead.
+    private func applicationsDesDemandes() -> [XCUIApplication] {
+        var vus = Set<pid_t>()
+        var applications: [XCUIApplication] = []
+        guard let liste = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+        ) as? [[String: Any]] else { return [] }
+        for fenetre in liste {
+            let pid = fenetre[kCGWindowOwnerPID as String] as? pid_t ?? 0
+            guard pid > 0, vus.insert(pid).inserted else { continue }
+            let nom = fenetre[kCGWindowOwnerName as String] as? String ?? ""
+            let proprietaire = NSRunningApplication(processIdentifier: pid)
+            let paquet = proprietaire?.bundleIdentifier ?? ""
+            let noms = (nom + " " + paquet).lowercased()
+            guard Self.processusDesDemandes.contains(where: { noms.contains($0) }) else { continue }
+            let adresse = proprietaire?.bundleURL ?? (
+                noms.contains("usernotification")
+                    ? URL(fileURLWithPath: "/System/Library/CoreServices/UserNotificationCenter.app")
+                    : nil
+            )
+            if let adresse {
+                applications.append(XCUIApplication(url: adresse))
+            }
+        }
+        return applications
+    }
+
     /// macOS may ask for the microphone while the app only reads back its
     /// own recordings, and the question covers the app. It is refused, never
     /// granted: the trials use a pretend microphone. The question can come
     /// from the system process, or as an alert of the app itself.
     @discardableResult
     func refuserLeMicro() -> Bool {
-        let système = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
-        let question = système.buttons.matching(
-            NSPredicate(format: "label IN %@ OR title IN %@",
-                        Self.refusDeLaDemande, Self.refusDeLaDemande)
-        ).firstMatch
-        if question.waitForExistence(timeout: 2), question.isHittable {
-            question.click()
-            return true
+        for demande in applicationsDesDemandes() {
+            for libellé in Self.refusDeLaDemande {
+                let question = demande.buttons[libellé]
+                if question.exists, question.isHittable {
+                    question.click()
+                    return true
+                }
+            }
         }
         for libellé in Self.refusDeLaDemande {
             let dansApplication = app.alerts.buttons[libellé]
