@@ -10,7 +10,7 @@ use std::process::{Command, Output};
 use arcula_core::Store;
 
 const FICHIER: &str = "\
-# Auricula
+# Projet
 
 ## Prêt (sans Mac)
 - [ ] Première ligne ouverte
@@ -32,7 +32,7 @@ const INTITULES: [&str; 4] = [
     "En cours, reprise du 24/12",
 ];
 
-/// Le vrai fichier d'Auricula a des lignes de plusieurs milliers de signes, plus longues
+/// Le vrai fichier de to-do a des lignes de plusieurs milliers de signes, plus longues
 /// qu'un intitulé de carte ne l'accepte : l'import doit passer quand même.
 const LONGUE: &str = "Ligne interminable, comme dans le vrai fichier : ";
 
@@ -46,9 +46,9 @@ fn importer(instance: &Path, compte: &Path, fichier: &Path, dry_run: bool) -> Ou
         .arg("todo-import")
         .arg(fichier)
         .arg("--account")
-        .arg("william")
+        .arg("alice")
         .arg("--vault")
-        .arg("Auricula")
+        .arg("Projet")
         .arg("--account-db")
         .arg(compte);
     if dry_run {
@@ -61,12 +61,12 @@ fn importer(instance: &Path, compte: &Path, fichier: &Path, dry_run: bool) -> Ou
 fn base_de_depart(dir: &Path) -> std::path::PathBuf {
     let base = dir.join("source-arcula.db");
     let instance = dir.join("instance-arcula.db");
-    Store::open(&instance).unwrap().create_account("william", None).unwrap();
+    Store::open(&instance).unwrap().create_account("alice", None).unwrap();
     let store = Store::open(&base).unwrap();
     for titre in ["Une carte deja la", "Une autre carte deja la"] {
         store
             .card_add_many(
-                "william",
+                "alice",
                 &[(
                     arcula_core::NewCard {
                         space: "Notes",
@@ -100,7 +100,7 @@ fn copier(base: &Path, vers: &Path) -> std::path::PathBuf {
 
 /// Le fichier de l'essai : les lignes du fixture, plus une ligne très longue.
 fn fichier_de_depart(dir: &Path) -> std::path::PathBuf {
-    let fichier = dir.join("auricula.md");
+    let fichier = dir.join("todo.md");
     let longue = format!("{LONGUE}{}", "un motif de plus, ".repeat(40));
     std::fs::write(&fichier, format!("{FICHIER}\n## En cours\n- [ ] {longue}\n")).unwrap();
     fichier
@@ -119,7 +119,7 @@ fn la_commande_importe_dans_une_copie_et_rend_le_compte_et_les_intitules() {
     let sortie = importer(&dir.join("instance-arcula.db"), &copie, &fichier, false);
     assert!(sortie.status.success(), "{}", String::from_utf8_lossy(&sortie.stderr));
     let dit = String::from_utf8_lossy(&sortie.stdout).to_string();
-    assert!(dit.contains("5 cartes dans le coffre « Auricula »"), "{dit}");
+    assert!(dit.contains("5 cartes dans le coffre « Projet »"), "{dit}");
     for intitule in INTITULES {
         assert!(dit.contains(&format!("- {intitule}")), "{intitule} manque dans : {dit}");
     }
@@ -128,21 +128,21 @@ fn la_commande_importe_dans_une_copie_et_rend_le_compte_et_les_intitules() {
 
     // La copie a reçu les cartes, à côté de celles qui étaient déjà là.
     let state = Store::open(&copie).unwrap();
-    let auricula = state.cards("william", Some("Auricula"), 1_700_000_001).unwrap();
-    let titres: Vec<&str> = auricula.iter().map(|card| card.title.as_str()).collect();
+    let projet = state.cards("alice", Some("Projet"), 1_700_000_001).unwrap();
+    let titres: Vec<&str> = projet.iter().map(|card| card.title.as_str()).collect();
     assert_eq!(&titres[..4], &INTITULES[..], "une carte par ligne ouverte, dans l'ordre du fichier");
     assert!(titres[4].starts_with(LONGUE), "intitulé coupé : {}", titres[4]);
     assert!(titres[4].len() <= 300, "intitulé dans la limite d'une carte : {}", titres[4].len());
-    let longue = auricula.iter().find(|card| card.title.starts_with(LONGUE)).unwrap();
+    let longue = projet.iter().find(|card| card.title.starts_with(LONGUE)).unwrap();
     assert!(longue.body.starts_with(LONGUE), "le texte entier est dans le corps");
     assert!(longue.body.len() > 700, "rien de la ligne n'est perdu : {} octets", longue.body.len());
-    assert_eq!(state.cards("william", Some("Notes"), 1_700_000_001).unwrap().len(), 2);
+    assert_eq!(state.cards("alice", Some("Notes"), 1_700_000_001).unwrap().len(), 2);
     drop(state);
 
     // La base d'origine n'a pas bougé d'un octet, et le fichier non plus.
     assert_eq!(std::fs::read(&source).unwrap(), avant, "la base source reste intacte");
     let fichier_texte = std::fs::read_to_string(&fichier).unwrap();
-    assert!(fichier_texte.ends_with('\n') && fichier_texte.starts_with("# Auricula"));
+    assert!(fichier_texte.ends_with('\n') && fichier_texte.starts_with("# Projet"));
 }
 
 #[test]
@@ -158,5 +158,5 @@ fn dry_run_rend_le_compte_sans_rien_ecrire() {
     assert!(dit.contains("5 lignes ouvertes"), "{dit}");
     assert_eq!(std::fs::read(&source).unwrap(), avant, "rien écrit : base identique");
     let state = Store::open(&source).unwrap();
-    assert!(state.cards("william", Some("Auricula"), 1_700_000_001).unwrap().is_empty());
+    assert!(state.cards("alice", Some("Projet"), 1_700_000_001).unwrap().is_empty());
 }

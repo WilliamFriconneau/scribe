@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Reprise d'un fichier de to-do markdown en cartes : **les lignes ouvertes seulement**.
-//! Décidé par le Chef le 25/12 : coffre neuf dédié, 21 lignes ouvertes d'Auricula en cartes,
-//! les lignes déjà cochées restent dans le fichier (un tableau qui démarre avec 57 cartes
-//! « Fait » montre l'archive, pas le travail). Un fichier n'est jamais modifié : il reste la
-//! source, et l'import peut être effacé d'un bloc puisque le coffre est dédié.
+//! Un coffre neuf dédié reçoit ces lignes, sans toucher au fichier ni aux lignes cochées :
+//! un tableau qui démarre avec 57 cartes « Fait » montre l'archive, pas le travail.
+//! Un fichier n'est jamais modifié : il reste la source, et l'import peut être effacé d'un
+//! bloc puisque le coffre est dédié.
 
 use arcula_core::CardState;
 
@@ -30,8 +30,8 @@ impl OpenLine {
         let section = self.section.to_lowercase();
         if section.contains("attente mac") {
             (CardState::AFaire, Some("Mac"))
-        } else if section.contains("attend william") {
-            (CardState::AFaire, Some("Attend William"))
+        } else if section.contains("attend validation") {
+            (CardState::AFaire, Some("Attend validation"))
         } else if section.contains("en cours") {
             (CardState::EnCours, None)
         } else {
@@ -189,7 +189,7 @@ mod tests {
     use super::*;
 
     const FICHIER: &str = "\
-# Auricula
+# Projet
 
 ## Prêt (sans Mac)
 - [ ] Première ligne ouverte
@@ -203,10 +203,10 @@ mod tests {
 ## En cours
 - [ ] En cours, reprise du 24/12
 
-## Attend William, ne pas y toucher
+## Attend validation, ne pas y toucher
 - [ ] Attend un accord
 
-## ÉTAT, 25/12 (Chef)
+## ÉTAT, 25/12
 - [ ] Une ligne dans une section inconnue
 
 > Une citation ne devient rien
@@ -238,16 +238,16 @@ mod tests {
         assert_eq!(lines[0].state(), (CardState::AFaire, None));
         assert_eq!(lines[1].state(), (CardState::AFaire, Some("Mac")));
         assert_eq!(lines[2].state(), (CardState::EnCours, None));
-        assert_eq!(lines[3].state(), (CardState::AFaire, Some("Attend William")));
+        assert_eq!(lines[3].state(), (CardState::AFaire, Some("Attend validation")));
         assert_eq!(lines[4].state(), (CardState::AFaire, None), "section inconnue : à faire, rien de perdu");
     }
 
     #[test]
     fn le_corps_garde_le_detail_et_l_origine() {
         let lines = open_lines(FICHIER);
-        let body = lines[0].body("Shared/todo/auricula.md");
+        let body = lines[0].body("Shared/todo/todo.md");
         assert!(body.starts_with("son détail, gardé\nun autre détail\n\n"), "{body}");
-        assert!(body.ends_with("Repris de Shared/todo/auricula.md, ligne 4, section « Prêt (sans Mac) »."), "{body}");
+        assert!(body.ends_with("Repris de Shared/todo/todo.md, ligne 4, section « Prêt (sans Mac) »."), "{body}");
         // Une ligne sans détail garde quand même son origine.
         assert!(lines[1].body("f.md").starts_with("Repris de f.md, ligne 10"), "{}", lines[1].body("f.md"));
     }
@@ -258,13 +258,13 @@ mod tests {
         let mut store = arcula_core::Store::open(dir.path().join("arcula.db")).unwrap();
         store.create_account("alice", None).unwrap();
         let lines = open_lines(FICHIER);
-        let written = write(&mut store, "alice", "Auricula", "f.md", &lines, 1_700_000_000).unwrap();
-        assert_eq!(written.vault, "Auricula");
+        let written = write(&mut store, "alice", "Projet", "f.md", &lines, 1_700_000_000).unwrap();
+        assert_eq!(written.vault, "Projet");
         assert_eq!(written.titles, lines.iter().map(|l| l.text.clone()).collect::<Vec<_>>());
         // Le coffre existe, et il porte exactement une carte par ligne ouverte.
         let state = store.state().unwrap();
-        assert!(state.spaces.contains_key(&("alice".to_string(), "Auricula".to_string())));
-        let cards = store.cards("alice", Some("Auricula"), 1_700_000_000).unwrap();
+        assert!(state.spaces.contains_key(&("alice".to_string(), "Projet".to_string())));
+        let cards = store.cards("alice", Some("Projet"), 1_700_000_000).unwrap();
         assert_eq!(cards.len(), lines.len(), "aucune ligne perdue, aucune carte inventée");
         let shown: Vec<(String, &'static str, Option<String>)> = cards
             .iter()
@@ -272,15 +272,15 @@ mod tests {
             .collect();
         assert!(shown.contains(&("Compiler sur la machine".to_string(), "a_faire", Some("Mac".to_string()))));
         assert!(shown.contains(&("En cours, reprise du 24/12".to_string(), "en_cours", None)));
-        assert!(shown.contains(&("Attend un accord".to_string(), "a_faire", Some("Attend William".to_string()))));
+        assert!(shown.contains(&("Attend un accord".to_string(), "a_faire", Some("Attend validation".to_string()))));
         // Le fichier n'est pas touché et le corps garde l'origine.
-        let card = store.cards("alice", Some("Auricula"), 1_700_000_000).unwrap();
+        let card = store.cards("alice", Some("Projet"), 1_700_000_000).unwrap();
         assert!(card.iter().any(|c| c.title == "Première ligne ouverte" && c.body.contains("ligne 4")));
     }
 
     #[test]
     fn une_ligne_trop_longue_donne_un_intitule_coupe_et_le_texte_entier_dans_le_corps() {
-        // Le fichier réel d'Auricula a des lignes de plusieurs milliers de signes : une carte
+        // Le fichier réel de to-do a des lignes de plusieurs milliers de signes : une carte
         // n'accepte que 300 octets d'intitulé, et rien de la ligne ne doit être perdu.
         let longue = format!("Décision du 24/12 : {}", "un motif de plus, ".repeat(60));
         let markdown = format!("## En cours\n- [ ] {longue}\n");
