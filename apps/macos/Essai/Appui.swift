@@ -154,13 +154,12 @@ class Essai: XCTestCase {
     @discardableResult
     func refuserLeMicro() -> Bool {
         let système = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
-        let question = système.buttons.matching(
-            NSPredicate(format: "label IN %@ OR title IN %@",
-                        Self.refusDeLaDemande, Self.refusDeLaDemande)
-        ).firstMatch
-        if question.waitForExistence(timeout: 2) {
-            question.click()
-            return true
+        for libellé in Self.refusDeLaDemande {
+            let question = système.buttons[libellé]
+            if question.waitForExistence(timeout: 0.5) {
+                question.click()
+                return true
+            }
         }
         for libellé in Self.refusDeLaDemande {
             let dansApplication = app.alerts.buttons[libellé]
