@@ -3,6 +3,7 @@
 // on its buttons, the system's panels, and the screens to keep.
 
 import AppKit
+import CoreGraphics
 import XCTest
 
 @MainActor
@@ -138,6 +139,7 @@ class Essai: XCTestCase {
         if !élément.waitForExistence(timeout: secondes),
            !(refuserLeMicro() && élément.waitForExistence(timeout: secondes))
         {
+            journaliserLesFenetres()
             capture("echec")
             XCTFail("absent : \(élément)", line: ligne)
         }
@@ -147,18 +149,78 @@ class Essai: XCTestCase {
         "Don’t Allow", "Don't Allow", "Ne pas autoriser", "Refuser",
     ]
 
+    /// System processes that may carry a permission question: the alert
+    /// service, the notification centre, the privacy daemon, the security
+    /// agents and the panels that host system questions.
+    private static let processusDesDemandes = [
+        "usernotification", "notification", "tcc", "security", "coreservices",
+        "systemui", "controlcenter", "windowmanager", "loginwindow", "prompt",
+        "permission", "autorisation", "privacy", "consent", "confidentialite",
+        "universalaccess",
+    ]
+
+    /// The running applications whose name or bundle looks like a system
+    /// question host, once each.
+    private func applicationsDesDemandes() -> [XCUIApplication] {
+        var vus = Set<pid_t>()
+        var applications: [XCUIApplication] = []
+        for running in NSWorkspace.shared.runningApplications {
+            let noms = [
+                running.localizedName,
+                running.bundleIdentifier,
+                running.executableURL?.lastPathComponent,
+                running.bundleURL?.lastPathComponent,
+            ].compactMap { $0?.lowercased() }
+            guard noms.contains(where: { nom in
+                Self.processusDesDemandes.contains(where: { nom.contains($0) })
+            }) else { continue }
+            guard vus.insert(running.processIdentifier).inserted else { continue }
+            if let paquet = running.bundleIdentifier {
+                applications.append(XCUIApplication(bundleIdentifier: paquet))
+            }
+        }
+        return applications
+    }
+
+    /// Every window on screen with its owner, to name the process that
+    /// shows a question the trial did not recognise.
+    private func journaliserLesFenetres() {
+        var lignes: [String] = []
+        if let liste = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+        ) as? [[String: Any]] {
+            for fenetre in liste {
+                let nom = fenetre[kCGWindowOwnerName as String] as? String ?? "?"
+                let pid = fenetre[kCGWindowOwnerPID as String] as? pid_t ?? 0
+                let couche = fenetre[kCGWindowLayer as String] as? Int ?? 0
+                let titre = fenetre[kCGWindowName as String] as? String ?? ""
+                let paquet = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "?"
+                lignes.append("\(nom) | \(paquet) | pid \(pid) | couche \(couche) | \(titre)")
+            }
+        } else {
+            lignes.append("aucune fenêtre visible lisible")
+        }
+        let pièce = XCTAttachment(string: lignes.joined(separator: "\n"))
+        pièce.name = "fenetres-visibles"
+        pièce.lifetime = .keepAlways
+        add(pièce)
+    }
+
     /// macOS may ask for the microphone while the app only reads back its
     /// own recordings, and the question covers the app. It is refused, never
-    /// granted: the trials use a pretend microphone. The question can come
-    /// from the system process, or as an alert of the app itself.
+    /// granted: the trials use a pretend microphone. The question can be
+    /// hosted by several system processes; each is asked, refusal only.
     @discardableResult
     func refuserLeMicro() -> Bool {
-        let système = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
-        for libellé in Self.refusDeLaDemande {
-            let question = système.buttons[libellé]
-            if question.waitForExistence(timeout: 0.5) {
-                question.click()
-                return true
+        for système in applicationsDesDemandes() {
+            for libellé in Self.refusDeLaDemande {
+                let question = système.buttons[libellé]
+                if question.exists,
+                   question.elementType == .button,
+                   Self.refusDeLaDemande.contains(question.label) {
+                    question.click()
+                    return true
+                }
             }
         }
         for libellé in Self.refusDeLaDemande {
