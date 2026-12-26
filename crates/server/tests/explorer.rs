@@ -459,3 +459,128 @@ async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
     assert!(chalet.iter().any(|n| n == "Le robinet se ferme en hiver."), "{chalet:?}");
     assert!(names(&page(&app, &alice, "/app/explorer/cave").await.1).is_empty());
 }
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &byte in data {
+        crc ^= byte as u32;
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
+}
+
+/// A minimal ZIP archive with stored entries, for a real 3MF in the trial.
+fn zip_stored(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    for (name, data) in files {
+        let offset = out.len() as u32;
+        let crc = crc32(data);
+        let len = data.len() as u32;
+        out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&crc.to_le_bytes());
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(data);
+        central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&crc.to_le_bytes());
+        central.extend_from_slice(&len.to_le_bytes());
+        central.extend_from_slice(&len.to_le_bytes());
+        central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u32.to_le_bytes());
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name.as_bytes());
+    }
+    let cd_offset = out.len() as u32;
+    let cd_size = central.len() as u32;
+    out.extend_from_slice(&central);
+    out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&(files.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(files.len() as u16).to_le_bytes());
+    out.extend_from_slice(&cd_size.to_le_bytes());
+    out.extend_from_slice(&cd_offset.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out
+}
+
+#[tokio::test]
+async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
+    let (dir, guard) = scratch::scratch();
+    let path = dir.join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    store.set_setting("storage", "sqlite").unwrap();
+    let alice = format!("arcula_session={}; arcula_csrf=c", store.create_session("alice", 3600).unwrap());
+    let (key, _) = store.create_key_full("alice", "poste", "admin", None, None).unwrap();
+    let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
+    ok(&app, &key, "space_create", json!({ "name": "bench", "label": "Bench" })).await;
+    let xml = r##"<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+  <resources>
+    <basematerials id="1">
+      <base name="rouge" displaycolor="#D04040FF"/>
+      <base name="bleu" displaycolor="#4060D0FF"/>
+    </basematerials>
+    <object id="2" type="model" pid="1" pindex="0">
+      <mesh><vertices>
+        <vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/>
+      </vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh>
+    </object>
+    <object id="3" type="model" pid="1" pindex="1">
+      <mesh><vertices>
+        <vertex x="0" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/>
+      </vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh>
+    </object>
+  </resources>
+  <build><item objectid="2"/><item objectid="3" transform="1 0 0 0 1 0 0 0 1 0 0 12"/></build>
+</model>"##;
+    let archive = zip_stored(&[("[Content_Types].xml", b"<Types/>"), ("3D/3dmodel.model", xml.as_bytes())]);
+    let code = base64::engine::general_purpose::STANDARD.encode(&archive);
+    let file = ok(&app, &key, "file_put", json!({ "space": "bench", "name": "pieces.3MF", "mime": "model/3mf", "base64": code })).await;
+    let id = file["id"].as_str().or_else(|| file["ids"][0].as_str()).unwrap_or_else(|| panic!("{file}"));
+
+    let request = Request::get(format!("/app/files/bench?fichier={id}"))
+        .header("cookie", &alice)
+        .header("accept-language", "fr-FR")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(body.contains("fx-view fx-3d"), "{body}");
+    assert!(body.contains(&format!("data-stl=\"/app/files/bench/telecharger?fichier={id}\"")), "{body}");
+    assert_eq!(body.matches("data-stl=").count(), 1, "{body}");
+    assert!(body.contains("parse3mf") && body.contains("DecompressionStream"), "the 3MF reader is served: {body}");
+    assert!(body.contains("Le fichier semble abîmé ou incomplet."), "the refusal sentence is served: {body}");
+    assert!(body.contains("Télécharger") && !body.contains("Pas d’aperçu pour ce type"), "{body}");
+    let telechargement = Request::get(format!("/app/files/bench/telecharger?fichier={id}"))
+        .header("cookie", &alice)
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(telechargement).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let got = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(got.as_ref(), archive.as_slice(), "the original archive is unchanged");
+}
