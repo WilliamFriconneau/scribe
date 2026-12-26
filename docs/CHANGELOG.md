@@ -8,6 +8,8 @@ recopier.
 
 - Explorateur : une note se renomme depuis son aperçu, sans changer son texte ni ses liens, et
   le renommage s’annule d’un bouton.
+- Explorateur : une note se met à la corbeille depuis son aperçu et se restaure, tout de suite
+  ou plus tard depuis la corbeille du dossier. Rien n’est effacé.
 
 ## 0.1.90
 
