@@ -399,7 +399,7 @@ fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, token:
     let id = crate::ui::enc(&file.id);
     let extension = extension_of(&file.name);
     let name = escape(&file.name);
-    let solid = extension == "STL";
+    let solid = matches!(extension.as_str(), "STL" | "3MF");
     let report = is_report(&file.name, file.size);
     let preview = if solid {
         stl_view(&format!("{base}/telecharger?fichier={id}"), file.size, language)
