@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The explorer: everything a folder holds (folders, notes, tables, dashboards, tasks,
-//! files), as in a desktop file manager. A note can be renamed, moved to the trash and restored; no script, the address holds
-//! the view.
+//! files), as in a desktop file manager. A note can be renamed, moved to another folder
+//! (with the warning of who will be able to read it, and a way back), moved to the trash
+//! and restored; no script, the address holds the view.
 
 use std::collections::{HashMap, HashSet};
 
+use arcula_core::store::KeyInfo;
 use arcula_core::{Card, FileStatus, Note, NoteStatus, State};
 use axum::extract::{Path, Query, State as AxumState};
 use axum::http::{HeaderMap, StatusCode};
@@ -40,12 +42,29 @@ pub(crate) struct View {
     /// The note just moved to the trash.
     #[serde(default)]
     jete: String,
+    /// The folder chosen for a move, waiting for the warning to be read and confirmed.
+    #[serde(default)]
+    aller: String,
+    /// The note just moved to another folder, to offer the way back.
+    #[serde(default)]
+    deplace: String,
+    /// Where the note just moved went.
+    #[serde(default)]
+    vers: String,
 }
 
 impl View {
     /// A plain opening of the folder, with no list, sort, search, page or selection asked for.
     fn landing(&self) -> bool {
-        self.v.is_empty() && self.tri.is_empty() && self.q.is_empty() && self.page.is_none() && self.sel.is_empty() && self.fait.is_empty()
+        self.v.is_empty()
+            && self.tri.is_empty()
+            && self.q.is_empty()
+            && self.page.is_none()
+            && self.sel.is_empty()
+            && self.fait.is_empty()
+            && self.aller.is_empty()
+            && self.deplace.is_empty()
+            && self.vers.is_empty()
     }
 
     fn list(&self) -> bool {
@@ -364,12 +383,16 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
         return response;
     }
     let Ok(cards) = store.cards(&account, None, arcula_core::now()) else { return unavailable() };
+    let now = arcula_core::now();
+    // Who can read a folder: the owner, the connected applications, and the active keys
+    // granted that folder. Read before the memory is released, like the rest.
+    let keys = store.list_keys(&account).unwrap_or_default();
+    let grants = store.oauth_grants(&account).unwrap_or_default();
     let mut all = items(&state, &account, &tree, &cards, &space, &view, language);
     // The title written inside a manifest is read once the memory is released: reading it
     // takes the same lock.
     drop(store);
     let auth = arcula_core::KeyAuth::local(&account);
-    let now = arcula_core::now();
     for item in all.iter_mut().filter(|item| item.class == "dash") {
         if let Some(id) = item.key.strip_prefix("b:") {
             if let Ok(found) = crate::dashboards::web_snapshot(&app, &auth, id, now) {
@@ -389,6 +412,8 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
         before: (view.fait == "renomme").then(|| note.history.last().map(|version| version.title.clone())).flatten(),
         restored: view.fait == "annule",
         back_from_trash: view.fait == "restaure",
+        back_from_move: view.fait == "revenu",
+        moved_back_to: (view.fait == "revenu").then(|| tree.label(&view.vers).to_string()),
         trash: trash_address(&space, &view),
         back: {
             let number = view.page.map(|number| number.to_string()).unwrap_or_default();
@@ -401,7 +426,30 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
         undo: (view.fait == "jete" && trashed(&state, &account, &space).iter().any(|note| note.id == view.jete))
             .then(|| (view.jete.clone(), csrf_token(&headers))),
     };
-    let body = render(&tree, &space, &view, all, switch.as_deref().unwrap_or(""), edit.as_ref(), &bin, language);
+    let destinations = destinations(&tree, &space);
+    let mut error = None;
+    let confirm = match (&edit, view.aller.is_empty()) {
+        (Some(edit), false) => {
+            if view.aller == space {
+                error = Some(language.text(i18n::XP_MOVE_SAME).to_string());
+                None
+            } else if let Some((target, label)) = destinations.iter().find(|(id, _)| id == &view.aller) {
+                let before = audience(&keys, &grants, language, &space, now);
+                let after = audience(&keys, &grants, language, target, now);
+                Some(MoveConfirm::new(edit, target, label, &before, &after, language))
+            } else {
+                error = Some(language.text(i18n::XP_MOVE_GONE).to_string());
+                None
+            }
+        }
+        _ => None,
+    };
+    let just_moved = (view.fait == "deplace"
+        && !view.deplace.is_empty()
+        && destinations.iter().any(|(id, _)| id == &view.vers))
+    .then(|| (view.deplace.clone(), view.vers.clone()));
+    let moving = MoveView { csrf: csrf_token(&headers), destinations, error, confirm, just_moved };
+    let body = render(&tree, &space, &view, all, switch.as_deref().unwrap_or(""), edit.as_ref(), &bin, &moving, language);
     memory_page(language, tree.label(&space), &body)
 }
 
@@ -415,12 +463,140 @@ struct Edit {
     restored: bool,
     /// The note just came back from the trash.
     back_from_trash: bool,
+    /// The note just came back from another folder.
+    back_from_move: bool,
+    /// Where the note came back, when it just did.
+    moved_back_to: Option<String>,
     /// Where the trash form posts.
     trash: String,
     /// The panel of the note, to leave the field without renaming.
     back: String,
     /// Where the rename forms post, with the way the folder is looked at.
     action: String,
+}
+
+/// What the folder shows of a move: the destinations, a refusal, or the
+/// confirmation that says who will be able to read the note after.
+struct MoveView {
+    csrf: String,
+    destinations: Vec<(String, String)>,
+    error: Option<String>,
+    confirm: Option<MoveConfirm>,
+    /// The note just moved, and where it went, to offer the way back.
+    just_moved: Option<(String, String)>,
+}
+
+struct MoveConfirm {
+    id: String,
+    target: String,
+    csrf: String,
+    status: String,
+    before: String,
+    after: String,
+    action_label: String,
+    back: String,
+}
+
+impl MoveConfirm {
+    fn new(edit: &Edit, target: &str, _label: &str, before: &[String], after: &[String], language: Language) -> Self {
+        let added = after.iter().any(|reader| !before.contains(reader));
+        let removed = before.iter().any(|reader| !after.contains(reader));
+        let status = if added && !removed {
+            i18n::XP_MOVE_MORE
+        } else if removed && !added {
+            i18n::XP_MOVE_FEWER
+        } else if added || removed {
+            i18n::XP_MOVE_OTHER_READERS
+        } else {
+            i18n::XP_MOVE_SAME_READERS
+        };
+        let action = if added { i18n::XP_MOVE_SHARE } else { i18n::XP_MOVE_CONFIRM };
+        let and = format!(" {} ", language.text(i18n::XP_AND));
+        Self {
+            id: edit.id.clone(),
+            target: target.to_string(),
+            csrf: edit.csrf.clone(),
+            status: language.text(status).to_string(),
+            before: before.join(&and),
+            after: after.join(&and),
+            action_label: language.text(action).to_string(),
+            back: edit.back.clone(),
+        }
+    }
+}
+
+/// The other folders of the tree, in label order, with their visible names.
+fn destinations(tree: &TreeData, space: &str) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = tree
+        .all()
+        .into_iter()
+        .filter(|other| other != space)
+        .map(|other| {
+            let label = tree.label(&other).to_string();
+            (other, label)
+        })
+        .collect();
+    found.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()).then_with(|| a.0.cmp(&b.0)));
+    found
+}
+
+fn push_reader(readers: &mut Vec<String>, name: &str) {
+    let name = name.trim();
+    if !name.is_empty() && !readers.iter().any(|reader| reader == name) {
+        readers.push(name.to_string());
+    }
+}
+
+/// Who can read a folder: the owner, the active keys granted it (read or
+/// write, never deposit only or health), and the connected applications
+/// whose grant carries read or write. The same shape as the rights checks.
+fn audience(
+    keys: &[KeyInfo],
+    grants: &[(String, String, String, i64, Option<i64>)],
+    language: Language,
+    space: &str,
+    now: i64,
+) -> Vec<String> {
+    let mut readers = vec![language.text(i18n::XP_YOU).to_string()];
+    for key in keys {
+        if key.revoked_at.is_some() || key.expires_at.is_some_and(|end| end <= now) || key.scope == "health" {
+            continue;
+        }
+        let can_read = match key.spaces.as_deref().map(str::trim).filter(|list| !list.is_empty()) {
+            None => true,
+            Some(list) => list
+                .split(',')
+                .filter_map(arcula_core::store::SpaceGrant::parse)
+                .any(|grant| grant.name == space && (grant.write || !grant.deposit)),
+        };
+        if can_read {
+            push_reader(&mut readers, &key.name);
+        }
+    }
+    for (_, name, scopes, _, _) in grants {
+        let readable = scopes.split_whitespace().any(|scope| scope == "read" || scope == "write");
+        if readable {
+            push_reader(&mut readers, name);
+        }
+    }
+    readers
+}
+
+/// The address of the move action: the folder's, with its list, sort, search and page.
+fn move_action(space: &str, view: &View) -> String {
+    rename_action(space, view).replacen("/renommer", "/deplacer", 1)
+}
+
+/// The form that moves a note back to the folder it just left.
+fn move_back_form(action: &str, csrf: &str, id: &str, target: &str, place: &str, language: Language) -> String {
+    format!(
+        r#"<form method="post" action="{}"><input type="hidden" name="csrf" value="{}"><input type="hidden" name="id" value="{}"><input type="hidden" name="vers" value="{}"><input type="hidden" name="retour" value="1"><button class="secondary small" type="submit">{}</button></form>"#,
+        escape(action),
+        escape(csrf),
+        escape(id),
+        escape(target),
+        language.format(i18n::XP_MOVE_BACK, &[("place", place)]),
+    )
 }
 
 /// The address the rename forms post to: the folder's, with its list, sort, search and page.
@@ -446,6 +622,9 @@ fn rename_form(edit: &Edit, title: &str, inner: String) -> String {
 /// Just after a rename: says so and offers the way back. Drawn at the top of the panel, so it
 /// is seen without scrolling.
 fn done_block(edit: &Edit, language: Language) -> String {
+    if let Some(place) = &edit.moved_back_to {
+        return format!(r#"<div class="xp-done" role="status"><span>{}</span></div>"#, language.format(i18n::XP_MOVED_BACK, &[("place", place)]));
+    }
     if edit.back_from_trash {
         return format!("<div class=\"xp-done\" role=\"status\"><span>{}</span></div>", language.text(i18n::XP_NOTE_RESTORED));
     }
@@ -481,6 +660,68 @@ fn rename_block(edit: &Edit, name: &str, language: Language) -> String {
                 language.text(i18n::XP_CANCEL),
             ),
         ),
+    )
+}
+
+/// The move menu of a note: choose a folder, then read who can read it
+/// after and confirm. A refused destination says why and offers the choice again.
+fn move_block(edit: &Edit, name: &str, space: &str, view: &View, moving: &MoveView, language: Language) -> String {
+    if let Some(confirm) = &moving.confirm {
+        if confirm.id == edit.id {
+            let now = language.format(i18n::XP_MOVE_NOW, &[("readers", &escape(&confirm.before))]);
+            let after = language.format(i18n::XP_MOVE_AFTER, &[("readers", &escape(&confirm.after))]);
+            return format!(
+                r#"<div class="xp-move-confirm" role="region" aria-label="{title}"><p class="xp-move-status"><strong>{status}</strong></p><p>{now}</p><p>{after}</p><p class="hint">{keep}</p><form method="post" action="{action}"><input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="id" value="{id}"><input type="hidden" name="vers" value="{target}"><button type="submit">{button}</button></form><a class="xp-cancel" href="{back}">{cancel}</a></div>"#,
+                title = escape(&language.format(i18n::XP_MOVE_TITLE, &[("name", name)])),
+                status = escape(&confirm.status),
+                now = now,
+                after = after,
+                keep = language.text(i18n::XP_MOVE_KEEP),
+                action = escape(&move_action(space, view)),
+                csrf = escape(&confirm.csrf),
+                id = escape(&confirm.id),
+                target = escape(&confirm.target),
+                button = escape(&confirm.action_label),
+                back = escape(&confirm.back),
+                cancel = language.text(i18n::XP_CANCEL),
+            );
+        }
+    }
+    let error = moving.error.as_ref().map(|why| format!(r#"<p class="xp-move-error" role="alert">{}</p>"#, escape(why))).unwrap_or_default();
+    let body = if moving.destinations.is_empty() {
+        format!("<p>{}</p>", language.text(i18n::XP_MOVE_NONE))
+    } else {
+        let options: String = moving.destinations.iter().map(|(id, label)| format!(r#"<option value="{}">{}</option>"#, escape(id), escape(label))).collect();
+        let folder = address(space, view.list(), view.sort(), &[]);
+        let number = view.page.map(|number| number.to_string()).unwrap_or_default();
+        let mut hidden = format!(r#"<input type="hidden" name="sel" value="n:{}">"#, escape(&edit.id));
+        if view.list() {
+            hidden.push_str(r#"<input type="hidden" name="v" value="liste">"#);
+        }
+        if view.sort() != "nom" {
+            hidden.push_str(&format!(r#"<input type="hidden" name="tri" value="{}">"#, escape(view.sort())));
+        }
+        if !view.q.trim().is_empty() {
+            hidden.push_str(&format!(r#"<input type="hidden" name="q" value="{}">"#, escape(view.q.trim())));
+        }
+        if !number.is_empty() {
+            hidden.push_str(&format!(r#"<input type="hidden" name="page" value="{}">"#, escape(&number)));
+        }
+        format!(
+            r#"<form method="get" action="{folder}">{hidden}<label>{to}<select name="aller">{options}</select></label><button type="submit">{next}</button></form>"#,
+            folder = escape(&folder),
+            hidden = hidden,
+            to = language.text(i18n::XP_MOVE_TO),
+            options = options,
+            next = language.text(i18n::XP_MOVE_NEXT),
+        )
+    };
+    let open = if error.is_empty() { "" } else { " open" };
+    format!(
+        r#"<details class="xp-move"{open}><summary>{title}</summary>{error}{body}</details>"#,
+        title = escape(&language.format(i18n::XP_MOVE_TITLE, &[("name", name)])),
+        error = error,
+        body = body,
     )
 }
 
@@ -720,7 +961,78 @@ pub(crate) async fn move_note(
     Redirect::to(&back).into_response()
 }
 
-fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch: &str, edit: Option<&Edit>, bin: &Bin, language: Language) -> String {
+#[derive(Deserialize)]
+pub(crate) struct MoveFolder {
+    #[serde(default)]
+    csrf: String,
+    id: String,
+    #[serde(default)]
+    vers: String,
+    /// Set by the way back offered after a move.
+    #[serde(default)]
+    retour: String,
+}
+
+/// Moves one note to another folder, after the warning of who will read it
+/// there; the note keeps its id, its text and its links.
+pub(crate) async fn move_folder(
+    AxumState(app): AxumState<App>,
+    headers: HeaderMap,
+    Path(space): Path<String>,
+    Query(view): Query<View>,
+    Form(asked): Form<MoveFolder>,
+) -> Response {
+    let language = Language::negotiate(&headers);
+    let refused = |status: StatusCode, why: &str| {
+        let title = language.text(i18n::XP_NOT_MOVED_AWAY);
+        let body = format!(
+            "<h1>{title}</h1><p>{}</p><p><a class=\"btn\" href=\"/app/explorer/{}\">{}</a></p>",
+            escape(why),
+            enc(&space),
+            language.text(i18n::EXPLORER)
+        );
+        let mut response = memory_page(language, title, &body);
+        *response.status_mut() = status;
+        response
+    };
+    if !csrf_ok(&headers, &asked.csrf) {
+        return refused(StatusCode::FORBIDDEN, language.text(i18n::XP_STALE));
+    }
+    let Some(account) = current_account(&app, &headers) else {
+        return Redirect::to("/").into_response();
+    };
+    let Some(store) = app.memory(&account) else { return unavailable() };
+    let Ok(state) = store.state() else { return unavailable() };
+    let tree = TreeData::build(&state, &account);
+    if !tree.all().contains(&space) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if asked.vers.is_empty() || asked.vers == space {
+        return refused(StatusCode::BAD_REQUEST, language.text(i18n::XP_MOVE_SAME));
+    }
+    if !tree.all().contains(&asked.vers) {
+        return refused(StatusCode::BAD_REQUEST, language.text(i18n::XP_MOVE_GONE));
+    }
+    if state.note(&account, &space, &asked.id).filter(|note| live_note(note)).is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    drop(store);
+    let auth = arcula_core::KeyAuth::local(&account);
+    let moved = crate::mcp::run_tool(&app, &auth, "move", serde_json::json!({ "ids": [asked.id], "to_space": asked.vers }));
+    if let Err(why) = moved {
+        return refused(StatusCode::CONFLICT, &why);
+    }
+    let number = view.page.map(|number| number.to_string()).unwrap_or_default();
+    let back = if asked.retour.is_empty() {
+        address(&space, view.list(), view.sort(), &[("q", &view.q), ("page", &number), ("fait", "deplace"), ("deplace", &asked.id), ("vers", &asked.vers)])
+    } else {
+        let chosen = format!("n:{}", asked.id);
+        address(&asked.vers, view.list(), view.sort(), &[("q", &view.q), ("page", &number), ("sel", &chosen), ("fait", "revenu"), ("vers", &asked.vers)])
+    };
+    Redirect::to(&back).into_response()
+}
+
+fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch: &str, edit: Option<&Edit>, bin: &Bin, moving: &MoveView, language: Language) -> String {
     let (list, sort) = (view.list(), view.sort());
     let needle = crate::dedup::fold(view.q.trim());
     if !needle.is_empty() {
@@ -760,6 +1072,14 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
             "<div class=\"xp-done\" role=\"status\"><span>{}</span>{}</div>",
             language.text(i18n::XP_TRASHED),
             trash_form(&trash_address(space, view), csrf, id, "restaurer", "secondary small", language.text(i18n::XP_RESTORE)),
+        ));
+    }
+    if let Some((id, target)) = &moving.just_moved {
+        let place = tree.label(target);
+        out.push_str(&format!(
+            "<div class=\"xp-done\" role=\"status\"><span>{}</span>{}</div>",
+            language.format(i18n::XP_MOVED, &[("place", &escape(place))]),
+            move_back_form(&format!("/app/explorer/{}/deplacer", enc(target)), &moving.csrf, id, space, tree.label(space), language),
         ));
     }
 
@@ -895,8 +1215,9 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
             escape(&item.href),
             language.text(i18n::XP_OPEN),
             edit.map(|edit| format!(
-                "{}{}",
+                "{}{}{}",
                 rename_block(edit, &item.name, language),
+                move_block(edit, &item.name, space, view, moving, language),
                 trash_form(&edit.trash, &edit.csrf, &edit.id, "jeter", "secondary small xp-to-trash", language.text(i18n::XP_TO_TRASH)),
             ))
             .unwrap_or_default(),
@@ -907,7 +1228,15 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
 }
 
 const CSS: &str = r#"
-  .xp-rename summary { cursor: pointer; padding: .5rem 0; }
+  .xp-rename summary, .xp-move summary { cursor: pointer; padding: .5rem 0; }
+  .xp-move form { display: grid; gap: .4rem; margin-top: .4rem; }
+  .xp-move select { width: 100%; box-sizing: border-box; min-height: 44px; }
+  .xp-move button { width: 100%; box-sizing: border-box; }
+  .xp-move-confirm { display: grid; gap: .35rem; padding: .7rem; margin-top: .5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .xp-move-confirm form { margin: .3rem 0 0; }
+  .xp-move-confirm .xp-cancel { display: block; text-align: center; padding: .5rem 0; }
+  .xp-move-error { color: var(--bad); }
+  .xp-move .hint, .xp-move-confirm .hint { color: var(--muted); font-size: .85rem; }
   .xp-rename input, .xp-rename button { width: 100%; box-sizing: border-box; margin-top: .5rem; }
   .xp-done { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
   .xp-done form { margin: 0; }

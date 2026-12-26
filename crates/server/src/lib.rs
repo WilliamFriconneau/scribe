@@ -392,6 +392,7 @@ pub fn router_with_app(app: App) -> Router {
         .route("/app/explorer/{space}/fichiers", get(explorer::files))
         .route("/app/explorer/{space}/renommer", post(explorer::rename))
         .route("/app/explorer/{space}/corbeille", get(explorer::trash).post(explorer::move_note))
+        .route("/app/explorer/{space}/deplacer", post(explorer::move_folder))
         .route("/app/explorer/{space}/carte", get(codemap::page))
         .route("/app/explorer/{space}/carte/donnees", get(codemap::data))
         .route("/app/explorer/{space}/carte/relier", post(codemap::link))
