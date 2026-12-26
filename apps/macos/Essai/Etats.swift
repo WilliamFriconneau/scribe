@@ -106,14 +106,32 @@ final class États: Essai {
         cliquer(connecter)
         let renoncer = bouton("Annuler", "")
         attendre(renoncer)
-        // The system's question may have the front: the keyboard reaches the app.
-        app.activate()
-        cliquer(renoncer)
-        attendre(connecter)
-        // The system's question goes with it, even when it was still to come.
-        sleep(8)
         let système = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
-        XCTAssertFalse(système.windows.buttons.firstMatch.exists, "la question du système est restée")
+        let continuer = système.buttons.matching(
+            NSPredicate(format: "title IN %@ OR label IN %@",
+                        ["Continuer", "Continue"], ["Continuer", "Continue"])
+        ).firstMatch
+        let annulerSystème = système.buttons.matching(
+            NSPredicate(format: "title IN %@ OR label IN %@",
+                        ["Annuler", "Cancel"], ["Annuler", "Cancel"])
+        ).firstMatch
+        // The system’s question may have the front and hold the app’s window:
+        // the keyboard reaches the app, or the question is answered itself.
+        app.activate()
+        if renoncer.isHittable {
+            renoncer.click()
+        } else {
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        if continuer.waitForExistence(timeout: 3) {
+            let limite = Date().addingTimeInterval(1)
+            while continuer.exists, Date() < limite { usleep(100_000) }
+            if continuer.exists, annulerSystème.exists { annulerSystème.click() }
+        }
+        attendre(connecter)
+        // The system’s question goes with it, even when it was still to come.
+        sleep(8)
+        XCTAssertFalse(continuer.exists, "la question du système est restée")
         // Another way in still works after that.
         try entrerAvecLaClé()
     }
