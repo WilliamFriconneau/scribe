@@ -149,39 +149,6 @@ class Essai: XCTestCase {
         "Don’t Allow", "Don't Allow", "Ne pas autoriser", "Refuser",
     ]
 
-    /// System processes that may carry a permission question: the alert
-    /// service, the notification centre, the privacy daemon, the security
-    /// agents and the panels that host system questions.
-    private static let processusDesDemandes = [
-        "usernotification", "notification", "tcc", "security", "coreservices",
-        "systemui", "controlcenter", "windowmanager", "loginwindow", "prompt",
-        "permission", "autorisation", "privacy", "consent", "confidentialite",
-        "universalaccess",
-    ]
-
-    /// The running applications whose name or bundle looks like a system
-    /// question host, once each.
-    private func applicationsDesDemandes() -> [XCUIApplication] {
-        var vus = Set<pid_t>()
-        var applications: [XCUIApplication] = []
-        for running in NSWorkspace.shared.runningApplications {
-            let noms = [
-                running.localizedName,
-                running.bundleIdentifier,
-                running.executableURL?.lastPathComponent,
-                running.bundleURL?.lastPathComponent,
-            ].compactMap { $0?.lowercased() }
-            guard noms.contains(where: { nom in
-                Self.processusDesDemandes.contains(where: { nom.contains($0) })
-            }) else { continue }
-            guard vus.insert(running.processIdentifier).inserted else { continue }
-            if let paquet = running.bundleIdentifier {
-                applications.append(XCUIApplication(bundleIdentifier: paquet))
-            }
-        }
-        return applications
-    }
-
     /// Every window on screen with its owner, to name the process that
     /// shows a question the trial did not recognise.
     private func journaliserLesFenetres() {
@@ -208,24 +175,22 @@ class Essai: XCTestCase {
 
     /// macOS may ask for the microphone while the app only reads back its
     /// own recordings, and the question covers the app. It is refused, never
-    /// granted: the trials use a pretend microphone. The question can be
-    /// hosted by several system processes; each is asked, refusal only.
+    /// granted: the trials use a pretend microphone. The question can come
+    /// from the system process, or as an alert of the app itself.
     @discardableResult
     func refuserLeMicro() -> Bool {
-        for système in applicationsDesDemandes() {
-            for libellé in Self.refusDeLaDemande {
-                let question = système.buttons[libellé]
-                if question.exists,
-                   question.elementType == .button,
-                   Self.refusDeLaDemande.contains(question.label) {
-                    question.click()
-                    return true
-                }
-            }
+        let système = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
+        let question = système.buttons.matching(
+            NSPredicate(format: "label IN %@ OR title IN %@",
+                        Self.refusDeLaDemande, Self.refusDeLaDemande)
+        ).firstMatch
+        if question.waitForExistence(timeout: 2), question.isHittable {
+            question.click()
+            return true
         }
         for libellé in Self.refusDeLaDemande {
             let dansApplication = app.alerts.buttons[libellé]
-            if dansApplication.exists {
+            if dansApplication.exists, dansApplication.isHittable {
                 dansApplication.click()
                 return true
             }
