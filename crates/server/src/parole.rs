@@ -39,9 +39,9 @@ fn summary(name: &str, health_key: bool) -> Option<&'static str> {
         "list" => "List/browse notes in one space (+sub-spaces) or all, newest first (space/tag/recent without search words -> list, not recall); word search: recall. Filters: pinned, tags (all default|any), since, until, status. Default 30, limit 200, cursor. Long: excerpt+truncated; full true all.",
         "recall" => "Word search of person's notes. FIRST for questions about them/theirs (my car, our trip, decisions), even without naming Scribe; not general knowledge, save/update, or listing/browsing notes (space/tag/recent -> list). All words must match. Filters: space, tags (all|any), since/until, pinned. Default 10, limit 200, cursor. Hit: short excerpt+snippet if cut; full true: full texts.",
         "read" => "Read one full note by id or @alias.",
-        "remember" => "Remember/store ONE note/fact: line1=title, right space. recall first; update via supersede, never new note. Outcomes: created; duplicate (no write, existing_id, no retry); similar (written, matches; restates one -> supersede+retire new); replayed. force duplicates; origin [app,id] safe retry; also_in copies. Rules (start,regles_lire): row same call; refusal shows example. warnings: look-alike tag, personal data (rewrite/allow_personal).",
-        "remember_many" => "Several notes in one space, one fact each. Outcome per note like remember; duplicate does not stop others.",
-        "supersede" => "Replace/update active note with new whole text. Old stays history; pin/tags follow unless given. reason required. expected_version mismatch -> conflict + current; merge, retry.",
+        "remember" => "Remember/store ONE note/fact: line1=title, right space. recall first; update via supersede, never new note. Outcomes: created; duplicate (no write, existing_id, no retry); similar (written, matches; restates one -> supersede+retire new); replayed. force duplicates; origin [app,id] safe retry; also_in copies. Rules (start,regles_lire): row same call; refusal shows example. warnings: look-alike tag, personal data (rewrite/allow_personal). Write telegraphic: reader = LLM; no articles, filler. Keep exact: numbers, dates, names, paths, ids, negations, quotes. Text meant for a person (mail, public page, own words): whole.",
+        "remember_many" => "Several notes in one space, one fact each. Outcome per note like remember; duplicate does not stop others. Write telegraphic: reader = LLM; no articles, filler. Keep exact: numbers, dates, names, paths, ids, negations, quotes. Text meant for a person (mail, public page, own words): whole.",
+        "supersede" => "Replace/update active note with new whole text. Old stays history; pin/tags follow unless given. reason required. expected_version mismatch -> conflict + current; merge, retry. Write telegraphic: reader = LLM; no articles, filler. Keep exact: numbers, dates, names, paths, ids, negations, quotes. Text meant for a person (mail, public page, own words): whole.",
         "retire" => "Retire wrong/outdated note + reason. Leaves list/recall, stays history; restore brings back. Correct: supersede.",
         "restore" => "Bring back a retired note, active again.",
         "pin" => "Pin note at conversation start; pinned false unpins. Pin only always-needed facts.",
@@ -161,6 +161,32 @@ pub(crate) fn tools(tools: &mut [Value], health_key: bool) {
                         object.insert("description".into(), json!(text));
                     }
                 }
+            }
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn telegraphic_style_is_announced_for_the_three_writing_tools_only() {
+        let names = ["remember", "remember_many", "supersede", "daily_append"];
+        let mut defs: Vec<Value> = names
+            .iter()
+            .map(|name| json!({"name": name, "description": "old", "inputSchema": {"type": "object", "properties": {}}}))
+            .collect();
+        tools(&mut defs, false);
+        let rule = "Write telegraphic: reader = LLM; no articles, filler. Keep exact: numbers, dates, names, paths, ids, negations, quotes. Text meant for a person (mail, public page, own words): whole.";
+        for tool in &defs {
+            let name = tool["name"].as_str().unwrap();
+            let text = tool["description"].as_str().unwrap();
+            if name == "daily_append" {
+                assert!(!text.contains("Write telegraphic"), "daily_append keeps the person's text: {text}");
+            } else {
+                assert!(text.contains(rule), "{name}: {text}");
             }
         }
     }

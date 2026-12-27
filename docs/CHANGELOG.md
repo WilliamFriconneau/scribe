@@ -6,6 +6,8 @@ recopier.
 
 ## 0.1.92
 
+- Les outils `remember`, `remember_many` et `supersede` demandent aux assistants un texte télégraphique, sans articles ni remplissage, en gardant exacts chiffres, dates, noms, chemins, identifiants et négations ; le texte destiné à une personne reste entier.
+- Explorateur : une pièce 3MF imprimée en noir garde un relief et des arêtes lisibles à l’aperçu, sans changer sa couleur ni les autres teintes.
 - Les descriptions d'outils, l'aide, les guides et les consignes de départ sont plus courts, en style télégraphique ; les schémas ne répètent plus les descriptions de paramètres évidentes.
 - Les messages de refus et d'avertissement sont plus courts.
 - Les réponses des outils omettent les champs vides, sauf les repères utiles (fin de page, espace par défaut, note produite, tâche absente) ; le texte des notes n'est jamais modifié.

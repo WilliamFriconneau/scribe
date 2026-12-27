@@ -594,6 +594,7 @@ async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
     assert!(body.contains(&format!("data-stl=\"/app/files/bench/telecharger?fichier={id}\"")), "{body}");
     assert_eq!(body.matches("data-stl=").count(), 1, "{body}");
     assert!(body.contains("parse3mf") && body.contains("DecompressionStream") && body.contains("p:path"), "the 3MF reader is served: {body}");
+    assert!(body.contains("teinteAffichage") && body.contains("PLANCHER_CLARTE"), "dark 3MF colours keep visible shading: {body}");
     assert!(body.contains("model_settings.config") && body.contains("project_settings.config"), "the Bambu colours are read: {body}");
     assert!(body.contains("data-state=\"heavy\"") && body.contains("Fichier trop lourd pour l’aperçu."), "the too-heavy sentence is served: {body}");
     assert!(body.contains("Le fichier semble abîmé ou incomplet."), "the refusal sentence is served: {body}");

@@ -192,6 +192,22 @@
     if (!found) return défaut;
     return [1, 3, 5].map((at) => parseInt(found[1].slice(at - 1, at + 1), 16) / 255);
   };
+  // Affichage seulement : un filament noir garde sa teinte mais un plancher de
+  // clarté pour que l'ombrage et les arêtes restent visibles. Les autres couleurs
+  // passent sans changement.
+  const PLANCHER_CLARTE = 0.18;
+  const teinteAffichage = (rgb) => {
+    const max = Math.max(...rgb), min = Math.min(...rgb);
+    if ((max + min) / 2 >= PLANCHER_CLARTE) return rgb;
+    if (max === min) return [PLANCHER_CLARTE, PLANCHER_CLARTE, PLANCHER_CLARTE];
+    const d = max - min, l = PLANCHER_CLARTE, s = d / (max + min);
+    let h = max === rgb[0] ? ((rgb[1] - rgb[2]) / d) % 6 : max === rgb[1] ? (rgb[2] - rgb[0]) / d + 2 : (rgb[0] - rgb[1]) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return [r + m, g + m, b + m];
+  };
   const transformer = (m, x, y, z) => [
     x * m[0] + y * m[3] + z * m[6] + m[9],
     x * m[1] + y * m[4] + z * m[7] + m[10],
@@ -467,6 +483,7 @@
     if (!sortie.taille || sortie.taille % 9) throw new Error("no triangles");
     const points = sortie.points.slice(0, sortie.taille);
     const tints = sortie.tints.slice(0, sortie.taille);
+    for (let i = 0; i < tints.length; i += 3) tints.set(teinteAffichage([tints[i], tints[i + 1], tints[i + 2]]), i);
     const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < points.length; i++) {
       if (!Number.isFinite(points[i])) throw new Error("bad number");
