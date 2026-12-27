@@ -110,7 +110,8 @@ fn open_with(path: &Path, key: Option<&str>) -> rusqlite::Result<Connection> {
     conn.busy_timeout(Duration::from_secs(5))?;
     conn.execute_batch(
         "PRAGMA secure_delete = ON;
-         CREATE TABLE IF NOT EXISTS thumbs (source TEXT PRIMARY KEY, webp BLOB, created_at INTEGER NOT NULL);",
+         CREATE TABLE IF NOT EXISTS thumbs (source TEXT PRIMARY KEY, webp BLOB, created_at INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS texts (source TEXT PRIMARY KEY, plain TEXT NOT NULL, created_at INTEGER NOT NULL);",
     )?;
     Ok(conn)
 }
@@ -151,20 +152,181 @@ pub fn prune(app: &App, account: &str, state: &State) {
     if !account_dir(app, account).join("derive.db").exists() {
         return;
     }
+    let files = home_files(state, account);
+    let live_source: BTreeSet<&str> = files.iter().map(|f| source(f)).collect();
+    let live_sha: BTreeSet<&str> = files.iter().map(|f| f.sha256.as_str()).collect();
     with_db(app, account, |conn| {
-        let stored: Vec<String> = conn
+        let thumbs: Vec<String> = conn
             .prepare("SELECT source FROM thumbs")?
             .query_map([], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        if stored.is_empty() {
-            return Ok(());
-        }
-        let live: BTreeSet<&str> = home_files(state, account).into_iter().map(source).collect();
-        for gone in stored.iter().filter(|s| !live.contains(s.as_str())) {
+        for gone in thumbs.iter().filter(|s| !live_source.contains(s.as_str())) {
             conn.execute("DELETE FROM thumbs WHERE source = ?1", [gone])?;
+        }
+        let texts: Vec<String> = conn
+            .prepare("SELECT source FROM texts")?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for gone in texts.iter().filter(|s| !live_sha.contains(s.as_str())) {
+            conn.execute("DELETE FROM texts WHERE source = ?1", [gone])?;
         }
         Ok(())
     });
+}
+
+/// A file found by its name or by the plain text extracted from its content.
+#[derive(Clone, Debug)]
+pub(crate) struct FileHit {
+    pub id: String,
+    pub name: String,
+    pub space: String,
+    pub excerpt: String,
+    pub at: i64,
+}
+
+const MAX_TEXT_SOURCE: u64 = 2_000_000;
+const MAX_TEXT_CHARS: usize = 200_000;
+
+fn text_extension(name: &str) -> Option<String> {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_uppercase())?;
+    ["HTML", "HTM", "JSON", "TXT", "MD", "CSV"].contains(&ext.as_str()).then_some(ext)
+}
+
+fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn decode_entities(text: &str) -> String {
+    text.replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&amp;", "&")
+}
+
+fn strip_html(input: &str) -> String {
+    let lower = input.to_ascii_lowercase();
+    let mut out = String::new();
+    let mut i = 0;
+    while let Some(offset) = input[i..].find('<') {
+        let a = i + offset;
+        out.push_str(&input[i..a]);
+        if input[a..].starts_with("<!--") {
+            i = input[a + 4..].find("-->").map_or(input.len(), |end| a + 4 + end + 3);
+            continue;
+        }
+        let Some(end) = input[a..].find('>') else { i = input.len(); break };
+        let tag = &lower[a + 1..a + end];
+        let name = tag.trim_start_matches('/').split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
+        i = a + end + 1;
+        if !tag.starts_with('/') && (name == "script" || name == "style") {
+            let close = format!("</{name}");
+            if let Some(at) = lower[i..].find(&close) {
+                i = lower[i + at..].find('>').map_or(input.len(), |rel| i + at + rel + 1);
+            } else {
+                i = input.len();
+            }
+        }
+    }
+    out.push_str(&input[i..]);
+    collapse(&decode_entities(&out))
+}
+
+fn collect_json(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(s) => out.push(s.clone()),
+        serde_json::Value::Number(n) => out.push(n.to_string()),
+        serde_json::Value::Bool(b) => out.push(b.to_string()),
+        serde_json::Value::Array(items) => items.iter().for_each(|v| collect_json(v, out)),
+        serde_json::Value::Object(map) => map.values().for_each(|v| collect_json(v, out)),
+        serde_json::Value::Null => {}
+    }
+}
+
+fn plain_text(bytes: &[u8], extension: &str) -> Option<String> {
+    let raw = String::from_utf8_lossy(bytes);
+    let text = match extension {
+        "HTML" | "HTM" => strip_html(&raw),
+        "JSON" => {
+            let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+            let mut parts = Vec::new();
+            collect_json(&value, &mut parts);
+            collapse(&parts.join(" "))
+        }
+        _ => collapse(&raw),
+    };
+    Some(text.chars().take(MAX_TEXT_CHARS).collect())
+}
+
+fn excerpt(plain: &str, needle: &str) -> String {
+    let low = plain.to_lowercase();
+    let Some(found) = low.find(needle) else {
+        return plain.chars().take(160).collect();
+    };
+    let mut start = found.saturating_sub(80);
+    while start > 0 && !plain.is_char_boundary(start) { start -= 1; }
+    let end = plain.len().min(found + needle.len() + 80);
+    let mut end = end;
+    while end < plain.len() && !plain.is_char_boundary(end) { end += 1; }
+    let mut text = plain[start..end].to_string();
+    if start > 0 { text.insert(0, '…'); }
+    if end < plain.len() { text.push('…'); }
+    text
+}
+
+/// Files matching by name or by extracted text; extraction is cached in `derive.db`.
+pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str) -> Vec<FileHit> {
+    let needle = needle.trim().to_lowercase();
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let files: Vec<FileRecord> = home_files(state, account)
+        .into_iter()
+        .filter(|f| f.size <= MAX_TEXT_SOURCE && text_extension(&f.name).is_some())
+        .cloned()
+        .collect();
+    if files.is_empty() {
+        return Vec::new();
+    }
+    let known: BTreeSet<String> = with_db(app, account, |conn| {
+        conn.prepare("SELECT source FROM texts")?.query_map([], |row| row.get(0))?.collect()
+    })
+    .unwrap_or_default();
+    for file in &files {
+        if known.contains(&file.sha256) {
+            continue;
+        }
+        let Some(extension) = text_extension(&file.name) else { continue };
+        let Ok(bytes) = crate::files::read_blob(app, account, &file.sha256) else { continue };
+        let Some(plain) = plain_text(&bytes, &extension) else { continue };
+        let _ = with_db(app, account, |conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO texts (source, plain, created_at) VALUES (?1, ?2, ?3)",
+                rusqlite::params![file.sha256, plain, arcula_core::now()],
+            )
+        });
+    }
+    let stored: HashMap<String, String> = with_db(app, account, |conn| {
+        conn.prepare("SELECT source, plain FROM texts")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+    })
+    .unwrap_or_default();
+    let mut hits: Vec<FileHit> = Vec::new();
+    for file in files {
+        let named = file.name.to_lowercase().contains(&needle);
+        let plain = stored.get(&file.sha256);
+        let in_text = plain.is_some_and(|text| text.to_lowercase().contains(&needle));
+        if named || in_text {
+            let piece = plain.map_or_else(|| file.name.clone(), |text| excerpt(text, &needle));
+            hits.push(FileHit { id: file.id, name: file.name, space: file.space, excerpt: piece, at: file.created_at });
+        }
+    }
+    hits.sort_by_key(|hit| std::cmp::Reverse((hit.at, hit.id.clone())));
+    hits.truncate(50);
+    hits
 }
 
 /// Turns this process into a confined one and runs `tool`. Arguments: the only writable

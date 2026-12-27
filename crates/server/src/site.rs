@@ -5359,6 +5359,11 @@ pub async fn search_page(
         }
     }
     hits.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    let file_hits = if needle.is_empty() {
+        Vec::new()
+    } else {
+        crate::derive::search_files(&app, &account, &state, &needle)
+    };
     let mut content = format!("<h1>{}</h1>", language.text(i18n::SEARCH));
     if needle.is_empty() {
         content.push_str(&format!(
@@ -5366,7 +5371,7 @@ pub async fn search_page(
             language.text(i18n::SEARCH_EMPTY)
         ));
     } else {
-        let total = hits.len();
+        let total = hits.len() + file_hits.len();
         let noun = match (language, total) {
             (Language::French, 0) | (_, 1) => i18n::RESULT,
             _ => i18n::RESULTS,
@@ -5377,13 +5382,28 @@ pub async fn search_page(
             &[("count", &count), ("query", &escape(query.q.trim()))],
         );
         content.push_str(&format!("<p class=\"muted meta search-summary\">{}</p>", line));
-        if hits.is_empty() {
+        if hits.is_empty() && file_hits.is_empty() {
             content.push_str(&format!(
                 "<div class=\"empty\">{}</div>",
                 language.text(i18n::SEARCH_NO_MATCH)
             ));
         } else {
             content.push_str("<ul class=\"notes\">");
+            for file in &file_hits {
+                let href = format!(
+                    "/app/files/{}?fichier={}",
+                    crate::ui::enc(&file.space),
+                    crate::ui::enc(&file.id)
+                );
+                content.push_str(&format!(
+                    "<li><a href=\"{}\">{}</a><span class=\"excerpt\">{} · {}</span><span class=\"excerpt\">{}</span></li>",
+                    escape(&href),
+                    escape(&file.name),
+                    escape(tree.label(&file.space)),
+                    when(file.at, language),
+                    escape(&file.excerpt)
+                ));
+            }
             for note in hits.iter().take(200) {
                 content.push_str(&format!(
                     "<li>{}<span class=\"excerpt\">{} · {}</span><span class=\"excerpt\">{}</span></li>",
@@ -5394,7 +5414,7 @@ pub async fn search_page(
                 ));
             }
             content.push_str("</ul>");
-            if hits.len() > 200 {
+            if total > 200 {
                 content.push_str(&format!(
                     "<p class=\"muted\">{}</p>",
                     language.text(i18n::SEARCH_LIMIT)

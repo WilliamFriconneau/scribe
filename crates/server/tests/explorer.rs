@@ -95,6 +95,13 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert!(found.contains("class=\"xp-rows\""));
     let (_, sorted) = page(&app, &alice, "/app/explorer/chalet?tri=taille").await;
     assert_eq!(names(&sorted)[0], "Potager");
+    let code_html = base64::engine::general_purpose::STANDARD.encode("<div class=\"secret\"><p>Secret du cellier</p></div><script>var mot = brique;</script>");
+    ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "recette.html", "mime": "text/html", "base64": code_html })).await;
+    let (_, searched) = page(&app, &alice, "/app/search?q=cellier").await;
+    assert!(searched.contains("recette.html") && searched.contains("Secret du cellier"), "{searched}");
+    assert!(!searched.contains("var mot") && !searched.contains("class=\"secret\""), "{searched}");
+    let (_, script) = page(&app, &alice, "/app/search?q=brique").await;
+    assert!(!script.contains("recette.html"), "le texte des balises script ne doit pas être trouvé: {script}");
     let id = file["id"].as_str().or_else(|| file["ids"][0].as_str()).unwrap_or_else(|| panic!("{file}"));
     let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?sel=f:{id}")).await;
     assert!(shown.contains("class=\"xp-panel\""), "{shown}");
