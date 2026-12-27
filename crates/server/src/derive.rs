@@ -282,15 +282,35 @@ fn plain_text(bytes: &[u8], extension: &str) -> Option<String> {
 }
 
 fn excerpt(plain: &str, needle: &str) -> String {
-    let low = plain.to_lowercase();
-    let Some(found) = low.find(needle) else {
+    let mut folded = String::new();
+    let mut places: Vec<(usize, usize)> = Vec::new();
+    for (position, character) in plain.char_indices() {
+        for kept in crate::dedup::fold(&character.to_string()).chars() {
+            folded.push(kept);
+            places.push((position, character.len_utf8()));
+        }
+    }
+    let Some(found) = folded.find(needle) else {
         return plain.chars().take(160).collect();
     };
-    let mut start = found.saturating_sub(80);
-    while start > 0 && !plain.is_char_boundary(start) { start -= 1; }
-    let end = plain.len().min(found + needle.len() + 80);
-    let mut end = end;
-    while end < plain.len() && !plain.is_char_boundary(end) { end += 1; }
+    let first = folded[..found].chars().count();
+    let last = folded[..found + needle.len()].chars().count().saturating_sub(1);
+    let (start_orig, end_orig) = match (places.get(first), places.get(last)) {
+        (Some((start, _)), Some((end, size))) => (*start, end + size),
+        _ => return plain.chars().take(160).collect(),
+    };
+    let mut start = start_orig;
+    for _ in 0..80 {
+        if start == 0 { break; }
+        start -= 1;
+        while start > 0 && !plain.is_char_boundary(start) { start -= 1; }
+    }
+    let mut end = end_orig;
+    for _ in 0..80 {
+        if end >= plain.len() { break; }
+        end += 1;
+        while end < plain.len() && !plain.is_char_boundary(end) { end += 1; }
+    }
     let mut text = plain[start..end].to_string();
     if start > 0 { text.insert(0, '…'); }
     if end < plain.len() { text.push('…'); }
