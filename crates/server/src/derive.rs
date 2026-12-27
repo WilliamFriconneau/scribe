@@ -301,7 +301,7 @@ pub(crate) fn file_text(app: &App, account: &str, file: &FileRecord) -> String {
 
 /// Files matching by name or by extracted text; extraction is cached in `derive.db`.
 pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str) -> Vec<FileHit> {
-    let needle = needle.trim().to_lowercase();
+    let needle = crate::dedup::fold(needle.trim());
     if needle.is_empty() {
         return Vec::new();
     }
@@ -339,9 +339,9 @@ pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str
     .unwrap_or_default();
     let mut hits: Vec<FileHit> = Vec::new();
     for file in files {
-        let named = file.name.to_lowercase().contains(&needle);
+        let named = crate::dedup::fold(&file.name).contains(&needle);
         let plain = stored.get(&file.sha256);
-        let in_text = plain.is_some_and(|text| text.to_lowercase().contains(&needle));
+        let in_text = plain.is_some_and(|text| crate::dedup::fold(text).contains(&needle));
         if named || in_text {
             let piece = plain.map_or_else(|| file.name.clone(), |text| excerpt(text, &needle));
             hits.push(FileHit { id: file.id, name: file.name, space: file.space, excerpt: piece, at: file.created_at });

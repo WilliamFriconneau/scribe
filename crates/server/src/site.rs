@@ -5345,14 +5345,14 @@ pub async fn search_page(
     };
     let tree = crate::ui::TreeData::build(&state, &account);
     let language = Language::negotiate(&headers);
-    let needle = query.q.trim().to_lowercase();
+    let needle = crate::dedup::fold(query.q.trim());
     let mut hits: Vec<&arcula_core::Note> = Vec::new();
     if !needle.is_empty() {
         for note in state.notes.values() {
             if note.account != account || !is_live(note) {
                 continue;
             }
-            let haystack = format!("{} {} {}", note.title, note.body, note.tags.join(" ")).to_lowercase();
+            let haystack = crate::dedup::fold(&format!("{} {} {}", note.title, note.body, note.tags.join(" ")));
             if haystack.contains(&needle) {
                 hits.push(note);
             }
@@ -5362,7 +5362,7 @@ pub async fn search_page(
     let file_hits = if needle.is_empty() {
         Vec::new()
     } else {
-        crate::derive::search_files(&app, &account, &state, &needle)
+        crate::derive::search_files(&app, &account, &state, query.q.trim())
     };
     let mut content = format!("<h1>{}</h1>", language.text(i18n::SEARCH));
     if needle.is_empty() {

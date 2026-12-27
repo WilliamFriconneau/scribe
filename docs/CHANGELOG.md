@@ -6,7 +6,7 @@ recopier.
 
 ## Prochaine version
 
-- La recherche trouve aussi les fichiers par leur nom et par le texte lu dans un rapport HTML, un JSON ou un fichier texte, sur la page de recherche comme dans l’Explorateur, sans jamais montrer les balises ni le code.
+- La recherche trouve aussi les fichiers par leur nom et par le texte lu dans un rapport HTML, un JSON ou un fichier texte, sur la page de recherche comme dans l’Explorateur, sans tenir compte des accents ni des majuscules et sans jamais montrer les balises ni le code.
 
 ## 0.1.93
 
