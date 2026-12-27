@@ -384,7 +384,9 @@ const FILE_CSS: &str = r#"<style>
   .fx-3d progress::-moz-progress-bar { background: var(--accent); }
   .fx-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .6rem; border-top: 1px solid var(--line); }
   .fx-tools button { min-width: 44px; min-height: 44px; margin: 0; }
-  .fx-tools .fx-measure { color: var(--ink); font-size: .875rem; font-weight: 600; }
+  .fx-tools .fx-measure, .fx-tools .fx-distance { color: var(--ink); font-size: .875rem; font-weight: 600; }
+  .fx-measuring canvas { cursor: crosshair; }
+  .fx-tools button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   .fx-tools .fx-hint { margin-left: auto; color: var(--muted); font-size: .875rem; }
   .fx-cut { display: flex; align-items: center; gap: .4rem; color: var(--ink); font-size: .875rem; }
   .fx-cut input { width: 8rem; min-height: 44px; margin: 0; padding: 0; accent-color: var(--accent); }
@@ -488,7 +490,7 @@ fn stl_view(source: &str, size: u64, language: Language) -> String {
             "<div data-state=\"network\" role=\"alert\" hidden><p><strong>{cannot}</strong></p><p>{lost}</p><button type=\"button\" class=\"secondary\" data-again>{again}</button></div>",
             "<div data-state=\"webgl\" role=\"alert\" hidden><p><strong>{cannot}</strong></p><p>{nowebgl}</p></div>",
             "<canvas tabindex=\"0\" role=\"img\" aria-label=\"{label}\" hidden></canvas>",
-            "<div class=\"fx-tools\" hidden><button type=\"button\" class=\"secondary\" data-act=\"-\" aria-label=\"{out}\">−</button><button type=\"button\" class=\"secondary\" data-act=\"+\" aria-label=\"{closer}\">+</button><button type=\"button\" class=\"secondary\" data-act=\"reset\">{reset}</button><button type=\"button\" class=\"secondary\" data-full=\"{full}\" data-leave=\"{leave}\">{full}</button><label class=\"fx-cut\"><span>{cut}</span><input type=\"range\" min=\"-1\" max=\"1\" step=\"0.01\" value=\"1\" aria-label=\"{cut}\"></label><output class=\"fx-measure\" data-measure=\"{dimensions}\" data-order=\"{order}\" hidden></output><span class=\"fx-hint\">{drag}</span></div>",
+            "<div class=\"fx-tools\" hidden><button type=\"button\" class=\"secondary\" data-act=\"-\" aria-label=\"{out}\">−</button><button type=\"button\" class=\"secondary\" data-act=\"+\" aria-label=\"{closer}\">+</button><button type=\"button\" class=\"secondary\" data-act=\"measure\" aria-pressed=\"false\">{measure}</button><button type=\"button\" class=\"secondary\" data-act=\"reset\">{reset}</button><button type=\"button\" class=\"secondary\" data-full=\"{full}\" data-leave=\"{leave}\">{full}</button><output class=\"fx-distance\" data-distance=\"{distance}\" data-hint=\"{hint}\" data-first=\"{first}\" hidden></output><label class=\"fx-cut\"><span>{cut}</span><input type=\"range\" min=\"-1\" max=\"1\" step=\"0.01\" value=\"1\" aria-label=\"{cut}\"></label><output class=\"fx-measure\" data-measure=\"{dimensions}\" data-order=\"{order}\" hidden></output><span class=\"fx-hint\">{drag}</span></div>",
             "<noscript><p>{noscript}</p></noscript></div>",
         ),
         source = source,
@@ -511,6 +513,10 @@ fn stl_view(source: &str, size: u64, language: Language) -> String {
         out = say("Éloigner", "Zoom out"),
         closer = say("Rapprocher", "Zoom in"),
         cut = say("Coupe", "Cut"),
+        measure = say("Mesurer", "Measure"),
+        distance = say("Distance : {value}", "Distance: {value}"),
+        hint = say("Cliquez deux points sur la pièce.", "Click two points on the part."),
+        first = say("Premier point choisi. Cliquez le second.", "First point chosen. Click the second."),
         dimensions = say("Dimensions : {value}", "Dimensions: {value}"),
         order = say("Largeur × profondeur × hauteur", "Width × depth × height"),
         reset = say("Recentrer", "Reset view"),

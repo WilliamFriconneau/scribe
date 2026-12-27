@@ -175,6 +175,7 @@ async fn an_stl_part_opens_in_a_viewer_served_by_scribe_and_stays_intact() {
     assert!(body.contains("Télécharger") && !body.contains("Pas d’aperçu pour ce type"), "{body}");
     assert!(body.contains("class=\"fx-measure\"") && body.contains("data-measure=\"Dimensions"), "the dimensions line is served: {body}");
     assert!(body.contains("class=\"fx-cut\"") && body.contains(">Coupe</span>"), "the cut control is served: {body}");
+    assert!(body.contains("class=\"fx-distance\"") && body.contains("data-act=\"measure\"") && body.contains(">Mesurer</button>"), "the two-point measure control is served: {body}");
     let (status, got) = page(&app, &alice, &format!("/app/files/bench/telecharger?fichier={id}")).await;
     assert_eq!((status, got.as_str()), (StatusCode::OK, part), "the original is unchanged");
 }

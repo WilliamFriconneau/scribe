@@ -52,7 +52,7 @@
       const length = Math.hypot(x, y, z) || 1;
       for (let corner = 0; corner < 9; corner += 3) normals.set([x / length, y / length, z / length], i + corner);
     }
-    return { points, normals, size };
+    return { points, normals, size, radius };
   };
 
   const show = (mesh) => {
@@ -123,6 +123,65 @@
     home();
     if (!setup()) return state("webgl");
     const measure = tools.querySelector(".fx-measure");
+    const distance = tools.querySelector(".fx-distance");
+    const measureButton = tools.querySelector('[data-act="measure"]');
+    let measuring = false;
+    const picked = [];
+    const showDistance = (text) => {
+      if (!distance) return;
+      distance.textContent = text || "";
+      distance.hidden = !text;
+    };
+    const stopMeasuring = () => {
+      measuring = false;
+      picked.length = 0;
+      root.classList.remove("fx-measuring");
+      if (measureButton) measureButton.setAttribute("aria-pressed", "false");
+    };
+    const pick = (event) => {
+      const rect = canvas.getBoundingClientRect();
+      const width = canvas.clientWidth, height = canvas.clientHeight;
+      if (!width || !height || !rect.width || !rect.height) return null;
+      const ndcX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = 1 - ((event.clientY - rect.top) / rect.height) * 2;
+      const side = Math.min(width, height) * 0.92;
+      const sx = ndcX / ((side / width) * zoom);
+      const sy = ndcY / ((side / height) * zoom);
+      const c = Math.cos(turn), s = Math.sin(turn), cl = Math.cos(lean), sl = Math.sin(lean);
+      const origin = [c * sx + s * sl * sy, -s * sx + c * sl * sy, cl * sy];
+      const dir = [-s * cl, -c * cl, sl];
+      const points = mesh.points;
+      let best = -Infinity, hit = null;
+      for (let i = 0; i < points.length; i += 9) {
+        const ax = points[i], ay = points[i + 1], az = points[i + 2];
+        const e1x = points[i + 3] - ax, e1y = points[i + 4] - ay, e1z = points[i + 5] - az;
+        const e2x = points[i + 6] - ax, e2y = points[i + 7] - ay, e2z = points[i + 8] - az;
+        const hx = dir[1] * e2z - dir[2] * e2y, hy = dir[2] * e2x - dir[0] * e2z, hz = dir[0] * e2y - dir[1] * e2x;
+        const a = e1x * hx + e1y * hy + e1z * hz;
+        if (Math.abs(a) < 1e-9) continue;
+        const f = 1 / a;
+        const px = origin[0] - ax, py = origin[1] - ay, pz = origin[2] - az;
+        const u = f * (px * hx + py * hy + pz * hz);
+        if (u < 0 || u > 1) continue;
+        const qx = py * e1z - pz * e1y, qy = pz * e1x - px * e1z, qz = px * e1y - py * e1x;
+        const v = f * (dir[0] * qx + dir[1] * qy + dir[2] * qz);
+        if (v < 0 || u + v > 1) continue;
+        const t = f * (e2x * qx + e2y * qy + e2z * qz);
+        if (origin[2] + dir[2] * t > cut) continue;
+        if (t > best) { best = t; hit = [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t]; }
+      }
+      return hit;
+    };
+    const handlePick = (event) => {
+      const hit = pick(event);
+      if (!hit || !distance) return;
+      picked.push(hit);
+      if (picked.length === 1) { showDistance(distance.dataset.first); return; }
+      const [a, b] = picked;
+      const mm = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * (mesh.radius || 1);
+      showDistance(distance.dataset.distance.replace("{value}", String(Math.round(mm * 100) / 100) + " mm"));
+      stopMeasuring();
+    };
     if (measure && mesh.size && mesh.size.every(Number.isFinite)) {
       const numbers = mesh.size.map((value) => String(Math.round(value * 100) / 100));
       measure.textContent = measure.dataset.measure.replace("{value}", numbers.join(" × ") + " mm");
@@ -138,6 +197,7 @@
       return Math.hypot(a.x - b.x, a.y - b.y);
     };
     canvas.addEventListener("pointerdown", (event) => {
+      if (measuring) { event.preventDefault(); handlePick(event); return; }
       canvas.setPointerCapture(event.pointerId);
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     });
@@ -155,10 +215,17 @@
       move(0, 0, event.deltaY < 0 ? 1.1 : 1 / 1.1);
     }, { passive: false });
     const actions = {
+      measure: () => {
+        measuring = !measuring;
+        picked.length = 0;
+        root.classList.toggle("fx-measuring", measuring);
+        if (measureButton) measureButton.setAttribute("aria-pressed", measuring ? "true" : "false");
+        showDistance(measuring && distance ? distance.dataset.hint : "");
+      },
       ArrowLeft: () => move(-0.2, 0, 1), ArrowRight: () => move(0.2, 0, 1),
       ArrowUp: () => move(0, -0.2, 1), ArrowDown: () => move(0, 0.2, 1),
       "+": () => move(0, 0, 1.25), "-": () => move(0, 0, 0.8),
-      reset: () => { home(); cut = 1; const slider = tools.querySelector(".fx-cut input"); if (slider) slider.value = "1"; draw(); },
+      reset: () => { home(); cut = 1; stopMeasuring(); showDistance(""); const slider = tools.querySelector(".fx-cut input"); if (slider) slider.value = "1"; draw(); },
     };
     // Plein écran par la mise en page : marche aussi là où le navigateur n'a pas de mode plein écran (iPhone).
     const full = tools.querySelector("[data-full]");
@@ -508,7 +575,7 @@
     const radius = Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2;
     if (!(radius > 0)) throw new Error("flat point");
     for (let i = 0; i < points.length; i++) points[i] = (points[i] - middle[i % 3]) / radius;
-    return { points, normals: normalesDe(points), tints, tinted: true, size };
+    return { points, normals: normalesDe(points), tints, tinted: true, size, radius: radius * unitScale };
   };
 
   const load = async () => {
