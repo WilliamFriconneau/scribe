@@ -15,6 +15,14 @@ recopier.
 - `write_debt` n'est plus qu'un nombre dans `access` et `recall` ; le détail (message, exemples)
   reste dans `start`.
 - `stats` ne renvoie plus que les totaux par défaut ; `detail: true` ajoute le détail par espace.
+- Une clé mémoire voit par défaut les 31 outils réellement utilisés et `outil` ; les autres
+  s'atteignent par `outil` (`query`, puis `name` + champs ou `arguments`) ou par `tools/list` avec
+  `all: true`. Les clés d'administration et santé gardent leur liste.
+- `base_list` ne donne plus les colonnes par défaut ; `base` (identifiant, préfixe ou nom) donne
+  une seule table avec ses colonnes, `full: true` leur détail.
+- `base_rows` coupe les valeurs texte de plus de 200 caractères (`truncated` nomme les colonnes,
+  `full: true` donne le texte entier) ; `todo` coupe les corps de notes à 500 caractères
+  (`truncated: true`, `full: true` pour le texte entier). Les identifiants et titres restent.
 
 ## 0.1.91
 

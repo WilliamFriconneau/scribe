@@ -173,7 +173,11 @@ pub fn dispatch(app: &App, auth: &KeyAuth, request: &Value) -> Option<Value> {
             "instructions": crate::parole::instructions()
         })),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools_for(auth) })),
+        "tools/list" => {
+            let all = params.get("all").and_then(Value::as_bool).unwrap_or(false);
+            let tools = if all { tools_all(auth) } else { tools_for(auth) };
+            Ok(json!({ "tools": tools }))
+        }
         "tools/call" => {
             let mut result = call_tool(app, auth, &params);
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
@@ -213,12 +217,43 @@ fn rpc_error(id: Value, code: i64, message: &str) -> Response {
     .into_response()
 }
 
-/// Tools visible for this key: admin tools are hidden from a memory key.
-pub fn tools_for(auth: &KeyAuth) -> Vec<Value> {
+/// Tools every tool of a non-health key can reach (memory keys get a short list below).
+fn tools_all(auth: &KeyAuth) -> Vec<Value> {
+    let health = auth.scope == arcula_core::KeyScope::Health;
     let mut tools = tools_unannotated(auth);
-    crate::parole::tools(&mut tools, auth.scope == arcula_core::KeyScope::Health);
+    crate::parole::tools(&mut tools, health);
+    if auth.scope == arcula_core::KeyScope::Memory {
+        tools.push(crate::parole::meta_tool());
+    }
     for tool in &mut tools {
         annotate(tool);
+    }
+    tools
+}
+
+/// Default list of a memory key, from 7 days of real calls: tools used at least 3 times,
+/// all the table tools plus the health status tools. Anything else is reachable through
+/// `outil` (or with tools/list all:true). Admin and health keys keep their own list.
+const DEFAULT_MEMORY_TOOLS: &[&str] = &[
+    "aide", "spaces", "start", "access", "tags", "recall", "read", "list", "todo",
+    "remember", "remember_many", "supersede", "retire", "pin",
+    "daily_read", "daily_append", "file_list", "alias_set",
+    "base_create", "base_list", "base_rows", "base_add", "base_update", "base_retire",
+    "base_drop", "dashboards", "dashboard_snapshot",
+    "health_day", "health_statuses", "health_status_set", "health_status_end",
+    "outil",
+];
+
+/// Tools visible for this key: a memory key sees the short default list; admin and health
+/// keys see their own surface.
+pub fn tools_for(auth: &KeyAuth) -> Vec<Value> {
+    let mut tools = tools_all(auth);
+    if auth.scope == arcula_core::KeyScope::Memory {
+        tools.retain(|tool| {
+            tool["name"]
+                .as_str()
+                .is_some_and(|name| DEFAULT_MEMORY_TOOLS.contains(&name))
+        });
     }
     tools
 }
@@ -386,6 +421,9 @@ fn call_tool(app: &App, auth: &KeyAuth, params: &Value) -> Value {
     let aliases = crate::daily::aliases_of(app, &auth.account);
     let (resolved_auth, resolved_params) = crate::vaults::canonical_request(&aliases, auth, params);
     let name = resolved_params.get("name").and_then(Value::as_str).unwrap_or("");
+    if name == "outil" {
+        return call_outil(app, &resolved_auth, &resolved_params);
+    }
     let writes = crate::compat::is_write(name)
         || crate::daily::is_write(name)
         || crate::files::is_write(name) || crate::voice::is_write(name)
@@ -403,6 +441,84 @@ fn call_tool(app: &App, auth: &KeyAuth, params: &Value) -> Value {
     };
     record_refusal(app, auth, params, &result);
     result
+}
+
+/// Meta tool `outil`: query finds a tool outside the default list, name+fields calls it.
+fn call_outil(app: &App, auth: &KeyAuth, params: &Value) -> Value {
+    let Some(args) = params.get("arguments").and_then(Value::as_object) else {
+        return text(guides::payload("invalid_argument", Some("Invalid tool arguments: object expected")), true);
+    };
+    if args.contains_key("arguments") && !args["arguments"].is_object() {
+        return text(guides::payload("invalid_argument", Some("Invalid tool arguments: arguments must be an object")), true);
+    }
+    if let Some(name) = args.get("name") {
+        let Some(target) = name.as_str().filter(|value| !value.trim().is_empty()) else {
+            return text(guides::payload("invalid_argument", Some("Invalid tool arguments: name must be a non-empty string")), true);
+        };
+        if target == "outil" {
+            return text(guides::payload("unknown_tool", Some(target)), true);
+        }
+        let mut merged = args
+            .get("arguments")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        for (key, value) in args {
+            if !matches!(key.as_str(), "query" | "name" | "arguments") {
+                merged.insert(key.clone(), value.clone());
+            }
+        }
+        let inner = Value::Object(merged);
+        let mut result = call_tool(app, auth, &json!({ "name": target, "arguments": inner }));
+        crate::slim::response(target, &inner, &mut result);
+        return result;
+    }
+    if let Some(query) = args.get("query").and_then(Value::as_str).map(str::trim).filter(|value| !value.is_empty()) {
+        let visible: std::collections::BTreeSet<String> = tools_for(auth)
+            .iter()
+            .filter_map(|tool| tool["name"].as_str().map(str::to_string))
+            .collect();
+        let tokens: Vec<String> = query
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| word.len() >= 3)
+            .map(str::to_string)
+            .collect();
+        let mut ranked: Vec<(usize, Value)> = Vec::new();
+        for tool in tools_all(auth) {
+            let Some(name) = tool["name"].as_str() else { continue };
+            if visible.contains(name) || name == "outil" {
+                continue;
+            }
+            let haystack = format!(
+                "{} {}",
+                name.to_lowercase().replace('_', " "),
+                tool["description"].as_str().unwrap_or("").to_lowercase()
+            );
+            let words: Vec<&str> = haystack
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .collect();
+            let score = tokens
+                .iter()
+                .filter(|token| words.iter().any(|word| *word == token.as_str() || (token.len() >= 3 && word.starts_with(token.as_str()))))
+                .count();
+            if score > 0 {
+                let mut shown = tool.clone();
+                if let Some(map) = shown.as_object_mut() {
+                    map.remove("annotations");
+                }
+                ranked.push((score, shown));
+            }
+        }
+        ranked.sort_by(|a, b| b.0.cmp(&a.0));
+        let tools: Vec<Value> = ranked.into_iter().take(8).map(|(_, tool)| tool).collect();
+        if tools.is_empty() {
+            return text(guides::payload("unknown_tool", Some(&format!("query: {query}"))), true);
+        }
+        return text(json!({ "tools": tools }), false);
+    }
+    text(guides::payload("invalid_argument", Some("Invalid tool arguments: query or name required")), true)
 }
 
 /// A refusal because of a space the key may not read or write goes to the anomaly journal.

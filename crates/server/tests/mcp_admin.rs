@@ -59,7 +59,7 @@ fn registry_matches_both_surfaces() {
         .collect();
     let mcp: BTreeSet<String> = arcula_server::mcp::tool_names_for(&auth)
         .into_iter()
-        .filter(|name| !compat.contains(name))
+        .filter(|name| name != "outil" && !compat.contains(name))
         .collect();
     // Answered but not offered: recall, read, remember, retire and spaces do the same.
     let older = ["memory_read", "memory_retract", "memory_search", "memory_write", "spaces_list"];
@@ -156,6 +156,82 @@ async fn memory_key_neither_lists_nor_calls_admin_tools() {
         .unwrap()
         .contains("Outil réservé aux clés d'administration"));
     assert!(!error["guide"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn memory_key_gets_usage_set_and_reaches_hidden_tool_through_outil() {
+    let (app, admin, memory) = router_with_keys().await;
+    let listed = call(
+        app.clone(),
+        &memory,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+    )
+    .await;
+    let names = tool_names(&listed);
+    for shown in [
+        "aide", "recall", "read", "list", "todo", "remember", "supersede", "retire", "access",
+        "base_create", "base_list", "base_rows", "base_add", "base_update", "base_retire",
+        "base_drop", "dashboards", "dashboard_snapshot", "health_day", "outil",
+    ] {
+        assert!(names.contains(&shown.to_string()), "{shown} missing from the short list: {names:?}");
+    }
+    assert!(!names.contains(&"whoami".to_string()), "rare tool hidden: {names:?}");
+    assert!(!names.contains(&"card_add".to_string()), "card tool hidden: {names:?}");
+
+    let all = call(
+        app.clone(),
+        &memory,
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": { "all": true } }),
+    )
+    .await;
+    let all_names = tool_names(&all);
+    assert!(all_names.len() > names.len());
+    assert!(all_names.contains(&"whoami".to_string()) && all_names.contains(&"card_add".to_string()));
+    let admin_listed = call(app.clone(), &admin, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" })).await;
+    let admin_names = tool_names(&admin_listed);
+    assert!(admin_names.contains(&"status".to_string()) && admin_names.contains(&"whoami".to_string()));
+
+    let found = call(
+        app.clone(),
+        &memory,
+        json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                "params": { "name": "outil", "arguments": { "query": "whoami" } } }),
+    )
+    .await;
+    assert_eq!(found["result"]["isError"], false, "{found}");
+    let matches = payload(&found);
+    let whoami = matches["tools"].as_array().unwrap().iter().find(|tool| tool["name"] == "whoami").unwrap();
+    assert!(whoami["inputSchema"]["properties"].is_object(), "{whoami}");
+
+    let called = call(
+        app.clone(),
+        &memory,
+        json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                "params": { "name": "outil", "arguments": { "name": "whoami", "arguments": {} } } }),
+    )
+    .await;
+    assert_eq!(called["result"]["isError"], false, "{called}");
+    let answer = payload(&called);
+    assert_eq!(answer["account"], "alice");
+    assert_eq!(answer["scope"], "memory");
+    let flat = call(
+        app.clone(),
+        &memory,
+        json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                "params": { "name": "outil", "arguments": { "name": "whoami" } } }),
+    )
+    .await;
+    assert_eq!(flat["result"]["isError"], false, "{flat}");
+    assert_eq!(payload(&flat)["account"], "alice");
+    let missing = call(
+        app,
+        &memory,
+        json!({ "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                "params": { "name": "outil", "arguments": { "query": "zzz-no-such-tool" } } }),
+    )
+    .await;
+    assert_eq!(missing["result"]["isError"], true);
+    assert_eq!(payload(&missing)["error"]["code"], "unknown_tool");
 }
 
 #[tokio::test]

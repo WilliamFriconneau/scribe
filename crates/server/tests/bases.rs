@@ -67,9 +67,17 @@ async fn every_base_tool_works_end_to_end() {
     let listed = tool(&f, "base_list", json!({})).await.unwrap();
     assert_eq!(listed[0]["name"], "Arrosage");
     assert_eq!(listed[0]["rows"], 2);
-    assert_eq!(listed[0]["columns"], json!(["plante*", "litres:number"]));
-    let detailed = tool(&f, "base_list", json!({ "full": true })).await.unwrap();
+    assert!(listed[0].get("columns").is_none(), "columns on demand only");
+    assert!(tool(&f, "base_list", json!({ "full": true })).await.unwrap()[0].get("columns").is_none());
+    let one = tool(&f, "base_list", json!({ "base": id })).await.unwrap();
+    assert_eq!(one.as_array().unwrap().len(), 1);
+    assert_eq!(one[0]["columns"], json!(["plante*", "litres:number"]));
+    let named = tool(&f, "base_list", json!({ "base": "arrosage" })).await.unwrap();
+    assert_eq!(named[0]["id"], id);
+    let detailed = tool(&f, "base_list", json!({ "base": id, "full": true })).await.unwrap();
     assert_eq!(detailed[0]["columns"][1], json!({ "name": "litres", "kind": "number", "required": false }));
+    let missing = tool(&f, "base_list", json!({ "base": "ffffffff" })).await.unwrap_err();
+    assert_eq!(detail(&missing), "not found");
     assert_eq!(tool(&f, "base_list", json!({ "space": "autre" })).await.unwrap(), json!([]));
 
     // Newest first by at; oldest_first reverses; the cursor continues the same listing.
@@ -110,6 +118,23 @@ async fn every_base_tool_works_end_to_end() {
     assert_eq!(tool(&f, "base_list", json!({ "space": "docs" })).await.unwrap()[0]["rows"], 1);
     let retired = tool(&f, "base_rows", json!({ "base": id, "status": "retired" })).await.unwrap();
     assert_eq!(retired["items"][0]["reason"], "Saisie par erreur");
+}
+
+#[tokio::test]
+async fn long_row_value_comes_whole_only_with_full() {
+    let f = fixture().await;
+    let created = tool(&f, "base_create", json!({ "space": "docs", "name": "Carnet", "columns": [
+        { "name": "note", "kind": "text" }
+    ]})).await.unwrap();
+    let id = created["id"].as_str().unwrap();
+    let long = "mot ".repeat(200);
+    tool(&f, "base_add", json!({ "base": id, "rows": [{ "values": { "note": long.clone() } }] })).await.unwrap();
+    let rows = tool(&f, "base_rows", json!({ "base": id })).await.unwrap();
+    assert_eq!(rows["items"][0]["values"]["note"].as_str().unwrap().chars().count(), 200);
+    assert_eq!(rows["items"][0]["truncated"], json!(["note"]));
+    let whole = tool(&f, "base_rows", json!({ "base": id, "full": true })).await.unwrap();
+    assert_eq!(whole["items"][0]["values"]["note"], long);
+    assert!(whole["items"][0].get("truncated").is_none());
 }
 
 #[tokio::test]
