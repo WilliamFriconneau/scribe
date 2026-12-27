@@ -4,7 +4,7 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
-## Prochaine version
+## 0.1.92
 
 - Les descriptions d'outils, l'aide, les guides et les consignes de départ sont plus courts, en style télégraphique ; les schémas ne répètent plus les descriptions de paramètres évidentes.
 - Les messages de refus et d'avertissement sont plus courts.
@@ -20,7 +20,6 @@ recopier.
 - `base_rows` coupe les valeurs texte de plus de 200 caractères (`truncated` nomme les colonnes,
   `full: true` donne le texte entier) ; `todo` coupe les corps de notes à 500 caractères
   (`truncated: true`, `full: true` pour le texte entier). Les identifiants et titres restent.
-
 - Explorateur : les fichiers 3MF de Bambu Studio s’ouvrent avec leurs pièces et leurs couleurs,
   même quand l’archive contient un G-code volumineux ; un modèle trop lourd est signalé sans être
   confondu avec une archive abîmée.
