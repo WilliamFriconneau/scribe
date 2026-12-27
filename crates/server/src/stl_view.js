@@ -171,7 +171,8 @@
   };
 
   // Lecture d'un 3MF : l'archive ZIP est lue en mémoire, bornée (entrées et
-  // taille décompressée), et le modèle XML ne peut demander aucun réseau.
+  // modèles utiles). Les pièces Bambu sont référencées par p:path et gardent
+  // leurs identifiants propres à chaque fichier modèle ; aucun réseau.
   const enfants = (el, nom) => [...(el ? el.children : [])].filter((c) => c.localName === nom);
   const premierEnfant = (el, nom) => enfants(el, nom)[0] || null;
   const attr = (el, nom) => (el ? el.getAttribute(nom) : null);
@@ -217,7 +218,7 @@
   };
   const parse3mf = async (bytes) => {
     if (typeof DecompressionStream === "undefined") throw new Error("no inflate");
-    const MAX_ENTREES = 1024, MAX_DECOMPRESSE = 64 * 1024 * 1024;
+    const MAX_ENTREES = 1024, MAX_MODELES = 64 * 1024 * 1024, MAX_METADONNEES = 2 * 1024 * 1024;
     const vue = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (bytes.length < 22 || vue.getUint32(0, true) !== 0x04034b50) throw new Error("not a zip");
     let fin = -1;
@@ -231,7 +232,7 @@
     if (!nombre || nombre > MAX_ENTREES || débutAnnuaire + tailleAnnuaire > bytes.length) throw new Error("bad zip directory");
     const utf8 = new TextDecoder();
     const entrées = new Map();
-    let p = débutAnnuaire, total = 0;
+    let p = débutAnnuaire;
     for (let n = 0; n < nombre; n++) {
       if (p + 46 > bytes.length || vue.getUint32(p, true) !== 0x02014b50) throw new Error("bad zip entry");
       const drapeaux = vue.getUint16(p + 8, true), méthode = vue.getUint16(p + 10, true);
@@ -242,27 +243,36 @@
       if (drapeaux & 1) throw new Error("encrypted zip");
       if (méthode !== 0 && méthode !== 8) throw new Error("unsupported zip method");
       if (comprimé === 0xffffffff || décompressé === 0xffffffff || offset === 0xffffffff) throw new Error("zip64");
-      if (décompressé > MAX_DECOMPRESSE || total + décompressé > MAX_DECOMPRESSE) throw new Error("archive too large");
-      if (décompressé > 1024 * 1024 && comprimé > 0 && décompressé > comprimé * 200) throw new Error("zip bomb");
       const nom = utf8.decode(bytes.subarray(p + 46, p + 46 + nlen));
       if (offset + 30 > bytes.length || vue.getUint32(offset, true) !== 0x04034b50) throw new Error("bad zip local header");
       const lnlen = vue.getUint16(offset + 26, true), lelen = vue.getUint16(offset + 28, true);
       const début = offset + 30 + lnlen + lelen;
       if (début + comprimé > bytes.length) throw new Error("zip data outside");
       entrées.set(nom, { méthode, début, comprimé, décompressé });
-      total += décompressé;
       p += 46 + nlen + elen + clen;
     }
     const noms = [...entrées.keys()];
+    const parMinuscule = new Map(noms.map((nom) => [nom.toLowerCase(), nom]));
+    const résoudreChemin = (chemin) => {
+      const morceaux = (chemin || "").replace(/\\/g, "/").split("/").filter((morceau) => morceau && morceau !== ".");
+      if (!morceaux.length || morceaux.includes("..")) return null;
+      return parMinuscule.get(morceaux.join("/").toLowerCase()) || null;
+    };
     const nomModèle = noms.find((nom) => nom.toLowerCase() === "3d/3dmodel.model")
       || noms.find((nom) => /^3d\/.*\.model$/i.test(nom))
       || noms.find((nom) => /\.model$/i.test(nom));
     if (!nomModèle) throw new Error("no model part");
-    const membre = entrées.get(nomModèle);
-    let xmlOctets;
-    if (membre.méthode === 0) {
-      xmlOctets = bytes.subarray(membre.début, membre.début + membre.comprimé);
-    } else {
+    const bombe = (membre) => membre.décompressé > 1024 * 1024 && membre.comprimé > 0 && membre.décompressé > membre.comprimé * 200;
+
+    const lireEntrée = async (nom, maximum, lourd) => {
+      const membre = entrées.get(nom);
+      if (!membre) throw new Error("missing member");
+      if (bombe(membre)) throw new Error("zip bomb");
+      const tient = (taille) => {
+        if (taille > maximum) throw new Error(lourd ? "too heavy" : "member too large");
+      };
+      tient(Math.max(membre.comprimé, membre.décompressé));
+      if (membre.méthode === 0) return bytes.subarray(membre.début, membre.début + membre.comprimé);
       const flux = new Blob([bytes.subarray(membre.début, membre.début + membre.comprimé)]).stream()
         .pipeThrough(new DecompressionStream("deflate-raw"));
       const lecteur = flux.getReader(), morceaux = [];
@@ -271,84 +281,192 @@
         const { done, value } = await lecteur.read();
         if (done) break;
         taille += value.length;
-        if (taille > membre.décompressé || taille > MAX_DECOMPRESSE) { await lecteur.cancel(); throw new Error("member too large"); }
+        if (taille > membre.décompressé || taille > maximum) { await lecteur.cancel(); throw new Error("member too large"); }
         morceaux.push(value);
       }
-      xmlOctets = new Uint8Array(taille);
+      const sortie = new Uint8Array(taille);
       let at = 0;
-      for (const morceau of morceaux) { xmlOctets.set(morceau, at); at += morceau.length; }
+      for (const morceau of morceaux) { sortie.set(morceau, at); at += morceau.length; }
+      return sortie;
+    };
+    const lireModèle = (xmlOctets) => {
+      const doc = new DOMParser().parseFromString(utf8.decode(xmlOctets), "application/xml");
+      if (!doc.documentElement || doc.documentElement.localName !== "model"
+        || [...doc.getElementsByTagName("*")].some((el) => el.localName === "parsererror")) throw new Error("bad model xml");
+      const ressources = premierEnfant(doc.documentElement, "resources") || doc.documentElement;
+      const groupes = new Map();
+      for (const groupe of [...ressources.children].filter((el) => el.localName === "basematerials" || el.localName === "colorgroup")) {
+        const id = attr(groupe, "id");
+        if (!id) continue;
+        const défaut = [0.68, 0.62, 0.84];
+        groupes.set(id, [...groupe.children].filter((el) => el.localName === "base" || el.localName === "color")
+          .map((el) => couleur(attr(el, "displaycolor") || attr(el, "color"), défaut)));
+      }
+      const objets = new Map();
+      for (const objet of [...ressources.children].filter((el) => el.localName === "object")) {
+        const id = attr(objet, "id"), type = attr(objet, "type");
+        if (!id || (type && type !== "model")) continue;
+        objets.set(id, {
+          maillage: premierEnfant(objet, "mesh"),
+          composants: premierEnfant(objet, "components"),
+          pid: attr(objet, "pid"), pindex: attr(objet, "pindex"),
+        });
+      }
+      return { doc, objets, groupes };
+    };
+
+    let octetsModèles = 0;
+    const modèles = new Map();
+    const chargerModèle = async (nom) => {
+      if (modèles.has(nom)) return modèles.get(nom);
+      const membre = entrées.get(nom);
+      if (!membre) throw new Error("missing object");
+      if (bombe(membre)) throw new Error("zip bomb");
+      const reste = MAX_MODELES - octetsModèles;
+      if (membre.décompressé > reste) throw new Error("too heavy");
+      const xmlOctets = await lireEntrée(nom, reste, true);
+      octetsModèles += xmlOctets.length;
+      const modèle = lireModèle(xmlOctets);
+      modèles.set(nom, modèle);
+      return modèle;
+    };
+    const principal = await chargerModèle(nomModèle);
+    const cheminsDirects = (modèle) => {
+      const vus = new Set(), chemins = new Set();
+      const voir = (id, pile) => {
+        if (pile.has(id)) throw new Error("component cycle");
+        const objet = modèle.objets.get(id);
+        if (!objet) throw new Error("missing object");
+        pile.add(id);
+        for (const composant of enfants(objet.composants, "component")) {
+          const chemin = attr(composant, "p:path"), autre = attr(composant, "objectid");
+          if (chemin) {
+            const cible = résoudreChemin(chemin);
+            if (!cible) throw new Error("missing object");
+            chemins.add(cible);
+          } else if (autre && !vus.has(autre)) {
+            vus.add(autre);
+            voir(autre, pile);
+          }
+        }
+        pile.delete(id);
+      };
+      const construire = premierEnfant(modèle.doc.documentElement, "build");
+      const items = enfants(construire, "item");
+      if (items.length) {
+        for (const item of items) { const id = attr(item, "objectid"); if (id) voir(id, new Set()); }
+      } else {
+        for (const id of modèle.objets.keys()) voir(id, new Set());
+      }
+      return chemins;
+    };
+    const directs = cheminsDirects(principal);
+    let àVenir = 0;
+    for (const nom of directs) {
+      const membre = entrées.get(nom);
+      if (!membre) throw new Error("missing object");
+      if (bombe(membre)) throw new Error("zip bomb");
+      àVenir += membre.décompressé;
     }
-    const doc = new DOMParser().parseFromString(utf8.decode(xmlOctets), "application/xml");
-    if (!doc.documentElement || doc.documentElement.localName !== "model"
-      || [...doc.getElementsByTagName("*")].some((el) => el.localName === "parsererror")) throw new Error("bad model xml");
-    const ressources = premierEnfant(doc.documentElement, "resources") || doc.documentElement;
-    const groupes = new Map();
-    for (const groupe of [...ressources.children].filter((el) => el.localName === "basematerials" || el.localName === "colorgroup")) {
-      const id = attr(groupe, "id");
-      if (!id) continue;
-      const défaut = [0.68, 0.62, 0.84];
-      groupes.set(id, [...groupe.children].filter((el) => el.localName === "base" || el.localName === "color")
-        .map((el) => couleur(attr(el, "displaycolor") || attr(el, "color"), défaut)));
+    if (octetsModèles + àVenir > MAX_MODELES) throw new Error("too heavy");
+
+    const texteConfig = async (nom) => {
+      const clé = parMinuscule.get(nom.toLowerCase());
+      if (!clé) return null;
+      try { return utf8.decode(await lireEntrée(clé, MAX_METADONNEES, false)); } catch { return null; }
+    };
+    const couleursBambu = new Map();
+    const réglages = await texteConfig("Metadata/model_settings.config");
+    const projet = await texteConfig("Metadata/project_settings.config");
+    if (réglages && projet) {
+      const paletteBrute = (() => { try { return JSON.parse(projet).filament_colour; } catch { return null; } })();
+      const palette = Array.isArray(paletteBrute) ? paletteBrute : typeof paletteBrute === "string" ? [paletteBrute] : [];
+      const docRéglages = new DOMParser().parseFromString(réglages, "application/xml");
+      if (docRéglages.documentElement && ![...docRéglages.getElementsByTagName("*")].some((el) => el.localName === "parsererror")) {
+        for (const objet of [...docRéglages.documentElement.children].filter((el) => el.localName === "object")) {
+          const id = attr(objet, "id");
+          if (!id) continue;
+          const réglage = enfants(objet, "metadata").find((el) => attr(el, "key") === "extruder");
+          const numéro = Number(attr(réglage, "value"));
+          if (!Number.isInteger(numéro) || numéro < 1 || numéro > palette.length) continue;
+          const teinte = couleur(palette[numéro - 1], null);
+          if (teinte) couleursBambu.set(id, teinte);
+        }
+      }
     }
-    const objets = new Map();
-    for (const objet of [...ressources.children].filter((el) => el.localName === "object")) {
-      const id = attr(objet, "id"), type = attr(objet, "type");
-      if (!id || (type && type !== "model")) continue;
-      objets.set(id, {
-        maillage: premierEnfant(objet, "mesh"),
-        composants: premierEnfant(objet, "components"),
-        pid: attr(objet, "pid"), pindex: attr(objet, "pindex"),
-      });
-    }
-    const sortie = { points: [], tints: [] };
+
+    const sortie = { points: new Float32Array(0), tints: new Float32Array(0), taille: 0 };
     const défaut = couleur(getComputedStyle(root).getPropertyValue("--part").trim(), [0.68, 0.62, 0.84]);
-    const matière = (pid, pindex) => {
-      const groupe = groupes.get(pid);
+    const matière = (modèle, pid, pindex) => {
+      const groupe = modèle.groupes.get(pid);
       if (!groupe || !groupe.length) return null;
       return groupe[Math.max(0, Math.min(groupe.length - 1, Number(pindex) || 0))] || null;
     };
-    const ajouter = (id, m, pile) => {
-      if (pile.size > 16 || pile.has(id)) throw new Error("component cycle");
-      const objet = objets.get(id);
+    const ajouter = async (chemin, id, m, pile, teinteObjet) => {
+      const clé = `${chemin}\0${id}`;
+      if (pile.size > 16 || pile.has(clé)) throw new Error("component cycle");
+      const modèle = chemin === nomModèle ? principal : await chargerModèle(chemin);
+      const objet = modèle.objets.get(id);
       if (!objet) throw new Error("missing object");
-      pile.add(id);
+      pile.add(clé);
+      const teinte = (chemin === nomModèle && couleursBambu.get(id)) || teinteObjet || null;
       if (objet.maillage) {
-        const sommets = enfants(premierEnfant(objet.maillage, "vertices"), "vertex").map((v) => {
-          const x = Number(attr(v, "x")), y = Number(attr(v, "y")), z = Number(attr(v, "z"));
+        const nœuds = enfants(premierEnfant(objet.maillage, "vertices"), "vertex");
+        const sommets = new Float32Array(nœuds.length * 3);
+        for (let v = 0; v < nœuds.length; v++) {
+          const point = nœuds[v];
+          const x = Number(attr(point, "x")), y = Number(attr(point, "y")), z = Number(attr(point, "z"));
           if (![x, y, z].every(Number.isFinite)) throw new Error("bad vertex");
-          return transformer(m, x, y, z);
-        });
+          const p = transformer(m, x, y, z);
+          sommets[v * 3] = p[0]; sommets[v * 3 + 1] = p[1]; sommets[v * 3 + 2] = p[2];
+        }
         for (const t of enfants(premierEnfant(objet.maillage, "triangles"), "triangle")) {
           const indices = [attr(t, "v1"), attr(t, "v2"), attr(t, "v3")].map((v) => Number(v));
-          if (indices.some((i) => !Number.isInteger(i) || i < 0 || i >= sommets.length)) throw new Error("bad triangle");
+          if (indices.some((i) => !Number.isInteger(i) || i < 0 || i >= nœuds.length)) throw new Error("bad triangle");
           const pid = attr(t, "pid") || objet.pid;
           const pindex = attr(t, "pindex") ?? objet.pindex;
-          const teinte = (pid !== null && pindex !== null && matière(pid, pindex)) || défaut;
+          const teinteTriangle = (pid !== null && pindex !== null && matière(modèle, pid, pindex)) || teinte || défaut;
+          if (sortie.taille + 9 > sortie.points.length) {
+            let capacité = Math.max(9 * 1024, sortie.points.length * 2);
+            while (capacité < sortie.taille + 9) capacité *= 2;
+            const points = new Float32Array(capacité), tints = new Float32Array(capacité);
+            points.set(sortie.points); tints.set(sortie.tints);
+            sortie.points = points; sortie.tints = tints;
+          }
           for (const i of indices) {
-            sortie.points.push(...sommets[i]);
-            sortie.tints.push(teinte[0], teinte[1], teinte[2]);
+            const at = i * 3, to = sortie.taille;
+            sortie.points[to] = sommets[at]; sortie.points[to + 1] = sommets[at + 1]; sortie.points[to + 2] = sommets[at + 2];
+            sortie.tints[to] = teinteTriangle[0]; sortie.tints[to + 1] = teinteTriangle[1]; sortie.tints[to + 2] = teinteTriangle[2];
+            sortie.taille = to + 3;
           }
         }
       }
       for (const composant of enfants(objet.composants, "component")) {
         const autre = attr(composant, "objectid");
         if (!autre) continue;
-        ajouter(autre, composer(matrice(attr(composant, "transform")), m), pile);
+        const cheminCible = attr(composant, "p:path");
+        let cible = chemin;
+        if (cheminCible) {
+          cible = résoudreChemin(cheminCible);
+          if (!cible) throw new Error("missing object");
+        }
+        await ajouter(cible, autre, composer(matrice(attr(composant, "transform")), m), pile, teinte);
       }
-      pile.delete(id);
+      pile.delete(clé);
     };
-    const construire = premierEnfant(doc.documentElement, "build");
+    const construire = premierEnfant(principal.doc.documentElement, "build");
     const items = enfants(construire, "item");
     if (items.length) {
       for (const item of items) {
         const id = attr(item, "objectid");
-        if (id) ajouter(id, matrice(attr(item, "transform")), new Set());
+        if (id) await ajouter(nomModèle, id, matrice(attr(item, "transform")), new Set(), couleursBambu.get(id) || null);
       }
     } else {
-      for (const id of objets.keys()) ajouter(id, identité, new Set());
+      for (const id of principal.objets.keys()) await ajouter(nomModèle, id, identité, new Set(), couleursBambu.get(id) || null);
     }
-    if (!sortie.points.length || sortie.points.length % 9) throw new Error("no triangles");
-    const points = Float32Array.from(sortie.points);
+    if (!sortie.taille || sortie.taille % 9) throw new Error("no triangles");
+    const points = sortie.points.slice(0, sortie.taille);
+    const tints = sortie.tints.slice(0, sortie.taille);
     const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < points.length; i++) {
       if (!Number.isFinite(points[i])) throw new Error("bad number");
@@ -359,7 +477,7 @@
     const radius = Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2;
     if (!(radius > 0)) throw new Error("flat point");
     for (let i = 0; i < points.length; i++) points[i] = (points[i] - middle[i % 3]) / radius;
-    return { points, normals: normalesDe(points), tints: Float32Array.from(sortie.tints), tinted: true };
+    return { points, normals: normalesDe(points), tints, tinted: true };
   };
 
   const load = async () => {
@@ -388,8 +506,8 @@
     try {
       const mesh = bytes[0] === 0x50 && bytes[1] === 0x4b ? await parse3mf(bytes) : parse(buffer);
       show(mesh);
-    } catch {
-      state("unreadable");
+    } catch (error) {
+      state(error && error.message === "too heavy" ? "heavy" : "unreadable");
     }
   };
 

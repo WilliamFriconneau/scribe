@@ -6,6 +6,9 @@ recopier.
 
 ## Prochaine version
 
+- Explorateur : les fichiers 3MF de Bambu Studio s’ouvrent avec leurs pièces et leurs couleurs,
+  même quand l’archive contient un G-code volumineux ; un modèle trop lourd est signalé sans être
+  confondu avec une archive abîmée.
 - Explorateur : une note se renomme depuis son aperçu, sans changer son texte ni ses liens, et
   le renommage s’annule d’un bouton.
 - Explorateur : une note se met à la corbeille depuis son aperçu et se restaure, tout de suite

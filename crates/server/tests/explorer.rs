@@ -537,26 +537,39 @@ async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
     let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
     ok(&app, &key, "space_create", json!({ "name": "bench", "label": "Bench" })).await;
     let xml = r##"<?xml version="1.0" encoding="UTF-8"?>
-<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06">
   <resources>
-    <basematerials id="1">
-      <base name="rouge" displaycolor="#D04040FF"/>
-      <base name="bleu" displaycolor="#4060D0FF"/>
-    </basematerials>
-    <object id="2" type="model" pid="1" pindex="0">
-      <mesh><vertices>
-        <vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/>
-      </vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh>
-    </object>
-    <object id="3" type="model" pid="1" pindex="1">
-      <mesh><vertices>
-        <vertex x="0" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/>
-      </vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh>
-    </object>
+    <object id="2" type="model"><components><component objectid="1" p:path="/3D/Objects/object_1.model"/></components></object>
+    <object id="3" type="model"><components><component objectid="1" p:path="/3D/Objects/object_2.model"/></components></object>
   </resources>
   <build><item objectid="2"/><item objectid="3" transform="1 0 0 0 1 0 0 0 1 0 0 12"/></build>
 </model>"##;
-    let archive = zip_stored(&[("[Content_Types].xml", b"<Types/>"), ("3D/3dmodel.model", xml.as_bytes())]);
+    let part_one = r##"<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+  <resources>
+    <object id="1" type="model"><mesh><vertices>
+      <vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/>
+    </vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>
+  </resources>
+</model>"##;
+    let part_two = r##"<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+  <resources>
+    <object id="1" type="model"><mesh><vertices>
+      <vertex x="0" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/>
+    </vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>
+  </resources>
+</model>"##;
+    let settings = r##"<config><object id="2"><metadata key="extruder" value="1"/></object><object id="3"><metadata key="extruder" value="2"/></object></config>"##;
+    let archive = zip_stored(&[
+        ("[Content_Types].xml", b"<Types/>"),
+        ("3D/3dmodel.model", xml.as_bytes()),
+        ("3D/Objects/object_1.model", part_one.as_bytes()),
+        ("3D/Objects/object_2.model", part_two.as_bytes()),
+        ("Metadata/model_settings.config", settings.as_bytes()),
+        ("Metadata/project_settings.config", br##"{"filament_colour":["#D04040","#4060D0"]}"##),
+        ("Metadata/plate_1.gcode", b"G1 X0\n"),
+    ]);
     let code = base64::engine::general_purpose::STANDARD.encode(&archive);
     let file = ok(&app, &key, "file_put", json!({ "space": "bench", "name": "pieces.3MF", "mime": "model/3mf", "base64": code })).await;
     let id = file["id"].as_str().or_else(|| file["ids"][0].as_str()).unwrap_or_else(|| panic!("{file}"));
@@ -572,7 +585,9 @@ async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
     assert!(body.contains("fx-view fx-3d"), "{body}");
     assert!(body.contains(&format!("data-stl=\"/app/files/bench/telecharger?fichier={id}\"")), "{body}");
     assert_eq!(body.matches("data-stl=").count(), 1, "{body}");
-    assert!(body.contains("parse3mf") && body.contains("DecompressionStream"), "the 3MF reader is served: {body}");
+    assert!(body.contains("parse3mf") && body.contains("DecompressionStream") && body.contains("p:path"), "the 3MF reader is served: {body}");
+    assert!(body.contains("model_settings.config") && body.contains("project_settings.config"), "the Bambu colours are read: {body}");
+    assert!(body.contains("data-state=\"heavy\"") && body.contains("Fichier trop lourd pour l’aperçu."), "the too-heavy sentence is served: {body}");
     assert!(body.contains("Le fichier semble abîmé ou incomplet."), "the refusal sentence is served: {body}");
     assert!(body.contains("Télécharger") && !body.contains("Pas d’aperçu pour ce type"), "{body}");
     let telechargement = Request::get(format!("/app/files/bench/telecharger?fichier={id}"))
