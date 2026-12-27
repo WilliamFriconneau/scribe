@@ -95,6 +95,9 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert!(found.contains("class=\"xp-rows\""));
     let (_, sorted) = page(&app, &alice, "/app/explorer/chalet?tri=taille").await;
     assert_eq!(names(&sorted)[0], "Potager");
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "# Hiver\nLa chaudière fuit." })).await;
+    let (_, body_search) = page(&app, &alice, "/app/explorer/chalet?q=chaudiere&v=liste").await;
+    assert_eq!(names(&body_search), ["Hiver"], "la recherche du dossier lit le corps des notes: {body_search}");
     let code_html = base64::engine::general_purpose::STANDARD.encode("<div class=\"secret\"><p>Étage du cellier</p></div><script>var mot = brique;</script>");
     ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "recette.html", "mime": "text/html", "base64": code_html })).await;
     let (_, searched) = page(&app, &alice, "/app/search?q=cellier").await;
