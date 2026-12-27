@@ -7,6 +7,7 @@ recopier.
 ## Prochaine version
 
 - Explorateur : un dossier de projet montre le rendu de sa page de garde, comme dans la maquette des objets riches ; un dossier sans rendu garde son icône.
+- Explorateur : sur téléphone, les boutons de tri et de vue font 44 px de haut, comme les autres commandes.
 
 ## 0.1.93
 

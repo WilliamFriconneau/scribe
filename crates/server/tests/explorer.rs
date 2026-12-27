@@ -644,3 +644,26 @@ async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
     let got = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(got.as_ref(), archive.as_slice(), "the original archive is unchanged");
 }
+
+#[tokio::test]
+async fn the_explorer_controls_are_tall_enough_to_touch() {
+    let (dir, guard) = scratch::scratch();
+    let path = dir.join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    store.set_setting("storage", "sqlite").unwrap();
+    let alice = format!("arcula_session={}; arcula_csrf=c", store.create_session("alice", 3600).unwrap());
+    let (key, _) = store.create_key_full("alice", "poste", "admin", None, None).unwrap();
+    let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
+    ok(&app, &key, "space_create", json!({ "name": "chalet", "label": "Chalet" })).await;
+    let (status, body) = page(&app, &alice, "/app/explorer/chalet").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        body.contains(".xp-seg a { display: grid; place-items: center; min-width: 44px; min-height: 44px; }"),
+        "the grid/list switch reaches 44 px on a phone: {body}"
+    );
+    assert!(
+        body.contains(".xp-sort a { display: inline-flex; gap: .25rem; align-items: center; min-height: 44px; padding: 0 .6rem; border-radius: 999px; }"),
+        "the sort links reach 44 px on a phone: {body}"
+    );
+}

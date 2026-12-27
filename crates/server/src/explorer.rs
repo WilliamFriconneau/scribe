@@ -1312,11 +1312,11 @@ const CSS: &str = r#"
   .xp-tools form { flex: 1 1 8rem; margin: 0; min-width: 0; }
   .xp-tools input[type=search] { width: 100%; box-sizing: border-box; min-height: 44px; margin: 0; }
   .xp-seg { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-  .xp-seg a { display: grid; place-items: center; min-width: 44px; min-height: 42px; }
+  .xp-seg a { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
   .xp-add { display: flex; align-items: center; justify-content: center; gap: .4rem; min-width: 44px; min-height: 44px; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; font-weight: 600; }
   .xp-sort { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; margin: .5rem 0; font-size: .85rem; color: var(--muted); }
   .xp-sort > span:first-child { margin-right: .3rem; }
-  .xp-sort a { display: inline-flex; gap: .25rem; align-items: center; min-height: 36px; padding: 0 .6rem; border-radius: 999px; }
+  .xp-sort a { display: inline-flex; gap: .25rem; align-items: center; min-height: 44px; padding: 0 .6rem; border-radius: 999px; }
   .xp-total { flex-basis: 100%; }
   .xp ul.xp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: .7rem; }
   .xp-grid li { min-width: 0; }
