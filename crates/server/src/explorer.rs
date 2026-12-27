@@ -197,7 +197,7 @@ fn items(
         let excerpt = crate::site::note_excerpt(note);
         found.push(Item {
             key: format!("n:{}", note.id),
-            text: if searching { note.body.clone() } else { String::new() },
+            text: if searching { format!("{} {}", note.body, note.tags.join(" ")) } else { String::new() },
             name: crate::site::note_title(note),
             class: if task { "task" } else { "note" },
             kind: language.text(if task { i18n::XP_TASK } else { i18n::XP_NOTE }).to_string(),
