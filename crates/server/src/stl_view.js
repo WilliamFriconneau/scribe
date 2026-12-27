@@ -64,22 +64,22 @@
       gl.compileShader(made);
       return made;
     };
-    let turn, lean, zoom, uniform;
+    let turn, lean, zoom, cut, uniform;
     const home = () => { turn = -0.65; lean = 0.5; zoom = 1; };
     // L'axe Z du fichier est vertical à l'écran, comme sur un plateau d'impression.
     const setup = () => {
       const program = gl.createProgram();
       gl.attachShader(program, shader(gl.VERTEX_SHADER, `
-        attribute vec3 point; attribute vec3 normal; attribute vec3 tint; uniform float turn, lean, zoom; uniform vec2 fit; varying vec3 facing; varying vec3 teinte;
+        attribute vec3 point; attribute vec3 normal; attribute vec3 tint; uniform float turn, lean, zoom; uniform vec2 fit; varying vec3 facing; varying vec3 teinte; varying float height;
         vec3 place(vec3 v) {
           float c = cos(turn), s = sin(turn), x = v.x * c - v.y * s, y = v.x * s + v.y * c;
           float cl = cos(lean), sl = sin(lean);
           return vec3(x, v.z * cl + y * sl, v.z * sl - y * cl);
         }
-        void main() { vec3 p = place(point); facing = place(normal); teinte = tint; gl_Position = vec4(p.xy * fit * zoom, -p.z * 0.5, 1.0); }`));
+        void main() { vec3 p = place(point); facing = place(normal); teinte = tint; height = point.z; gl_Position = vec4(p.xy * fit * zoom, -p.z * 0.5, 1.0); }`));
       gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
-        precision mediump float; uniform vec3 baseColor; uniform float useTint; varying vec3 facing; varying vec3 teinte;
-        void main() { float light = 0.5 + 0.5 * abs(dot(normalize(facing), normalize(vec3(-0.35, 0.55, 0.76)))); vec3 color = mix(baseColor, teinte, useTint); gl_FragColor = vec4(color * light, 1.0); }`));
+        precision mediump float; uniform vec3 baseColor; uniform float useTint, cut; varying vec3 facing; varying vec3 teinte; varying float height;
+        void main() { if (height > cut) discard; float light = 0.5 + 0.5 * abs(dot(normalize(facing), normalize(vec3(-0.35, 0.55, 0.76)))); vec3 color = mix(baseColor, teinte, useTint); gl_FragColor = vec4(color * light, 1.0); }`));
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
       gl.useProgram(program);
@@ -91,7 +91,7 @@
         gl.enableVertexAttribArray(slot);
         gl.vertexAttribPointer(slot, 3, gl.FLOAT, false, 0, 0);
       }
-      uniform = Object.fromEntries(["turn", "lean", "zoom", "fit", "baseColor", "useTint"].map((name) => [name, gl.getUniformLocation(program, name)]));
+      uniform = Object.fromEntries(["turn", "lean", "zoom", "cut", "fit", "baseColor", "useTint"].map((name) => [name, gl.getUniformLocation(program, name)]));
       gl.enable(gl.DEPTH_TEST);
       return true;
     };
@@ -109,6 +109,7 @@
       gl.uniform1f(uniform.turn, turn);
       gl.uniform1f(uniform.lean, lean);
       gl.uniform1f(uniform.zoom, zoom);
+      gl.uniform1f(uniform.cut, cut);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES, 0, mesh.points.length / 3);
     };
@@ -157,7 +158,7 @@
       ArrowLeft: () => move(-0.2, 0, 1), ArrowRight: () => move(0.2, 0, 1),
       ArrowUp: () => move(0, -0.2, 1), ArrowDown: () => move(0, 0.2, 1),
       "+": () => move(0, 0, 1.25), "-": () => move(0, 0, 0.8),
-      reset: () => { home(); draw(); },
+      reset: () => { home(); cut = 1; const slider = tools.querySelector(".fx-cut input"); if (slider) slider.value = "1"; draw(); },
     };
     // Plein écran par la mise en page : marche aussi là où le navigateur n'a pas de mode plein écran (iPhone).
     const full = tools.querySelector("[data-full]");
@@ -173,6 +174,8 @@
       if (action) { event.preventDefault(); action(); }
     });
     for (const button of tools.querySelectorAll("[data-act]")) button.addEventListener("click", () => actions[button.dataset.act]());
+    const cutInput = tools.querySelector(".fx-cut input");
+    if (cutInput) cutInput.addEventListener("input", () => { cut = Number(cutInput.value); draw(); });
     new ResizeObserver(draw).observe(canvas);
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
     canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());

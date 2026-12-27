@@ -6,7 +6,7 @@ recopier.
 
 ## Prochaine version
 
-- Un fichier 3D STL ou 3MF affiche ses dimensions (largeur × profondeur × hauteur) en millimètres, avec l’unité du 3MF convertie ; le fichier d’origine reste intact.
+- Un fichier 3D STL ou 3MF affiche ses dimensions (largeur × profondeur × hauteur) en millimètres, avec l’unité du 3MF convertie, et une commande « Coupe » masque le dessus pour voir l’intérieur ; le fichier d’origine reste intact.
 
 ## 0.1.93
 
