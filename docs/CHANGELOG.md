@@ -21,6 +21,9 @@ recopier.
   `full: true` donne le texte entier) ; `todo` coupe les corps de notes à 500 caractères
   (`truncated: true`, `full: true` pour le texte entier). Les identifiants et titres restent.
 
+- Explorateur : les fichiers 3MF de Bambu Studio s’ouvrent avec leurs pièces et leurs couleurs,
+  même quand l’archive contient un G-code volumineux ; un modèle trop lourd est signalé sans être
+  confondu avec une archive abîmée.
 - Explorateur : une note se déplace vers un autre dossier depuis son aperçu, avec les lecteurs
   avant et après, et le déplacement s’annule.
 - Explorateur : une note se renomme depuis son aperçu, sans changer son texte ni ses liens, et

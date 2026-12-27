@@ -399,7 +399,7 @@ fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, token:
     let id = crate::ui::enc(&file.id);
     let extension = extension_of(&file.name);
     let name = escape(&file.name);
-    let solid = extension == "STL";
+    let solid = matches!(extension.as_str(), "STL" | "3MF");
     let report = is_report(&file.name, file.size);
     let preview = if solid {
         stl_view(&format!("{base}/telecharger?fichier={id}"), file.size, language)
@@ -480,6 +480,7 @@ fn stl_view(source: &str, size: u64, language: Language) -> String {
             "<div data-stl=\"{source}\" data-size=\"{size}\">",
             "<div data-state=\"loading\" role=\"status\" hidden><p><strong>{opening}</strong></p><progress max=\"1\" value=\"0\" aria-label=\"{opening}\"></progress><p class=\"muted fx-amount\"></p></div>",
             "<div data-state=\"large\" hidden><p><strong>{large}</strong></p><p>{slow}</p><button type=\"button\" class=\"secondary\" data-anyway>{anyway}</button></div>",
+            "<div data-state=\"heavy\" role=\"alert\" hidden><p><strong>{heavy}</strong></p><p>{kept}</p></div>",
             "<div data-state=\"unreadable\" role=\"alert\" hidden><p><strong>{cannot}</strong></p><p>{broken}</p></div>",
             "<div data-state=\"network\" role=\"alert\" hidden><p><strong>{cannot}</strong></p><p>{lost}</p><button type=\"button\" class=\"secondary\" data-again>{again}</button></div>",
             "<div data-state=\"webgl\" role=\"alert\" hidden><p><strong>{cannot}</strong></p><p>{nowebgl}</p></div>",
@@ -496,6 +497,8 @@ fn stl_view(source: &str, size: u64, language: Language) -> String {
         },
         slow = say("L’afficher peut ralentir cet appareil et consommer des données.", "Showing it may slow this device down and use data."),
         anyway = say("Afficher quand même", "Show it anyway"),
+        heavy = say("Fichier trop lourd pour l’aperçu.", "File too heavy for the preview."),
+        kept = say("Il n’a pas été modifié\u{a0}: vous pouvez le télécharger.", "It was not changed: you can download it."),
         cannot = say("Impossible d’afficher cette pièce.", "This part cannot be shown."),
         broken = say("Le fichier semble abîmé ou incomplet. Il n’a pas été modifié\u{a0}: vous pouvez le télécharger.", "The file looks damaged or incomplete. It was not changed: you can download it."),
         lost = say("Le chargement s’est interrompu.", "Loading stopped before the end."),
