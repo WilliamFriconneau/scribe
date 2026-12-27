@@ -305,7 +305,8 @@ pub async fn files_page(
     // One file asked for: it is shown alone, on an ordinary Scribe page.
     if let Some(file) = wanted.get("fichier").and_then(|id| one_file(&app, &account, &space, id)) {
         let confirm = wanted.contains_key("retirer");
-        return file_alone(&app, &account, &file, confirm, &csrf_token(&headers), language);
+        let table = wanted.get("vue").is_some_and(|view| view == "table");
+        return file_alone(&app, &account, &file, confirm, table, &csrf_token(&headers), language);
     }
     host(
         language,
@@ -344,6 +345,18 @@ fn inline_image(extension: &str) -> Option<&'static str> {
 /// Largest text file read into the page, and the number of its lines shown.
 const TEXT_PREVIEW: u64 = 200_000;
 const TEXT_LINES: usize = 200;
+
+/// Largest JSON file opened as a tree or a table, and the bounds of what is drawn.
+const JSON_MAX: u64 = 2 * 1024 * 1024;
+const JSON_NODES: usize = 1_500;
+const JSON_DEPTH: usize = 8;
+const JSON_TEXT: usize = 160;
+const JSON_ROWS: usize = 200;
+const JSON_COLUMNS: usize = 8;
+
+fn is_json_view(name: &str, size: u64) -> bool {
+    extension_of(name) == "JSON" && size <= JSON_MAX
+}
 
 /// Largest report opened in place: above it the original stays whole and downloadable.
 pub const REPORT_MAX: u64 = 20 * 1024 * 1024;
@@ -388,9 +401,41 @@ const FILE_CSS: &str = r#"<style>
   .fx-view.fx-3d.fx-full { position: fixed; inset: 0; z-index: 1000; max-width: none; margin: 0; border: 0; border-radius: 0; }
   .fx-full [data-stl] { display: flex; flex-direction: column; height: 100%; padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box; }
   .fx-full canvas { flex: 1; height: auto; min-height: 0; }
+  .fx-view.fx-json { display: block; padding: .8rem; }
+  .fx-json-tabs { display: inline-flex; flex-wrap: wrap; margin: 0 0 .7rem; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .fx-json-tabs a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 .9rem; color: var(--ink); text-decoration: none; }
+  .fx-json-tabs a[aria-current="page"] { background: var(--md-secondary-container); color: var(--md-on-primary-container); font-weight: 650; }
+  .fx-json-tree, .fx-json-tree ul { list-style: none; margin: 0; padding-left: 1.1rem; }
+  .fx-json-tree { padding-left: 0; }
+  .fx-json-tree li { padding: .18rem 0; overflow-wrap: anywhere; }
+  .fx-json-tree details { margin: 0; }
+  .fx-json-tree summary { cursor: pointer; min-height: 28px; overflow-wrap: anywhere; }
+  .fx-json-key { font-weight: 650; }
+  .fx-json-key::after { content: " : "; font-weight: 400; color: var(--muted); }
+  .fx-json-cal { color: var(--muted); font-size: .875rem; }
+  .fx-json-val { overflow-wrap: anywhere; }
+  .fx-json-val.num { font-variant-numeric: tabular-nums; }
+  .fx-json-val.str { color: var(--muted); }
+  .fx-view .fx-json-more, .fx-view .fx-json-path { margin: 0 0 .5rem; color: var(--muted); font-size: .875rem; text-align: left; overflow-wrap: anywhere; }
+  .fx-view .fx-json-table .fx-json-more { margin-top: .4rem; }
+  .fx-json-table { width: 100%; }
+  .fx-json-table table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .fx-json-table th, .fx-json-table td { padding: .45rem .5rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+  .fx-json-table th { color: var(--muted); font-weight: 650; }
+  .fx-json-table th.num, .fx-json-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .fx-json-table td.fx-json-empty { color: var(--muted); }
+  @media (width <= 40rem) {
+    .fx-json-table table, .fx-json-table tbody, .fx-json-table tr, .fx-json-table td { display: block; width: 100%; box-sizing: border-box; }
+    .fx-json-table thead { display: none; }
+    .fx-json-table tr { margin: 0 0 .6rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 10px; }
+    .fx-json-table td { display: grid; grid-template-columns: minmax(5rem, 35%) minmax(0, 1fr); gap: .5rem; border: 0; padding: .2rem 0; text-align: left; }
+    .fx-json-table td::before { content: attr(data-label); color: var(--muted); font-weight: 650; overflow-wrap: anywhere; }
+    .fx-json-table td.num { text-align: left; }
+    .fx-json-table td.fx-json-empty { display: none; }
+  }
 </style>"#;
 
-fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, token: &str, language: Language) -> Response {
+fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, table: bool, token: &str, language: Language) -> Response {
     let say = |french: &'static str, english: &'static str| match language {
         Language::French => french,
         Language::English => english,
@@ -401,6 +446,7 @@ fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, token:
     let name = escape(&file.name);
     let solid = matches!(extension.as_str(), "STL" | "3MF");
     let report = is_report(&file.name, file.size);
+    let json = extension == "JSON";
     let preview = if solid {
         stl_view(&format!("{base}/telecharger?fichier={id}"), file.size, language)
     } else if report {
@@ -408,11 +454,13 @@ fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, token:
         format!(
             "<iframe class=\"fx-report\" title=\"{name}\" sandbox=\"allow-scripts\" referrerpolicy=\"no-referrer\" loading=\"lazy\" src=\"{base}/rapport?fichier={id}\"></iframe>"
         )
+    } else if json {
+        json_view(file, app, account, table, &base, &id, language)
     } else if inline_image(&extension).is_some() {
         format!("<img src=\"{base}/telecharger?fichier={id}&amp;voir=1\" alt=\"{name}\">")
     } else if let Some(picture) = crate::derive::picture(file, &extension) {
         picture
-    } else if let Some(text) = ["TXT", "MD", "CSV", "TSV", "OFX", "QIF", "JSON"]
+    } else if let Some(text) = ["TXT", "MD", "CSV", "TSV", "OFX", "QIF"]
         .contains(&extension.as_str())
         .then_some(())
         .filter(|_| file.size <= TEXT_PREVIEW)
@@ -459,12 +507,312 @@ fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, token:
         escape(&crate::words::label(&file.space)),
         crate::explorer::bytes_label(file.size, language),
         crate::site::page_date(file.created_at, language),
-        if solid { " fx-3d" } else if report { " fx-report" } else { "" },
+        if solid { " fx-3d" } else if report { " fx-report" } else if json { " fx-json" } else { "" },
         if solid { STL_SCRIPT } else { "" },
     );
     let mut response = crate::site::localized_page(language, &file.name, &body, true);
     response.headers_mut().insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
     response
+}
+
+/// A JSON file read as an escaped tree, or as the first array of objects found in it.
+/// Nothing in the file is executed; an unreadable or too-heavy file keeps its original.
+fn json_view(file: &FileRecord, app: &App, account: &str, table: bool, base: &str, id: &str, language: Language) -> String {
+    let say = |french: &'static str, english: &'static str| match language {
+        Language::French => french,
+        Language::English => english,
+    };
+    if !is_json_view(&file.name, file.size) {
+        return format!(
+            "<p>{}</p>",
+            say(
+                "JSON trop lourd pour l’aperçu (2 Mo au plus)\u{a0}: téléchargez-le.",
+                "JSON too large for the preview (2 MB at most): download it.",
+            )
+        );
+    }
+    let parsed = crate::files::read_blob(app, account, &file.sha256).ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let Some(value) = parsed else {
+        return format!(
+            "<p>{}</p>",
+            say(
+                "Ce fichier n’est pas un JSON lisible. L’original n’a pas été modifié\u{a0}: vous pouvez le télécharger.",
+                "This file is not readable JSON. The original was not changed: you can download it.",
+            )
+        );
+    };
+    let tree_href = format!("{base}?fichier={id}");
+    let table_href = format!("{base}?fichier={id}&vue=table");
+    let tab = |label: &str, href: &str, active: bool| {
+        format!(
+            r#"<a href="{}"{}>{}</a>"#,
+            escape(href),
+            if active { r#" aria-current="page""# } else { "" },
+            escape(label),
+        )
+    };
+    let tabs = format!(
+        r#"<nav class="fx-json-tabs" aria-label="{}">{}{}</nav>"#,
+        escape(say("Vue du fichier JSON", "JSON file view")),
+        tab(say("Arbre", "Tree"), &tree_href, !table),
+        tab(say("Table", "Table"), &table_href, table),
+    );
+    if table {
+        match json_first_table(&value) {
+            Some((path, rows)) => format!("{tabs}{}", json_table(&path, rows, language)),
+            None => format!(
+                "{tabs}<p>{}</p>",
+                say(
+                    "Ce JSON ne contient pas de tableau d’objets à afficher. L’arbre montre tout le fichier.",
+                    "This JSON has no array of objects to show. The tree shows the whole file.",
+                )
+            ),
+        }
+    } else {
+        let mut html = String::new();
+        let mut nodes = 0usize;
+        let mut limited = false;
+        match &value {
+            Value::Object(map) if !map.is_empty() => {
+                html.push_str(r#"<ul class="fx-json-tree">"#);
+                for (key, child) in map {
+                    json_node(Some(key), child, 1, &mut nodes, &mut limited, language, &mut html);
+                }
+                html.push_str("</ul>");
+            }
+            Value::Array(items) if !items.is_empty() => {
+                html.push_str(r#"<ul class="fx-json-tree">"#);
+                for (index, child) in items.iter().enumerate() {
+                    json_node(Some(&index.to_string()), child, 1, &mut nodes, &mut limited, language, &mut html);
+                }
+                html.push_str("</ul>");
+            }
+            _ => {
+                html.push_str(&format!(r#"<p class="fx-json-val {}">{}</p>"#, json_class(&value), escape(&json_scalar(&value, language, true))));
+            }
+        }
+        if limited {
+            html.push_str(&format!(
+                r#"<p class="fx-json-more">{}</p>"#,
+                escape(say(
+                    "Aperçu tronqué ; l’original reste téléchargeable.",
+                    "Preview shortened; the original stays downloadable.",
+                )),
+            ));
+        }
+        format!("{tabs}{html}")
+    }
+}
+
+fn json_scalar(value: &Value, language: Language, quoted: bool) -> String {
+    let short = |text: &str| {
+        let mut taken: String = text.chars().take(JSON_TEXT).collect();
+        if text.chars().count() > JSON_TEXT {
+            taken.push('…');
+        }
+        taken
+    };
+    match value {
+        Value::Null => "null".to_string(),
+        Value::Bool(flag) => flag.to_string(),
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => if quoted { format!("\"{}\"", short(text)) } else { short(text) },
+        Value::Array(items) => json_count(language, items.len(), "élément", "éléments", "item", "items"),
+        Value::Object(map) => json_count(language, map.len(), "champ", "champs", "field", "fields"),
+    }
+}
+
+fn json_class(value: &Value) -> &'static str {
+    match value {
+        Value::Number(_) => "num",
+        Value::String(_) => "str",
+        _ => "other",
+    }
+}
+
+fn json_count(language: Language, count: usize, fr_one: &str, fr_many: &str, en_one: &str, en_many: &str) -> String {
+    match language {
+        Language::French if count <= 1 => format!("{count} {fr_one}"),
+        Language::French => format!("{count} {fr_many}"),
+        Language::English if count == 1 => format!("{count} {en_one}"),
+        Language::English => format!("{count} {en_many}"),
+    }
+}
+
+fn json_summary(value: &Value, language: Language) -> String {
+    match value {
+        Value::Array(items) => json_count(language, items.len(), "élément", "éléments", "item", "items"),
+        Value::Object(map) => json_count(language, map.len(), "champ", "champs", "field", "fields"),
+        _ => String::new(),
+    }
+}
+
+fn json_node(
+    key: Option<&str>,
+    value: &Value,
+    depth: usize,
+    nodes: &mut usize,
+    limited: &mut bool,
+    language: Language,
+    html: &mut String,
+) {
+    if *nodes >= JSON_NODES {
+        *limited = true;
+        return;
+    }
+    *nodes += 1;
+    let label = key.map(|key| format!(r#"<span class="fx-json-key">{}</span>"#, escape(key))).unwrap_or_default();
+    let container = match value {
+        Value::Object(map) if !map.is_empty() => Some(map.len()),
+        Value::Array(items) if !items.is_empty() => Some(items.len()),
+        _ => None,
+    };
+    if let Some(size) = container {
+        if depth > JSON_DEPTH {
+            *limited = true;
+            html.push_str(&format!(
+                r#"<li>{label}<span class="fx-json-cal">{}</span></li>"#,
+                escape(&json_count(language, size, "élément", "éléments", "item", "items")),
+            ));
+            return;
+        }
+        let open = if depth <= 2 { " open" } else { "" };
+        html.push_str(&format!(
+            r#"<li><details{open}><summary>{label}<span class="fx-json-cal">{}</span></summary><ul>"#,
+            escape(&json_summary(value, language)),
+        ));
+        match value {
+            Value::Object(map) => {
+                for (child_key, child) in map {
+                    json_node(Some(child_key), child, depth + 1, nodes, limited, language, html);
+                    if *limited && *nodes >= JSON_NODES { break; }
+                }
+            }
+            Value::Array(items) => {
+                for (index, child) in items.iter().enumerate() {
+                    json_node(Some(&index.to_string()), child, depth + 1, nodes, limited, language, html);
+                    if *limited && *nodes >= JSON_NODES { break; }
+                }
+            }
+            _ => {}
+        }
+        html.push_str("</ul></details></li>");
+    } else {
+        let text = match value {
+            Value::Object(_) => "{}".to_string(),
+            Value::Array(_) => "[]".to_string(),
+            other => json_scalar(other, language, true),
+        };
+        html.push_str(&format!(
+            r#"<li>{label}<span class="fx-json-val {}">{}</span></li>"#,
+            json_class(value),
+            escape(&text),
+        ));
+    }
+}
+
+/// The first non-empty array whose elements are all objects.
+fn json_first_table(value: &Value) -> Option<(Vec<String>, &Vec<Value>)> {
+    fn walk<'a>(value: &'a Value, path: &mut Vec<String>) -> Option<(Vec<String>, &'a Vec<Value>)> {
+        match value {
+            Value::Array(items) if !items.is_empty() && items.iter().all(Value::is_object) => {
+                Some((path.clone(), items))
+            }
+            Value::Object(map) => {
+                for (key, child) in map {
+                    path.push(key.clone());
+                    if let Some(found) = walk(child, path) { return Some(found); }
+                    path.pop();
+                }
+                None
+            }
+            Value::Array(items) => {
+                for (index, child) in items.iter().enumerate() {
+                    path.push(index.to_string());
+                    if let Some(found) = walk(child, path) { return Some(found); }
+                    path.pop();
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+    walk(value, &mut Vec::new())
+}
+
+fn json_table(path: &[String], rows: &[Value], language: Language) -> String {
+    let mut all_columns: Vec<String> = Vec::new();
+    for row in rows {
+        if let Some(map) = row.as_object() {
+            for key in map.keys() {
+                if !all_columns.contains(key) {
+                    all_columns.push(key.clone());
+                }
+            }
+        }
+    }
+    let columns: Vec<&String> = all_columns.iter().take(JSON_COLUMNS).collect();
+    let mut html = String::from(r#"<div class="fx-json-table">"#);
+    if !path.is_empty() {
+        html.push_str(&format!(
+            r#"<p class="fx-json-path">{}</p>"#,
+            escape(&path.join(" › ")),
+        ));
+    }
+    html.push_str("<table><thead><tr>");
+    for column in &columns {
+        let numeric = rows.iter().filter_map(|row| row.as_object()?.get(column.as_str())).any(|value| value.is_number());
+        html.push_str(&format!(
+            r#"<th{}>{}</th>"#,
+            if numeric { r#" class="num""# } else { "" },
+            escape(column),
+        ));
+    }
+    html.push_str("</tr></thead><tbody>");
+    for row in rows.iter().take(JSON_ROWS) {
+        let Some(map) = row.as_object() else { continue };
+        html.push_str("<tr>");
+        for column in &columns {
+            match map.get(column.as_str()) {
+                Some(value) => {
+                    let numeric = if value.is_number() { r#" class="num""# } else { "" };
+                    html.push_str(&format!(
+                        r#"<td data-label="{}"{}>{}</td>"#,
+                        escape(column),
+                        numeric,
+                        escape(&json_scalar(value, language, false)),
+                    ));
+                }
+                None => html.push_str(&format!(
+                    r#"<td data-label="{}" class="fx-json-empty">—</td>"#,
+                    escape(column),
+                )),
+            }
+        }
+        html.push_str("</tr>");
+    }
+    html.push_str("</tbody></table>");
+    if rows.len() > JSON_ROWS {
+        html.push_str(&format!(
+            r#"<p class="fx-json-more">{}</p>"#,
+            escape(&match language {
+                Language::French => format!("{} premières lignes sur {}.", JSON_ROWS, rows.len()),
+                Language::English => format!("First {} rows of {}.", JSON_ROWS, rows.len()),
+            }),
+        ));
+    }
+    if all_columns.len() > columns.len() {
+        html.push_str(&format!(
+            r#"<p class="fx-json-more">{}</p>"#,
+            escape(&match language {
+                Language::French => format!("{} premières colonnes sur {}.", columns.len(), all_columns.len()),
+                Language::English => format!("First {} columns of {}.", columns.len(), all_columns.len()),
+            }),
+        ));
+    }
+    html.push_str("</div>");
+    html
 }
 
 /// The frame of the 3D view: every sentence is written here, the script only chooses which to show.
@@ -861,4 +1209,17 @@ pub async fn api(State(app): State<App>, headers: HeaderMap, Path((space, id)): 
     }
     let auth = KeyAuth::local(&account);
     answer(Language::French, operate(&app, &auth, &space, request["op"].as_str().unwrap_or(""), &request["args"]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_json_preview_stays_within_its_size_limit() {
+        assert!(is_json_view("B.json", 2));
+        assert!(is_json_view("B.JSON", JSON_MAX));
+        assert!(!is_json_view("B.json", JSON_MAX + 1));
+        assert!(!is_json_view("notes.txt", 2));
+    }
 }

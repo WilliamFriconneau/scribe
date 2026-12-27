@@ -244,6 +244,63 @@ fn a_report_is_html_under_the_limit_and_never_an_application_page() {
     assert!(!is_report("notes.txt", 100));
 }
 
+/// Un fichier JSON s'ouvre en arbre et en table, sans exécuter son contenu ni toucher l'original.
+#[tokio::test]
+async fn a_json_file_opens_as_a_tree_and_a_table_without_running_its_content() {
+    let (dir, guard) = scratch::scratch();
+    let path = dir.join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    store.create_account("bruno", None).unwrap();
+    store.set_setting("storage", "sqlite").unwrap();
+    let session = |name: &str| format!("arcula_session={}; arcula_csrf=c", store.create_session(name, 3600).unwrap());
+    let (alice, bruno) = (session("alice"), session("bruno"));
+    let (key, _) = store.create_key_full("alice", "poste", "admin", None, None).unwrap();
+    let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
+    ok(&app, &key, "space_create", json!({ "name": "plans", "label": "Plans" })).await;
+    let report = r#"{
+      "projet": "<script>alert(1)</script>",
+      "impressions": [
+        { "nom": "Bas gauche", "matiere": "PLA", "temps_s": 28872, "g": 283.38 },
+        { "nom": "Haut gauche", "matiere": "PETG", "temps_s": 30780, "g": 270.3 }
+      ],
+      "pieces": [ { "id": 1 } ]
+    }"#;
+    let code = base64::engine::general_purpose::STANDARD.encode(report);
+    let file = ok(&app, &key, "file_put", json!({ "space": "plans", "name": "B.json", "mime": "application/json", "base64": code })).await;
+    let id = file["id"].as_str().or_else(|| file["ids"][0].as_str()).unwrap_or_else(|| panic!("{file}")).to_string();
+
+    let (status, body) = page(&app, &alice, &format!("/app/files/plans?fichier={id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("fx-json-tree"), "{body}");
+    assert!(body.contains("projet") && body.contains("impressions"), "{body}");
+    assert!(body.contains("&lt;script&gt;alert(1)&lt;/script&gt;"), "the value is escaped: {body}");
+    assert!(!body.contains("<script>alert(1)</script>"), "the value never runs: {body}");
+    assert!(body.contains(&format!("?fichier={id}&amp;vue=table")), "a way to the table: {body}");
+    assert!(body.contains(&format!("/app/files/plans/telecharger?fichier={id}")), "the original stays downloadable: {body}");
+
+    let (status, table) = page(&app, &alice, &format!("/app/files/plans?fichier={id}&vue=table")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(table.contains("fx-json-table"), "{table}");
+    for wanted in ["<th", "nom", "matiere", "temps_s", "Bas gauche", "PLA", "28872", "283.38"] {
+        assert!(table.contains(wanted), "{wanted}: {table}");
+    }
+    assert!(!table.contains("<script>alert(1)</script>"), "{table}");
+    assert!(table.contains("impressions"), "the path of the table: {table}");
+
+    let bad = base64::engine::general_purpose::STANDARD.encode("{ pas du json");
+    let bad_file = ok(&app, &key, "file_put", json!({ "space": "plans", "name": "abime.json", "mime": "application/json", "base64": bad })).await;
+    let bad_id = bad_file["id"].as_str().or_else(|| bad_file["ids"][0].as_str()).unwrap_or_else(|| panic!("{bad_file}"));
+    let (status, broken) = page(&app, &alice, &format!("/app/files/plans?fichier={bad_id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(broken.contains("pas un JSON lisible") && broken.contains("Télécharger"), "{broken}");
+
+    let (status, _) = page(&app, &bruno, &format!("/app/files/plans?fichier={id}")).await;
+    assert_ne!(status, StatusCode::OK);
+    let (status, original) = page(&app, &alice, &format!("/app/files/plans/telecharger?fichier={id}")).await;
+    assert_eq!((status, original.as_str()), (StatusCode::OK, report));
+}
+
 /// Renommer une note garde son identifiant et son texte, s'annule, et reste chez son compte.
 #[tokio::test]
 async fn a_note_is_renamed_then_the_rename_is_undone() {
