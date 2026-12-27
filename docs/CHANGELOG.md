@@ -4,6 +4,10 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## Prochaine version
+
+- Explorateur : un dossier de projet montre le rendu de sa page de garde, comme dans la maquette des objets riches ; un dossier sans rendu garde son icône.
+
 ## 0.1.93
 
 - Suivi : un dépôt privé s’ouvre quand la clé GitHub en lecture seule du serveur est posée dans `code/github.token`, sans changer les dépôts publics.

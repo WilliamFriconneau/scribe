@@ -185,7 +185,7 @@ fn items(
             at: None,
             weight: count as u64,
             size: count_label(count, language),
-            visual: drawing("folder"),
+            visual: folder_cover(state, account, child).unwrap_or_else(|| drawing("folder")),
         });
     }
     for note in state.notes_in(account, space).into_iter().filter(|n| live_note(n)) {
@@ -301,6 +301,24 @@ fn items(
         });
     }
     found
+}
+
+/// The picture of a folder that holds a project: the render of its cover, not the folder icon.
+/// A visual file (3D render or image) comes before a PDF; names decide inside each rank.
+fn folder_cover(state: &State, account: &str, space: &str) -> Option<String> {
+    let extension = |name: &str| name.rsplit_once('.').map(|(_, e)| e.to_ascii_uppercase()).unwrap_or_default();
+    let mut shown: Vec<(u8, String, String, String)> = state
+        .files
+        .values()
+        .filter(|f| f.account == account && f.space == space && f.status == FileStatus::Active)
+        .filter_map(|f| {
+            let extension = extension(&f.name);
+            let rank = if extension == "PDF" { 1 } else { 0 };
+            crate::derive::picture(f, &extension).map(|visual| (rank, crate::dedup::fold(&f.name), f.id.clone(), visual))
+        })
+        .collect();
+    shown.sort_by(|a, b| (a.0, &a.1, &a.2).cmp(&(b.0, &b.1, &b.2)));
+    shown.into_iter().next().map(|(_, _, _, visual)| visual.replace("obj-visual", "xp-visual"))
 }
 
 /// Folders first, as in a file manager, then the order asked for.
