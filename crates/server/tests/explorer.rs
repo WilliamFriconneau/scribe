@@ -173,6 +173,7 @@ async fn an_stl_part_opens_in_a_viewer_served_by_scribe_and_stays_intact() {
     let script = body.split("// Visionneuse STL").nth(1).unwrap().split("</script>").next().unwrap();
     assert!(!script.contains("//cdn") && !script.contains("http") && !script.contains("import"), "no other site");
     assert!(body.contains("Télécharger") && !body.contains("Pas d’aperçu pour ce type"), "{body}");
+    assert!(body.contains("class=\"fx-measure\"") && body.contains("data-measure=\"Dimensions"), "the dimensions line is served: {body}");
     let (status, got) = page(&app, &alice, &format!("/app/files/bench/telecharger?fichier={id}")).await;
     assert_eq!((status, got.as_str()), (StatusCode::OK, part), "the original is unchanged");
 }
@@ -598,6 +599,7 @@ async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
     assert!(body.contains("model_settings.config") && body.contains("project_settings.config"), "the Bambu colours are read: {body}");
     assert!(body.contains("data-state=\"heavy\"") && body.contains("Fichier trop lourd pour l’aperçu."), "the too-heavy sentence is served: {body}");
     assert!(body.contains("Le fichier semble abîmé ou incomplet."), "the refusal sentence is served: {body}");
+    assert!(body.contains("class=\"fx-measure\"") && body.contains("data-measure=\"Dimensions"), "the dimensions line is served for 3MF: {body}");
     assert!(body.contains("Télécharger") && !body.contains("Pas d’aperçu pour ce type"), "{body}");
     let telechargement = Request::get(format!("/app/files/bench/telecharger?fichier={id}"))
         .header("cookie", &alice)

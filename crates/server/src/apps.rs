@@ -384,7 +384,8 @@ const FILE_CSS: &str = r#"<style>
   .fx-3d progress::-moz-progress-bar { background: var(--accent); }
   .fx-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .6rem; border-top: 1px solid var(--line); }
   .fx-tools button { min-width: 44px; min-height: 44px; margin: 0; }
-  .fx-tools span { margin-left: auto; color: var(--muted); font-size: .875rem; }
+  .fx-tools .fx-measure { color: var(--ink); font-size: .875rem; font-weight: 600; }
+  .fx-tools .fx-hint { margin-left: auto; color: var(--muted); font-size: .875rem; }
   .fx-view.fx-3d.fx-full { position: fixed; inset: 0; z-index: 1000; max-width: none; margin: 0; border: 0; border-radius: 0; }
   .fx-full [data-stl] { display: flex; flex-direction: column; height: 100%; padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box; }
   .fx-full canvas { flex: 1; height: auto; min-height: 0; }
@@ -485,7 +486,7 @@ fn stl_view(source: &str, size: u64, language: Language) -> String {
             "<div data-state=\"network\" role=\"alert\" hidden><p><strong>{cannot}</strong></p><p>{lost}</p><button type=\"button\" class=\"secondary\" data-again>{again}</button></div>",
             "<div data-state=\"webgl\" role=\"alert\" hidden><p><strong>{cannot}</strong></p><p>{nowebgl}</p></div>",
             "<canvas tabindex=\"0\" role=\"img\" aria-label=\"{label}\" hidden></canvas>",
-            "<div class=\"fx-tools\" hidden><button type=\"button\" class=\"secondary\" data-act=\"-\" aria-label=\"{out}\">−</button><button type=\"button\" class=\"secondary\" data-act=\"+\" aria-label=\"{closer}\">+</button><button type=\"button\" class=\"secondary\" data-act=\"reset\">{reset}</button><button type=\"button\" class=\"secondary\" data-full=\"{full}\" data-leave=\"{leave}\">{full}</button><span>{drag}</span></div>",
+            "<div class=\"fx-tools\" hidden><button type=\"button\" class=\"secondary\" data-act=\"-\" aria-label=\"{out}\">−</button><button type=\"button\" class=\"secondary\" data-act=\"+\" aria-label=\"{closer}\">+</button><button type=\"button\" class=\"secondary\" data-act=\"reset\">{reset}</button><button type=\"button\" class=\"secondary\" data-full=\"{full}\" data-leave=\"{leave}\">{full}</button><output class=\"fx-measure\" data-measure=\"{dimensions}\" data-order=\"{order}\" hidden></output><span class=\"fx-hint\">{drag}</span></div>",
             "<noscript><p>{noscript}</p></noscript></div>",
         ),
         source = source,
@@ -507,6 +508,8 @@ fn stl_view(source: &str, size: u64, language: Language) -> String {
         label = say("Pièce en 3D. Flèches pour tourner, plus et moins pour zoomer.", "3D part. Arrow keys to turn, plus and minus to zoom."),
         out = say("Éloigner", "Zoom out"),
         closer = say("Rapprocher", "Zoom in"),
+        dimensions = say("Dimensions : {value}", "Dimensions: {value}"),
+        order = say("Largeur × profondeur × hauteur", "Width × depth × height"),
         reset = say("Recentrer", "Reset view"),
         drag = say("Glisser pour tourner", "Drag to turn"),
         full = say("Plein écran", "Full screen"),

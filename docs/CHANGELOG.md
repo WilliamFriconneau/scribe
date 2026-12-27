@@ -4,6 +4,10 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## Prochaine version
+
+- Un fichier 3D STL ou 3MF affiche ses dimensions (largeur × profondeur × hauteur) en millimètres, avec l’unité du 3MF convertie ; le fichier d’origine reste intact.
+
 ## 0.1.93
 
 - Suivi : un dépôt privé s’ouvre quand la clé GitHub en lecture seule du serveur est posée dans `code/github.token`, sans changer les dépôts publics.

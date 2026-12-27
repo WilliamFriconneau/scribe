@@ -37,6 +37,8 @@
       if (value < low[i % 3]) low[i % 3] = value;
       if (value > high[i % 3]) high[i % 3] = value;
     }
+    // Dimensions d'origine avant de ramener la pièce dans une sphère de rayon 1.
+    const size = high.map((value, axis) => value - low[axis]);
     // Pièce centrée, ramenée dans une sphère de rayon 1.
     const middle = low.map((value, axis) => (value + high[axis]) / 2);
     const radius = Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2;
@@ -50,7 +52,7 @@
       const length = Math.hypot(x, y, z) || 1;
       for (let corner = 0; corner < 9; corner += 3) normals.set([x / length, y / length, z / length], i + corner);
     }
-    return { points, normals };
+    return { points, normals, size };
   };
 
   const show = (mesh) => {
@@ -119,6 +121,13 @@
 
     home();
     if (!setup()) return state("webgl");
+    const measure = tools.querySelector(".fx-measure");
+    if (measure && mesh.size && mesh.size.every(Number.isFinite)) {
+      const numbers = mesh.size.map((value) => String(Math.round(value * 100) / 100));
+      measure.textContent = measure.dataset.measure.replace("{value}", numbers.join(" × ") + " mm");
+      measure.title = measure.dataset.order;
+      measure.hidden = false;
+    }
     state("shown");
     draw();
 
@@ -490,11 +499,13 @@
       if (points[i] < low[i % 3]) low[i % 3] = points[i];
       if (points[i] > high[i % 3]) high[i % 3] = points[i];
     }
+    const unitScale = { micron: 0.001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 }[attr(principal.doc.documentElement, "unit") || "millimeter"] || 1;
+    const size = low.map((v, axis) => (high[axis] - v) * unitScale);
     const middle = low.map((v, axis) => (v + high[axis]) / 2);
     const radius = Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2;
     if (!(radius > 0)) throw new Error("flat point");
     for (let i = 0; i < points.length; i++) points[i] = (points[i] - middle[i % 3]) / radius;
-    return { points, normals: normalesDe(points), tints, tinted: true };
+    return { points, normals: normalesDe(points), tints, tinted: true, size };
   };
 
   const load = async () => {
