@@ -406,8 +406,16 @@ async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
     // La confirmation nomme les lecteurs d'avant et d'après, sans le dépôt seul.
     let (_, confirm) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&aller=cave")).await;
     assert!(confirm.contains("Les lecteurs changent"), "{confirm}");
-    assert!(confirm.contains("Aujourd’hui : vous et poste et cle-chalet et Assistant."), "{confirm}");
-    assert!(confirm.contains("Après le déplacement : vous et poste et cle-cave et Assistant."), "{confirm}");
+    assert!(confirm.contains("Aujourd’hui : vous, poste, cle-chalet et Assistant."), "{confirm}");
+    assert!(confirm.contains("Après le déplacement : vous, poste, cle-cave et Assistant."), "{confirm}");
+    let request = Request::get(format!("/app/explorer/chalet?sel=n:{id}&aller=cave"))
+        .header("cookie", &alice)
+        .header("accept-language", "en-US")
+        .body(Body::empty())
+        .unwrap();
+    let (_, english) = send(&app, request).await;
+    assert!(english.contains("Now: you, poste, cle-chalet and Assistant."), "{english}");
+    assert!(english.contains("After the move: you, poste, cle-cave and Assistant."), "{english}");
     assert!(!confirm.contains("depot-cave"), "une clé de dépôt ne lit pas : {confirm}");
     assert!(confirm.contains("Liens et alias inchangés."), "{confirm}");
     assert!(confirm.contains("Déplacer et partager"), "{confirm}");

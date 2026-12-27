@@ -516,17 +516,27 @@ impl MoveConfirm {
             i18n::XP_MOVE_SAME_READERS
         };
         let action = if added { i18n::XP_MOVE_SHARE } else { i18n::XP_MOVE_CONFIRM };
-        let and = format!(" {} ", language.text(i18n::XP_AND));
+        let and = language.text(i18n::XP_AND);
         Self {
             id: edit.id.clone(),
             target: target.to_string(),
             csrf: edit.csrf.clone(),
             status: language.text(status).to_string(),
-            before: before.join(&and),
-            after: after.join(&and),
+            before: readers_list(before, and),
+            after: readers_list(after, and),
             action_label: language.text(action).to_string(),
             back: edit.back.clone(),
         }
+    }
+}
+
+/// A list of readers in words: "vous", "vous et poste", "vous, poste et cle-chalet".
+fn readers_list(readers: &[String], and: &str) -> String {
+    match readers {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first, second] => format!("{first} {and} {second}"),
+        [head @ .., last] => format!("{} {and} {last}", head.join(", ")),
     }
 }
 
@@ -1224,7 +1234,7 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
                 "{}{}{}",
                 rename_block(edit, &item.name, language),
                 move_block(edit, &item.name, space, view, moving, language),
-                trash_form(&edit.trash, &edit.csrf, &edit.id, "jeter", "secondary small xp-to-trash", language.text(i18n::XP_TO_TRASH)),
+                format!("<div class=\"xp-trash\">{}</div>", trash_form(&edit.trash, &edit.csrf, &edit.id, "jeter", "secondary small xp-to-trash", language.text(i18n::XP_TO_TRASH))),
             ))
             .unwrap_or_default(),
         ));
@@ -1246,7 +1256,8 @@ const CSS: &str = r#"
   .xp-rename input, .xp-rename button { width: 100%; box-sizing: border-box; margin-top: .5rem; }
   .xp-done { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
   .xp-done form { margin: 0; }
-  .xp-to-trash { margin-top: .5rem; }
+  .xp-trash { margin-top: 1rem; }
+  .xp-trash form { margin: 0; }
   .xp-trash-link { margin: 1rem 0 0; }
   .xp-trash-link a { display: inline-flex; align-items: center; min-height: 44px; }
   .xp-bin-help { color: var(--muted); }
