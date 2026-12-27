@@ -158,6 +158,43 @@ fn is_webp(body: &[u8]) -> bool {
     body.len() > 12 && &body[8..12] == b"WEBP"
 }
 
+fn pdf_texte() -> Vec<u8> {
+    let stream = "BT /F1 12 Tf 20 100 Td (Ruche du jardin) Tj ET";
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 280] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    let mut out = "%PDF-1.4\n".to_string();
+    let mut offsets = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.push_str(&format!("{} 0 obj\n{object}\nendobj\n", index + 1));
+    }
+    let table = out.len();
+    out.push_str("xref\n0 6\n0000000000 65535 f \n");
+    for offset in offsets {
+        out.push_str(&format!("{offset:010} 00000 n \n"));
+    }
+    out.push_str(&format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n"));
+    out.into_bytes()
+}
+
+#[tokio::test]
+async fn a_pdf_is_found_by_its_extracted_text() {
+    if sans_outil_image(&["pdftotext"]) {
+        return;
+    }
+    let f = fixture().await;
+    put(&f, "cellier", "plan.pdf", &pdf_texte(), json!({})).await;
+    let (status, _, body) = get(&f, "/app/search?q=ruche", Some(&f.cookie), None).await;
+    let html = String::from_utf8(body).unwrap();
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("plan.pdf") && html.contains("Ruche du jardin"), "{html}");
+}
+
 #[tokio::test]
 async fn images_and_pdfs_get_a_thumbnail_on_the_home_page() {
     if sans_outil_image(&["ffmpeg", "pdftoppm"]) {

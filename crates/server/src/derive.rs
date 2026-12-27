@@ -185,11 +185,31 @@ pub(crate) struct FileHit {
 }
 
 const MAX_TEXT_SOURCE: u64 = 2_000_000;
+const MAX_PDF_SOURCE: u64 = 10_000_000;
 const MAX_TEXT_CHARS: usize = 200_000;
 
 fn text_extension(name: &str) -> Option<String> {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_uppercase())?;
-    ["HTML", "HTM", "JSON", "TXT", "MD", "CSV"].contains(&ext.as_str()).then_some(ext)
+    ["HTML", "HTM", "JSON", "TXT", "MD", "CSV", "PDF"].contains(&ext.as_str()).then_some(ext)
+}
+
+fn within_text_limit(file: &FileRecord, extension: &str) -> bool {
+    file.size <= if extension == "PDF" { MAX_PDF_SOURCE } else { MAX_TEXT_SOURCE }
+}
+
+/// Texte d'un PDF, lu par `pdftotext` dans le même processus isolé que les vignettes.
+fn pdf_text(bytes: &[u8]) -> Option<String> {
+    let work = Work::new()?;
+    let dir = work.0.as_path();
+    std::fs::write(dir.join("in.pdf"), bytes).ok()?;
+    let input = dir.join("in.pdf").to_string_lossy().into_owned();
+    let output = dir.join("out.txt").to_string_lossy().into_owned();
+    let args = ["-enc", "UTF-8", input.as_str(), output.as_str()];
+    if !confined(dir, "pdftotext", &args) {
+        return None;
+    }
+    let out = std::fs::read(dir.join("out.txt")).ok()?;
+    Some(collapse(&String::from_utf8_lossy(&out)))
 }
 
 fn collapse(text: &str) -> String {
@@ -255,6 +275,7 @@ fn plain_text(bytes: &[u8], extension: &str) -> Option<String> {
             collect_json(&value, &mut parts);
             collapse(&parts.join(" "))
         }
+        "PDF" => pdf_text(bytes)?,
         _ => collapse(&raw),
     };
     Some(text.chars().take(MAX_TEXT_CHARS).collect())
@@ -279,7 +300,7 @@ fn excerpt(plain: &str, needle: &str) -> String {
 /// Plain text extracted from one text-like file, cached in `derive.db`; empty if none.
 pub(crate) fn file_text(app: &App, account: &str, file: &FileRecord) -> String {
     let Some(extension) = text_extension(&file.name) else { return String::new() };
-    if file.size > MAX_TEXT_SOURCE {
+    if !within_text_limit(file, &extension) {
         return String::new();
     }
     let cached = with_db(app, account, |conn| {
@@ -307,7 +328,7 @@ pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str
     }
     let files: Vec<FileRecord> = home_files(state, account)
         .into_iter()
-        .filter(|f| f.size <= MAX_TEXT_SOURCE && text_extension(&f.name).is_some())
+        .filter(|f| text_extension(&f.name).is_some_and(|ext| within_text_limit(f, &ext)))
         .cloned()
         .collect();
     if files.is_empty() {
