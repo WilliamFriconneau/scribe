@@ -960,7 +960,7 @@ pub fn save_with_rows(app: &App, auth: &KeyAuth, date: &str, edit: Edit, specs: 
     }
 
     if consumed.iter().any(|used| !used) {
-        warnings.push(json!({ "code": "row_unused", "message": "A row sent with the call matched no new block that a write rule covers: it was not written." }));
+        warnings.push(json!({ "code": "row_unused", "message": "Row matched no new block covered by a write rule: not written." }));
     }
     let written = !batch.is_empty();
     if written {

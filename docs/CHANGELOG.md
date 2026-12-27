@@ -4,6 +4,23 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## Prochaine version
+
+- Les descriptions d'outils, l'aide, les guides et les consignes de départ sont plus courts, en style télégraphique ; les schémas ne répètent plus les descriptions de paramètres évidentes.
+- Les messages de refus et d'avertissement sont plus courts.
+- Les réponses des outils omettent les champs vides, sauf les repères utiles (fin de page, espace par défaut, note produite, tâche absente) ; le texte des notes n'est jamais modifié.
+- `recall` (et l’ancien `memory_search`) renvoie des extraits plus courts (120 caractères) avec
+  le passage autour du mot cherché, même pour un seul résultat ; `read` donne la note entière et
+  `full: true` donne tous les textes entiers.
+- `write_debt` n'est plus qu'un nombre dans `access` et `recall` ; le détail (message, exemples)
+  reste dans `start`.
+- `stats` ne renvoie plus que les totaux par défaut ; `detail: true` ajoute le détail par espace.
+- `base_list` ne donne plus les colonnes par défaut ; `base` (identifiant, préfixe ou nom) donne
+  une seule table avec ses colonnes, `full: true` leur détail.
+- `base_rows` coupe les valeurs texte de plus de 200 caractères (`truncated` nomme les colonnes,
+  `full: true` donne le texte entier) ; `todo` coupe les corps de notes à 500 caractères
+  (`truncated: true`, `full: true` pour le texte entier). Les identifiants et titres restent.
+
 ## 0.1.91
 
 - L'adresse affichée et copiée dans le site (compte, connexions, guide, clés,

@@ -98,7 +98,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "recall",
-            "Search the person's own notes. Call it first for any question about them or something of theirs (my car, our trip, what did I decide), even when they don't name Scribe; not for general knowledge. Every word of query must appear in the note. Filters: space, tags (tags_mode all or any), since, until (unix seconds), pinned. Best 10 by default (limit up to 200, then cursor). Short notes come whole; long ones as an excerpt plus the snippet around the match, with truncated true: read gives one whole, full true gives them all. Nothing found: use fewer or shorter words, or drop filters.",
+            "Search the person's own notes. Call it first for any question about them or something of theirs (my car, our trip, what did I decide), even when they don't name Scribe; not for general knowledge. Every word of query must appear in the note. Filters: space, tags (tags_mode all or any), since, until (unix seconds), pinned. Best 10 by default (limit up to 200, then cursor). Each hit is a short excerpt, plus the snippet around the match when cut; read gives one whole note, full true gives full texts. Nothing found: use fewer or shorter words, or drop filters.",
             json!({
                 "query": { "type": "string" }, "space": { "type": "string" }, "pinned": { "type": "boolean" },
                 "tags": tags, "since": { "type": "integer" }, "until": { "type": "integer" }, "tags_mode": { "type": "string", "enum": ["all", "any"] }, "limit": { "type": "integer" },
@@ -334,7 +334,7 @@ pub(crate) fn guard_text(
     Ok(vec![json!({
         "code": "personal_data",
         "kinds": kinds,
-        "message": "Le texte ressemble à des données personnelles dans un espace qui n'en doit pas contenir ; remplacez-le par une version anonymisée (supersede)",
+        "message": "Texte ressemble à données personnelles; espace interdit. Remplacer par version anonymisée (supersede)",
     })])
 }
 
@@ -346,14 +346,19 @@ fn excerpt(text: &str, chars: usize) -> (&str, bool) {
     }
 }
 
-/// More than this many hits are all shown compact unless `full` is asked.
+/// More than this many list hits are all shown compact unless `full` is asked.
 const COMPACT_ABOVE: usize = 10;
-/// On a shorter page, a note up to this length is shown whole; a longer one is an excerpt.
+/// On a shorter list page, a note up to this length is shown whole; a longer one is an excerpt.
 const WHOLE_CHARS: usize = 800;
 /// Notes per page when the caller gives no limit.
 const RECALL_DEFAULT: u64 = 10;
 const LIST_DEFAULT: u64 = 30;
-const EXCERPT_CHARS: usize = 200;
+/// Maximum characters of an excerpt shown instead of the full text.
+const EXCERPT_CHARS: usize = 120;
+/// Maximum characters of the passage shown around a search match.
+const SNIPPET_CHARS: usize = 120;
+/// Cut used when an oversized response must shrink a string.
+const SHRINK_CHARS: usize = 200;
 /// Maximum characters of a rendered MCP response.
 const RESPONSE_CAP: usize = 24_000;
 const ENVELOPE: usize = 400;
@@ -429,7 +434,6 @@ fn annotated(note: &Note, compact: bool, now: i64, newer: Option<&str>) -> Value
 
 /// A short window of the text around the first matched word.
 fn snippet_of(text: &str, words: &[String]) -> String {
-    const LIMIT: usize = 200;
     let lower = text.to_lowercase();
     let mut best: Option<usize> = None;
     for word in words {
@@ -447,9 +451,9 @@ fn snippet_of(text: &str, words: &[String]) -> String {
     let start = text[..offset]
         .char_indices()
         .rev()
-        .nth(LIMIT / 2 - 1)
+        .nth(SNIPPET_CHARS / 2 - 1)
         .map_or(0, |(start, _)| start);
-    text[start..].chars().take(LIMIT).collect()
+    text[start..].chars().take(SNIPPET_CHARS).collect()
 }
 
 /// Cuts every long string of a value, so that one oversized item still fits a response.
@@ -458,7 +462,7 @@ fn shrink(value: &Value) -> Value {
     fn walk(value: &Value, cut: &mut bool) -> Value {
         match value {
             Value::String(text) => {
-                let (head, truncated) = excerpt(text, EXCERPT_CHARS);
+                let (head, truncated) = excerpt(text, SHRINK_CHARS);
                 *cut |= truncated;
                 Value::String(head.to_owned())
             }
@@ -718,7 +722,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             let rules_all = crate::rules::load(app, &account);
             access_result["regles_administration"] = crate::rules::overview(app, &account, |s| auth.allows_space(s) && !state.is_retired(&account, s));
             if !rules_all.is_empty() {
-                crate::rules::attach_debt(app, &state, auth, None, &mut access_result);
+                crate::rules::attach_debt_count(app, &state, auth, None, &mut access_result);
             }
             Ok(access_result)
         },
@@ -1144,10 +1148,12 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             }
             let total = found.len();
             let page: Vec<&Note> = found.iter().skip(offset).take(limit).copied().collect();
-            // A single hit is whole: it would be read next anyway.
+            // A search returns excerpts even for one hit: read gives the whole note.
+            // A list page keeps short notes whole unless `full` is false and the page is long.
             let compact = |note: &Note| {
                 !full
-                    && (page.len() > COMPACT_ABOVE
+                    && (name == "recall"
+                        || page.len() > COMPACT_ABOVE
                         || (page.len() > 1 && note.body.chars().nth(WHOLE_CHARS).is_some()))
             };
             let entries: Vec<(Value, Value)> = page
@@ -1195,7 +1201,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     out["total"] = json!(total);
                 }
                 let mut probe = json!({});
-                crate::rules::attach_debt(app, &state, auth, args.get("space").and_then(Value::as_str), &mut probe);
+                crate::rules::attach_debt_count(app, &state, auth, args.get("space").and_then(Value::as_str), &mut probe);
                 if probe.get("write_debt").is_some() {
                     // A debt turns the bare list into the paged form, which has room for it.
                     if out.is_array() {
@@ -1289,7 +1295,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                                 "fact": { "id": dup.clone().or_else(|| close.first().map(|c| c.0.clone())).unwrap_or_default(), "space": space },
                                 "outcome": "refused",
                                 "code": "force_not_allowed",
-                                "message": "Not written: the general rules (Règles d'administration) forbid force true. To write anyway, change the rule first, visibly, with a reason: regles_modifier (without space, force traced), then write. Otherwise supersede the existing note.",
+                                "message": "Not written: general rules forbid force true. Change rule visibly first (regles_modifier, no space, force traced), or supersede.",
                             }));
                             continue;
                         }
@@ -1300,7 +1306,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                             "outcome": "duplicate",
                             "existing_id": existing,
                             "skipped": [{ "id": existing, "reason": "identical" }],
-                            "message": "Not written: an identical note already exists in this space (existing_id). Read it, or supersede it. force true bypasses this only if the general rules allow it, and the use is traced.",
+                            "message": "Not written: identical note exists (existing_id). Read or supersede it. force true only if general rules allow; use traced.",
                         }));
                         continue;
                     } else if !close.is_empty() && crate::rules::effective_similar(&general_rules, rules_cfg.get(&space)) == "refuse" {
@@ -1309,8 +1315,8 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                             "outcome": "refused",
                             "code": "similar_refused",
                             "matches": close.iter().map(|(id, score, reason)| json!({ "id": id, "score": score, "reason": reason })).collect::<Vec<_>>(),
-                            "advice": "supersede the closest note with the new text, or change the rule visibly (regles_modifier, with a reason) before writing",
-                            "message": "Not written: a close note exists and the rules in force refuse similar notes (matches, with scores). If this restates one of them, call supersede on that id.",
+                            "advice": "supersede closest note with new text, or change rule visibly (regles_modifier, reason) first",
+                            "message": "Not written: close note exists; rules refuse similar notes (matches, scores). If restates one, supersede its id.",
                         }));
                         continue;
                     } else {
@@ -1396,8 +1402,8 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         .iter()
                         .map(|(id, score, reason)| json!({ "id": id, "score": score, "reason": reason }))
                         .collect::<Vec<_>>());
-                    result["advice"] = json!("use supersede to update the existing note instead of keeping both");
-                    result["message"] = json!("The note was written, but close notes exist (matches, with scores). If it restates one of them, call supersede on that id and retire the new note; otherwise ignore this.");
+                    result["advice"] = json!("supersede existing note; do not keep both");
+                    result["message"] = json!("Written; close notes exist (matches, scores). If restates one: supersede it and retire new note; else ignore.");
                 }
                 if links.len() > 1 {
                     result["links"] = json!(links);
@@ -1455,7 +1461,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         "reason": if replaced { "replaced" } else { "modified" },
                         "expected_version": expected,
                         "current": fact(head),
-                        "message": "Nothing was written: the note changed since you read it. Read current (its text and version), merge your change into it, then call supersede again on current.fact id with expected_version set to current.version.",
+                        "message": "Nothing written: note changed since read. Read current (text, version), merge, then supersede current.fact id with expected_version=current.version.",
                     }));
                 }
             }

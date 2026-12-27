@@ -396,7 +396,10 @@ async fn review_cases() {
 
     // A limited key sees nothing of the journal in stats, nor in the tags of start.
     let docs_only = f.key("docs");
-    let stats = call(&f.app, &docs_only, "stats", json!({})).await.unwrap();
+    let summary = call(&f.app, &docs_only, "stats", json!({})).await.unwrap();
+    assert!(summary.get("per_space").is_none(), "{summary}");
+    let stats = call(&f.app, &docs_only, "stats", json!({ "detail": true })).await.unwrap();
+    assert_eq!(summary["active"], stats["active"], "{summary} {stats}");
     let spaces: Vec<&str> = stats["per_space"].as_array().unwrap().iter().map(|s| s["space"].as_str().unwrap()).collect();
     assert!(spaces.iter().all(|s| *s == "docs"), "{stats}");
     let start = call(&f.app, &docs_only, "start", json!({})).await.unwrap();

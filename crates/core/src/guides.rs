@@ -15,139 +15,135 @@ pub struct ErrorSpec {
 pub const ERROR_SPECS: &[ErrorSpec] = &[
     ErrorSpec {
         code: "admin_scope_required",
-        message: "Outil réservé aux clés d'administration. Voir /aide sur l'instance.",
+        message: "Outil réservé aux clés d'administration. Voir /aide.",
         guide: &[
-            "Ouvrez /account sur votre instance Scribe.",
-            "Créez une clé d'administration (case réservée aux administrateurs).",
-            "Reconnectez l'assistant avec cette clé : scribe login <adresse> --key <clé>.",
+            "Créer une clé admin sur /account (case admin).",
+            "Reconnecter : scribe login <adresse> --key <clé>.",
         ],
     },
     ErrorSpec {
         code: "space_not_allowed",
-        message: "Cet espace n'est pas autorisé pour cette clé. Voir /aide sur l'instance.",
+        message: "Espace non autorisé pour cette clé. Voir /aide.",
         guide: &[
-            "Ouvrez /account et vérifiez les espaces associés à la clé.",
-            "Créez une clé avec tous les espaces, ou changez d'espace.",
-            "Reconnectez l'assistant avec la nouvelle clé.",
+            "Vérifier les espaces de la clé sur /account.",
+            "Créer une clé tous espaces ou changer d'espace ; reconnecter.",
         ],
     },
     ErrorSpec {
         code: "invalid_argument",
-        message: "Argument manquant ou invalide. Voir /aide sur l'instance.",
+        message: "Argument manquant ou invalide. Voir /aide.",
         guide: &[
-            "Vérifiez les paramètres de l'outil avec tools/list.",
-            "Corrigez l'appel puis relancez-le.",
+            "Vérifier les paramètres via tools/list.",
+            "Corriger l'appel et relancer.",
         ],
     },
     ErrorSpec {
         code: "note_not_found",
-        message: "Note introuvable dans cet espace. Voir /aide sur l'instance.",
+        message: "Note introuvable dans cet espace. Voir /aide.",
         guide: &[
-            "Vérifiez l'identifiant de la note et son espace.",
-            "Cherchez la note avec memory_search.",
+            "Vérifier id + espace.",
+            "Chercher la note via memory_search.",
         ],
     },
     ErrorSpec {
         code: "store_unavailable",
-        message: "La mémoire est indisponible pour le moment. Voir /aide sur l'instance.",
+        message: "Mémoire indisponible. Voir /aide.",
         guide: &[
-            "Réessayez dans quelques instants.",
-            "Si le message persiste, ouvrez /aide et suivez le guide de récupération.",
+            "Réessayer dans un instant.",
+            "Persiste : /aide, guide récupération.",
         ],
     },
     ErrorSpec {
         code: "unknown_tool",
-        message: "Outil inconnu. Voir /aide sur l'instance.",
+        message: "Outil inconnu. Voir /aide.",
         guide: &[
-            "Demandez la liste des outils avec tools/list.",
-            "Utilisez le nom exact exposé par cette instance.",
+            "Lister via tools/list.",
+            "Utiliser le nom exact exposé par cette instance.",
         ],
     },
     ErrorSpec {
         code: "import_unavailable",
-        message: "Aucun import n'est disponible sur cette instance. Voir /aide sur l'instance.",
+        message: "Aucun import disponible. Voir /aide.",
         guide: &[
-            "Ouvrez /import et vérifiez qu'un export est présent.",
-            "Lancez l'import depuis la page, puis relisez son état.",
+            "Vérifier l'export sur /import.",
+            "Lancer l'import puis relire son état.",
         ],
     },
     ErrorSpec {
         code: "janitor_failed",
-        message: "Le janitor n'a pas pu terminer. Voir /aide sur l'instance.",
+        message: "Janitor non terminé. Voir /aide.",
         guide: &[
-            "Relancez janitor_status pour lire l'état courant.",
-            "Consultez /aide, guide de récupération, si l'erreur persiste.",
+            "Relire janitor_status.",
+            "Persiste : /aide, guide récupération.",
         ],
     },
     ErrorSpec {
         code: "space_not_found",
-        message: "Espace introuvable. Voir /aide sur l'instance.",
+        message: "Espace introuvable. Voir /aide.",
         guide: &[
-            "Vérifiez le nom de l'espace avec l'outil spaces.",
-            "Créez l'espace avec space_create s'il n'existe pas.",
+            "Vérifier le nom via spaces.",
+            "Créer via space_create s'il manque.",
         ],
     },
     ErrorSpec {
         code: "space_not_empty",
-        message: "L'espace contient encore des notes actives, des bases ou des sous-espaces. Voir /aide sur l'instance.",
+        message: "Espace non vide (notes actives, bases ou sous-espaces). Voir /aide.",
         guide: &[
-            "Retirez ou déplacez les notes actives (hors todo) de l'espace.",
-            "Retirez d'abord les sous-espaces actifs.",
-            "Relancez space_retire.",
+            "Retirer/déplacer notes actives (hors todo).",
+            "Retirer d'abord les sous-espaces actifs.",
+            "Relancer space_retire.",
         ],
     },
     ErrorSpec {
         code: "space_retired",
-        message: "L'espace est retiré. Voir /aide sur l'instance.",
-        guide: &[
-            "Créez l'espace à nouveau avec space_create pour le réactiver.",
-        ],
+        message: "Espace retiré. Voir /aide.",
+        guide: &["Réactiver via space_create."],
     },
     ErrorSpec {
         code: "personal_data",
-        message: "Le texte ressemble à des données personnelles dans un espace qui n'en doit pas contenir. Voir /aide sur l'instance.",
+        message: "Texte ressemble à des données personnelles ; espace interdit. Voir /aide.",
         guide: &[
-            "Anonymisez le texte (prénoms, coordonnées, numéros) et réessayez.",
-            "Une clé d'administration peut passer allow_personal pour écrire quand même.",
+            "Anonymiser (prénoms, coordonnées, numéros) et relancer.",
+            "Clé admin : allow_personal pour écrire quand même.",
         ],
     },
     ErrorSpec {
         code: "note_not_active",
-        message: "La note n'est plus active (retirée ou remplacée). Voir /aide sur l'instance.",
+        message: "Note inactive (retirée ou remplacée). Voir /aide.",
         guide: &[
-            "Consultez l'historique de la note avec history.",
-            "Restaurer-la avec restore si nécessaire.",
+            "Voir l'historique via history.",
+            "Restaurer via restore si nécessaire.",
         ],
     },
     ErrorSpec {
         code: "note_not_retired",
-        message: "La note n'est pas retirée. Voir /aide sur l'instance.",
-        guide: &["Retirez d'abord la note avec retire."],
+        message: "Note non retirée. Voir /aide.",
+        guide: &["Retirer d'abord via retire."],
     },
     ErrorSpec {
         code: "not_a_state_note",
-        message: "Cette note n'est pas une note d'état (tag etat). Voir /aide sur l'instance.",
-        guide: &["Vérifiez les étiquettes de la note avec read."],
+        message: "Pas une note d'état (tag etat). Voir /aide.",
+        guide: &["Vérifier les tags via read."],
     },
     ErrorSpec {
         code: "alias_not_found",
-        message: "Alias introuvable. Voir /aide sur l'instance.",
-        guide: &["Créez l'alias avec alias_set."],
+        message: "Alias introuvable. Voir /aide.",
+        guide: &["Créer via alias_set."],
     },
     ErrorSpec {
         code: "invalid_parent",
-        message: "Parent d'espace invalide. Voir /aide sur l'instance.",
+        message: "Parent d'espace invalide. Voir /aide.",
         guide: &[
-            "Vérifiez que le parent existe et ne crée pas de cycle.",
-            "Relancez space_move avec un parent valide.",
+            "Vérifier parent existant, sans cycle.",
+            "Relancer space_move.",
         ],
     },
     ErrorSpec {
         code: "internal_error",
-        message: "Erreur interne du serveur. Voir /aide sur l'instance.",
+        message: "Erreur interne. Voir /aide.",
         guide: &[
-            "Réessayez une fois.",
-            "Si l'erreur persiste, consultez /aide et les journaux du service.",
+            "Réessayer une fois.",
+            "Persiste : /aide + journaux du service.",
         ],
     },
 ];
@@ -308,9 +304,9 @@ pub fn payload(code: &str, detail: Option<&str>) -> Value {
         None => json!({
             "error": {
                 "code": "internal_error",
-                "message": "Erreur interne du serveur. Voir /aide sur l'instance.",
+                "message": "Erreur interne. Voir /aide.",
                 "detail": code,
-                "guide": ["Réessayez une fois.", "Si l'erreur persiste, consultez /aide."],
+                "guide": ["Réessayer une fois.", "Persiste : /aide."],
                 "help_url": "/aide"
             }
         }),
@@ -318,16 +314,83 @@ pub fn payload(code: &str, detail: Option<&str>) -> Value {
 }
 
 pub fn guides() -> Vec<Value> {
-    HELP_GUIDES
-        .iter()
-        .map(|guide| {
-            json!({
-                "id": guide.id,
-                "title": guide.title,
-                "steps": guide.steps,
-            })
-        })
-        .collect()
+    vec![
+        json!({
+            "id": "recuperation",
+            "title": "Server not responding",
+            "steps": [
+                "Check Scribe service running; /healthz must answer.",
+                "Open /aide: memory available or locked.",
+                "Locked (encrypted storage): enter passphrase on unlock page.",
+            ],
+        }),
+        json!({
+            "id": "migration",
+            "title": "Moving to another machine",
+            "steps": [
+                "Old machine: export spaces from app.",
+                "New machine: install Scribe, create first account.",
+                "Admin > Import: import export; compare note count with old machine.",
+            ],
+        }),
+        json!({
+            "id": "nouvel-appareil",
+            "title": "Connecting a new device",
+            "steps": [
+                "Account page: create key for device.",
+                "Choose spaces (all or some) and rights (read-write or read-only).",
+                "On device: scribe login <address> --key <key>.",
+            ],
+        }),
+        json!({
+            "id": "ecriture-sans-doublon",
+            "title": "Write without duplicates",
+            "steps": [
+                "Exact duplicate in same space: not written; outcome duplicate + existing id. Not an error.",
+                "Close note: written; outcome similar + close ids; update existing via supersede. force true skips checks.",
+                "Tag alias -> canonical (tags_normalized); new near tag -> warning tag_similar with suggestion. tags (read-only): counts + aliases.",
+            ],
+        }),
+        json!({
+            "id": "depot-sante",
+            "title": "Connecting a health app",
+            "steps": [
+                "Health key: scope health, limited to deposit spaces (e.g. apple-health-export); deposits vitals_day, symptom only.",
+                "health_targets: allowed spaces, default space, accepted kinds; names only.",
+                "health_status: per kind first/last date, day count, gaps (latest 100); dates/counts only, never stored values.",
+                "After a batch settles: janitor duplicate check runs alone (proposals only), max once per 10 min per account, if janitor on.",
+            ],
+        }),
+        json!({
+            "id": "page-du-jour",
+            "title": "Daily page",
+            "steps": [
+                "Journal page: one page per date, created on first entry in private space journal. Paragraph/bullet = note, verbatim (leading bullet removed).",
+                "#space/#alias routes block; several cited: first main, others copies; unknown # = tag, block -> inbox. Aliases set on Journal page.",
+                "^id at block end: keep it; edit replaces note, delete removes, unchanged save writes nothing; without marker = new block. Page is source: manually retired/moved derived note recreated next save while block exists; remove block to delete.",
+                "Assistants: daily_append (adds text, date optional), daily_read. Key without journal grant sees only notes routed to its spaces.",
+                "Dates in text (yesterday, Monday) not interpreted; note carries page date. Numbers (squat 80 kg) stay text.",
+            ],
+        }),
+        json!({
+            "id": "mise-a-jour",
+            "title": "Updating Scribe",
+            "steps": [
+                "Back up database first.",
+                "Replace Scribe program; restart service.",
+                "Open /aide: check version + memory state.",
+            ],
+        }),
+        json!({
+            "id": "restauration",
+            "title": "Restoring a backup",
+            "steps": [
+                "Stop Scribe service.",
+                "Replace database file with backup copy.",
+                "Restart; open /aide to check memory available.",
+            ],
+        }),
+    ]
 }
 
 #[cfg(test)]

@@ -81,4 +81,4 @@ Pour économiser les tokens, les réponses sont courtes :
 - une note longue arrive en extrait, avec `truncated: true` : `read` la donne entière, `full: true`
   les donne toutes entières ;
 - une écriture renvoie le début du texte, une ligne créée seulement son identifiant ;
-- `base_list` écrit les colonnes `nom:type` (`*` : obligatoire) ; `full: true` les détaille.
+- `base_list` liste les tables sans leurs colonnes ; `base` (identifiant, préfixe ou nom) donne une table avec ses colonnes `nom:type` (`*` : obligatoire) ; `full: true` les détaille.

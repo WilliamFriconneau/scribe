@@ -239,11 +239,13 @@ def load_bank(prepared, endpoint, key, space):
             raise ValueError(f"{name}: {content}")
         return json.loads(content)
 
-    base = next((base for base in call("base_list", {"space": space, "full": True}) if base["name"] == prepared["name"]), None)
+    base = next((base for base in call("base_list", {"space": space}) if base["name"] == prepared["name"]), None)
     if base is None:
         base = call("base_create", {"space": space, "name": prepared["name"], "columns": prepared["columns"]})
-    elif base["columns"] != prepared["columns"]:
-        raise ValueError("Une banque de ce nom existe avec d’autres colonnes ; choisissez un nom de reprise distinct")
+    else:
+        base = call("base_list", {"base": base["id"]})[0]
+        if base["columns"] != prepared["columns"]:
+            raise ValueError("Une banque de ce nom existe avec d’autres colonnes ; choisissez un nom de reprise distinct")
     for start in range(0, len(prepared["rows"]), 200):
         batch = prepared["rows"][start:start + 200]
         call("base_add", {"base": base["id"], "rows": batch})

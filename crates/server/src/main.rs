@@ -105,6 +105,9 @@ enum Command {
         space: Option<String>,
         #[arg(long)]
         json: bool,
+        /// Include per-space detail.
+        #[arg(long)]
+        detail: bool,
     },
     /// Import a Scribe export (folder) into an account.
     Import {
@@ -626,13 +629,13 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             )?;
             arcula_server::cli::print_json(&result);
         }
-        Command::Stats { space, json } => {
+        Command::Stats { space, json, detail } => {
             let (url, key) = arcula_server::cli::require()?;
             let result = arcula_server::cli::call(
                 &url,
                 &key,
                 "stats",
-                serde_json::json!({ "space": space }),
+                serde_json::json!({ "space": space, "detail": detail }),
             )?;
             if json {
                 arcula_server::cli::print_json(&result);
