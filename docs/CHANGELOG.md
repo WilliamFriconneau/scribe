@@ -4,6 +4,10 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## Prochaine version
+
+- Explorateur : une pièce STL ou 3MF montre sa vignette dans le dossier et sur l’accueil après sa première ouverture, sans calcul 3D sur le serveur ; l’original reste intact.
+
 ## 0.1.93
 
 - Suivi : un dépôt privé s’ouvre quand la clé GitHub en lecture seule du serveur est posée dans `code/github.token`, sans changer les dépôts publics.

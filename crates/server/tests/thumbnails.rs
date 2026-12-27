@@ -34,8 +34,8 @@ async fn fixture() -> Fixture {
     store.create_account("bob", None).unwrap();
     store.set_setting("storage", "sqlite").unwrap();
     let key = store.create_key("alice", None).unwrap();
-    let cookie = format!("arcula_session={}", store.create_session("alice", 3600).unwrap());
-    let stranger = format!("arcula_session={}", store.create_session("bob", 3600).unwrap());
+    let cookie = format!("arcula_session={}; arcula_csrf=c", store.create_session("alice", 3600).unwrap());
+    let stranger = format!("arcula_session={}; arcula_csrf=c", store.create_session("bob", 3600).unwrap());
     let app = arcula_server::router_at(store, false, path)
         .layer(axum::Extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 4242)))));
     let f = Fixture { dir, app, key, cookie, stranger };
@@ -89,6 +89,21 @@ async fn home(f: &Fixture) -> String {
 
 async fn thumb(f: &Fixture, id: &str) -> (StatusCode, HeaderMap, Vec<u8>) {
     get(f, &format!("/app/thumb/{id}"), Some(&f.cookie), None).await
+}
+
+async fn post_thumb(f: &Fixture, id: &str, cookie: Option<&str>, csrf: Option<&str>, body: Vec<u8>) -> StatusCode {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri(format!("/app/thumb/{id}"))
+        .header("content-type", "image/png");
+    if let Some(cookie) = cookie {
+        request = request.header("cookie", cookie);
+    }
+    if let Some(csrf) = csrf {
+        request = request.header("x-csrf", csrf);
+    }
+    let request = request.body(Body::from(body)).unwrap();
+    f.app.clone().oneshot(request).await.unwrap().status()
 }
 
 /// Ces essais passent par ffmpeg et, pour le PDF, par pdftoppm. Le serveur les appelle avec
@@ -239,6 +254,51 @@ async fn a_retired_or_replaced_file_leaves_the_derived_database() {
     assert!(is_webp(&thumb(&f, &kept).await.2));
     std::fs::remove_file(f.dir.path().join("accounts/alice/derive.db")).unwrap();
     assert!(is_webp(&thumb(&f, &kept).await.2));
+}
+
+#[tokio::test]
+async fn a_3d_part_gets_its_thumbnail_from_the_first_opening() {
+    if sans_outil_image(&["ffmpeg"]) {
+        return;
+    }
+    let f = fixture().await;
+    let part = put(&f, "cellier", "piece.stl", b"solid invented\nendsolid invented\n", json!({})).await;
+    let page = home(&f).await;
+    assert!(!page.contains(&format!("/app/thumb/{part}?v=")), "no thumbnail before opening");
+    assert!(page.contains("piece.stl") && page.contains(">3D<") && page.contains("STL"), "{page}");
+    let (status, _, opened) = get(&f, &format!("/app/files/cellier?fichier={part}"), Some(&f.cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let opened = String::from_utf8(opened).unwrap();
+    assert!(opened.contains(&format!("data-thumb=\"/app/thumb/{part}\"")), "{opened}");
+    assert!(opened.contains("data-csrf=\"c\""), "{opened}");
+
+    let png = picture("red", "480x300");
+    assert_eq!(post_thumb(&f, &part, Some(&f.cookie), Some("faux"), png.clone()).await, StatusCode::FORBIDDEN);
+    assert_eq!(post_thumb(&f, &part, Some(&f.cookie), None, png.clone()).await, StatusCode::FORBIDDEN);
+    assert_eq!(post_thumb(&f, &part, None, Some("c"), png.clone()).await, StatusCode::FORBIDDEN);
+    assert_eq!(post_thumb(&f, &part, Some(&f.stranger), Some("c"), png.clone()).await, StatusCode::NOT_FOUND);
+    assert_eq!(post_thumb(&f, &part, Some(&f.cookie), Some("c"), b"not an image".to_vec()).await, StatusCode::BAD_REQUEST);
+    let text = put(&f, "cellier", "liste.txt", b"trois bocaux", json!({})).await;
+    assert_eq!(post_thumb(&f, &text, Some(&f.cookie), Some("c"), png.clone()).await, StatusCode::BAD_REQUEST);
+
+    assert_eq!(post_thumb(&f, &part, Some(&f.cookie), Some("c"), png).await, StatusCode::NO_CONTENT);
+    let (status, headers, body) = thumb(&f, &part).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/webp");
+    assert!(is_webp(&body));
+    assert_eq!(rows(&f), 1);
+    let page = home(&f).await;
+    assert!(page.contains(&format!("/app/thumb/{part}?v=")), "{page}");
+    let (status, _, folder) = get(&f, "/app/explorer/cellier", Some(&f.cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(String::from_utf8(folder).unwrap().contains(&format!("/app/thumb/{part}?v=")));
+    let (_, _, opened) = get(&f, &format!("/app/files/cellier?fichier={part}"), Some(&f.cookie), None).await;
+    assert!(!String::from_utf8(opened).unwrap().contains("data-thumb"), "already kept");
+    let (status, _, body) = get(&f, &format!("/app/thumb/{part}"), Some(&f.stranger), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(!is_webp(&body));
+    tool(&f, "file_retire", json!({ "id": part, "reason": "essai" })).await;
+    assert_eq!(rows(&f), 0);
 }
 
 #[tokio::test]

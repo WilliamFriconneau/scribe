@@ -171,6 +171,7 @@ fn items(
     space: &str,
     view: &View,
     language: Language,
+    cached: &HashSet<String>,
 ) -> Vec<Item> {
     let mut found = Vec::new();
     let inside = counts(state, account, tree, cards);
@@ -272,7 +273,7 @@ fn items(
             "" => ("file", language.text(i18n::KIND_FILE).to_string()),
             other => ("file", other.chars().take(5).collect()),
         };
-        let visual = crate::derive::picture(file, &extension)
+        let visual = crate::derive::picture_cached(file, &extension, cached)
             .map(|img| img.replace("obj-visual", "xp-visual"))
             .unwrap_or_else(|| {
                 // Une page et un rapport n'ont pas de vignette : leur document vaut mieux
@@ -393,7 +394,8 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
             meta.oauth_grants(&account).unwrap_or_default(),
         )
     };
-    let mut all = items(&state, &account, &tree, &cards, &space, &view, language);
+    let cached = crate::derive::cached_sources(&app, &account);
+    let mut all = items(&state, &account, &tree, &cards, &space, &view, language, &cached);
     // The title written inside a manifest is read once the memory is released: reading it
     // takes the same lock.
     drop(store);

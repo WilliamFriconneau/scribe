@@ -401,8 +401,10 @@ fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, token:
     let name = escape(&file.name);
     let solid = matches!(extension.as_str(), "STL" | "3MF");
     let report = is_report(&file.name, file.size);
+    let thumb = (solid && file.preview.is_none() && !crate::derive::thumb_known(app, account, file))
+        .then(|| format!("/app/thumb/{}", crate::ui::enc(&file.id)));
     let preview = if solid {
-        stl_view(&format!("{base}/telecharger?fichier={id}"), file.size, language)
+        stl_view(&format!("{base}/telecharger?fichier={id}"), file.size, thumb.as_deref(), token, language)
     } else if report {
         // Cadre isolé, sans pont : ni cookie, ni donnée de Scribe, ni réseau.
         format!(
@@ -468,16 +470,19 @@ fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, token:
 }
 
 /// The frame of the 3D view: every sentence is written here, the script only chooses which to show.
-fn stl_view(source: &str, size: u64, language: Language) -> String {
+fn stl_view(source: &str, size: u64, thumb: Option<&str>, csrf: &str, language: Language) -> String {
     let say = |french: &'static str, english: &'static str| match language {
         Language::French => french,
         Language::English => english,
     };
     // Le nombre et son unité restent sur la même ligne.
     let weight = crate::explorer::bytes_label(size, language).replace(' ', "\u{a0}");
+    let thumb_attr = thumb
+        .map(|url| format!(r#" data-thumb="{}" data-csrf="{}""#, escape(url), escape(csrf)))
+        .unwrap_or_default();
     format!(
         concat!(
-            "<div data-stl=\"{source}\" data-size=\"{size}\">",
+            "<div data-stl=\"{source}\" data-size=\"{size}\"{thumb_attr}>",
             "<div data-state=\"loading\" role=\"status\" hidden><p><strong>{opening}</strong></p><progress max=\"1\" value=\"0\" aria-label=\"{opening}\"></progress><p class=\"muted fx-amount\"></p></div>",
             "<div data-state=\"large\" hidden><p><strong>{large}</strong></p><p>{slow}</p><button type=\"button\" class=\"secondary\" data-anyway>{anyway}</button></div>",
             "<div data-state=\"heavy\" role=\"alert\" hidden><p><strong>{heavy}</strong></p><p>{kept}</p></div>",
@@ -490,6 +495,7 @@ fn stl_view(source: &str, size: u64, language: Language) -> String {
         ),
         source = source,
         size = size,
+        thumb_attr = thumb_attr,
         opening = say("Ouverture de la pièce…", "Opening the part…"),
         large = match language {
             Language::French => format!("Grosse pièce\u{a0}: {weight}."),

@@ -320,7 +320,7 @@ pub fn router_with_app(app: App) -> Router {
         .route("/join", get(site::join_page).post(site::join_submit))
         .route("/logout", post(site::logout))
         .route("/app", get(site::app_home))
-        .route("/app/thumb/{id}", get(derive::thumb))
+        .route("/app/thumb/{id}", get(derive::thumb).post(derive::save_thumb))
         .route("/app/new", get(site::new_note_page).post(site::new_note_save))
         .route("/app/validate", get(setup::setup_page).post(setup::setup_save))
         .route("/aide", get(site::help_page))

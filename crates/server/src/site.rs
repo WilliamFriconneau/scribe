@@ -2471,6 +2471,7 @@ fn note_feed_batch(
     view: FeedView,
     language: Language,
     zone: &crate::home::Zone,
+    cached: &std::collections::HashSet<String>,
 ) -> String {
     use crate::civil::format_date;
 
@@ -2567,7 +2568,7 @@ fn note_feed_batch(
         if !objects.is_empty() {
             html.push_str(&format!(r#"<ul class="day-objects" role="list" aria-labelledby="feed-day-{date}">"#));
             for object in objects.iter().take(DAY_CARDS) {
-                html.push_str(&crate::home::card(*object, &tree.label(object.space()), zone, language));
+                html.push_str(&crate::home::card(*object, &tree.label(object.space()), zone, language, cached));
             }
             if let Some(hidden) = objects.get(DAY_CARDS..).filter(|rest| !rest.is_empty()) {
                 let page = if hidden.iter().any(|object| object.is_file()) { "/app/files" } else { "/app/bases" };
@@ -2700,6 +2701,7 @@ pub async fn app_home(
         .filter(|note| view.shows(feed_group(&tree, note)))
         .collect();
     crate::derive::prune(&app, &account, &state);
+    let cached = crate::derive::cached_sources(&app, &account);
     // A chip counts what its view lists: notes, files and tables.
     let mut arrivals = crate::home::arrivals(&state, &account);
     let mut counts = [0usize; 3];
@@ -2714,7 +2716,7 @@ pub async fn app_home(
     let zone = crate::home::Zone::from_headers(&headers);
 
     if query.fragment.as_deref() == Some("1") {
-        let batch = note_feed_batch(&tree, &notes, &arrivals, before, view, language, &zone);
+        let batch = note_feed_batch(&tree, &notes, &arrivals, before, view, language, &zone, &cached);
         let mut response = Html(format!(r#"<div data-feed-batch>{batch}</div>"#)).into_response();
         language.set_headers(response.headers_mut());
         return response;
@@ -2759,7 +2761,7 @@ pub async fn app_home(
         }
         content.push_str(&format!(
             r#"<div data-feed-batch>{}</div><p role="status" data-feed-status data-loaded="{}" data-skip="{}" data-end="{}" data-missing="{}" data-failed="{}"></p>"#,
-            note_feed_batch(&tree, &notes, &arrivals, before, view, language, &zone),
+            note_feed_batch(&tree, &notes, &arrivals, before, view, language, &zone, &cached),
             escape(language.text(i18n::NOTE_FEED_LOADED)),
             escape(language.text(i18n::NOTE_FEED_SKIPPED)),
             escape(language.text(i18n::NO_OLDER_NOTES)),

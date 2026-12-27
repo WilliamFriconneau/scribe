@@ -6,7 +6,7 @@
 //! is made on first request, by `pdftoppm` and `ffmpeg` run in a restricted process: no
 //! network, no access to the data directory, memory, processor and time bounded.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -14,6 +14,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use arcula_core::{FileRecord, FileStatus, State};
+use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, State as AppState};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -144,6 +145,37 @@ fn with_db<T>(app: &App, account: &str, work: impl FnOnce(&Connection) -> rusqli
         opened.insert(path.clone(), (key, conn));
     }
     work(&opened.get(&path)?.1).ok()
+}
+
+/// Sources whose thumbnail is already kept, so a page can show them without a query per card.
+pub(crate) fn cached_sources(app: &App, account: &str) -> HashSet<String> {
+    if !account_dir(app, account).join("derive.db").exists() {
+        return HashSet::new();
+    }
+    with_db(app, account, |conn| {
+        let mut stmt = conn.prepare("SELECT source FROM thumbs WHERE webp IS NOT NULL")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        let mut found = HashSet::new();
+        for row in rows {
+            found.insert(row?);
+        }
+        Ok(found)
+    })
+    .unwrap_or_default()
+}
+
+/// True when a thumbnail is already kept for this file (a failed render is not a thumbnail).
+pub(crate) fn thumb_known(app: &App, account: &str, file: &FileRecord) -> bool {
+    if !account_dir(app, account).join("derive.db").exists() {
+        return false;
+    }
+    let key = source(file);
+    with_db(app, account, |conn| {
+        conn.query_row("SELECT webp IS NOT NULL FROM thumbs WHERE source = ?1", [key], |row| row.get::<_, bool>(0))
+            .optional()
+            .map(|found| found.unwrap_or(false))
+    })
+    .unwrap_or(false)
 }
 
 /// Removes what no longer belongs to an active file (retired or replaced).
@@ -378,6 +410,61 @@ fn thumbnail(app: &App, account: &str, file: &FileRecord) -> Option<Vec<u8>> {
 
 const PLAIN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><path fill="none" stroke="#8a8f98" stroke-width="3" d="M62 22h24l14 14v42H62zM86 22v14h14"/></svg>"##;
 
+/// POST /app/thumb/{id}: the browser sends the first picture of a 3D part it just opened.
+pub async fn save_thumb(
+    AppState(app): AppState<App>,
+    headers: HeaderMap,
+    UrlPath(id): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let token = headers.get("x-csrf").and_then(|value| value.to_str().ok()).unwrap_or("");
+    let same_site = headers
+        .get("sec-fetch-site")
+        .and_then(|value| value.to_str().ok())
+        .is_none_or(|site| site == "same-origin" || site == "none");
+    if !same_site || !crate::site::csrf_ok(&headers, token) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(account) = crate::site::current_account(&app, &headers) else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let Some(file) = visible_file(&app, &account, &id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let extension = file.name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_uppercase()).unwrap_or_default();
+    if !matches!(extension.as_str(), "STL" | "3MF") {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if body.len() > MAX_PREVIEW {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    if !matches!(sniff(&body), Some(Kind::Png | Kind::Jpeg | Kind::Webp)) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let key = source(&file).to_string();
+    let bytes = body.to_vec();
+    let image = tokio::task::spawn_blocking(move || render(&bytes)).await.ok().flatten();
+    let Some(image) = image else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let Some(same) = visible_file(&app, &account, &file.id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if source(&same) != key.as_str() {
+        return StatusCode::CONFLICT.into_response();
+    }
+    let kept = with_db(&app, &account, |conn| {
+        conn.execute(
+            "INSERT OR REPLACE INTO thumbs (source, webp, created_at) VALUES (?1, ?2, ?3)",
+            rusqlite::params![key, image, arcula_core::now()],
+        )
+    });
+    if kept.is_none() {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
 /// GET /app/thumb/{id}: rights are checked on every request, whatever the address says.
 pub async fn thumb(AppState(app): AppState<App>, headers: HeaderMap, UrlPath(id): UrlPath<String>) -> Response {
     let missing = || StatusCode::NOT_FOUND.into_response();
@@ -405,10 +492,23 @@ pub async fn thumb(AppState(app): AppState<App>, headers: HeaderMap, UrlPath(id)
     response
 }
 
-/// The thumbnail tag of a file that can have one.
+/// The thumbnail tag of a file that can have one without opening it.
 pub(crate) fn picture(file: &FileRecord, extension: &str) -> Option<String> {
     let pictured = file.preview.is_some()
         || (file.size <= MAX_SOURCE && ["PNG", "JPG", "JPEG", "WEBP", "GIF", "PDF"].contains(&extension));
+    picture_tag(file, extension, pictured)
+}
+
+/// The same, plus a 3D part whose thumbnail the browser already sent.
+pub(crate) fn picture_cached(file: &FileRecord, extension: &str, cached: &HashSet<String>) -> Option<String> {
+    let solid = matches!(extension, "STL" | "3MF") && cached.contains(source(file));
+    let pictured = file.preview.is_some()
+        || solid
+        || (file.size <= MAX_SOURCE && ["PNG", "JPG", "JPEG", "WEBP", "GIF", "PDF"].contains(&extension));
+    picture_tag(file, extension, pictured)
+}
+
+fn picture_tag(file: &FileRecord, extension: &str, pictured: bool) -> Option<String> {
     pictured.then(|| {
         format!(
             r#"<img class="obj-visual{}" src="/app/thumb/{}?v={}" alt="" loading="lazy" decoding="async" width="160" height="100">"#,

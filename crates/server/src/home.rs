@@ -2,6 +2,8 @@
 //! The days of the home page: the civil day of the person reading, and the cards of what
 //! arrived besides notes (files and tables).
 
+use std::collections::HashSet;
+
 use arcula_core::{Base, FileRecord, State};
 use axum::http::{header, HeaderMap};
 use jiff::{tz::TimeZone, Timestamp};
@@ -148,12 +150,12 @@ pub(crate) fn table_visual(base: &Base) -> String {
 }
 
 /// One card: a picture, a badge, the name, then where and when.
-pub(crate) fn card(arrival: Arrival<'_>, space: &str, zone: &Zone, language: Language) -> String {
+pub(crate) fn card(arrival: Arrival<'_>, space: &str, zone: &Zone, language: Language, cached: &HashSet<String>) -> String {
     let (href, class, badge, name, visual, detail) = match arrival {
         Arrival::File(file) => {
             let extension = extension(&file.name);
             let (class, badge) = file_kind(&extension, language);
-            let visual = crate::derive::picture(file, &extension).unwrap_or_else(|| {
+            let visual = crate::derive::picture_cached(file, &extension, cached).unwrap_or_else(|| {
                 format!(r#"<span class="obj-visual obj-plain" aria-hidden="true">{}</span>"#, escape(&extension))
             });
             let href = format!("/app/files/{}", crate::ui::enc(&file.space));

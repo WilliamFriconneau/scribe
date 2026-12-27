@@ -116,11 +116,29 @@
       zoom = Math.max(0.3, Math.min(8, zoom * factor));
       draw();
     };
+    // Une vignette pour le dossier et l'accueil, fabriquée ici une seule fois et gardée par Scribe.
+    const saveThumb = () => {
+      const url = root.dataset.thumb, csrf = root.dataset.csrf;
+      if (!url || !csrf || !canvas.width || !canvas.height) return;
+      delete root.dataset.thumb;
+      delete root.dataset.csrf;
+      const card = document.createElement("canvas");
+      card.width = 480;
+      card.height = 300;
+      const ctx = card.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(canvas, 0, 0, card.width, card.height);
+      card.toBlob((blob) => {
+        if (!blob) return;
+        fetch(url, { method: "POST", headers: { "content-type": "image/png", "x-csrf": csrf }, body: blob }).catch(() => {});
+      }, "image/png");
+    };
 
     home();
     if (!setup()) return state("webgl");
     state("shown");
     draw();
+    saveThumb();
 
     const fingers = new Map();
     const spread = () => {
