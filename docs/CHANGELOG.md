@@ -21,6 +21,13 @@ recopier.
   `full: true` donne le texte entier) ; `todo` coupe les corps de notes à 500 caractères
   (`truncated: true`, `full: true` pour le texte entier). Les identifiants et titres restent.
 
+- Explorateur : une note se déplace vers un autre dossier depuis son aperçu, avec les lecteurs
+  avant et après, et le déplacement s’annule.
+- Explorateur : une note se renomme depuis son aperçu, sans changer son texte ni ses liens, et
+  le renommage s’annule d’un bouton.
+- Explorateur : une note se met à la corbeille depuis son aperçu et se restaure, tout de suite
+  ou plus tard depuis la corbeille du dossier. Rien n’est effacé.
+
 ## 0.1.91
 
 - L'adresse affichée et copiée dans le site (compte, connexions, guide, clés,

@@ -243,3 +243,227 @@ fn a_report_is_html_under_the_limit_and_never_an_application_page() {
     assert!(!is_report("Compte rendu du mois.html", REPORT_MAX + 1), "too large to open in place");
     assert!(!is_report("notes.txt", 100));
 }
+
+/// Renommer une note garde son identifiant et son texte, s'annule, et reste chez son compte.
+#[tokio::test]
+async fn a_note_is_renamed_then_the_rename_is_undone() {
+    let (dir, guard) = scratch::scratch();
+    let path = dir.join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    store.create_account("bruno", None).unwrap();
+    store.set_setting("storage", "sqlite").unwrap();
+    let session = |name: &str| format!("arcula_session={}; arcula_csrf=c", store.create_session(name, 3600).unwrap());
+    let (alice, bruno) = (session("alice"), session("bruno"));
+    let (key, _) = store.create_key_full("alice", "poste", "admin", None, None).unwrap();
+    let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
+    ok(&app, &key, "space_create", json!({ "name": "chalet", "label": "Chalet" })).await;
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Le robinet se ferme en hiver." })).await;
+
+    let (_, body) = page(&app, &alice, "/app/explorer/chalet").await;
+    let before = names(&body);
+    let id = body.split("sel=n%3A").nth(1).or_else(|| body.split("sel=n:").nth(1)).unwrap().split('"').next().unwrap().to_string();
+    let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}")).await;
+    assert!(shown.contains("action=\"/app/explorer/chalet/renommer\""), "{shown}");
+    assert!(!shown.contains("class=\"xp-done\""), "{shown}");
+
+    let post = |cookie: &str, token: &str, title: &str| {
+        Request::post("/app/explorer/chalet/renommer")
+            .header("cookie", cookie)
+            .header("accept-language", "fr-FR")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(format!("csrf={token}&id={id}&titre={title}")))
+            .unwrap()
+    };
+    let (status, _) = send(&app, post(&alice, "faux", "Vol")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send(&app, post(&bruno, "c", "Vol")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(&app, post(&alice, "c", &"a".repeat(301))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
+
+    let (status, _) = send(&app, post(&alice, "c", "Robinet+du+jardin")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let (_, renamed) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&fait=renomme")).await;
+    assert_eq!(names(&renamed), ["Robinet du jardin"]);
+    assert!(renamed.contains("class=\"xp-done\""), "{renamed}");
+    let (_, note) = page(&app, &alice, &format!("/app/note/chalet/{id}")).await;
+    assert!(note.contains("se ferme en hiver"), "{note}");
+
+    // L'annulation renvoie le titre d'avant, ici vide : le nom retrouve celui tiré du texte.
+    let undo = renamed.split("class=\"xp-done\"").nth(1).unwrap();
+    let previous = undo.split("name=\"titre\" value=\"").nth(1).unwrap().split('"').next().unwrap().replace(' ', "+");
+    let (status, _) = send(&app, post(&alice, "c", &previous)).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
+
+    // L'annulation le dit, sans annoncer un renommage.
+    let request = post(&alice, "c", "Cave&annule=1");
+    let response = app.clone().oneshot(request).await.unwrap();
+    let back = response.headers()["location"].to_str().unwrap().to_string();
+    assert!(back.ends_with("&fait=annule"), "{back}");
+    let (_, restored) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&fait=annule")).await;
+    assert!(restored.contains("Ancien nom rétabli.") && !restored.contains("Note renommée."), "{restored}");
+
+    // La liste et le tri choisis restent apres un renommage.
+    let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?v=liste&tri=date&sel=n:{id}")).await;
+    assert!(shown.contains("action=\"/app/explorer/chalet/renommer?v=liste&amp;tri=date\""), "{shown}");
+    let request = Request::post("/app/explorer/chalet/renommer?v=liste&tri=date")
+        .header("cookie", &alice)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(format!("csrf=c&id={id}&titre=Cave")))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let back = response.headers()["location"].to_str().unwrap().to_string();
+    assert!(back.starts_with("/app/explorer/chalet?v=liste&tri=date&sel=n"), "{back}");
+}
+
+#[tokio::test]
+async fn a_note_goes_to_the_trash_and_comes_back_intact() {
+    let (dir, guard) = scratch::scratch();
+    let path = dir.join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    store.create_account("bruno", None).unwrap();
+    store.set_setting("storage", "sqlite").unwrap();
+    let session = |name: &str| format!("arcula_session={}; arcula_csrf=c", store.create_session(name, 3600).unwrap());
+    let (alice, bruno) = (session("alice"), session("bruno"));
+    let (key, _) = store.create_key_full("alice", "poste", "admin", None, None).unwrap();
+    let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
+    ok(&app, &key, "space_create", json!({ "name": "chalet", "label": "Chalet" })).await;
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Le robinet se ferme en hiver." })).await;
+
+    let (_, body) = page(&app, &alice, "/app/explorer/chalet").await;
+    let before = names(&body);
+    assert!(!body.contains("class=\"xp-trash-link\""), "{body}");
+    let id = body.split("sel=n%3A").nth(1).or_else(|| body.split("sel=n:").nth(1)).unwrap().split('"').next().unwrap().to_string();
+
+    let post = |cookie: &str, token: &str, gesture: &str| {
+        Request::post("/app/explorer/chalet/corbeille?v=liste")
+            .header("cookie", cookie)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(format!("csrf={token}&id={id}&geste={gesture}")))
+            .unwrap()
+    };
+    let (status, _) = send(&app, post(&alice, "faux", "jeter")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send(&app, post(&bruno, "c", "jeter")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
+
+    let response = app.clone().oneshot(post(&alice, "c", "jeter")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let back = response.headers()["location"].to_str().unwrap().to_string();
+    assert!(back.starts_with("/app/explorer/chalet?v=liste&fait=jete&jete="), "{back}");
+    let (_, gone) = page(&app, &alice, &back).await;
+    assert!(names(&gone).is_empty(), "{gone}");
+    assert!(gone.contains("class=\"xp-done\"") && gone.contains("class=\"xp-trash-link\""), "{gone}");
+    let (_, bin) = page(&app, &alice, "/app/explorer/chalet/corbeille").await;
+    assert!(bin.contains("Le robinet se ferme en hiver."), "{bin}");
+    let (_, other) = page(&app, &bruno, "/app/explorer/chalet/corbeille").await;
+    assert!(!other.contains("Le robinet"), "{other}");
+
+    let (status, _) = send(&app, post(&alice, "c", "restaurer")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
+    let (_, note) = page(&app, &alice, &format!("/app/note/chalet/{id}")).await;
+    assert!(note.contains("se ferme en hiver"), "{note}");
+    // Restaurer deux fois ne fait rien de plus.
+    let (status, _) = send(&app, post(&alice, "c", "restaurer")).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+/// Déplacer une note vers un autre dossier dit qui pourra la lire après,
+/// garde son identifiant et son texte, puis revient par le chemin inverse.
+#[tokio::test]
+async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
+    let (dir, guard) = scratch::scratch();
+    let path = dir.join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    store.create_account("bruno", None).unwrap();
+    store.set_setting("storage", "sqlite").unwrap();
+    let session = |name: &str| format!("arcula_session={}; arcula_csrf=c", store.create_session(name, 3600).unwrap());
+    let (alice, bruno) = (session("alice"), session("bruno"));
+    let (key, _) = store.create_key_full("alice", "poste", "admin", None, None).unwrap();
+    store.create_key_full("alice", "cle-chalet", "memory", None, Some("chalet:read")).unwrap();
+    store.create_key_full("alice", "cle-cave", "memory", None, Some("cave:read")).unwrap();
+    store.create_key_full("alice", "depot-cave", "memory", None, Some("cave:deposit")).unwrap();
+    let client = store.oauth_add_client("Assistant", &["http://127.0.0.1:9/callback".to_string()], None).unwrap();
+    store.oauth_issue_token(&client, "alice", "read", "access", 3600).unwrap();
+    let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
+    ok(&app, &key, "space_create", json!({ "name": "chalet", "label": "Chalet" })).await;
+    ok(&app, &key, "space_create", json!({ "name": "cave", "label": "Cave" })).await;
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Le robinet se ferme en hiver." })).await;
+
+    let (_, body) = page(&app, &alice, "/app/explorer/chalet").await;
+    let id = body.split("sel=n%3A").nth(1).or_else(|| body.split("sel=n:").nth(1)).unwrap().split('"').next().unwrap().to_string();
+    let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}")).await;
+    assert!(shown.contains("Déplacer…"), "menu Déplacer absent : {shown}");
+    assert!(shown.contains(r#"<option value="cave">Cave</option>"#), "{shown}");
+
+    // La confirmation nomme les lecteurs d'avant et d'après, sans le dépôt seul.
+    let (_, confirm) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&aller=cave")).await;
+    assert!(confirm.contains("Les lecteurs changent"), "{confirm}");
+    assert!(confirm.contains("Aujourd’hui : vous, poste, cle-chalet et Assistant."), "{confirm}");
+    assert!(confirm.contains("Après le déplacement : vous, poste, cle-cave et Assistant."), "{confirm}");
+    let request = Request::get(format!("/app/explorer/chalet?sel=n:{id}&aller=cave"))
+        .header("cookie", &alice)
+        .header("accept-language", "en-US")
+        .body(Body::empty())
+        .unwrap();
+    let (_, english) = send(&app, request).await;
+    assert!(english.contains("Now: you, poste, cle-chalet and Assistant."), "{english}");
+    assert!(english.contains("After the move: you, poste, cle-cave and Assistant."), "{english}");
+    assert!(!confirm.contains("depot-cave"), "une clé de dépôt ne lit pas : {confirm}");
+    assert!(confirm.contains("Liens et alias inchangés."), "{confirm}");
+    assert!(confirm.contains("Déplacer et partager"), "{confirm}");
+    assert!(confirm.contains("action=\"/app/explorer/chalet/deplacer\""), "{confirm}");
+    assert!(confirm.contains("name=\"vers\" value=\"cave\""), "{confirm}");
+
+    let (_, same) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&aller=chalet")).await;
+    assert!(same.contains("Choisissez un autre dossier que celui-ci."), "{same}");
+    let (_, gone) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&aller=inconnu")).await;
+    assert!(gone.contains("Ce dossier n’existe plus."), "{gone}");
+
+    let post = |cookie: &str, token: &str, vers: &str, retour: &str, space: &str| {
+        Request::post(format!("/app/explorer/{space}/deplacer"))
+            .header("cookie", cookie)
+            .header("accept-language", "fr-FR")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(format!("csrf={token}&id={id}&vers={vers}&retour={retour}")))
+            .unwrap()
+    };
+    let (status, _) = send(&app, post(&alice, "faux", "cave", "", "chalet")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send(&app, post(&bruno, "c", "cave", "", "chalet")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(!names(&page(&app, &alice, "/app/explorer/cave").await.1).iter().any(|n| n == "Le robinet se ferme en hiver."));
+
+    let response = app.clone().oneshot(post(&alice, "c", "cave", "", "chalet")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let back = response.headers()["location"].to_str().unwrap().to_string();
+    assert!(back.starts_with("/app/explorer/chalet?") && back.contains("fait=deplace") && back.contains(&format!("deplace={id}")) && back.ends_with("vers=cave"), "{back}");
+    let (_, source) = page(&app, &alice, &back).await;
+    assert!(source.contains("Note déplacée vers Cave."), "{source}");
+    assert!(source.contains("action=\"/app/explorer/cave/deplacer\""), "{source}");
+    assert!(source.contains("Remettre dans Chalet"), "{source}");
+    assert!(names(&source).is_empty(), "{source}");
+    let cave = names(&page(&app, &alice, "/app/explorer/cave").await.1);
+    assert!(cave.iter().any(|n| n == "Le robinet se ferme en hiver."), "{cave:?}");
+    let (status, note) = page(&app, &alice, &format!("/app/note/cave/{id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(note.contains("Le robinet se ferme en hiver."), "{note}");
+
+    // Le chemin inverse remet la note dans son dossier, avec son identifiant.
+    let response = app.clone().oneshot(post(&alice, "c", "chalet", "1", "cave")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let back = response.headers()["location"].to_str().unwrap().to_string();
+    assert!(back.starts_with("/app/explorer/chalet?") && back.contains(&format!("sel=n%3A{id}")) && back.contains("fait=revenu"), "{back}");
+    let (_, restored) = page(&app, &alice, &back).await;
+    assert!(restored.contains("Note remise dans Chalet."), "{restored}");
+    let chalet = names(&page(&app, &alice, "/app/explorer/chalet").await.1);
+    assert!(chalet.iter().any(|n| n == "Le robinet se ferme en hiver."), "{chalet:?}");
+    assert!(names(&page(&app, &alice, "/app/explorer/cave").await.1).is_empty());
+}
