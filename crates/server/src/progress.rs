@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Where a project stands, read from its public repository: a verdict and what to do.
+//! Where a project stands, read from its repository: a verdict and what to do.
 //!
-//! The server reads GitHub (only `GET`, without any key, so only public repositories) and
-//! keeps the last reading in `<data>/code/.progress`, apart from the notes and their search.
+//! The server reads GitHub (only `GET`; a public repository needs no key, a private one
+//! uses the read key in `<data>/code/github.token` when the owner placed one) and keeps
+//! the last reading in `<data>/code/.progress`, apart from the notes and their search.
 //! The repositories offered are the ones listed by the owner of the server in
 //! `<data>/code/repositories`, one `owner/name` a line. A project is linked per account.
 
@@ -195,11 +196,17 @@ fn usual_days(dates: &[i64]) -> Option<i64> {
 }
 
 /// Read one repository; `get` answers the path of one request with its JSON.
-fn read_with(get: impl Fn(&str) -> Result<Value, String>, repository: &str) -> Result<Report, String> {
+fn read_with(
+    get: impl Fn(&str) -> Result<Value, String>,
+    repository: &str,
+    private_ok: bool,
+) -> Result<Report, String> {
     let root = format!("/repos/{repository}");
     let about = get(&root)?;
-    if about["private"].as_bool() != Some(false) {
-        return Err("gone".into());
+    match about["private"].as_bool() {
+        Some(false) => {}
+        Some(true) if private_ok => {}
+        _ => return Err("gone".into()),
     }
     let branch = enc(about["default_branch"].as_str().ok_or("network")?);
     let releases = get(&format!("{root}/releases?per_page=20"))?;
@@ -256,8 +263,9 @@ fn read_with(get: impl Fn(&str) -> Result<Value, String>, repository: &str) -> R
     Ok(Report { checks, version, work, changes, tasks })
 }
 
-fn read_host(repository: &str) -> Result<Report, String> {
+fn read_host(data: &Path, repository: &str) -> Result<Report, String> {
     let started = Instant::now();
+    let key = crate::repo::key(data);
     let get = |path: &str| -> Result<Value, String> {
         let left = DEADLINE.saturating_sub(started.elapsed());
         if left.is_zero() {
@@ -267,11 +275,14 @@ fn read_host(repository: &str) -> Result<Report, String> {
             .timeout_global(Some(left.min(Duration::from_secs(8))))
             .build()
             .into();
-        let answer = agent
+        let mut request = agent
             .get(format!("{API}{path}"))
             .header("user-agent", "scribe")
-            .header("accept", "application/vnd.github+json")
-            .call();
+            .header("accept", "application/vnd.github+json");
+        if let Some(key) = key.as_deref() {
+            request = request.header("authorization", format!("Bearer {key}"));
+        }
+        let answer = request.call();
         match answer {
             Ok(mut response) => response.body_mut().read_json().map_err(|_| "network".to_string()),
             Err(ureq::Error::StatusCode(403 | 429)) => Err("quota".into()),
@@ -279,7 +290,7 @@ fn read_host(repository: &str) -> Result<Report, String> {
             Err(_) => Err("network".into()),
         }
     };
-    read_with(get, repository)
+    read_with(get, repository, key.is_some())
 }
 
 /// The repositories being read now.
@@ -298,7 +309,7 @@ fn start(data: PathBuf, repository: String) {
     }
     drop(set);
     tokio::task::spawn_blocking(move || {
-        let found = read_host(&repository);
+        let found = read_host(&data, &repository);
         let mut kept = load(&data, &repository);
         kept.checked = arcula_core::now();
         match found {
@@ -1042,7 +1053,7 @@ mod tests {
     #[test]
     fn existing_tasks_are_read_and_a_pull_request_is_not_counted_twice() {
         let now = 1_800_000_000;
-        let report = read_with(host(false, "success", now, now), "someone/thing").unwrap();
+        let report = read_with(host(false, "success", now, now), "someone/thing", false).unwrap();
         let titles: Vec<&str> = report.tasks.iter().map(|t| t.title.as_str()).collect();
         assert_eq!(titles, vec!["Tache deja ouverte"], "un ticket ouvert, et pas la demande de fusion : {:?}", titles);
         assert_eq!(report.tasks[0].url, "https://github.com/someone/thing/issues/7");
@@ -1057,21 +1068,29 @@ mod tests {
     fn the_reading_and_its_verdict() {
         let now = 1_800_000_000;
         let words = Words(Language::French);
-        let fine = read_with(host(false, "success", now, now), "someone/thing").unwrap();
+        let fine = read_with(host(false, "success", now, now), "someone/thing", false).unwrap();
         let version = fine.version.as_ref().unwrap();
         assert_eq!((version.name.as_str(), version.usual_days, version.waiting), ("v3", Some(2), 1));
         assert_eq!(fine.changes[0].title, "A change");
         assert_eq!(fine.work[0].url, "");
         assert_eq!(verdict(words, &fine, now).title, "Ça va");
 
-        let broken = read_with(host(false, "failure", now - 9 * DAY, now), "someone/thing").unwrap();
+        let broken = read_with(host(false, "failure", now - 9 * DAY, now), "someone/thing", false).unwrap();
         assert_eq!((broken.checks[0].state.as_str(), broken.checks[0].at), ("red", now - 2 * DAY));
         assert_eq!(verdict(words, &broken, now).title, "À corriger");
 
-        let idle = read_with(host(false, "success", now - 9 * DAY, now), "someone/thing").unwrap();
+        let idle = read_with(host(false, "success", now - 9 * DAY, now), "someone/thing", false).unwrap();
         assert_eq!(verdict(words, &idle, now).title, "Ça va, un travail à relancer");
 
-        assert_eq!(read_with(host(true, "success", now, now), "someone/thing").unwrap_err(), "gone");
+        assert_eq!(read_with(host(true, "success", now, now), "someone/thing", false).unwrap_err(), "gone");
+    }
+
+    #[test]
+    fn a_private_repository_opens_when_the_key_is_allowed() {
+        let now = 1_800_000_000;
+        let report = read_with(host(true, "success", now, now), "someone/thing", true).unwrap();
+        assert!(report.checks.iter().any(|c| c.state == "ok"));
+        assert_eq!(read_with(host(true, "success", now, now), "someone/thing", false).unwrap_err(), "gone");
     }
 
     #[test]
@@ -1148,7 +1167,7 @@ mod tests {
     fn an_old_reading_has_no_colour() {
         let now = 1_800_000_000;
         let words = Words(Language::French);
-        let report = read_with(host(false, "failure", now, now), "someone/thing").unwrap();
+        let report = read_with(host(false, "failure", now, now), "someone/thing", false).unwrap();
         let old = cards(words, &report, now, Some(now - DAY));
         assert!(old.contains("Était rouge") && old.contains("st old"));
         assert!(!old.contains("tag ok") && !old.contains("tag ko"));
