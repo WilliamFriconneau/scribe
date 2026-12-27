@@ -122,6 +122,30 @@ async fn une_carte_creee_se_lit_dans_todo_et_dans_start() {
 }
 
 #[tokio::test]
+async fn un_long_texte_de_todo_vient_entier_seulement_avec_full() {
+    let (app, key) = setup().await;
+    ok(&app, &key, "space_create", json!({ "name": "jardin", "label": "Jardin" })).await;
+    let corps = format!("# Travaux\n\n{}", "point à faire ".repeat(100));
+    let note = ok(
+        &app,
+        &key,
+        "memory_write",
+        json!({ "space": "jardin", "title": "Travaux", "body": corps, "tags": ["todo"], "pinned": true }),
+    )
+    .await;
+    let id = note["note"]["id"].as_str().unwrap().to_string();
+    let short = ok(&app, &key, "todo", json!({ "space": "jardin" })).await;
+    let item = short["todo"].as_array().unwrap().iter().find(|item| item["id"] == id.as_str()).unwrap();
+    assert_eq!(item["title"], "Travaux");
+    assert_eq!(item["body"].as_str().unwrap().chars().count(), 500);
+    assert_eq!(item["truncated"], true);
+    let full = ok(&app, &key, "todo", json!({ "space": "jardin", "full": true })).await;
+    let whole = full["todo"].as_array().unwrap().iter().find(|item| item["id"] == id.as_str()).unwrap();
+    assert_eq!(whole["body"], corps);
+    assert!(whole.get("truncated").is_none());
+}
+
+#[tokio::test]
 async fn une_carte_cochee_quitte_les_deux_listes_et_revient_si_on_la_rouvre() {
     let (app, key) = setup().await;
     ok(&app, &key, "space_create", json!({ "name": "jardin", "label": "Jardin" })).await;

@@ -213,7 +213,10 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "todo",
         aliases: &[],
         summary: "Show the pinned todo of a space and its tasks (cards). Read only.",
-        params: &[param("space", ParamKind::Space, true, "Espace à consulter.")],
+        params: &[
+            param("space", ParamKind::Space, true, "Espace à consulter."),
+            param("full", ParamKind::Boolean, false, "Texte entier des notes."),
+        ],
         admin_only: false,
     },
     CommandSpec {

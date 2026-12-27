@@ -11,6 +11,10 @@ use serde_json::{json, Value};
 /// Text of a note echoed by a write: enough to recognise it, the caller has the rest.
 const ECHO_CHARS: usize = 200;
 
+/// Long body of a note in `todo`, and long text value of a row: the ids and titles stay.
+const TODO_CHARS: usize = 500;
+const VALUE_CHARS: usize = 200;
+
 /// Structural null markers kept even when empty fields are omitted (end of a page, no
 /// default space, no produced note, an absent todo): their absence would change the meaning.
 const KEEP_NULL: &[&str] = &[
@@ -39,13 +43,34 @@ pub(crate) fn response(name: &str, args: &Value, result: &mut Value) {
     };
     match name {
         "base_list" => {
-            if !full {
-                each(&mut value, short_columns);
+            let one = args
+                .get("base")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .is_some_and(|value| !value.is_empty());
+            for base in value.as_array_mut().into_iter().flatten() {
+                if one {
+                    if !full {
+                        short_columns(base);
+                    }
+                } else if let Some(map) = base.as_object_mut() {
+                    map.remove("columns");
+                }
             }
         }
         "base_rows" => {
             if let Some(items) = value.get_mut("items") {
-                each(items, short_row);
+                each(items, |row| {
+                    short_row(row);
+                    if !full {
+                        short_values(row);
+                    }
+                });
+            }
+        }
+        "todo" => {
+            if !full {
+                short_todo(&mut value);
             }
         }
         "file_list" => {
@@ -179,6 +204,41 @@ fn short_row(row: &mut Value) {
     });
 }
 
+/// Long text values of a row are cut; `truncated` names the columns, `full true` gives all.
+fn short_values(row: &mut Value) {
+    let Some(map) = row.as_object_mut() else { return };
+    let mut cut = Vec::new();
+    if let Some(values) = map.get_mut("values").and_then(Value::as_object_mut) {
+        for (column, value) in values.iter_mut() {
+            let Some(text) = value.as_str() else { continue };
+            if text.chars().count() > VALUE_CHARS {
+                let head: String = text.chars().take(VALUE_CHARS).collect();
+                *value = json!(head);
+                cut.push(json!(column));
+            }
+        }
+    }
+    if !cut.is_empty() {
+        map.insert("truncated".into(), json!(cut));
+    }
+}
+
+/// Long body of a note in the todo is cut at TODO_CHARS; full true gives whole texts.
+fn short_todo(value: &mut Value) {
+    let Some(items) = value.get_mut("todo").and_then(Value::as_array_mut) else { return };
+    for item in items {
+        if item.get("kind").and_then(Value::as_str) == Some("tache") {
+            continue;
+        }
+        let Some(body) = item.get("body").and_then(Value::as_str) else { continue };
+        if body.chars().count() > TODO_CHARS {
+            let head: String = body.chars().take(TODO_CHARS).collect();
+            item["body"] = json!(head);
+            item["truncated"] = json!(true);
+        }
+    }
+}
+
 /// The checksum serves to verify one file: file_get gives it, or `full` here.
 fn short_file(file: &mut Value) {
     let Some(map) = file.as_object_mut() else { return };
@@ -277,8 +337,40 @@ mod tests {
     #[test]
     fn columns_are_short_unless_full() {
         let bases = json!([{ "id": "b", "columns": [{ "name": "Nom", "kind": "text", "required": true }, { "name": "Prix", "kind": "number", "required": false }] }]);
-        assert_eq!(run("base_list", json!({}), bases.clone())[0]["columns"], json!(["Nom*", "Prix:number"]));
-        assert_eq!(run("base_list", json!({ "full": true }), bases.clone()), bases);
+        assert!(run("base_list", json!({}), bases.clone())[0].get("columns").is_none());
+        assert!(run("base_list", json!({ "full": true }), bases.clone())[0].get("columns").is_none());
+        assert!(run("base_list", json!({ "base": "  " }), bases.clone())[0].get("columns").is_none());
+        assert_eq!(run("base_list", json!({ "base": "b" }), bases.clone())[0]["columns"], json!(["Nom*", "Prix:number"]));
+        assert_eq!(run("base_list", json!({ "base": "b", "full": true }), bases.clone()), bases);
+    }
+
+    #[test]
+    fn long_row_values_are_cut_unless_full() {
+        let long = "x".repeat(500);
+        let row = json!({ "id": "r", "values": { "Note": long, "Court": "ok" }, "at": 5 });
+        let out = run("base_rows", json!({}), json!({ "items": [row.clone()], "next_cursor": null }));
+        assert_eq!(out["items"][0]["values"]["Note"].as_str().unwrap().chars().count(), VALUE_CHARS);
+        assert_eq!(out["items"][0]["values"]["Court"], "ok");
+        assert_eq!(out["items"][0]["truncated"], json!(["Note"]));
+        let whole = run("base_rows", json!({ "full": true }), json!({ "items": [row.clone()], "next_cursor": null }));
+        assert_eq!(whole["items"][0]["values"]["Note"], long);
+        assert!(whole["items"][0].get("truncated").is_none());
+    }
+
+    #[test]
+    fn long_todo_bodies_are_cut_unless_full() {
+        let long = "y".repeat(800);
+        let todo = json!({ "space": "s", "todo": [
+            { "id": "n", "space": "s", "kind": "note", "title": "Plan", "body": long },
+            { "id": "t", "space": "s", "kind": "tache", "title": "Faire", "state": "a_faire" }
+        ], "taches": 1, "notes": 1, "count": 2 });
+        let out = run("todo", json!({ "space": "s" }), todo.clone());
+        assert_eq!(out["todo"][0]["body"].as_str().unwrap().chars().count(), TODO_CHARS);
+        assert_eq!(out["todo"][0]["truncated"], true);
+        assert_eq!(out["todo"][1], todo["todo"][1]);
+        let whole = run("todo", json!({ "space": "s", "full": true }), todo);
+        assert_eq!(whole["todo"][0]["body"], long);
+        assert!(whole["todo"][0].get("truncated").is_none());
     }
 
     #[test]
