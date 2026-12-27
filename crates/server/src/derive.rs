@@ -276,6 +276,29 @@ fn excerpt(plain: &str, needle: &str) -> String {
     text
 }
 
+/// Plain text extracted from one text-like file, cached in `derive.db`; empty if none.
+pub(crate) fn file_text(app: &App, account: &str, file: &FileRecord) -> String {
+    let Some(extension) = text_extension(&file.name) else { return String::new() };
+    if file.size > MAX_TEXT_SOURCE {
+        return String::new();
+    }
+    let cached = with_db(app, account, |conn| {
+        conn.query_row("SELECT plain FROM texts WHERE source = ?1", [&file.sha256], |row| row.get::<_, String>(0)).optional()
+    });
+    if let Some(Some(plain)) = cached {
+        return plain;
+    }
+    let Ok(bytes) = crate::files::read_blob(app, account, &file.sha256) else { return String::new() };
+    let Some(plain) = plain_text(&bytes, &extension) else { return String::new() };
+    let _ = with_db(app, account, |conn| {
+        conn.execute(
+            "INSERT OR REPLACE INTO texts (source, plain, created_at) VALUES (?1, ?2, ?3)",
+            rusqlite::params![file.sha256, plain, arcula_core::now()],
+        )
+    });
+    plain
+}
+
 /// Files matching by name or by extracted text; extraction is cached in `derive.db`.
 pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str) -> Vec<FileHit> {
     let needle = needle.trim().to_lowercase();

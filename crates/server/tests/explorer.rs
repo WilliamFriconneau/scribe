@@ -102,6 +102,10 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert!(!searched.contains("var mot") && !searched.contains("class=\"secret\""), "{searched}");
     let (_, script) = page(&app, &alice, "/app/search?q=brique").await;
     assert!(!script.contains("recette.html"), "le texte des balises script ne doit pas être trouvé: {script}");
+    let (_, inside) = page(&app, &alice, "/app/explorer/chalet?q=cellier&v=liste").await;
+    assert_eq!(names(&inside), ["recette.html"], "la recherche du dossier lit le texte extrait: {inside}");
+    let (_, hidden) = page(&app, &alice, "/app/explorer/chalet?q=brique&v=liste").await;
+    assert!(!names(&hidden).iter().any(|n| n == "recette.html"), "le script reste invisible dans le dossier: {hidden}");
     let id = file["id"].as_str().or_else(|| file["ids"][0].as_str()).unwrap_or_else(|| panic!("{file}"));
     let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?sel=f:{id}")).await;
     assert!(shown.contains("class=\"xp-panel\""), "{shown}");

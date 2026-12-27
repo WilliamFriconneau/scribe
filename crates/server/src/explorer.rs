@@ -109,6 +109,7 @@ struct Item {
     weight: u64,
     size: String,
     visual: String,
+    text: String,
 }
 
 fn drawing(name: &str) -> String {
@@ -164,6 +165,7 @@ fn counts(state: &State, account: &str, tree: &TreeData, cards: &[Card]) -> Hash
 
 /// Everything directly inside one folder.
 fn items(
+    app: &App,
     state: &State,
     account: &str,
     tree: &TreeData,
@@ -173,11 +175,13 @@ fn items(
     language: Language,
 ) -> Vec<Item> {
     let mut found = Vec::new();
+    let searching = !view.q.trim().is_empty();
     let inside = counts(state, account, tree, cards);
     for child in tree.children_of(space) {
         let count = inside.get(child).copied().unwrap_or(0);
         found.push(Item {
             key: format!("d:{child}"),
+            text: String::new(),
             name: tree.label(child).to_string(),
             class: "folder",
             kind: language.text(i18n::XP_FOLDER).to_string(),
@@ -193,6 +197,7 @@ fn items(
         let excerpt = crate::site::note_excerpt(note);
         found.push(Item {
             key: format!("n:{}", note.id),
+            text: String::new(),
             name: crate::site::note_title(note),
             class: if task { "task" } else { "note" },
             kind: language.text(if task { i18n::XP_TASK } else { i18n::XP_NOTE }).to_string(),
@@ -211,6 +216,7 @@ fn items(
     for card in cards.iter().filter(|c| c.space == space) {
         found.push(Item {
             key: format!("c:{}", card.id),
+            text: String::new(),
             name: card.title.clone(),
             class: "task",
             kind: language.text(i18n::XP_TASK).to_string(),
@@ -226,6 +232,7 @@ fn items(
         let rows = if count > 1 { i18n::TABLES_ROW_MANY } else { i18n::TABLES_ROW_ONE };
         found.push(Item {
             key: format!("t:{}", base.id),
+            text: String::new(),
             name: crate::words::label(&base.name),
             class: "table",
             kind: language.text(i18n::KIND_TABLE).to_string(),
@@ -243,6 +250,7 @@ fn items(
     for (id, _, title, at) in dashboards.iter().filter(|(_, s, ..)| s == space) {
         found.push(Item {
             key: format!("b:{id}"),
+            text: String::new(),
             name: title.clone(),
             class: "dash",
             kind: language.text(i18n::XP_DASHBOARD).to_string(),
@@ -290,6 +298,7 @@ fn items(
         };
         found.push(Item {
             key: format!("f:{}", file.id),
+            text: if searching { crate::derive::file_text(app, account, file) } else { String::new() },
             name: file.name.clone(),
             class,
             kind,
@@ -393,7 +402,7 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
             meta.oauth_grants(&account).unwrap_or_default(),
         )
     };
-    let mut all = items(&state, &account, &tree, &cards, &space, &view, language);
+    let mut all = items(&app, &state, &account, &tree, &cards, &space, &view, language);
     // The title written inside a manifest is read once the memory is released: reading it
     // takes the same lock.
     drop(store);
@@ -1052,7 +1061,10 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
     let (list, sort) = (view.list(), view.sort());
     let needle = crate::dedup::fold(view.q.trim());
     if !needle.is_empty() {
-        all.retain(|item| crate::dedup::fold(&item.name).contains(&needle));
+        all.retain(|item| {
+            crate::dedup::fold(&item.name).contains(&needle)
+                || (!item.text.is_empty() && crate::dedup::fold(&item.text).contains(&needle))
+        });
     }
     let pages = all.len().div_ceil(PAGE).max(1);
     let page = view.page.unwrap_or(1).clamp(1, pages);
