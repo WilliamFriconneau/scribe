@@ -1,5 +1,9 @@
 # Notes de version
 
+## Prochaine version
+
+- Finances : la veille de la paie, la carte de paie garde la phrase « Hypothèse : » qui explique les imprévus.
+
 Une section par version, la plus récente en haut. Une ligne par changement visible pour la
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.

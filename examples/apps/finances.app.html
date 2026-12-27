@@ -311,7 +311,7 @@ ${payControl()}</div>`;
 ${f.reliable&&f.days>=1?`<p>Plus probablement <b class="${f.prob<0?'down':''}">${esc(euro(Math.round(f.prob)||0).replace('-','−'))}</b>, avec les achats imprévus.</p>`:''}
 ${forecastChart(f)}
 ${f.days<1?'':`<div class="legend"><span><i></i>Prévue (budget)</span>${f.reliable?'<span><i class="p"></i>Probable (avec imprévus)</span>':''}</div>`}
-${f.days<1&&f.reliable?'':`<p class="hyp">${esc(hyp)}</p>`}
+<p class="hyp">${esc(hyp)}</p>
 ${payControl()}</div>`;
 }
 const readable=f=>/^text\//i.test(f.mime||'')||/\.(md|txt|csv)$/i.test(f.name||'');

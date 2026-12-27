@@ -37,7 +37,8 @@ async function tool(name, args) {
 }
 const col = (name, kind = "text", required = false) => ({ name, kind, required });
 const put = (space, name, text, mime) => tool("file_put", { space, name, mime, base64: Buffer.from(text).toString("base64"), replace: true });
-const now = new Date();
+// Date fixe : 20 juin 2026, pour ne pas dépendre du calendrier ; la veille de paie du 28 a son propre contrôle.
+const now = new Date(2026, 5, 20, 12);
 const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 const daysAgo = (n) => { const d = new Date(now); d.setDate(d.getDate() - n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-"); };
 
@@ -100,6 +101,7 @@ try {
   if (shots) mkdirSync(shots, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", colorScheme: "dark", deviceScaleFactor: 2, hasTouch: true });
+  await context.clock.setFixedTime(now);
   const page = await context.newPage();
   await page.goto(url + "/");
   await page.fill('form[action="/onboarding"] input[name="account"]', "essai");
@@ -355,6 +357,7 @@ try {
     ["fichiers", `${url}/app/files/health`, "plan-essai.csv"],
   ]) {
     const froide = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR" });
+    await froide.clock.setFixedTime(now);
     await froide.addCookies([{ name: "arcula_session", value: session.value, url, sameSite: "Lax", httpOnly: true }]);
     assert.equal((await froide.cookies()).length, 1, `${nom} : jar chargé sans arcula_csrf`);
     const p = await froide.newPage();
@@ -421,6 +424,7 @@ try {
   await shoot("tables-liste");
   // The embedded table and its controls use the same language as the host page.
   const english = await browser.newContext({ locale: "en-GB", storageState: await context.storageState() });
+  await english.clock.setFixedTime(now);
   try {
     const p = await english.newPage();
     await p.goto(`${url}/app/base/health/${ids.objectifs}`);
@@ -535,6 +539,14 @@ try {
   await app.getByText("Hypothèse :").waitFor();
   await app.getByText("Probable (avec imprévus)").waitFor();
   await app.getByRole("img", { name: /Solde prévu et solde probable/ }).waitFor();
+  // La veille de la paie (28 juin), la carte garde la phrase Hypothèse.
+  await context.clock.setFixedTime(new Date(2026, 5, 27, 12));
+  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await app.getByText("Solde la veille de la prochaine paie").waitFor();
+  await app.getByText("Hypothèse :").waitFor();
+  await context.clock.setFixedTime(now);
+  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await app.getByText("Solde la veille de la prochaine paie").waitFor();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "28");
   await app.getByRole("button", { name: "Jour de paie, un jour plus tard" }).click();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "29");
