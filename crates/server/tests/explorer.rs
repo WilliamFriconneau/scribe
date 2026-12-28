@@ -149,6 +149,13 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     let (_, odd) = page(&app, &alice, "/app/files/chalet?fichier=%22%3E%3Cb").await;
     assert!(!odd.contains("\"><b"), "{odd}");
 
+    for index in 0..51 {
+        ok(&app, &key, "file_put", json!({ "space": "chalet", "name": format!("vague-{index:02}.txt"), "base64": "bWVy" })).await;
+    }
+    let (_, capped) = page(&app, &alice, "/app/search?q=vague").await;
+    assert!(capped.contains("Seuls les 50 fichiers"), "le plafond des fichiers est dit: {capped}");
+    assert_eq!(capped.matches("vague-").count(), 50, "{capped}");
+
     // Un autre compte ne voit rien de ce coffre.
     let (status, other) = page(&app, &bruno, "/app/explorer/chalet").await;
     assert_eq!(status, StatusCode::NOT_FOUND);

@@ -341,10 +341,10 @@ pub(crate) fn file_text(app: &App, account: &str, file: &FileRecord) -> String {
 }
 
 /// Files matching by name or by extracted text; extraction is cached in `derive.db`.
-pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str) -> Vec<FileHit> {
+pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str) -> (Vec<FileHit>, bool) {
     let needle = crate::dedup::fold(needle.trim());
     if needle.is_empty() {
-        return Vec::new();
+        return (Vec::new(), false);
     }
     let files: Vec<FileRecord> = home_files(state, account)
         .into_iter()
@@ -352,7 +352,7 @@ pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str
         .cloned()
         .collect();
     if files.is_empty() {
-        return Vec::new();
+        return (Vec::new(), false);
     }
     let known: BTreeSet<String> = with_db(app, account, |conn| {
         conn.prepare("SELECT source FROM texts")?.query_map([], |row| row.get(0))?.collect()
@@ -389,8 +389,9 @@ pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str
         }
     }
     hits.sort_by_key(|hit| std::cmp::Reverse((hit.at, hit.id.clone())));
+    let capped = hits.len() > 50;
     hits.truncate(50);
-    hits
+    (hits, capped)
 }
 
 /// Turns this process into a confined one and runs `tool`. Arguments: the only writable

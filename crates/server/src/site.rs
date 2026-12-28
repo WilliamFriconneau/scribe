@@ -5359,8 +5359,8 @@ pub async fn search_page(
         }
     }
     hits.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-    let file_hits = if needle.is_empty() {
-        Vec::new()
+    let (file_hits, files_capped) = if needle.is_empty() {
+        (Vec::new(), false)
     } else {
         crate::derive::search_files(&app, &account, &state, query.q.trim())
     };
@@ -5414,6 +5414,9 @@ pub async fn search_page(
                 ));
             }
             content.push_str("</ul>");
+            if files_capped {
+                content.push_str(&format!("<p class=\"muted\">{}</p>", language.text(i18n::SEARCH_LIMIT_FILES)));
+            }
             if total > 200 {
                 content.push_str(&format!(
                     "<p class=\"muted\">{}</p>",

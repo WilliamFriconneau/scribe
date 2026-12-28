@@ -441,6 +441,10 @@ pub(crate) const SEARCH_LIMIT: Label = Label(
     "Les 200 résultats les plus récents sont affichés : précisez votre recherche.",
     "The 200 most recent results are shown: refine your search.",
 );
+pub(crate) const SEARCH_LIMIT_FILES: Label = Label(
+    "Seuls les 50 fichiers les plus récents sont affichés : précisez votre recherche.",
+    "Only the 50 most recent files are shown: refine your search.",
+);
 
 // --- Journal ---
 pub(crate) const JOURNAL_SAVED: Label = Label("Page enregistrée.", "Page saved.");
