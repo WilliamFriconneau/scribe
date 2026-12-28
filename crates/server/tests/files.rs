@@ -156,6 +156,12 @@ async fn query_finds_a_file_by_its_note_and_extracted_text() {
     assert_eq!(found_md["items"][0]["id"], markdown["id"]);
     let url = tool(&f, "file_list", json!({ "space": "docs", "query": "exemple" })).await.unwrap();
     assert!(url["items"].as_array().unwrap().is_empty(), "l’adresse d’un lien Markdown n’est pas cherchée: {url}");
+    let image = put(&f, "docs", "photo.png", b"\x89PNG\r\n\x1a\n", json!({ "mime": "image/png", "note": "Vitrail de la chapelle." })).await;
+    for word in ["vitrail", "photo.png"] {
+        let found_image = tool(&f, "file_list", json!({ "space": "docs", "query": word })).await.unwrap();
+        assert_eq!(found_image["items"].as_array().unwrap().len(), 1, "une image se retrouve par sa note ou son nom ({word}): {found_image}");
+        assert_eq!(found_image["items"][0]["id"], image["id"]);
+    }
     let other = tool(&f, "file_list", json!({ "space": "docs", "query": "tournesol" })).await.unwrap();
     assert!(other["items"].as_array().unwrap().is_empty(), "{other}");
 }

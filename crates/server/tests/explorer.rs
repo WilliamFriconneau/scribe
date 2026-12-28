@@ -126,6 +126,10 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     let body_hit = rank_page.find("<span class=\"nt\">Froid</span>").expect("note de corps");
     assert!(title_hit < body_hit, "le titre trouvé passe avant le corps: {rank_page}");
     ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "notes.md", "mime": "text/markdown", "base64": code("# Titre\n\nUn **granite** et [lien](https://exemple.test/granite) <b>gras</b>.\n") })).await;
+    let image = ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "vitrail.png", "mime": "image/png", "base64": "iVBORw0KGgo=", "note": "Verrière du grenier." })).await;
+    let (_, image_page) = page(&app, &alice, "/app/search?q=verriere").await;
+    let image_link = format!("/app/files/chalet?fichier={}", image["id"].as_str().unwrap());
+    assert!(image_page.contains(&image_link), "la page de recherche trouve une image par sa note: {image_page}");
     let (_, md_page) = page(&app, &alice, "/app/search?q=granite").await;
     assert!(md_page.contains("granite") && !md_page.contains("https://exemple.test") && !md_page.contains("**granite**") && !md_page.contains("&lt;b&gt;"), "la recherche d’un fichier Markdown montre le texte sans balises: {md_page}");
     ok(&app, &key, "remember", json!({ "space": "chalet", "text": "La porte d’ardoise du cœur." })).await;

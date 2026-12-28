@@ -355,11 +355,7 @@ pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str
     if words.is_empty() {
         return (Vec::new(), false);
     }
-    let files: Vec<FileRecord> = home_files(state, account)
-        .into_iter()
-        .filter(|f| text_extension(&f.name).is_some_and(|ext| within_text_limit(f, &ext)))
-        .cloned()
-        .collect();
+    let files: Vec<FileRecord> = home_files(state, account).into_iter().cloned().collect();
     if files.is_empty() {
         return (Vec::new(), false);
     }
@@ -372,6 +368,9 @@ pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str
             continue;
         }
         let Some(extension) = text_extension(&file.name) else { continue };
+        if !within_text_limit(file, &extension) {
+            continue;
+        }
         let Ok(bytes) = crate::files::read_blob(app, account, &file.sha256) else { continue };
         let Some(plain) = plain_text(&bytes, &extension) else { continue };
         let _ = with_db(app, account, |conn| {
@@ -390,7 +389,8 @@ pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str
     let mut hits: Vec<FileHit> = Vec::new();
     for file in files {
         let named = crate::dedup::has_terms(&crate::dedup::fold(&file.name), &words);
-        let plain = stored.get(&file.sha256);
+        let extractable = text_extension(&file.name).is_some_and(|ext| within_text_limit(&file, &ext));
+        let plain = if extractable { stored.get(&file.sha256) } else { None };
         let in_text = plain.is_some_and(|text| crate::dedup::has_terms(&crate::dedup::fold(text), &words));
         let in_note = file.note.as_deref().is_some_and(|note| crate::dedup::has_terms(&crate::dedup::fold(note), &words));
         if named || in_text || in_note {
