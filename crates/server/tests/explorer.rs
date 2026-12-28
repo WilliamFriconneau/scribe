@@ -66,6 +66,7 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Le robinet <dehors> se ferme en hiver." })).await;
     let task = ok(&app, &key, "card_add", json!({ "space": "chalet", "title": "Ramoner", "body": "Sortir les feuilles mortes." })).await;
     ok(&app, &key, "card_block", json!({ "id": task["ids"][0], "reason": "Attendre l’échelle du voisin." })).await;
+    ok(&app, &key, "card_comment", json!({ "id": task["ids"][0], "text": "Prévoir la peinture bleue." })).await;
     let base = ok(&app, &key, "base_create", json!({ "space": "chalet", "name": "Arrosage", "columns": [{ "name": "plante", "kind": "text" }] })).await;
     ok(&app, &key, "base_add", json!({ "base": base["id"], "rows": [{ "values": { "plante": "Tournesol" } }] })).await;
     let code = |text: &str| base64::engine::general_purpose::STANDARD.encode(text);
@@ -150,6 +151,10 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert_eq!(names(&reason_folder), ["Ramoner"], "la recherche du dossier lit la raison d’une tâche bloquée: {reason_folder}");
     let (_, task_page) = page(&app, &alice, "/app/search?q=echelle").await;
     assert!(task_page.contains("Ramoner") && task_page.contains("Attendre l’échelle"), "la page de recherche trouve une tâche par sa raison de blocage: {task_page}");
+    let (_, comment_folder) = page(&app, &alice, "/app/explorer/chalet?q=peinture&v=liste").await;
+    assert_eq!(names(&comment_folder), ["Ramoner"], "la recherche du dossier lit les commentaires d’une tâche: {comment_folder}");
+    let (_, comment_page) = page(&app, &alice, "/app/search?q=peinture").await;
+    assert!(comment_page.contains("Ramoner") && comment_page.contains("peinture bleue"), "la page de recherche trouve une tâche par son commentaire: {comment_page}");
     let (_, task_page) = page(&app, &alice, "/app/search?q=feuilles").await;
     assert!(task_page.contains("Ramoner") && task_page.contains("/carte/"), "la page de recherche trouve une tâche par son corps: {task_page}");
     let (_, dash_page) = page(&app, &alice, "/app/search?q=goutte").await;

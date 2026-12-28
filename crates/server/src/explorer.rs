@@ -170,6 +170,7 @@ fn items(
     account: &str,
     tree: &TreeData,
     cards: &[Card],
+    comments: &std::collections::HashMap<String, String>,
     space: &str,
     view: &View,
     language: Language,
@@ -229,6 +230,10 @@ fn items(
                 if let Some(reason) = &card.blocked_reason {
                     text.push(' ');
                     text.push_str(reason);
+                }
+                if let Some(remarks) = comments.get(&card.id) {
+                    text.push(' ');
+                    text.push_str(remarks);
                 }
                 text
             } else {
@@ -437,6 +442,16 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
         return response;
     }
     let Ok(cards) = store.cards(&account, None, arcula_core::now()) else { return unavailable() };
+    let comments: std::collections::HashMap<String, String> = cards
+        .iter()
+        .map(|card| {
+            let remarks = store
+                .card_comments(&account, &card.id)
+                .map(|list| list.into_iter().map(|comment| comment.body).collect::<Vec<_>>().join(" "))
+                .unwrap_or_default();
+            (card.id.clone(), remarks)
+        })
+        .collect();
     let now = arcula_core::now();
     // Who can read a folder: the owner, the connected applications, and the active keys
     // granted that folder. Read before the memory is released, like the rest.
@@ -447,7 +462,7 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
             meta.oauth_grants(&account).unwrap_or_default(),
         )
     };
-    let mut all = items(&app, &state, &account, &tree, &cards, &space, &view, language);
+    let mut all = items(&app, &state, &account, &tree, &cards, &comments, &space, &view, language);
     // The title written inside a manifest is read once the memory is released: reading it
     // takes the same lock.
     drop(store);

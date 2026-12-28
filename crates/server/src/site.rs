@@ -5442,6 +5442,12 @@ pub async fn search_page(
                 text.push(' ');
                 text.push_str(reason);
             }
+            if let Ok(remarks) = store.card_comments(&account, &card.id) {
+                for remark in remarks {
+                    text.push(' ');
+                    text.push_str(&crate::md::to_plain(&remark.body));
+                }
+            }
             let in_title = crate::dedup::has_terms(&crate::dedup::fold(&card.title), &words);
             let in_text = crate::dedup::has_terms(&crate::dedup::fold(&text), &words);
             if in_title || in_text {
