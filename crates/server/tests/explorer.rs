@@ -149,6 +149,11 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     let (_, odd) = page(&app, &alice, "/app/files/chalet?fichier=%22%3E%3Cb").await;
     assert!(!odd.contains("\"><b"), "{odd}");
 
+    ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "souche.txt", "base64": "YmV0", "note": "facture ardoise" })).await;
+    let (_, by_note) = page(&app, &alice, "/app/search?q=ardoise").await;
+    assert!(by_note.contains("souche.txt") && by_note.contains("facture ardoise"), "la recherche lit la note du fichier: {by_note}");
+    let (_, folder_by_note) = page(&app, &alice, "/app/explorer/chalet?q=ardoise&v=liste").await;
+    assert!(names(&folder_by_note).iter().any(|name| name == "souche.txt"), "la recherche du dossier lit la note du fichier: {folder_by_note}");
     for index in 0..51 {
         ok(&app, &key, "file_put", json!({ "space": "chalet", "name": format!("vague-{index:02}.txt"), "base64": "bWVy" })).await;
     }

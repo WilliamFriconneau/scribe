@@ -298,7 +298,16 @@ fn items(
         };
         found.push(Item {
             key: format!("f:{}", file.id),
-            text: if searching { crate::derive::file_text(app, account, file) } else { String::new() },
+            text: if searching {
+                let mut text = crate::derive::file_text(app, account, file);
+                if let Some(note) = &file.note {
+                    text.push(' ');
+                    text.push_str(note);
+                }
+                text
+            } else {
+                String::new()
+            },
             name: file.name.clone(),
             class,
             kind,

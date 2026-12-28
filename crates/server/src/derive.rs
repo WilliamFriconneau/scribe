@@ -383,8 +383,15 @@ pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str
         let named = crate::dedup::fold(&file.name).contains(&needle);
         let plain = stored.get(&file.sha256);
         let in_text = plain.is_some_and(|text| crate::dedup::fold(text).contains(&needle));
-        if named || in_text {
-            let piece = plain.map_or_else(|| file.name.clone(), |text| excerpt(text, &needle));
+        let in_note = file.note.as_deref().is_some_and(|note| crate::dedup::fold(note).contains(&needle));
+        if named || in_text || in_note {
+            let piece = if in_text {
+                excerpt(plain.expect("texte présent"), &needle)
+            } else if in_note {
+                excerpt(file.note.as_deref().unwrap_or(""), &needle)
+            } else {
+                plain.map_or_else(|| file.name.clone(), |text| excerpt(text, &needle))
+            };
             hits.push(FileHit { id: file.id, name: file.name, space: file.space, excerpt: piece, at: file.created_at });
         }
     }
