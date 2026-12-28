@@ -5351,6 +5351,7 @@ pub async fn search_page(
     };
     let tree = crate::ui::TreeData::build(&state, &account);
     let language = Language::negotiate(&headers);
+    let cards = store.cards(&account, None, arcula_core::now()).unwrap_or_default();
     let words = crate::dedup::terms(query.q.trim());
     let mut hits: Vec<&arcula_core::Note> = Vec::new();
     if !words.is_empty() {
@@ -5429,6 +5430,40 @@ pub async fn search_page(
             }
         }
     }
+    let mut card_hits: Vec<(String, String, String, String, i64)> = Vec::new();
+    if !words.is_empty() {
+        for card in &cards {
+            let mut text = crate::md::to_plain(&card.body);
+            if let Some(result) = &card.result {
+                text.push(' ');
+                text.push_str(&crate::md::to_plain(result));
+            }
+            let in_title = crate::dedup::has_terms(&crate::dedup::fold(&card.title), &words);
+            let in_text = crate::dedup::has_terms(&crate::dedup::fold(&text), &words);
+            if in_title || in_text {
+                let excerpt = if in_text {
+                    crate::derive::excerpt_terms(&text, &words)
+                } else {
+                    card.title.clone()
+                };
+                card_hits.push((card.id.clone(), card.space.clone(), card.title.clone(), excerpt, card.updated_at));
+            }
+        }
+        let joined = words.concat();
+        card_hits.sort_by(|a, b| {
+            let rank = |hit: &(String, String, String, String, i64)| {
+                let title = crate::dedup::fold(&hit.2);
+                if title == joined {
+                    0
+                } else if crate::dedup::has_terms(&title, &words) {
+                    1
+                } else {
+                    2
+                }
+            };
+            (rank(a), std::cmp::Reverse(a.4)).cmp(&(rank(b), std::cmp::Reverse(b.4)))
+        });
+    }
     let mut content = format!("<h1>{}</h1>", language.text(i18n::SEARCH));
     if words.is_empty() {
         content.push_str(&format!(
@@ -5436,7 +5471,7 @@ pub async fn search_page(
             language.text(i18n::SEARCH_EMPTY)
         ));
     } else {
-        let total = hits.len() + file_hits.len() + dashboard_hits.len() + table_hits.len();
+        let total = hits.len() + file_hits.len() + dashboard_hits.len() + table_hits.len() + card_hits.len();
         let noun = match (language, total) {
             (Language::French, 0) | (_, 1) => i18n::RESULT,
             _ => i18n::RESULTS,
@@ -5447,7 +5482,7 @@ pub async fn search_page(
             &[("count", &count), ("query", &escape(query.q.trim()))],
         );
         content.push_str(&format!("<p class=\"muted meta search-summary\">{}</p>", line));
-        if hits.is_empty() && file_hits.is_empty() && dashboard_hits.is_empty() && table_hits.is_empty() {
+        if hits.is_empty() && file_hits.is_empty() && dashboard_hits.is_empty() && table_hits.is_empty() && card_hits.is_empty() {
             content.push_str(&format!(
                 "<div class=\"empty\">{}</div>",
                 language.text(i18n::SEARCH_NO_MATCH)
@@ -5486,6 +5521,23 @@ pub async fn search_page(
                     "<li><a href=\"{}\">{}</a><span class=\"excerpt\">{} · {}</span><span class=\"excerpt\">{}</span></li>",
                     escape(&href),
                     escape(label),
+                    escape(tree.label(space)),
+                    when(*at, language),
+                    escape(excerpt)
+                ));
+            }
+            for (id, space, title, excerpt, at) in &card_hits {
+                let root = tree.ancestors(space).first().cloned().unwrap_or_else(|| space.clone());
+                let href = format!(
+                    "/app/dashboard/{}/{}/carte/{}",
+                    crate::ui::enc(&root),
+                    crate::ui::enc(crate::card_board::BOARD_ID),
+                    crate::ui::enc(id)
+                );
+                content.push_str(&format!(
+                    "<li><a href=\"{}\">{}</a><span class=\"excerpt\">{} · {}</span><span class=\"excerpt\">{}</span></li>",
+                    escape(&href),
+                    escape(title),
                     escape(tree.label(space)),
                     when(*at, language),
                     escape(excerpt)

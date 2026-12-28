@@ -64,7 +64,7 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     ok(&app, &key, "space_create", json!({ "name": "chalet", "label": "Chalet" })).await;
     ok(&app, &key, "space_create", json!({ "name": "potager", "label": "Potager", "parent": "chalet" })).await;
     ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Le robinet <dehors> se ferme en hiver." })).await;
-    ok(&app, &key, "card_add", json!({ "space": "chalet", "title": "Ramoner" })).await;
+    ok(&app, &key, "card_add", json!({ "space": "chalet", "title": "Ramoner", "body": "Sortir les feuilles mortes." })).await;
     let base = ok(&app, &key, "base_create", json!({ "space": "chalet", "name": "Arrosage", "columns": [{ "name": "plante", "kind": "text" }] })).await;
     ok(&app, &key, "base_add", json!({ "base": base["id"], "rows": [{ "values": { "plante": "Tournesol" } }] })).await;
     let code = |text: &str| base64::engine::general_purpose::STANDARD.encode(text);
@@ -132,6 +132,10 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert!(apostrophe_page.contains("La porte d’ardoise du cœur."), "la recherche ignore le type d’apostrophe et la ligature: {apostrophe_page}");
     let (_, apostrophe_folder) = page(&app, &alice, "/app/explorer/chalet?q=d%27ardoise%20coeur&v=liste").await;
     assert!(names(&apostrophe_folder).iter().any(|n| n.contains("porte")), "la recherche du dossier ignore le type d’apostrophe et la ligature: {apostrophe_folder}");
+    let (_, task_folder) = page(&app, &alice, "/app/explorer/chalet?q=feuilles&v=liste").await;
+    assert_eq!(names(&task_folder), ["Ramoner"], "la recherche du dossier lit le corps d’une tâche: {task_folder}");
+    let (_, task_page) = page(&app, &alice, "/app/search?q=feuilles").await;
+    assert!(task_page.contains("Ramoner") && task_page.contains("/carte/"), "la page de recherche trouve une tâche par son corps: {task_page}");
     let (_, dash_page) = page(&app, &alice, "/app/search?q=goutte").await;
     let dash_href = format!("/app/dashboard/chalet/{}", manifest_file["id"].as_str().unwrap());
     assert!(dash_page.contains("Suivi du potager") && dash_page.contains(&dash_href), "la page de recherche montre le tableau de bord: {dash_page}");

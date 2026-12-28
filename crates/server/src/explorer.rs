@@ -220,7 +220,16 @@ fn items(
     for card in cards.iter().filter(|c| c.space == space) {
         found.push(Item {
             key: format!("c:{}", card.id),
-            text: String::new(),
+            text: if searching {
+                let mut text = card.body.clone();
+                if let Some(result) = &card.result {
+                    text.push(' ');
+                    text.push_str(result);
+                }
+                text
+            } else {
+                String::new()
+            },
             name: card.title.clone(),
             class: "task",
             kind: language.text(i18n::XP_TASK).to_string(),
