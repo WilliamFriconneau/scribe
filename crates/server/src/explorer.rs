@@ -226,6 +226,10 @@ fn items(
                     text.push(' ');
                     text.push_str(result);
                 }
+                if let Some(reason) = &card.blocked_reason {
+                    text.push(' ');
+                    text.push_str(reason);
+                }
                 text
             } else {
                 String::new()

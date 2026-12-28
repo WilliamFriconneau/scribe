@@ -5438,6 +5438,10 @@ pub async fn search_page(
                 text.push(' ');
                 text.push_str(&crate::md::to_plain(result));
             }
+            if let Some(reason) = &card.blocked_reason {
+                text.push(' ');
+                text.push_str(reason);
+            }
             let in_title = crate::dedup::has_terms(&crate::dedup::fold(&card.title), &words);
             let in_text = crate::dedup::has_terms(&crate::dedup::fold(&text), &words);
             if in_title || in_text {
