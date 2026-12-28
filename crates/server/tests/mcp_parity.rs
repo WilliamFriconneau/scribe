@@ -200,6 +200,18 @@ async fn writing_into_an_unknown_space_is_refused() {
 }
 
 #[tokio::test]
+async fn recall_folds_accents_and_plurals() {
+    let (app, key) = setup().await;
+    let (err, _) = tool(&app, &key, "space_create", json!({ "name": "proj" })).await;
+    assert!(!err);
+    let (err, note) = tool(&app, &key, "remember", json!({ "space": "proj", "text": "Étage du cellier\nLes étagères sont pleines." })).await;
+    assert!(!err);
+    let (err, hits) = tool(&app, &key, "recall", json!({ "query": "etage" })).await;
+    assert!(!err, "{hits}");
+    assert_eq!(hits[0]["fact"]["id"], note["fact"]["id"], "{hits}");
+}
+
+#[tokio::test]
 async fn recall_prefers_an_exact_title_to_repeated_body_mentions() {
     let (app, key) = setup().await;
     let (err, _) = tool(&app, &key, "space_create", json!({ "name": "proj" })).await;

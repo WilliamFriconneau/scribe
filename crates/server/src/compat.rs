@@ -1072,10 +1072,11 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
-            let words: Vec<String> = query
-                .to_lowercase()
-                .split_whitespace()
-                .map(str::to_string)
+            let raw_words: Vec<String> = query.to_lowercase().split_whitespace().map(str::to_string).collect();
+            let words: Vec<String> = raw_words
+                .iter()
+                .map(|word| crate::dedup::fold(word))
+                .filter(|word| !word.is_empty())
                 .collect();
             let scope = json!([query, space, tags, since, pinned, limit, until, tags_any]);
             let offset = match args.get("cursor").and_then(Value::as_str) {
@@ -1102,10 +1103,10 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 })
                 .filter_map(|n| {
                     if words.is_empty() {
-                        return Some((0, n));
+                        return query.trim().is_empty().then_some((0, n));
                     }
                     // The text is folded once: to filter and, for recall, to rank.
-                    let hay = format!("{} {} {} {}", n.title, n.body, n.tags.join(" "), n.space).to_lowercase();
+                    let hay = crate::dedup::fold(&format!("{} {} {} {}", n.title, n.body, n.tags.join(" "), n.space));
                     if !words.iter().all(|w| hay.contains(w)) {
                         return None;
                     }
@@ -1117,8 +1118,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 // An exact title can be the intended note even when a long journal repeats
                 // the search terms. For all other matches, keep the existing relevance order.
                 let exact_title = |note: &Note| {
-                    !words.is_empty()
-                        && note.title.to_lowercase().split_whitespace().eq(words.iter().map(String::as_str))
+                    !words.is_empty() && crate::dedup::fold(&note.title) == words.concat()
                 };
                 let mut scored: Vec<_> = matched.into_iter().map(|(occurrences, n)| ((exact_title(n), occurrences), n)).collect();
                 scored.sort_by(|a, b| {
@@ -1165,14 +1165,14 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         let mut shown = json!({ "fact": annotated(n, compact, now, newer_id) });
                         // Only a passage that the text or the excerpt does not already show.
                         if shown["fact"]["truncated"] == json!(true) {
-                            let snippet = snippet_of(&n.body, &words);
+                            let snippet = snippet_of(&n.body, &raw_words);
                             if shown["fact"]["excerpt"] != json!(snippet) {
                                 shown["snippet"] = json!(snippet);
                             }
                         }
                         let fallback = json!({
                             "fact": fact_compact(n, now),
-                            "snippet": snippet_of(&n.body, &words),
+                            "snippet": snippet_of(&n.body, &raw_words),
                         });
                         (shown, fallback)
                     } else {
