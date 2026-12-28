@@ -578,7 +578,7 @@ async fn the_header_search_keeps_the_query_and_empty_states_say_what_to_do() {
     assert!(html.contains("value=\"&quot;&lt;b&gt;\""), "{html}");
     assert!(!html.contains("value=\"\"<b>"));
     let (_, html) = get(&f, "/app/search?q=introuvable", &f.admin).await;
-    assert!(html.contains("Aucune note ne correspond"));
+    assert!(html.contains("Aucun résultat ne correspond"));
     let (_, home) = get(&f, "/app", &f.admin).await;
     assert!(home.contains("Votre mémoire est vide"));
     assert!(home.contains("href=\"/connexions\""));

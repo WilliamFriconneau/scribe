@@ -427,15 +427,15 @@ pub(crate) const BACK_TO_SPACE: Label = Label("Retour à l'espace", "Back to spa
 // --- Recherche ---
 pub(crate) const SEARCH: Label = Label("Recherche", "Search");
 pub(crate) const SEARCH_EMPTY: Label = Label(
-    "Tapez un mot dans la barre de recherche en haut de la page : titres, textes et tags sont fouillés.",
-    "Type a word in the search bar at the top of the page: titles, texts, and tags are searched.",
+    "Tapez un mot dans la barre de recherche en haut de la page : titres, textes, tags et fichiers sont fouillés.",
+    "Type a word in the search bar at the top of the page: titles, texts, tags and files are searched.",
 );
 pub(crate) const SEARCH_RESULTS: Label = Label("{count} pour « {query} »", "{count} for “{query}”");
 pub(crate) const RESULT: Label = Label("résultat", "result");
 pub(crate) const RESULTS: Label = Label("résultats", "results");
 pub(crate) const SEARCH_NO_MATCH: Label = Label(
-    "Aucune note ne correspond. Essayez un mot plus court ou une autre orthographe.",
-    "No note matches. Try a shorter word or a different spelling.",
+    "Aucun résultat ne correspond. Essayez un mot plus court ou une autre orthographe.",
+    "No result matches. Try a shorter word or a different spelling.",
 );
 pub(crate) const SEARCH_LIMIT: Label = Label(
     "Les 200 résultats les plus récents sont affichés : précisez votre recherche.",

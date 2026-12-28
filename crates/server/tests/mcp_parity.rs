@@ -204,11 +204,13 @@ async fn recall_folds_accents_and_plurals() {
     let (app, key) = setup().await;
     let (err, _) = tool(&app, &key, "space_create", json!({ "name": "proj" })).await;
     assert!(!err);
-    let (err, note) = tool(&app, &key, "remember", json!({ "space": "proj", "text": "Étage du cellier\nLes étagères sont pleines." })).await;
+    let long = format!("Journal\n{} Étage du cellier.", "x".repeat(200));
+    let (err, note) = tool(&app, &key, "remember", json!({ "space": "proj", "text": long })).await;
     assert!(!err);
     let (err, hits) = tool(&app, &key, "recall", json!({ "query": "etage" })).await;
     assert!(!err, "{hits}");
     assert_eq!(hits[0]["fact"]["id"], note["fact"]["id"], "{hits}");
+    assert!(hits[0]["snippet"].as_str().is_some_and(|s| s.contains("Étage du cellier")), "extrait autour du mot replié: {hits}");
 }
 
 #[tokio::test]

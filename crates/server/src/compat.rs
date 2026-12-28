@@ -435,17 +435,29 @@ fn annotated(note: &Note, compact: bool, now: i64, newer: Option<&str>) -> Value
 /// A short window of the text around the first matched word.
 fn snippet_of(text: &str, words: &[String]) -> String {
     let lower = text.to_lowercase();
+    let mut folded = String::new();
+    let mut places: Vec<usize> = Vec::new();
+    for (position, character) in text.char_indices() {
+        for kept in crate::dedup::fold(&character.to_string()).chars() {
+            folded.push(kept);
+            places.push(position);
+        }
+    }
     let mut best: Option<usize> = None;
     for word in words {
         if word.is_empty() {
             continue;
         }
-        if let Some(pos) = lower.find(word.as_str()) {
-            best = Some(match best {
-                Some(b) => b.min(pos),
-                None => pos,
-            });
-        }
+        let raw = lower.find(word.as_str());
+        let folded_pos = folded.find(&crate::dedup::fold(word)).and_then(|found| {
+            let first = folded[..found].chars().count();
+            places.get(first).copied()
+        });
+        let Some(pos) = raw.or(folded_pos) else { continue };
+        best = Some(match best {
+            Some(b) => b.min(pos),
+            None => pos,
+        });
     }
     let offset = best.unwrap_or(0);
     let start = text[..offset]
