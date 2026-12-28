@@ -103,6 +103,8 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert_eq!(names(&tag_search), ["Hiver"], "la recherche du dossier lit les étiquettes des notes: {tag_search}");
     let (_, table_search) = page(&app, &alice, "/app/explorer/chalet?q=tournesol&v=liste").await;
     assert_eq!(names(&table_search), ["Arrosage"], "la recherche du dossier lit les valeurs des tableaux: {table_search}");
+    let (_, table_page) = page(&app, &alice, "/app/search?q=tournesol").await;
+    assert!(table_page.contains("Arrosage") && table_page.contains("Tournesol"), "la page de recherche lit les valeurs des tableaux: {table_page}");
     let code_html = base64::engine::general_purpose::STANDARD.encode(&format!("<div class=\"secret\"><p>{}</p><p>Étage du cellier</p></div><script>var mot = brique;</script>", "x".repeat(200)));
     ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "recette.html", "mime": "text/html", "base64": code_html })).await;
     let (_, searched) = page(&app, &alice, "/app/search?q=cellier").await;

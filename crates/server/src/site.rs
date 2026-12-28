@@ -5364,6 +5364,30 @@ pub async fn search_page(
     } else {
         crate::derive::search_files(&app, &account, &state, query.q.trim())
     };
+    let mut table_hits: Vec<(String, String, String, String, i64)> = Vec::new();
+    if !needle.is_empty() {
+        for base in state.live_bases(&account) {
+            let mut found: Option<String> = None;
+            for row in base.active_rows() {
+                for value in row.values.values() {
+                    let text = value.as_str().map_or_else(|| value.to_string(), str::to_string);
+                    if crate::dedup::fold(&text).contains(&needle) {
+                        found.get_or_insert_with(|| text.chars().take(160).collect());
+                    }
+                }
+            }
+            if let Some(excerpt) = found {
+                let at = base.row_log.iter().map(|row| row.created_at).max().unwrap_or(base.created_at);
+                table_hits.push((
+                    base.id.clone(),
+                    base.space.clone(),
+                    crate::words::label(&base.name),
+                    excerpt,
+                    at,
+                ));
+            }
+        }
+    }
     let mut content = format!("<h1>{}</h1>", language.text(i18n::SEARCH));
     if needle.is_empty() {
         content.push_str(&format!(
@@ -5371,7 +5395,7 @@ pub async fn search_page(
             language.text(i18n::SEARCH_EMPTY)
         ));
     } else {
-        let total = hits.len() + file_hits.len();
+        let total = hits.len() + file_hits.len() + table_hits.len();
         let noun = match (language, total) {
             (Language::French, 0) | (_, 1) => i18n::RESULT,
             _ => i18n::RESULTS,
@@ -5382,7 +5406,7 @@ pub async fn search_page(
             &[("count", &count), ("query", &escape(query.q.trim()))],
         );
         content.push_str(&format!("<p class=\"muted meta search-summary\">{}</p>", line));
-        if hits.is_empty() && file_hits.is_empty() {
+        if hits.is_empty() && file_hits.is_empty() && table_hits.is_empty() {
             content.push_str(&format!(
                 "<div class=\"empty\">{}</div>",
                 language.text(i18n::SEARCH_NO_MATCH)
@@ -5402,6 +5426,17 @@ pub async fn search_page(
                     escape(tree.label(&file.space)),
                     when(file.at, language),
                     escape(&file.excerpt)
+                ));
+            }
+            for (id, space, label, excerpt, at) in &table_hits {
+                let href = format!("/app/base/{}/{}", crate::ui::enc(space), crate::ui::enc(id));
+                content.push_str(&format!(
+                    "<li><a href=\"{}\">{}</a><span class=\"excerpt\">{} · {}</span><span class=\"excerpt\">{}</span></li>",
+                    escape(&href),
+                    escape(label),
+                    escape(tree.label(space)),
+                    when(*at, language),
+                    escape(excerpt)
                 ));
             }
             for note in hits.iter().take(200) {
