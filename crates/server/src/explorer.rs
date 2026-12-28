@@ -232,7 +232,18 @@ fn items(
         let rows = if count > 1 { i18n::TABLES_ROW_MANY } else { i18n::TABLES_ROW_ONE };
         found.push(Item {
             key: format!("t:{}", base.id),
-            text: String::new(),
+            text: if searching {
+                let mut text = String::new();
+                for row in base.active_rows() {
+                    for value in row.values.values() {
+                        text.push(' ');
+                        text.push_str(value.as_str().map_or_else(|| value.to_string(), str::to_string).as_str());
+                    }
+                }
+                text
+            } else {
+                String::new()
+            },
             name: crate::words::label(&base.name),
             class: "table",
             kind: language.text(i18n::KIND_TABLE).to_string(),

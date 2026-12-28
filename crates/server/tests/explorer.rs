@@ -65,7 +65,8 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     ok(&app, &key, "space_create", json!({ "name": "potager", "label": "Potager", "parent": "chalet" })).await;
     ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Le robinet <dehors> se ferme en hiver." })).await;
     ok(&app, &key, "card_add", json!({ "space": "chalet", "title": "Ramoner" })).await;
-    ok(&app, &key, "base_create", json!({ "space": "chalet", "name": "Arrosage", "columns": [{ "name": "plante", "kind": "text" }] })).await;
+    let base = ok(&app, &key, "base_create", json!({ "space": "chalet", "name": "Arrosage", "columns": [{ "name": "plante", "kind": "text" }] })).await;
+    ok(&app, &key, "base_add", json!({ "base": base["id"], "rows": [{ "values": { "plante": "Tournesol" } }] })).await;
     let code = |text: &str| base64::engine::general_purpose::STANDARD.encode(text);
     let file = ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "zinc.txt", "mime": "text/plain", "base64": code("abc") })).await;
     ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "meteo.app.html", "mime": "text/html", "base64": code("<p>x</p>") })).await;
@@ -100,6 +101,8 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert_eq!(names(&body_search), ["Hiver"], "la recherche du dossier lit le corps des notes: {body_search}");
     let (_, tag_search) = page(&app, &alice, "/app/explorer/chalet?q=brouillard&v=liste").await;
     assert_eq!(names(&tag_search), ["Hiver"], "la recherche du dossier lit les étiquettes des notes: {tag_search}");
+    let (_, table_search) = page(&app, &alice, "/app/explorer/chalet?q=tournesol&v=liste").await;
+    assert_eq!(names(&table_search), ["Arrosage"], "la recherche du dossier lit les valeurs des tableaux: {table_search}");
     let code_html = base64::engine::general_purpose::STANDARD.encode(&format!("<div class=\"secret\"><p>{}</p><p>Étage du cellier</p></div><script>var mot = brique;</script>", "x".repeat(200)));
     ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "recette.html", "mime": "text/html", "base64": code_html })).await;
     let (_, searched) = page(&app, &alice, "/app/search?q=cellier").await;
