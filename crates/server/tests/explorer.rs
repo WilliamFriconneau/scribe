@@ -124,6 +124,9 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     let title_hit = rank_page.find("<span class=\"nt\">Grelotte</span>").expect("note de titre");
     let body_hit = rank_page.find("<span class=\"nt\">Froid</span>").expect("note de corps");
     assert!(title_hit < body_hit, "le titre trouvé passe avant le corps: {rank_page}");
+    ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "notes.md", "mime": "text/markdown", "base64": code("# Titre\n\nUn **granite** et [lien](https://exemple.test/granite) <b>gras</b>.\n") })).await;
+    let (_, md_page) = page(&app, &alice, "/app/search?q=granite").await;
+    assert!(md_page.contains("granite") && !md_page.contains("https://exemple.test") && !md_page.contains("**granite**") && !md_page.contains("&lt;b&gt;"), "la recherche d’un fichier Markdown montre le texte sans balises: {md_page}");
     ok(&app, &key, "remember", json!({ "space": "chalet", "text": "La porte d’ardoise du cœur." })).await;
     let (_, apostrophe_page) = page(&app, &alice, "/app/search?q=d%27ardoise%20coeur").await;
     assert!(apostrophe_page.contains("La porte d’ardoise du cœur."), "la recherche ignore le type d’apostrophe et la ligature: {apostrophe_page}");

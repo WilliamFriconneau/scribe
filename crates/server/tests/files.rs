@@ -150,6 +150,12 @@ async fn query_finds_a_file_by_its_note_and_extracted_text() {
     assert_eq!(pair["items"].as_array().unwrap().len(), 1, "{pair}");
     let partial = tool(&f, "file_list", json!({ "space": "docs", "query": "brouil absent" })).await.unwrap();
     assert!(partial["items"].as_array().unwrap().is_empty(), "{partial}");
+    let markdown = put(&f, "docs", "doc.md", "# Titre\n\nUn **basalte** et [lien](https://exemple.test/basalte) <b>gras</b>.\n".as_bytes(), json!({ "mime": "text/markdown" })).await;
+    let found_md = tool(&f, "file_list", json!({ "space": "docs", "query": "basalte" })).await.unwrap();
+    assert_eq!(found_md["items"].as_array().unwrap().len(), 1, "{found_md}");
+    assert_eq!(found_md["items"][0]["id"], markdown["id"]);
+    let url = tool(&f, "file_list", json!({ "space": "docs", "query": "exemple" })).await.unwrap();
+    assert!(url["items"].as_array().unwrap().is_empty(), "l’adresse d’un lien Markdown n’est pas cherchée: {url}");
     let other = tool(&f, "file_list", json!({ "space": "docs", "query": "tournesol" })).await.unwrap();
     assert!(other["items"].as_array().unwrap().is_empty(), "{other}");
 }

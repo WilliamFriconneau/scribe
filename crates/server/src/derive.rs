@@ -269,6 +269,7 @@ fn plain_text(bytes: &[u8], extension: &str) -> Option<String> {
     let raw = String::from_utf8_lossy(bytes);
     let text = match extension {
         "HTML" | "HTM" => strip_html(&raw),
+        "MD" => strip_html(&crate::md::to_plain(&raw)),
         "JSON" => {
             let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
             let mut parts = Vec::new();
