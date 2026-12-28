@@ -76,7 +76,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "file_list",
-            "List active files, newest first. Narrow with query (part of the name) and space; limit and cursor page. full true adds the checksums.",
+            "List active files, newest first. Narrow with query (part of the name, the note or the extracted text) and space; limit and cursor page. full true adds the checksums.",
             json!({ "query": { "type": "string" }, "full": { "type": "boolean" }, "space": { "type": "string" }, "cursor": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 } }),
             &[],
         ),
@@ -389,7 +389,10 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         && auth.allows_space(&f.space)
                         && !state.is_retired(&account, &f.space)
                         && wanted.is_none_or(|s| s == f.space)
-                        && (query.is_empty() || crate::dedup::fold(&f.name).contains(&query))
+                        && (query.is_empty()
+                            || crate::dedup::fold(&f.name).contains(&query)
+                            || f.note.as_deref().is_some_and(|note| crate::dedup::fold(note).contains(&query))
+                            || crate::dedup::fold(&crate::derive::file_text(app, &account, f)).contains(&query))
                 })
                 .collect();
             files.sort_by_key(|f| std::cmp::Reverse((f.created_at, f.seq)));

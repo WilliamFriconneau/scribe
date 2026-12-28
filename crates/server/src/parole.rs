@@ -64,7 +64,7 @@ fn summary(name: &str, health_key: bool) -> Option<&'static str> {
         "view_set" => "Admin only. Create/remove computed view over a base: read-only active rows grouped by column; visible in base lists (derived true), base_rows, dashboards.",
         "file_put" => "Store file in space (max 200 MB). replace true updates, never copy; old superseded, 5 kept. if_absent true returns existing; safe retry.",
         "file_get" => "Read file by id as base64, up to 8 MB.",
-        "file_list" => "Active files, newest first. query (name part), space; limit + cursor page. full true: checksums.",
+        "file_list" => "Active files, newest first. query (name, note or extracted text part), space; limit + cursor page. full true: checksums.",
         "file_retire" => "Retire active file + reason; record stays in history. Update via file_put replace true.",
         "voice_upload_start" => "Async voice deposit (max 2 GB). PUT {MCP}/voice/upload/{task_id}/{offset}, same Bearer, chunk_size bytes from 0; resume at returned offset. Then POST .../finish. Done: timestamped markdown note in space; audio deleted unless keep_audio.",
         "voice_task" => "Voice deposit state: status uploading|queued|running|done|error|cancelled, progress, error, note.",

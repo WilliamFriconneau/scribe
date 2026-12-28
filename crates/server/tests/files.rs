@@ -137,6 +137,20 @@ async fn only_the_five_latest_superseded_versions_keep_their_content() {
 }
 
 #[tokio::test]
+async fn query_finds_a_file_by_its_note_and_extracted_text() {
+    let f = fixture().await;
+    let stored = put(&f, "docs", "a.txt", "Brouillard sur le toit".as_bytes(), json!({ "note": "facture ardoise" })).await;
+    for word in ["brouil", "ARDOISE"] {
+        let listed = tool(&f, "file_list", json!({ "space": "docs", "query": word })).await.unwrap();
+        let items = listed["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "{word}: {listed}");
+        assert_eq!(items[0]["id"], stored["id"]);
+    }
+    let other = tool(&f, "file_list", json!({ "space": "docs", "query": "tournesol" })).await.unwrap();
+    assert!(other["items"].as_array().unwrap().is_empty(), "{other}");
+}
+
+#[tokio::test]
 async fn retire_hides_the_file_and_keeps_the_content() {
     let f = fixture().await;
     let stored = put(&f, "docs", "r.txt", b"garde", json!({})).await;
