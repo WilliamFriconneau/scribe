@@ -5413,7 +5413,7 @@ pub async fn search_page(
                 for value in row.values.values() {
                     let text = value.as_str().map_or_else(|| value.to_string(), str::to_string);
                     if crate::dedup::has_terms(&crate::dedup::fold(&text), &words) {
-                        found.get_or_insert_with(|| text.chars().take(160).collect());
+                        found.get_or_insert_with(|| crate::derive::excerpt_terms(&text, &words));
                     }
                 }
             }

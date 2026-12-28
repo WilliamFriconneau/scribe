@@ -105,6 +105,11 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert_eq!(names(&table_search), ["Arrosage"], "la recherche du dossier lit les valeurs des tableaux: {table_search}");
     let (_, table_page) = page(&app, &alice, "/app/search?q=tournesol").await;
     assert!(table_page.contains("Arrosage") && table_page.contains("Tournesol"), "la page de recherche lit les valeurs des tableaux: {table_page}");
+    let weather = ok(&app, &key, "base_create", json!({ "space": "chalet", "name": "Météo", "columns": [{ "name": "bulletin", "kind": "text" }] })).await;
+    let long_value = format!("{} Tsunami sur la côte.", "x".repeat(200));
+    ok(&app, &key, "base_add", json!({ "base": weather["id"], "rows": [{ "values": { "bulletin": long_value } }] })).await;
+    let (_, table_excerpt) = page(&app, &alice, "/app/search?q=tsunami").await;
+    assert!(table_excerpt.contains("Tsunami sur la côte"), "l’extrait d’un tableau se place autour du mot trouvé: {table_excerpt}");
     let (_, dash_search) = page(&app, &alice, "/app/explorer/chalet?q=goutte&v=liste").await;
     assert_eq!(names(&dash_search), ["Suivi du potager"], "la recherche du dossier lit le contenu d’un tableau de bord: {dash_search}");
     ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Panne du serveur ce matin." })).await;
