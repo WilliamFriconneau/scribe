@@ -119,6 +119,11 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     let title_hit = rank_page.find("<span class=\"nt\">Grelotte</span>").expect("note de titre");
     let body_hit = rank_page.find("<span class=\"nt\">Froid</span>").expect("note de corps");
     assert!(title_hit < body_hit, "le titre trouvé passe avant le corps: {rank_page}");
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "La porte d’ardoise du cœur." })).await;
+    let (_, apostrophe_page) = page(&app, &alice, "/app/search?q=d%27ardoise%20coeur").await;
+    assert!(apostrophe_page.contains("La porte d’ardoise du cœur."), "la recherche ignore le type d’apostrophe et la ligature: {apostrophe_page}");
+    let (_, apostrophe_folder) = page(&app, &alice, "/app/explorer/chalet?q=d%27ardoise%20coeur&v=liste").await;
+    assert!(names(&apostrophe_folder).iter().any(|n| n.contains("porte")), "la recherche du dossier ignore le type d’apostrophe et la ligature: {apostrophe_folder}");
     let (_, dash_page) = page(&app, &alice, "/app/search?q=goutte").await;
     let dash_href = format!("/app/dashboard/chalet/{}", manifest_file["id"].as_str().unwrap());
     assert!(dash_page.contains("Suivi du potager") && dash_page.contains(&dash_href), "la page de recherche montre le tableau de bord: {dash_page}");

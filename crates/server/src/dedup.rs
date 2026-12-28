@@ -177,20 +177,29 @@ impl Registry {
 
 /// Form used to compare tags: lower case, no accents, no separators, no plural mark.
 pub(crate) fn fold(tag: &str) -> String {
-    let mut out: String = tag
-        .to_lowercase()
-        .chars()
-        .filter(|c| !matches!(c, '-' | '_' | ' ' | '.'))
-        .map(|c| match c {
-            'à' | 'â' | 'ä' | 'á' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'î' | 'ï' | 'í' => 'i',
-            'ô' | 'ö' | 'ó' => 'o',
-            'ù' | 'û' | 'ü' | 'ú' => 'u',
-            'ç' => 'c',
-            other => other,
-        })
-        .collect();
+    let mut out = String::new();
+    for c in tag.to_lowercase().chars() {
+        if matches!(c, '-' | '_' | ' ' | '.' | '\'' | '’') {
+            continue;
+        }
+        match c {
+            'à' | 'â' | 'ä' | 'á' => out.push('a'),
+            'é' | 'è' | 'ê' | 'ë' => out.push('e'),
+            'î' | 'ï' | 'í' => out.push('i'),
+            'ô' | 'ö' | 'ó' => out.push('o'),
+            'ù' | 'û' | 'ü' | 'ú' => out.push('u'),
+            'ç' => out.push('c'),
+            'œ' => {
+                out.push('o');
+                out.push('e');
+            }
+            'æ' => {
+                out.push('a');
+                out.push('e');
+            }
+            other => out.push(other),
+        }
+    }
     if out.chars().count() > 3 && (out.ends_with('s') || out.ends_with('x')) {
         out.pop();
     }
