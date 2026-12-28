@@ -5430,6 +5430,18 @@ pub async fn search_page(
             }
         }
     }
+    let mut folder_hits: Vec<(String, String)> = if words.is_empty() {
+        Vec::new()
+    } else {
+        tree.all()
+            .into_iter()
+            .filter_map(|space| {
+                let label = tree.label(&space).to_string();
+                crate::dedup::has_terms(&crate::dedup::fold(&label), &words).then_some((space, label))
+            })
+            .collect()
+    };
+    folder_hits.sort_by_key(|(space, label)| (crate::dedup::fold(label), space.clone()));
     let mut card_hits: Vec<(String, String, String, String, i64)> = Vec::new();
     if !words.is_empty() {
         for card in &cards {
@@ -5481,7 +5493,7 @@ pub async fn search_page(
             language.text(i18n::SEARCH_EMPTY)
         ));
     } else {
-        let total = hits.len() + file_hits.len() + dashboard_hits.len() + table_hits.len() + card_hits.len();
+        let total = hits.len() + file_hits.len() + dashboard_hits.len() + table_hits.len() + card_hits.len() + folder_hits.len();
         let noun = match (language, total) {
             (Language::French, 0) | (_, 1) => i18n::RESULT,
             _ => i18n::RESULTS,
@@ -5492,13 +5504,22 @@ pub async fn search_page(
             &[("count", &count), ("query", &escape(query.q.trim()))],
         );
         content.push_str(&format!("<p class=\"muted meta search-summary\">{}</p>", line));
-        if hits.is_empty() && file_hits.is_empty() && dashboard_hits.is_empty() && table_hits.is_empty() && card_hits.is_empty() {
+        if hits.is_empty() && file_hits.is_empty() && dashboard_hits.is_empty() && table_hits.is_empty() && card_hits.is_empty() && folder_hits.is_empty() {
             content.push_str(&format!(
                 "<div class=\"empty\">{}</div>",
                 language.text(i18n::SEARCH_NO_MATCH)
             ));
         } else {
             content.push_str("<ul class=\"notes\">");
+            for (space, label) in &folder_hits {
+                let href = format!("/app/explorer/{}", crate::ui::enc(space));
+                content.push_str(&format!(
+                    "<li><a href=\"{}\">{}</a><span class=\"excerpt\">{}</span></li>",
+                    escape(&href),
+                    escape(label),
+                    language.text(i18n::XP_FOLDER)
+                ));
+            }
             for file in &file_hits {
                 let href = format!(
                     "/app/files/{}?fichier={}",

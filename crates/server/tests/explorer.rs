@@ -63,6 +63,7 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
 
     ok(&app, &key, "space_create", json!({ "name": "chalet", "label": "Chalet" })).await;
     ok(&app, &key, "space_create", json!({ "name": "potager", "label": "Potager", "parent": "chalet" })).await;
+    ok(&app, &key, "space_create", json!({ "name": "verger", "label": "Verger" })).await;
     ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Le robinet <dehors> se ferme en hiver." })).await;
     let task = ok(&app, &key, "card_add", json!({ "space": "chalet", "title": "Ramoner", "body": "Sortir les feuilles mortes." })).await;
     ok(&app, &key, "card_block", json!({ "id": task["ids"][0], "reason": "Attendre l’échelle du voisin." })).await;
@@ -166,6 +167,8 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     let (_, searched) = page(&app, &alice, "/app/search?q=cellier").await;
     assert!(searched.contains("recette.html") && searched.contains("Étage du cellier"), "{searched}");
     assert!(!searched.contains("var mot") && !searched.contains("class=\"secret\""), "{searched}");
+    let (_, folder_page) = page(&app, &alice, "/app/search?q=verger").await;
+    assert!(folder_page.contains("/app/explorer/verger") && folder_page.contains(">Verger</a>"), "la page de recherche trouve un dossier par son nom: {folder_page}");
     let (_, unaccented) = page(&app, &alice, "/app/search?q=etage").await;
     assert!(unaccented.contains("recette.html") && unaccented.contains("Étage du cellier"), "sans accent: {unaccented}");
     let long_note = format!("Journal\n{} Boussole du grenier.", "x".repeat(200));
