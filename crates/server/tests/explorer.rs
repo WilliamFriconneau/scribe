@@ -112,6 +112,13 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert!(pair_page.contains("Panne du serveur ce matin"), "la recherche accepte des mots séparés: {pair_page}");
     let (_, pair_folder) = page(&app, &alice, "/app/explorer/chalet?q=panne%20serveur&v=liste").await;
     assert!(names(&pair_folder).iter().any(|n| n.contains("Panne du serveur")), "la recherche du dossier accepte des mots séparés: {pair_folder}");
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "# Grelotte\nPaysage de givre." })).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "# Froid\nIl grelotte ce matin." })).await;
+    let (_, rank_page) = page(&app, &alice, "/app/search?q=grelotte").await;
+    let title_hit = rank_page.find("<span class=\"nt\">Grelotte</span>").expect("note de titre");
+    let body_hit = rank_page.find("<span class=\"nt\">Froid</span>").expect("note de corps");
+    assert!(title_hit < body_hit, "le titre trouvé passe avant le corps: {rank_page}");
     let (_, dash_page) = page(&app, &alice, "/app/search?q=goutte").await;
     let dash_href = format!("/app/dashboard/chalet/{}", manifest_file["id"].as_str().unwrap());
     assert!(dash_page.contains("Suivi du potager") && dash_page.contains(&dash_href), "la page de recherche montre le tableau de bord: {dash_page}");

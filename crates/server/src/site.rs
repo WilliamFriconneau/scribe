@@ -5364,7 +5364,20 @@ pub async fn search_page(
             }
         }
     }
-    hits.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    let joined = words.concat();
+    hits.sort_by(|a, b| {
+        let rank = |note: &&arcula_core::Note| {
+            let title = crate::dedup::fold(&note_title(note));
+            if title == joined {
+                0
+            } else if crate::dedup::has_terms(&title, &words) {
+                1
+            } else {
+                2
+            }
+        };
+        (rank(a), std::cmp::Reverse(a.updated_at)).cmp(&(rank(b), std::cmp::Reverse(b.updated_at)))
+    });
     let (mut file_hits, files_capped) = if words.is_empty() {
         (Vec::new(), false)
     } else {
@@ -5372,6 +5385,7 @@ pub async fn search_page(
     };
     let dashboards = crate::dashboards::titles(&state, &account);
     file_hits.retain(|hit| !dashboards.iter().any(|(id, ..)| id == &hit.id));
+    file_hits.sort_by_key(|hit| !crate::dedup::has_terms(&crate::dedup::fold(&hit.name), &words));
     let mut dashboard_hits: Vec<(String, String, String, String, i64)> = Vec::new();
     if !words.is_empty() {
         for (id, space, title, at) in &dashboards {
