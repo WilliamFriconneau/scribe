@@ -281,7 +281,7 @@ fn plain_text(bytes: &[u8], extension: &str) -> Option<String> {
     Some(text.chars().take(MAX_TEXT_CHARS).collect())
 }
 
-fn excerpt(plain: &str, needle: &str) -> String {
+pub(crate) fn excerpt(plain: &str, needle: &str) -> String {
     let mut folded = String::new();
     let mut places: Vec<(usize, usize)> = Vec::new();
     for (position, character) in plain.char_indices() {

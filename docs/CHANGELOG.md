@@ -6,7 +6,7 @@ recopier.
 
 ## Prochaine version
 
-- La recherche trouve aussi les fichiers par leur nom, par leur note et par le texte lu dans un rapport HTML, un PDF, un JSON ou un fichier texte, sur la page de recherche comme dans l’Explorateur, les valeurs des tableaux sur la page de recherche et dans un dossier, et le texte et les étiquettes des notes dans un dossier, sans tenir compte des accents ni des majuscules, avec l’extrait autour du mot trouvé même sans accent, en disant quand seuls les 50 fichiers les plus récents sont montrés, sans jamais montrer les balises ni le code. La recherche des notes par les assistants ignore aussi les accents, les majuscules et les pluriels simples, et son extrait se place autour du mot trouvé. Leur liste des fichiers cherche aussi dans la note et le texte extrait de chaque fichier.
+- La recherche trouve aussi les fichiers par leur nom, par leur note et par le texte lu dans un rapport HTML, un PDF, un JSON ou un fichier texte, sur la page de recherche comme dans l’Explorateur, les valeurs des tableaux sur la page de recherche et dans un dossier, et le texte et les étiquettes des notes dans un dossier, sans tenir compte des accents ni des majuscules, avec l’extrait autour du mot trouvé même sans accent, en disant quand seuls les 50 fichiers les plus récents sont montrés, sans jamais montrer les balises ni le code. La recherche des notes par les assistants ignore aussi les accents, les majuscules et les pluriels simples, et son extrait se place autour du mot trouvé ; sur la page de recherche et dans l’Explorateur, l’extrait d’une note pendant une recherche entoure aussi le mot trouvé. Leur liste des fichiers cherche aussi dans la note et le texte extrait de chaque fichier.
 
 ## 0.1.93
 

@@ -2283,6 +2283,12 @@ pub(crate) fn note_excerpt(note: &arcula_core::Note) -> String {
     excerpt(&body_without_title(&note.title, &note.body))
 }
 
+/// Extrait d’une note pendant une recherche : autour du mot trouvé quand le corps le contient.
+pub(crate) fn note_excerpt_around(note: &arcula_core::Note, needle: &str) -> String {
+    let body = crate::md::to_plain(&body_without_title(&note.title, &note.body));
+    crate::derive::excerpt(&body, needle)
+}
+
 /// Link to a note in a list: the title stays on one line, with an ellipsis when too long.
 fn note_link(note: &arcula_core::Note) -> String {
     let title = note_title(note);
@@ -5445,7 +5451,7 @@ pub async fn search_page(
                     note_link(note),
                     escape(tree.label(&note.space)),
                     when(note.updated_at, language),
-                    escape(&note_excerpt(note))
+                    escape(&note_excerpt_around(note, query.q.trim()))
                 ));
             }
             content.push_str("</ul>");

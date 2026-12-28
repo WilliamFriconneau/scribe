@@ -112,6 +112,12 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert!(!searched.contains("var mot") && !searched.contains("class=\"secret\""), "{searched}");
     let (_, unaccented) = page(&app, &alice, "/app/search?q=etage").await;
     assert!(unaccented.contains("recette.html") && unaccented.contains("Étage du cellier"), "sans accent: {unaccented}");
+    let long_note = format!("Journal\n{} Boussole du grenier.", "x".repeat(200));
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": long_note })).await;
+    let (_, note_page) = page(&app, &alice, "/app/search?q=boussole").await;
+    assert!(note_page.contains("Boussole du grenier"), "la page de recherche montre l’extrait autour du mot de la note: {note_page}");
+    let (_, note_folder) = page(&app, &alice, "/app/explorer/chalet?q=boussole&v=liste").await;
+    assert!(names(&note_folder).iter().any(|n| n == "Journal") && note_folder.contains("Boussole du grenier"), "le dossier montre l’extrait autour du mot de la note: {note_folder}");
     let (_, script) = page(&app, &alice, "/app/search?q=brique").await;
     assert!(!script.contains("recette.html"), "le texte des balises script ne doit pas être trouvé: {script}");
     let (_, inside) = page(&app, &alice, "/app/explorer/chalet?q=cellier&v=liste").await;

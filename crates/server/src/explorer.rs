@@ -194,7 +194,11 @@ fn items(
     }
     for note in state.notes_in(account, space).into_iter().filter(|n| live_note(n)) {
         let task = crate::stats::kind_of(note) == "todo";
-        let excerpt = crate::site::note_excerpt(note);
+        let excerpt = if searching {
+            crate::site::note_excerpt_around(note, view.q.trim())
+        } else {
+            crate::site::note_excerpt(note)
+        };
         found.push(Item {
             key: format!("n:{}", note.id),
             text: if searching { format!("{} {}", note.body, note.tags.join(" ")) } else { String::new() },
