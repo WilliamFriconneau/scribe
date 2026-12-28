@@ -211,8 +211,39 @@ pub(crate) fn terms(text: &str) -> Vec<String> {
     text.split_whitespace().map(fold).filter(|term| !term.is_empty()).collect()
 }
 
+/// Formes pliées d'un mot : le mot lui-même et, pour les pluriels en -aux que `fold`
+/// ramène à -au (-al, -ail), les formes correspondantes.
+fn variants(term: &str) -> Vec<String> {
+    let mut list = vec![term.to_string()];
+    if term.chars().count() > 3 {
+        if term.ends_with("al") {
+            list.push(format!("{}au", &term[..term.len() - 2]));
+        }
+        if term.ends_with("ail") {
+            list.push(format!("{}au", &term[..term.len() - 3]));
+        }
+        if term.ends_with("au") {
+            let prefix = &term[..term.len() - 2];
+            list.push(format!("{prefix}al"));
+            list.push(format!("{prefix}ail"));
+        }
+    }
+    list
+}
+
+/// La forme du mot effectivement trouvée dans un texte plié.
+pub(crate) fn matching_variant(folded: &str, term: &str) -> Option<String> {
+    if term.is_empty() {
+        return None;
+    }
+    variants(term).into_iter().find(|variant| folded.contains(variant.as_str()))
+}
+
 pub(crate) fn has_terms(folded: &str, terms: &[String]) -> bool {
-    !terms.is_empty() && terms.iter().all(|term| folded.contains(term))
+    !terms.is_empty()
+        && terms
+            .iter()
+            .all(|term| term.is_empty() || matching_variant(folded, term).is_some())
 }
 
 fn distance(a: &str, b: &str) -> usize {

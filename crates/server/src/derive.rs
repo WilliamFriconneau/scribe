@@ -284,10 +284,10 @@ fn plain_text(bytes: &[u8], extension: &str) -> Option<String> {
 
 pub(crate) fn excerpt_terms(plain: &str, terms: &[String]) -> String {
     let folded = crate::dedup::fold(plain);
-    let Some(found) = terms.iter().find(|term| folded.contains(term.as_str())) else {
+    let Some(found) = terms.iter().find_map(|term| crate::dedup::matching_variant(&folded, term)) else {
         return plain.chars().take(160).collect();
     };
-    excerpt(plain, found)
+    excerpt(plain, &found)
 }
 
 pub(crate) fn excerpt(plain: &str, needle: &str) -> String {

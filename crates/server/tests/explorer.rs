@@ -132,6 +132,13 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert!(image_page.contains(&image_link), "la page de recherche trouve une image par sa note: {image_page}");
     let (_, md_page) = page(&app, &alice, "/app/search?q=granite").await;
     assert!(md_page.contains("granite") && !md_page.contains("https://exemple.test") && !md_page.contains("**granite**") && !md_page.contains("&lt;b&gt;"), "la recherche d’un fichier Markdown montre le texte sans balises: {md_page}");
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "# Écurie\nLes chevaux du pré. Les travaux du matin." })).await;
+    for word in ["cheval", "travail"] {
+        let (_, plural_page) = page(&app, &alice, &format!("/app/search?q={word}")).await;
+        assert!(plural_page.contains("Écurie"), "le pluriel en -aux se retrouve par le singulier ({word}): {plural_page}");
+    }
+    let (_, horses_folder) = page(&app, &alice, "/app/explorer/chalet?q=cheval&v=liste").await;
+    assert_eq!(names(&horses_folder), ["Écurie"], "la recherche du dossier replie aussi -al en -aux: {horses_folder}");
     ok(&app, &key, "remember", json!({ "space": "chalet", "text": "La porte d’ardoise du cœur." })).await;
     let (_, apostrophe_page) = page(&app, &alice, "/app/search?q=d%27ardoise%20coeur").await;
     assert!(apostrophe_page.contains("La porte d’ardoise du cœur."), "la recherche ignore le type d’apostrophe et la ligature: {apostrophe_page}");

@@ -449,10 +449,12 @@ fn snippet_of(text: &str, words: &[String]) -> String {
             continue;
         }
         let raw = lower.find(word.as_str());
-        let folded_pos = folded.find(&crate::dedup::fold(word)).and_then(|found| {
-            let first = folded[..found].chars().count();
-            places.get(first).copied()
-        });
+        let folded_pos = crate::dedup::matching_variant(&folded, &crate::dedup::fold(word))
+            .and_then(|variant| folded.find(&variant))
+            .and_then(|found| {
+                let first = folded[..found].chars().count();
+                places.get(first).copied()
+            });
         let Some(pos) = raw.or(folded_pos) else { continue };
         best = Some(match best {
             Some(b) => b.min(pos),
