@@ -71,7 +71,7 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     let file = ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "zinc.txt", "mime": "text/plain", "base64": code("abc") })).await;
     ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "meteo.app.html", "mime": "text/html", "base64": code("<p>x</p>") })).await;
 
-    let manifest = r#"{"version":2,"title":"Suivi du potager","cards":[]}"#;
+    let manifest = r#"{"version":2,"title":"Suivi du potager","cards":[{"type":"kpi","title":"Goutte à goutte","aggregate":"count"}]}"#;
     ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "s1.dashboard.json", "mime": "application/json", "base64": code(manifest) })).await;
 
     // La racine mène au premier coffre ; l'onglet Fichiers est devenu l'explorateur.
@@ -105,6 +105,8 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert_eq!(names(&table_search), ["Arrosage"], "la recherche du dossier lit les valeurs des tableaux: {table_search}");
     let (_, table_page) = page(&app, &alice, "/app/search?q=tournesol").await;
     assert!(table_page.contains("Arrosage") && table_page.contains("Tournesol"), "la page de recherche lit les valeurs des tableaux: {table_page}");
+    let (_, dash_search) = page(&app, &alice, "/app/explorer/chalet?q=goutte&v=liste").await;
+    assert_eq!(names(&dash_search), ["Suivi du potager"], "la recherche du dossier lit le contenu d’un tableau de bord: {dash_search}");
     let code_html = base64::engine::general_purpose::STANDARD.encode(&format!("<div class=\"secret\"><p>{}</p><p>Étage du cellier</p></div><script>var mot = brique;</script>", "x".repeat(200)));
     ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "recette.html", "mime": "text/html", "base64": code_html })).await;
     let (_, searched) = page(&app, &alice, "/app/search?q=cellier").await;

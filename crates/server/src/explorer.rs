@@ -265,7 +265,15 @@ fn items(
     for (id, _, title, at) in dashboards.iter().filter(|(_, s, ..)| s == space) {
         found.push(Item {
             key: format!("b:{id}"),
-            text: String::new(),
+            text: if searching {
+                state
+                    .files
+                    .get(&(account.to_string(), space.to_string(), id.to_string()))
+                    .map(|file| crate::derive::file_text(app, account, file))
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            },
             name: title.clone(),
             class: "dash",
             kind: language.text(i18n::XP_DASHBOARD).to_string(),
