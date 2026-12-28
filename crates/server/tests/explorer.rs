@@ -107,6 +107,11 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert!(table_page.contains("Arrosage") && table_page.contains("Tournesol"), "la page de recherche lit les valeurs des tableaux: {table_page}");
     let (_, dash_search) = page(&app, &alice, "/app/explorer/chalet?q=goutte&v=liste").await;
     assert_eq!(names(&dash_search), ["Suivi du potager"], "la recherche du dossier lit le contenu d’un tableau de bord: {dash_search}");
+    ok(&app, &key, "remember", json!({ "space": "chalet", "text": "Panne du serveur ce matin." })).await;
+    let (_, pair_page) = page(&app, &alice, "/app/search?q=panne%20serveur").await;
+    assert!(pair_page.contains("Panne du serveur ce matin"), "la recherche accepte des mots séparés: {pair_page}");
+    let (_, pair_folder) = page(&app, &alice, "/app/explorer/chalet?q=panne%20serveur&v=liste").await;
+    assert!(names(&pair_folder).iter().any(|n| n.contains("Panne du serveur")), "la recherche du dossier accepte des mots séparés: {pair_folder}");
     let (_, dash_page) = page(&app, &alice, "/app/search?q=goutte").await;
     let dash_href = format!("/app/dashboard/chalet/{}", manifest_file["id"].as_str().unwrap());
     assert!(dash_page.contains("Suivi du potager") && dash_page.contains(&dash_href), "la page de recherche montre le tableau de bord: {dash_page}");

@@ -374,8 +374,9 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             if !(1..=200).contains(&limit) {
                 return fail("invalid_argument", "limit de 1 à 200");
             }
-            let query = text("query").map(crate::dedup::fold).unwrap_or_default();
-            let scope = if query.is_empty() { json!({ "space": wanted }) } else { json!({ "space": wanted, "query": query }) };
+            let query = text("query").unwrap_or_default();
+            let words = crate::dedup::terms(&query);
+            let scope = if words.is_empty() { json!({ "space": wanted }) } else { json!({ "space": wanted, "query": query.trim() }) };
             let offset = match text("cursor") {
                 Some(cursor) => cursor_read(cursor, &scope).ok_or(("invalid_cursor", "curseur invalide".to_string()))?,
                 None => 0,
@@ -389,10 +390,10 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         && auth.allows_space(&f.space)
                         && !state.is_retired(&account, &f.space)
                         && wanted.is_none_or(|s| s == f.space)
-                        && (query.is_empty()
-                            || crate::dedup::fold(&f.name).contains(&query)
-                            || f.note.as_deref().is_some_and(|note| crate::dedup::fold(note).contains(&query))
-                            || crate::dedup::fold(&crate::derive::file_text(app, &account, f)).contains(&query))
+                        && (words.is_empty()
+                            || crate::dedup::has_terms(&crate::dedup::fold(&f.name), &words)
+                            || f.note.as_deref().is_some_and(|note| crate::dedup::has_terms(&crate::dedup::fold(note), &words))
+                            || crate::dedup::has_terms(&crate::dedup::fold(&crate::derive::file_text(app, &account, f)), &words))
                 })
                 .collect();
             files.sort_by_key(|f| std::cmp::Reverse((f.created_at, f.seq)));

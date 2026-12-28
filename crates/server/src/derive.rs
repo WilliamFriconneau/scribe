@@ -281,6 +281,14 @@ fn plain_text(bytes: &[u8], extension: &str) -> Option<String> {
     Some(text.chars().take(MAX_TEXT_CHARS).collect())
 }
 
+pub(crate) fn excerpt_terms(plain: &str, terms: &[String]) -> String {
+    let folded = crate::dedup::fold(plain);
+    let Some(found) = terms.iter().find(|term| folded.contains(term.as_str())) else {
+        return plain.chars().take(160).collect();
+    };
+    excerpt(plain, found)
+}
+
 pub(crate) fn excerpt(plain: &str, needle: &str) -> String {
     let mut folded = String::new();
     let mut places: Vec<(usize, usize)> = Vec::new();
@@ -342,8 +350,8 @@ pub(crate) fn file_text(app: &App, account: &str, file: &FileRecord) -> String {
 
 /// Files matching by name or by extracted text; extraction is cached in `derive.db`.
 pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str) -> (Vec<FileHit>, bool) {
-    let needle = crate::dedup::fold(needle.trim());
-    if needle.is_empty() {
+    let words = crate::dedup::terms(needle);
+    if words.is_empty() {
         return (Vec::new(), false);
     }
     let files: Vec<FileRecord> = home_files(state, account)
@@ -380,17 +388,17 @@ pub(crate) fn search_files(app: &App, account: &str, state: &State, needle: &str
     .unwrap_or_default();
     let mut hits: Vec<FileHit> = Vec::new();
     for file in files {
-        let named = crate::dedup::fold(&file.name).contains(&needle);
+        let named = crate::dedup::has_terms(&crate::dedup::fold(&file.name), &words);
         let plain = stored.get(&file.sha256);
-        let in_text = plain.is_some_and(|text| crate::dedup::fold(text).contains(&needle));
-        let in_note = file.note.as_deref().is_some_and(|note| crate::dedup::fold(note).contains(&needle));
+        let in_text = plain.is_some_and(|text| crate::dedup::has_terms(&crate::dedup::fold(text), &words));
+        let in_note = file.note.as_deref().is_some_and(|note| crate::dedup::has_terms(&crate::dedup::fold(note), &words));
         if named || in_text || in_note {
             let piece = if in_text {
-                excerpt(plain.expect("texte présent"), &needle)
+                excerpt_terms(plain.expect("texte présent"), &words)
             } else if in_note {
-                excerpt(file.note.as_deref().unwrap_or(""), &needle)
+                excerpt_terms(file.note.as_deref().unwrap_or(""), &words)
             } else {
-                plain.map_or_else(|| file.name.clone(), |text| excerpt(text, &needle))
+                plain.map_or_else(|| file.name.clone(), |text| excerpt_terms(text, &words))
             };
             hits.push(FileHit { id: file.id, name: file.name, space: file.space, excerpt: piece, at: file.created_at });
         }

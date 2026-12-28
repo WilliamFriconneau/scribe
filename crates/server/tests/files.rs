@@ -146,6 +146,10 @@ async fn query_finds_a_file_by_its_note_and_extracted_text() {
         assert_eq!(items.len(), 1, "{word}: {listed}");
         assert_eq!(items[0]["id"], stored["id"]);
     }
+    let pair = tool(&f, "file_list", json!({ "space": "docs", "query": "brouil toit" })).await.unwrap();
+    assert_eq!(pair["items"].as_array().unwrap().len(), 1, "{pair}");
+    let partial = tool(&f, "file_list", json!({ "space": "docs", "query": "brouil absent" })).await.unwrap();
+    assert!(partial["items"].as_array().unwrap().is_empty(), "{partial}");
     let other = tool(&f, "file_list", json!({ "space": "docs", "query": "tournesol" })).await.unwrap();
     assert!(other["items"].as_array().unwrap().is_empty(), "{other}");
 }

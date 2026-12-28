@@ -1091,11 +1091,11 @@ pub(crate) async fn move_folder(
 
 fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch: &str, edit: Option<&Edit>, bin: &Bin, moving: &MoveView, language: Language) -> String {
     let (list, sort) = (view.list(), view.sort());
-    let needle = crate::dedup::fold(view.q.trim());
-    if !needle.is_empty() {
+    let words = crate::dedup::terms(view.q.trim());
+    if !words.is_empty() {
         all.retain(|item| {
-            crate::dedup::fold(&item.name).contains(&needle)
-                || (!item.text.is_empty() && crate::dedup::fold(&item.text).contains(&needle))
+            crate::dedup::has_terms(&crate::dedup::fold(&item.name), &words)
+                || (!item.text.is_empty() && crate::dedup::has_terms(&crate::dedup::fold(&item.text), &words))
         });
     }
     let pages = all.len().div_ceil(PAGE).max(1);
@@ -1209,7 +1209,7 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
     out.push_str("</p>");
 
     if all.is_empty() {
-        let label = if needle.is_empty() { i18n::XP_EMPTY } else { i18n::XP_NO_MATCH };
+        let label = if words.is_empty() { i18n::XP_EMPTY } else { i18n::XP_NO_MATCH };
         out.push_str(&format!("<div class=\"xp-empty\">{}<p>{}</p></div>", icon("folder"), language.text(label)));
     } else {
         out.push_str(&format!("<ul class=\"{}\">", if list { "xp-rows" } else { "xp-grid" }));

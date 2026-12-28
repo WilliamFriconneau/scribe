@@ -197,6 +197,15 @@ pub(crate) fn fold(tag: &str) -> String {
     out
 }
 
+/// Query words, each folded; every word must be present in the searched text.
+pub(crate) fn terms(text: &str) -> Vec<String> {
+    text.split_whitespace().map(fold).filter(|term| !term.is_empty()).collect()
+}
+
+pub(crate) fn has_terms(folded: &str, terms: &[String]) -> bool {
+    !terms.is_empty() && terms.iter().all(|term| folded.contains(term))
+}
+
 fn distance(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let mut previous: Vec<usize> = (0..=b.len()).collect();

@@ -2286,7 +2286,7 @@ pub(crate) fn note_excerpt(note: &arcula_core::Note) -> String {
 /// Extrait d’une note pendant une recherche : autour du mot trouvé quand le corps le contient.
 pub(crate) fn note_excerpt_around(note: &arcula_core::Note, needle: &str) -> String {
     let body = crate::md::to_plain(&body_without_title(&note.title, &note.body));
-    crate::derive::excerpt(&body, needle)
+    crate::derive::excerpt_terms(&body, &crate::dedup::terms(needle))
 }
 
 /// Link to a note in a list: the title stays on one line, with an ellipsis when too long.
@@ -5351,21 +5351,21 @@ pub async fn search_page(
     };
     let tree = crate::ui::TreeData::build(&state, &account);
     let language = Language::negotiate(&headers);
-    let needle = crate::dedup::fold(query.q.trim());
+    let words = crate::dedup::terms(query.q.trim());
     let mut hits: Vec<&arcula_core::Note> = Vec::new();
-    if !needle.is_empty() {
+    if !words.is_empty() {
         for note in state.notes.values() {
             if note.account != account || !is_live(note) {
                 continue;
             }
             let haystack = crate::dedup::fold(&format!("{} {} {}", note.title, note.body, note.tags.join(" ")));
-            if haystack.contains(&needle) {
+            if crate::dedup::has_terms(&haystack, &words) {
                 hits.push(note);
             }
         }
     }
     hits.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-    let (mut file_hits, files_capped) = if needle.is_empty() {
+    let (mut file_hits, files_capped) = if words.is_empty() {
         (Vec::new(), false)
     } else {
         crate::derive::search_files(&app, &account, &state, query.q.trim())
@@ -5373,17 +5373,17 @@ pub async fn search_page(
     let dashboards = crate::dashboards::titles(&state, &account);
     file_hits.retain(|hit| !dashboards.iter().any(|(id, ..)| id == &hit.id));
     let mut dashboard_hits: Vec<(String, String, String, String, i64)> = Vec::new();
-    if !needle.is_empty() {
+    if !words.is_empty() {
         for (id, space, title, at) in &dashboards {
             let text = state
                 .files
                 .get(&(account.clone(), space.clone(), id.clone()))
                 .map(|file| crate::derive::file_text(&app, &account, file))
                 .unwrap_or_default();
-            let in_text = crate::dedup::fold(&text).contains(&needle);
-            if in_text || crate::dedup::fold(title).contains(&needle) {
+            let in_text = crate::dedup::has_terms(&crate::dedup::fold(&text), &words);
+            if in_text || crate::dedup::has_terms(&crate::dedup::fold(title), &words) {
                 let excerpt = if in_text {
-                    crate::derive::excerpt(&text, query.q.trim())
+                    crate::derive::excerpt_terms(&text, &words)
                 } else {
                     title.clone()
                 };
@@ -5392,13 +5392,13 @@ pub async fn search_page(
         }
     }
     let mut table_hits: Vec<(String, String, String, String, i64)> = Vec::new();
-    if !needle.is_empty() {
+    if !words.is_empty() {
         for base in state.live_bases(&account) {
             let mut found: Option<String> = None;
             for row in base.active_rows() {
                 for value in row.values.values() {
                     let text = value.as_str().map_or_else(|| value.to_string(), str::to_string);
-                    if crate::dedup::fold(&text).contains(&needle) {
+                    if crate::dedup::has_terms(&crate::dedup::fold(&text), &words) {
                         found.get_or_insert_with(|| text.chars().take(160).collect());
                     }
                 }
@@ -5416,7 +5416,7 @@ pub async fn search_page(
         }
     }
     let mut content = format!("<h1>{}</h1>", language.text(i18n::SEARCH));
-    if needle.is_empty() {
+    if words.is_empty() {
         content.push_str(&format!(
             "<div class=\"empty\">{}</div>",
             language.text(i18n::SEARCH_EMPTY)
