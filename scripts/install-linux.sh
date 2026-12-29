@@ -1,6 +1,6 @@
 #!/bin/sh
-# Scribe — installation locale sous Linux (Arch, Debian, Ubuntu).
-# Lance le serveur sur 127.0.0.1, sans ouvrir de port vers l'extérieur.
+# Scribe — local install on Linux (Arch, Debian, Ubuntu).
+# Starts the server on 127.0.0.1, without opening any port to the outside.
 set -eu
 
 BIN="${ARCULA_BIN:-scribe}"
@@ -12,15 +12,15 @@ BIND="${ARCULA_BIND:-127.0.0.1:8791}"
 say() { printf '%s\n' "$*"; }
 
 if [ "$(id -u)" -ne 0 ]; then
-  say "Cette installation a besoin des droits root (sudo)."
+  say "This install needs root rights (sudo)."
   exit 1
 fi
 
 if [ ! -x "$BIN" ] && ! command -v "$BIN" >/dev/null 2>&1; then
-  say "Binaire introuvable. Télécharge l'archive Linux de la page des versions (Releases), décompresse-la,"
-  say "puis, depuis son dossier : sudo ARCULA_BIN=./scribe sh install-linux.sh"
-  say "(L'ancienne commande arcula reste disponible : ARCULA_BIN=./arcula fonctionne aussi.)"
-  say "(En développement : cargo build --release, puis ARCULA_BIN=./target/release/scribe.)"
+  say "Binary not found. Download the Linux archive from the releases page, unpack it,"
+  say "then, from its folder: sudo ARCULA_BIN=./scribe sh install-linux.sh"
+  say "(The old arcula command is still available: ARCULA_BIN=./arcula also works.)"
+  say "(In development: cargo build --release, then ARCULA_BIN=./target/release/scribe.)"
   exit 1
 fi
 
@@ -40,17 +40,17 @@ runuser -u "$USER_NAME" -- env ARCULA_DATA_DIR="$DATA" "$PREFIX/bin/scribe" serv
 
 systemctl daemon-reload
 systemctl enable arcula.service
-# Relance même un service déjà actif : c’est ce qui applique une mise à jour.
+# Restarts even an active service: this is what applies an update.
 systemctl restart arcula.service
 
 say ""
-say "Scribe est installé."
-say "  adresse locale : http://$BIND"
-say "  données        : $DATA"
+say "Scribe is installed."
+say "  local address : http://$BIND"
+say "  data          : $DATA"
 say ""
-say "Crée le premier compte :"
-say "  sudo -u $USER_NAME scribe account create <nom>"
-say "  sudo -u $USER_NAME scribe key create <nom> --label <assistant>"
+say "Create the first account:"
+say "  sudo -u $USER_NAME scribe account create <name>"
+say "  sudo -u $USER_NAME scribe key create <name> --label <assistant>"
 say ""
-say "L'ancienne commande arcula reste installée comme alias de scribe."
-say "Le port n'est ouvert que sur la machine. Voir docs/tailscale.md pour y accéder à distance."
+say "The old arcula command is installed as an alias of scribe."
+say "The port is only open on this machine. See the remote access guide in docs/."

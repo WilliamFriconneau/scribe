@@ -74,7 +74,7 @@ ol.list li>button{min-width:44px;min-height:44px}
 .tag{font-size:.75rem;border:1px solid currentColor;border-radius:6px;padding:0 .3rem;margin-left:.3rem}
 label.check{display:flex;gap:.6rem;align-items:center;min-height:44px}
 label.check input{width:1.4rem;height:1.4rem}
-/* Interface mobile, branchée sur les données Scribe */
+/* Mobile interface, wired to Scribe data */
 :root{--p-card2:color-mix(in srgb,var(--card) 82%,var(--ink) 10%);--p-t1:var(--ink);--p-bg:var(--bg);--p-t2:var(--muted);--p-green:#15803d;--p-orange:#b45309;--p-blue:#1d4ed8;--p-red:var(--bad);--p-t3:color-mix(in srgb,var(--muted) 65%,transparent);--p-sep:var(--line)}
 @media(prefers-color-scheme:dark){:root{--p-card2:#2c2c2e;--p-green:#30d158;--p-orange:#ff9f0a;--p-blue:#0a84ff;--p-red:#ff453a;--p-t3:rgba(235,235,245,.3)}}
 #today,#journal,#stats,#manage,#signes{padding-bottom:.5rem}
@@ -139,20 +139,20 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:20;background:v
 main{padding-top:.55rem;padding-bottom:calc(6.5rem + env(safe-area-inset-bottom))}
 .tabs button{min-height:50px;font-size:.78rem;font-weight:600;padding-left:.1rem;padding-right:.1rem;overflow:visible;text-overflow:clip}
 .tabs button.on{background:transparent;border-color:transparent;color:var(--p-blue);font-weight:700}
-/* Barre d'onglets façon iOS : 5 onglets égaux, sans cadre, rien ne déborde. */
+/* iOS-style tab bar: five equal tabs, no border, nothing overflows. */
 nav.tabs button{flex:1 1 0;min-width:0;border:0;background:transparent;border-radius:10px;white-space:nowrap}
 .go2{font-size:17px;white-space:normal;line-height:1.15;flex-wrap:wrap;row-gap:1px}
 .go2 b,.go2 .num,.go2 .at{white-space:nowrap}
 .go2>span{max-width:100%}.go2 b{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .big2 .todo{font-size:20px;font-weight:600;color:var(--p-orange)}
-/* L'action principale reste au-dessus de la barre d'onglets pendant le défilement. */
+/* The main action stays above the tab bar while scrolling. */
 .act2{position:sticky;bottom:calc(4.1rem + env(safe-area-inset-bottom));z-index:6;padding:.25rem .25rem .4rem;background:var(--bg)}
 .ex-wrap{height:auto}
 .ex-tbl + :not(.act2){position:relative;z-index:1}
-/* Fin de séance : la liste prend toute la hauteur, le bouton passe juste en dessous, plus de blanc. */
+/* End of session: the list takes full height, the button sits just below, no extra whitespace. */
 .ex-wrap.done .ex-tbl{max-height:none}
 .ex-wrap.done .act2{position:static}
-/* Exercices en cartes : seule la carte en cours est ouverte ; une carte repliée est un seul bouton. */
+/* Exercise cards: only the current card is open; a collapsed card is a single button. */
 .ex-tbl{flex:none;max-height:none;min-height:0;overflow:visible;padding:2px .25rem 6px}
 .exc{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 14px;margin:0 0 7px;scroll-margin-top:70px;color:var(--p-t2);font:inherit;min-height:0}
 .exc.shut{cursor:pointer}
@@ -176,7 +176,7 @@ nav.tabs button{flex:1 1 0;min-width:0;border:0;background:transparent;border-ra
 .exc .sst{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--p-blue);margin:4px 0 2px}
 .exc.shut.ss{border-left:4px solid var(--p-blue)}
 .exc.open.ss{border-color:var(--p-blue)}
-/* Calendrier des séances. */
+/* Session calendar. */
 .cal h1{margin:.2rem .25rem .6rem;font-size:1.6rem}
 .cal-h{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--p-t2);margin:16px .35rem 6px}
 .cal-card{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:0 0 8px;color:var(--p-t1);font:inherit;min-height:0}
@@ -209,14 +209,14 @@ nav.tabs button{flex:1 1 0;min-width:0;border:0;background:transparent;border-ra
 .act2 .big2{padding:2px 0 2px}.act2 .big2 .v{font-size:34px}.act2 .big2 .hint{font-size:11px;margin-top:0}
 .exc .ex-row .meta .mp{min-height:40px;border:0;background:transparent;padding:0 4px;font-weight:400}
 .exc .ex-row.on .meta,.exc .ex-row.on .meta .mp{font-size:15px}
-/* Thème sombre en permanence, mêmes couleurs, mêmes tailles et même barre d'onglets à icônes
-   que la maquette validée. */
+/* Dark theme throughout, same colors, same sizes and same icon tab bar
+      as the validated mockup. */
 :root,:root:root{color-scheme:dark;--bg:#000;--card:#1c1c1e;--ink:#fff;--muted:rgba(235,235,245,.6);--line:rgba(84,84,88,.6);--btn:#0a84ff;--btn-ink:#fff;--hl:#fff;--hl-ink:#000;--ok:#30d158;--bad:#ff453a;
   --p-card2:#2c2c2e;--p-t1:#fff;--p-bg:#000;--p-t2:rgba(235,235,245,.6);--p-t3:rgba(235,235,245,.55);--p-green:#30d158;--p-orange:#ff9f0a;--p-blue:#0a84ff;--p-red:#ff453a;--p-sep:rgba(84,84,88,.6)}
 html{background:#000}
 body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;background:#000;color:#fff}
 main{padding:calc(env(safe-area-inset-top) + 2px) 16px calc(7rem + env(safe-area-inset-bottom))}
-/* Cartes : fond gris iOS, sans bordure. */
+/* Cards: iOS gray background, no border. */
 .card,.exc,.cal-card,.ruler2 .c,.big2,.ash,.ash-cancel{border:0}
 .card{background:var(--card);border-radius:14px}
 button{border:0;background:var(--card);border-radius:14px}
@@ -224,11 +224,11 @@ button.primary{background:#0060df;color:#fff}
 .card input,.card select,.card textarea,.card button:not(.primary):not(.on){background:var(--p-card2)}
 button.on{background:#fff;color:#000}
 select,input[type=text],input[type=search],input[type=number]{border:0;background:var(--card);color:#fff}
-/* Boutons secondaires (« Ajouter un exercice », « Terminer ») : texte bleu, 56 px. */
+/* Secondary buttons ("Ajouter un exercice", "Terminer"): blue text, 56 px. */
 #today .row{padding:0!important;gap:10px}
 #today .row>button{min-height:56px;font-size:17px;font-weight:600;color:var(--p-blue);background:var(--card);border-radius:14px}
 #today .row>button[data-act=finish]{color:#fff}
-/* En-tête de séance : « ‹ Séances » | « 0 sur 13 séries » | état d'envoi, puis barre verte fine. */
+/* Session header: "‹ Séances" | "0 sur 13 séries" | send status, then a thin green bar. */
 .prog{background:#000;padding:10px 0 0}
 .sess-hd{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin:0}
 .sess-hd .back{justify-self:start;min-height:44px;padding:0;background:transparent;color:var(--p-blue);font-size:17px;font-weight:400}
@@ -239,7 +239,7 @@ select,input[type=text],input[type=search],input[type=number]{border:0;backgroun
 .prog .sync{margin:0 0 4px;font-size:12px;color:var(--p-orange);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prog .bar{height:3px;border-radius:2px;background:var(--p-card2);margin:4px 0 8px}
 .prog .bar i{background:var(--p-green);border-radius:2px;transition:width .3s}
-/* Exercices : la carte ouverte reprend la ligne active. */
+/* Exercises: the open card repeats the active row. */
 .exc{background:transparent;border-radius:0;border-bottom:.5px solid var(--p-sep);padding:10px 0 12px;margin:0}
 .exc.shut .ln{color:var(--p-t2)}
 .exc.shut .ln .nm{font-weight:400}
@@ -250,7 +250,7 @@ select,input[type=text],input[type=search],input[type=number]{border:0;backgroun
 .ex-chips :is(button,.chip).cur{background:#fff;color:#000}
 .ex-chips :is(button,.chip).cur small{color:rgba(0,0,0,.55)}
 .ex-chips :is(button,.chip).cur b{font-weight:700}
-/* Zone d'action : chiffres, échelle des ressentis, gros bouton vert. */
+/* Action area: numbers, perceived effort scale, big green button. */
 .act2{background:#000;padding:6px 0 10px}
 .big2,.act2 .big2{background:var(--card);border-radius:16px;padding:8px 0 6px;margin:0 0 6px}
 .big2 .v,.act2 .big2 .v{font-size:40px}
@@ -278,7 +278,7 @@ select,input[type=text],input[type=search],input[type=number]{border:0;backgroun
 .go2.today{min-height:78px}
 .go2 .sub{color:rgba(0,0,0,.72)}
 .go2.rest .sub{color:var(--p-t2)}
-/* Séances (calendrier) : grand titre iOS. */
+/* Sessions (calendar): large iOS title. */
 .cal h1,#today h1{font-size:34px;font-weight:700;margin:6px 0 10px}
 .cal-h{margin:18px 0 6px;font-size:13px;font-weight:400;letter-spacing:0;color:var(--p-t2)}
 .cal-card{background:var(--card);border-radius:14px}
@@ -286,16 +286,16 @@ select,input[type=text],input[type=search],input[type=number]{border:0;backgroun
 .cal-card.rest{background:transparent;box-shadow:inset 0 0 0 1px var(--p-card2)}
 .cal-card.rest.now{box-shadow:inset 0 0 0 2px var(--p-green)}
 .cal-note{margin:10px 0 0}
-/* Barre d'onglets à icônes. */
+/* Icon tab bar. */
 nav.tabs{display:flex;gap:0;background:#161616;border-top:.5px solid var(--p-sep);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
 nav.tabs button{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;padding:0;background:transparent;border:0;border-radius:0;font-size:10px;font-weight:500;color:var(--p-t2)}
 nav.tabs button svg{width:26px;height:26px;flex:none}
 nav.tabs button.on{background:transparent;color:var(--p-blue);font-weight:500}
-/* Feuille d'actions iOS. */
+/* iOS action sheet. */
 .ash,.ash-cancel{background:rgba(44,44,46,.97)}
 .ash button{min-height:56px;font-size:19px}
 .ash-cancel{min-height:56px;font-size:19px}
-/* <programme-ia> Programme : accueil, questions, aperçu, résultat, export. Variables existantes de la page uniquement. */
+/* <program> Program: home, questions, preview, result, export. Existing page variables only. */
 .pg-home{padding-bottom:24px}
 .pg-title{display:flex;align-items:center;gap:12px;margin:2px 0 0}
 .pg-title h1{margin:0}
@@ -350,9 +350,9 @@ nav.tabs button.on{background:transparent;color:var(--p-blue);font-weight:500}
 .pg-tools>button{width:100%}
 .pg-p{font-size:15px;line-height:1.4;margin:8px 0}
 .pg-step{font-size:14px;color:var(--p-t2);margin:14px 0 6px}
-/* </programme-ia> */
+/* </program> */
 
-/* accueil v5 : liste groupée, étapes, pied de page dans le flux, focus visible */
+/* home v5: grouped list, steps, footer in the flow, visible focus */
 .pg-group{background:var(--card);border-radius:16px;overflow:hidden}
 .pg-group .pg-card{margin:0;border-radius:0;background:transparent;position:relative;padding:8px 12px;box-sizing:border-box;text-wrap:pretty}
 .pg-group .pg-card+.pg-card::before{content:"";position:absolute;top:0;left:64px;right:0;height:1px;background:var(--p-sep)}
@@ -374,7 +374,7 @@ nav.tabs button.on{background:transparent;color:var(--p-blue);font-weight:500}
 .pg-filecard input:focus-visible{outline:0}
 .pg-quiet{font-size:13px;color:var(--p-t2);margin:8px auto 0}
 
-/* v6 : marques d'écart (vert ou neutre seulement), aide de séance vide */
+/* v6: gap marks (green or neutral only), empty-session helper */
 .pg-tag{display:inline-block;margin-left:8px;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;vertical-align:1px}
 .pg-t-add{background:color-mix(in srgb,var(--p-green) 18%,transparent);color:var(--p-green)}
 .pg-t-mod{background:var(--p-card2);color:var(--p-t1)}
@@ -392,14 +392,14 @@ nav.tabs button.on{background:transparent;color:var(--p-blue);font-weight:500}
 .pg-gone-d[open] summary{margin-bottom:6px}
 @media(prefers-reduced-motion:reduce){.pg-bar i{transition:none}}
 
-/* Accent vert pour les boutons et le focus du programme. */
+/* Green accent for the program buttons and focus. */
 .pg button.primary{background:#146b34;border-color:#146b34;color:#fff}
 @media(prefers-color-scheme:dark){.pg button.primary{background:#157a3f;border-color:#157a3f}}
-/* Retour collant pour rester visible quand la liste est longue. */
+/* Sticky back button to stay visible when the list is long. */
 .pg .cal-nav{position:sticky;top:0;z-index:4;background:var(--bg);margin:0 0 6px}
-/* Titres de séances du Dossier : ne pas coller au sélecteur du bloc précédent. */
+/* Program session titles: do not stick to the previous block's selector. */
 #dplan h2{margin-top:24px}
-/* Badges « nouveau »/« ajoutée » à côté du nom, jamais coupés sur une ligne séparée. */
+/* "new"/"added" badges next to the name, never cut onto a separate line. */
 .pg-ex{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;min-width:0;overflow-wrap:anywhere}
 .pg-ex .pg-tag,.pg-ex .pg-new{margin-left:0}
 .pg-ex .pg-was{flex-basis:100%;margin-left:0}
@@ -420,13 +420,13 @@ nav.tabs button.on{background:transparent;color:var(--p-blue);font-weight:500}
 <div id="rest" hidden></div>
 <div class="ash-bg" id="ash" onclick="if(event.target===this)this.classList.remove('on')"><div class="ash" id="ashc"></div><button class="ash-cancel" onclick="document.getElementById('ash').classList.remove('on')">Annuler</button></div>
 <script>
-// Stockage de l'appareil. Le cadre isolé de Scribe (origine opaque) refuse localStorage :
-// on garde alors en mémoire le temps de la page, sans jamais lever d'erreur.
+// Device storage. Scribe's isolated frame (opaque origin) refuses localStorage:
+// we then keep it in memory for the page lifetime, without ever throwing an error.
 const LS=(()=>{try{const s=window.localStorage;s.setItem('__t','1');s.removeItem('__t');return s}catch(e){const m=new Map();return{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:k=>{m.delete(k)}}}})();
 (()=>{
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-// Nombres au format français : virgule décimale, espace fine insécable pour les milliers (9 395).
+// Numbers in French format: decimal comma, thin no-break space for thousands (9 395).
 const num=v=>{if(v==null)return '–';const n=typeof v==='number'?v:(/^-?\d+(\.\d+)?$/.test(String(v))?+v:null);return esc(n!=null&&Math.abs(n)>=1000?n.toLocaleString('fr-FR',{maximumFractionDigits:2}).replace(/[\s\u00a0]/g,'\u202f'):String(v).replace('.',','))};
 const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -434,8 +434,8 @@ const clock=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinute
 const day=s=>new Date(s+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const TODO='prévu', DONE='fait';
-// Effort ressenti : à quoi ressemble chaque cible (répétitions encore possibles à la fin).
-// Libellés de l'échelle d'effort, repris tels quels de la maquette validée.
+// Perceived effort: what each target looks like (repetitions still possible at the end).
+// Effort scale labels, kept as they are from the validated mockup.
 const FEEL_P={5:'Facile, rythme libre',6:'Vitesse constante',7:'Dernière répétition lente',8:'Deux dernières lentes',9:'Grimace, technique qui bouge',10:'Échec ou triche'};
 const FEEL={5:"facile, tu pourrais en faire 5 ou plus en plus ; c'est de la mise en route.",6:"il t'en resterait 4 : ça chauffe, mais la vitesse ne baisse pas.",7:"il t'en resterait 3 : les 2-3 dernières demandent de la concentration, la vitesse reste nette, technique propre, souffle contrôlé.",8:"il t'en resterait 2 : les dernières ralentissent nettement.",9:"il t'en resterait 1 : grosse lenteur, la grimace arrive, c'est la limite.",10:"plus rien en réserve : à éviter."};
 let signs=new Set(), painLvl=0, advice=null, ADV={}, restFrom=0, restPlan=0, extraRest=0;
@@ -444,15 +444,15 @@ let sleepBy={}, health={days:{},sym:[],mood:[],src:''}, genMsg='', night=null, b
 const call=(op,args)=>arcula.call(op,args);
 async function all(base,filters){let out=[],cursor;do{const r=await call('rows',{base,filters,limit:200,cursor});out=out.concat(r.items);cursor=r.next_cursor}while(cursor&&out.length<5000);return out}
 const has=(b,...c)=>c.every(n=>b.columns.some(x=>x.name===n));
-// Une base n'accepte que ses colonnes : tout le reste est écarté avant l'envoi.
+// A base only accepts its columns: everything else is dropped before sending.
 const fit=(base,values)=>Object.fromEntries(Object.entries(values).filter(([k,v])=>v!==''&&v!=null&&has(base,k)));
 
 const on=d=>log.filter(r=>r.values.date===d&&r.values.statut!=='annulé');
-// <repos> Un jour de repos confirmé est une ligne du carnet de type « Repos ».
-// Un jour de repos confirmé ne génère aucune séance : une séance « Du jour » générée
-// par l'app devient caduque (annulée), que le repos ait été décidé avant ou après elle.
-// Un repos annulé ne compte plus : la séance qu'il avait rendue caduque redevient valable.
-// Les lignes déjà faites ne sont jamais touchées.
+// <rest> A confirmed rest day is a logbook row of type "Repos".
+// A confirmed rest day generates no session: a "Du jour" session generated
+// by the app becomes void (cancelled), whether rest was decided before or after it.
+// A cancelled rest no longer counts: the session it had voided becomes valid again.
+// Rows already done are never touched.
 const restRow=d=>{const rs=log.filter(r=>r.values.date===d&&r.values.type==='Repos');return rs.find(r=>r.values.statut!=='annulé')||rs[0]||null};
 const restActive=d=>{const r=restRow(d);return r&&r.values.statut!=='annulé'};
 const setsOf=d=>on(d).filter(r=>r.values.type!=='Repos'&&(r.values.seance!=='Activité'||isSet(r.values)));
@@ -467,12 +467,12 @@ async function applyRestDecisions(){
       if(v.date!==d||v.seance!=='Du jour'||v.source!=='application'||v.statut===DONE) continue;
       if(active){
         if(v.statut==='annulé') continue;
-        // « at » porte l'heure de la décision, « created_at » l'heure de l'écriture dans le carnet.
+        // "at" carries the decision time, "created_at" the time it was written to the logbook.
         const t0=rest.at??rest.created_at;
         const when=t0?new Date(t0).toISOString().slice(0,10).split('-').reverse().slice(0,2).join('/'):'';
         await save(row,{statut:'annulé',remarque:REST_MARK+(when?' le '+when:'')+' : séance caduque'});
       }else if(v.statut==='annulé'&&String(v.remarque||'').startsWith(REST_MARK)){
-        // Le repos a été annulé : la séance qu'il avait rendue caduque redevient valable.
+        // Rest was cancelled: the session it had voided becomes valid again.
         await save(row,{statut:TODO,remarque:''});
       }
     }
@@ -481,7 +481,7 @@ async function applyRestDecisions(){
 async function load(){
   try{await loadOnline()}
   catch(e){
-    // Sans copie lisible sur l'appareil, on montre la vraie raison de l'échec.
+    // Without a readable copy on the device, we show the real reason for the failure.
     let c=null;try{c=JSON.parse(LS.getItem(CK)||'null')}catch(_){}
     if(!c) throw e;
     ({B,bankRows,planRows,goals,log}=c);sleepBy=c.sleepBy||{};health=c.health||health;night=c.night||null;sync();overlay();
@@ -491,7 +491,7 @@ async function load(){
   rows=setsOf(date);
   if(!rows.length){const next=log.filter(r=>r.values.statut===TODO&&r.values.type!=='Repos'&&r.values.date>date).map(r=>r.values.date).sort()[0];if(next){date=next;rows=setsOf(date)}}
   if(rows.length&&rows.every(r=>r.values.statut===DONE)) view='end';
-  // Accueil sur le calendrier, sauf si la séance du jour est commencée.
+  // Home on the calendar, unless today's session has started.
   const started=date===today()&&rows.some(r=>r.values.statut===DONE)&&rows.some(r=>r.values.statut===TODO);
   if(!started) view=pgStart()||'cal';
   const first=groups().findIndex(g=>g.sets.some(r=>r.values.statut===TODO));
@@ -499,11 +499,11 @@ async function load(){
   await show();
   setPanel(panel);
   resumeRest();
-  // Une séance commencée reprend là où on en est.
+  // A started session resumes where it left off.
   if(view==='session'&&rows.some(r=>r.values.statut===DONE)&&rows.some(r=>r.values.statut===TODO)) $('#today').scrollIntoView();
   flush();
 }
-// Les séries pas encore envoyées passent devant ce que Scribe renvoie.
+// Sets not yet sent take precedence over what Scribe returns.
 function overlay(){
   for(const q of queue){
     const r=log.find(x=>x.id===q.id);
@@ -529,7 +529,7 @@ async function loadOnline(){
   const signs=list.find(b=>has(b,'date','signe','sommeil_h'));
   sleepBy={};
   if(signs){
-    // Ancien journal des signes : sommeil saisi à la main, rangé à la date du réveil.
+    // Old symptom journal: sleep entered by hand, filed under the wake-up date.
     const recent=(await all(signs.id)).map(r=>r.values);
     for(const v of recent.filter(v=>v.date&&v.sommeil_h!=null).sort((a,b)=>String(a.heure||'').localeCompare(String(b.heure||'')))) sleepBy[v.date]=+v.sommeil_h;
     night=recent.filter(v=>v.date>=ago(2)&&(v.sommeil_h!=null||v.energie_pct!=null)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.heure||'').localeCompare(String(a.heure||'')))[0]||null;
@@ -538,9 +538,9 @@ async function loadOnline(){
   cacheNow();
 }
 
-// <sante-quotidienne>
-// Nuit, symptômes et humeur, lus dans les bases de l'espace. Santé quotidienne (priorité)
-// d'abord, Santé quotidienne en repli, jour par jour. Une ligne par date, celle du réveil.
+// <daily-health>
+// Night, symptoms and mood, read from the space bases. Daily health (primary)
+// first, daily health as fallback, day by day. One row per date, the wake-up date.
 async function loadHealth(list){
   const daily=list.filter(b=>has(b,'date','sommeil_total_h','vfc_ms')).sort((a,b)=>/priorit/i.test(b.name||'')-/priorit/i.test(a.name||''));
   const days={},from=ago(14);
@@ -556,7 +556,7 @@ async function loadHealth(list){
   const sym=symB?(await all(symB.id)).map(r=>r.values).filter(v=>v.date>week&&v.libelle&&!/^Migré vers Humeur/.test(v.note||'')):[];
   const mood=[];
   for(const v of moodB?(await all(moodB.id)).map(r=>r.values).filter(v=>v.date>week&&(v.valence_libelle||v.emotions||v.emotions_apple)):[]){
-    // Même instant, même valence : une seule ligne (doublons Apple Santé et migrations), émotions réunies.
+    // Same instant, same valence: a single row (Apple Health duplicates and migrations), emotions merged.
     const k=[v.date,v.heure||'',v.valence].join('|'),o=mood.find(x=>x._k===k);
     if(o){if(v.emotions&&!o.emotions)o.emotions=v.emotions;continue}
     mood.push({...v,_k:k});
@@ -566,7 +566,7 @@ async function loadHealth(list){
   const lastD=Object.keys(days).filter(d=>d>=ago(2)&&days[d].sommeil_total_h!=null).sort().pop();
   if(lastD){const v=days[lastD];night={date:lastD,sommeil_h:nice(+v.sommeil_total_h),vfc:v.vfc_ms!=null?Math.round(v.vfc_ms):null,pouls_repos:v.fc_repos!=null?Math.round(v.fc_repos):null}}
 }
-// </sante-quotidienne>
+// </daily-health>
 
 function groups(){
   const map=new Map();
@@ -578,11 +578,11 @@ function groups(){
   return [...map.values()];
 }
 const info=name=>bank.find(b=>b.exercice===name)||{};
-// <groupe-musculaire>
-// Rattache une série saisie à un groupe musculaire. Le nom saisi n'est pas toujours celui de la
-// banque (« Triceps corde poulie » pour « Triceps corde poulie haute ») : nom identique, nom voisin,
-// mots communs, puis mots-clés. Sans réponse, l'exercice reste « non rattaché » (il est signalé,
-// jamais compté 0 en silence).
+// <muscle-group>
+// Map an entered set to a muscle group. The entered name is not always the one in
+// the bank ("Triceps corde poulie" for "Triceps corde poulie haute"): exact name, close name,
+// common words, then keywords. With no answer, the exercise stays "non rattaché" (it is reported,
+// never silently counted as 0).
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const words=s=>norm(s).split(' ').filter(w=>w.length>2);
 const KEYWORDS=[[/triceps|dips/,'Triceps'],[/leg curl|souleve|hip thrust|ischio|fessier/,'Ischios / fessiers'],[/biceps|curl|hammer|marteau/,'Biceps'],
@@ -613,13 +613,13 @@ function groupOf(name){
   return hit?hit[1]:null;
 }
 const groupTokens=g=>plain(g).split('/').map(p=>p.trim()).filter(Boolean);
-// Une série compte 1 pour son groupe, 0,5 pour son groupe secondaire (colonne groupe_secondaire de la banque).
+// A set counts 1 for its group, 0.5 for its secondary group (groupe_secondaire column of the bank).
 function weight(name,parts){
   if(groupTokens(groupOf(name)).some(p=>parts.includes(p))) return 1;
   const card=cardOf(name);
   return card&&groupTokens(card.groupe_secondaire).some(p=>parts.includes(p))?0.5:0;
 }
-// </groupe-musculaire>
+// </muscle-group>
 const planLine=g=>programme.find(p=>p.exercice===g.name&&p.seance===g.sets[0].values.seance)||programme.find(p=>p.exercice===g.name)||{};
 
 async function history(name){
@@ -630,7 +630,7 @@ async function history(name){
     try{
       done=(await call('rows',{base:B.log.id,filters:{exercice:name,statut:DONE},limit:200})).items.map(r=>r.values).filter(keep).sort(byDate);
     }catch(e){
-      // Hors ligne : la dernière séance connue vient du carnet gardé sur le téléphone.
+      // Offline: the last known session comes from the logbook kept on the phone.
       done=log.map(r=>r.values).filter(v=>v.exercice===name&&v.statut===DONE&&keep(v)).sort(byDate);
     }
     hist[name]=done;
@@ -639,11 +639,11 @@ async function history(name){
   return last[name];
 }
 
-// ---- Autorégulation en séance ----
+// ---- In-session autoregulation ----
 const SIGNS=[['nette','Vitesse constante',6],['lente1','Dernière rep un peu lente',7],['lente2','2 dernières lentes, concentration',8],['grimace','Grimace',9],['tres','Dernière rep très lente',9],['tech','Technique qui bouge',9],['echec','Échec ou triche',10]];
 function eff(rpe,sg){const m=Math.max(0,...[...sg].map(k=>SIGNS.find(x=>x[0]===k)?.[2]??0));return rpe==null?(m||null):Math.max(rpe,m)}
 function e1(c,reps,e){return c*(1+(reps+(10-e))/30)}
-// Charge suivante : estimation du max, puis charge pour reps et effort cibles, −2 % de fatigue si la série a été plus dure que la cible (effort au-dessus ou reps en deçà), garde-fous.
+// Next load: estimated max, then load for target reps and effort, -2 % from fatigue if the set was harder than target (effort above or reps below), guard rails.
 function nextLoad(o){
   const {c,reps,tReps,tRpe,ceil,pain,restRatio,serie,step=1}=o;
   if(pain>3) return {stop:true,to:null,from:c,why:['douleur > 3 : arrêt de l\'exercice, prends une variante (« Machine prise »)']};
@@ -673,14 +673,14 @@ function sessionTrend(){
 function signsUI(){
   const e=eff(draft.rpe,signs), bad=draft.rpe!=null&&e>draft.rpe;
   return `<p class="muted">Signes de la série (un appui) :</p><div class="chips">${SIGNS.map(([k,t,n])=>`<button data-act="sign" data-k="${k}" class="${signs.has(k)?'on':''}">${t} · ${n}</button>`).join('')}</div>
-<p id="incoh" ${bad?'':'hidden'} class="adv">Tu as mis ${num(draft.rpe)}, mais tes signes valent ${num(e)} : effort retenu ${num(e)}, la charge suivante sera baissée.</p>`;
+<p id="inconsistent" ${bad?'':'hidden'} class="adv">Tu as mis ${num(draft.rpe)}, mais tes signes valent ${num(e)} : effort retenu ${num(e)}, la charge suivante sera baissée.</p>`;
 }
 
 function pick(set){
   cur=set?set.id:null;
   if(!set){draft=null;return}
   const v=set.values;
-  // Charge retenue : celle de la dernière série faite aujourd'hui sur le même exercice, même prévue.
+  // Retained load: the one from the last set done today on the same exercise, even planned.
   const prev=v.echauffement||v.charge!=null?null:rows.filter(r=>r.values.exercice===v.exercice&&r.values.statut===DONE&&!r.values.echauffement&&r.values.charge!=null).sort((a,b)=>(b.values.serie??0)-(a.values.serie??0))[0];
   const sg=v.charge==null&&prev?.values.charge==null&&v.charge_prevue==null&&loadedEx(v.exercice)?suggest(v.exercice,v.echauffement):null;
   draft={charge:v.charge??prev?.values.charge??v.charge_prevue??sg?.kg??null,reps:v.reps??v.reps_prevues??null,rpe:v.rpe??v.rpe_prevu??null};
@@ -699,10 +699,10 @@ async function show(){
     try{await history(g.name)}catch(e){last[g.name]=last[g.name]||[]}
   }
   render();
-  stats();scen();signes();journal();manage();
+  stats();scen();signsTab();journal();manage();
 }
 
-// Une section à la fois, sur téléphone comme sur ordinateur.
+// One section at a time, on phone as well as on computer.
 let panel='today', sugg=null, confirmStart=null;
 function setPanel(name){
   panel=name;
@@ -722,7 +722,7 @@ function render(){
   paintSync();
   reveal();
 }
-// Quand on change d'exercice, la carte ouverte vient au-dessus de la zone d'action fixe.
+// When switching exercise, the open card comes above the fixed action area.
 let shownIdx=null;
 function reveal(){
   if(view!=='session'){shownIdx=null;return}
@@ -731,7 +731,7 @@ function reveal(){
   const act=$('.act2'),limit=act?act.getBoundingClientRect().top:innerHeight,r=oc.getBoundingClientRect(),pg=$('.prog'),top=(pg?pg.getBoundingClientRect().bottom:70)+8;
   if(r.bottom>limit)scrollBy(0,Math.min(r.bottom-limit+8,r.top-top));else if(r.top<top)scrollBy(0,r.top-top);
 }
-// Réglage au doigt : appui long puis glisser. Horizontal = poids, vertical = répétitions.
+// Touch control: long press then drag. Horizontal = weight, vertical = reps.
 const LIM={charge:[0,500],reps:[0,100]};
 let scrub=null,hold=null,swallow=false;
 function setV(k,v){
@@ -778,16 +778,16 @@ function stepper(key,label,value){
   return `<div class="step"><button data-act="minus" data-k="${key}" aria-label="Moins : ${label}">−</button><div><input class="val" type="text" inputmode="decimal" data-v="${key}" data-k="${key}" aria-label="${label}" value="${num(value)}"><br><span class="muted">${label}</span></div><button data-act="plus" data-k="${key}" aria-label="Plus : ${label}">+</button></div>`;
 }
 
-// Nom entier : s'il ne tient pas, il passe à la ligne au-dessus des chiffres, puis se coupe avec « … » (CSS).
+// Full name: if it does not fit, it wraps above the numbers, then is cut with "…" (CSS).
 function shortName(s){return String(s||'')}
-// Sur le bouton vert seulement : premier mot long abrégé (« Développé incliné » devient « Dév. incliné »).
+// On the green button only: a long first word is shortened ("Développé incliné" becomes "Dév. incliné").
 function abbr(s){s=String(s||'');const w=s.split(' ');return s.length>14&&w.length>1&&w[0].length>=7?w[0].slice(0,3)+'. '+w.slice(1).join(' '):s}
-// Exercice à charge (cran de charge dans la banque) dont on ne connaît pas encore la charge.
+// Weighted exercise (load step in the bank) whose load is not known yet.
 const loadedEx=n=>!isSec(n)&&!!(info(n).increment_kg);
 function fmtDur(s){s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+':'+pad(s%60)}
-// Durée lisible : 1 800 s devient 30:00 min ; sous 2 minutes on garde les secondes.
+// Readable duration: 1 800 s becomes 30:00 min; under 2 minutes keep the seconds.
 function dur(v){if(v==null||v<120)return {t:num(v),u:'s'};v=Math.round(v);const m=Math.floor(v/60),r=v%60;return {t:m+':'+String(r).padStart(2,'0'),u:'min'}}
-// Pas du réglage vertical : 1 répétition, ou pour une durée 1 s sous 2 minutes puis 15 s alignées (1:45, 2:00, 2:15).
+// Vertical adjustment step: 1 rep, or for a duration 1 s under 2 minutes then aligned 15 s steps (1:45, 2:00, 2:15).
 function durStep(v0,k){
   let v=v0??0;if(!isSec(groups()[idx]?.name))return v+k;
   const d=Math.sign(k);
@@ -795,14 +795,14 @@ function durStep(v0,k){
   return v;
 }
 function isSec(name){return /gainage|planche|suspension|tenue|course/i.test(name||'')}
-// Série lisible : « 8 × 20 kg » avec charge, « 8 reps » ou « 30 s » sans charge.
+// Readable set: "8 × 20 kg" with load, "8 reps" or "30 s" without load.
 function setTxt(y,name){return y.charge!=null&&y.charge!==''?`${num(y.reps)} × ${num(y.charge)} kg`:`${num(y.reps)} ${isSec(name)?'s':'reps'}`}
-// « Machine prise » n'a de sens que pour un exercice à charge sur matériel, pas au poids du corps ni en durée.
+// "Machine prise" only makes sense for a weighted exercise on equipment, not bodyweight or duration.
 function needsGear(x,b){if(isSec(x.name))return false;if(/poids du corps|aucun|sans mat/i.test(String(b.materiel||b.type||'')))return false;return x.sets.some(r=>(r.values.charge??r.values.charge_prevue)!=null)}
 function setIndex(){const g=groups()[idx];return g?g.sets.findIndex(r=>r.id===cur):-1}
 function setOf(id){return rows.find(r=>r.id===id)}
-// Charge à proposer quand le carnet n'en donne pas : la dernière charge faite sur cet exercice (toutes dates),
-// sinon une charge de départ légère (4 crans de la banque). Jamais de case vide à la place d'un poids.
+// Load to offer when the logbook gives none: the last load done on this exercise (all dates),
+// otherwise a light starting load (4 steps in the bank). Never an empty box instead of a weight.
 function knownCharge(name){
   const ok=v=>v.exercice===name&&v.statut===DONE&&!v.echauffement&&v.charge!=null&&v.charge!==''&&v.date<=date;
   return [...(hist[name]||[]),...log.map(r=>r.values)].filter(ok).sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.serie??0)-(a.serie??0))[0]||null;
@@ -813,8 +813,8 @@ function suggest(name,warm){
   return warm?{...s,kg:rd(s.kg*.5),warm:true}:s;
 }
 const chargeOf=(name,v)=>v.charge??v.charge_prevue??(loadedEx(name)?suggest(name,v.echauffement).kg:null);
-// Courbe : max estimé de chaque séance passée (gris), aujourd'hui (point blanc),
-// puis 4 semaines prévues (bleu, tirets) selon la pente des séances, bornée entre −2 % et +2,5 % par semaine.
+// Curve: estimated max of each past session (gray), today (white dot),
+// then 4 planned weeks (blue, dashed) along session slope, bounded between -2 % and +2.5 % per week.
 function predict(pts,days){
   const n=pts.length,mx=pts.reduce((a,p)=>a+p[0],0)/n,my=pts.reduce((a,p)=>a+p[1],0)/n;let a=0,b=0;
   pts.forEach(([x,y])=>{a+=(x-mx)*(y-my);b+=(x-mx)**2});
@@ -838,29 +838,29 @@ function trajEx(x){
   const u=sec?' s':' kg',w=sec?'Tenue':'Max estimé';
   return `<div class="traj"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line} ${X(t)},${Y(base)}" fill="none" stroke="#8e8e93" stroke-width="2" vector-effect="non-scaling-stroke"/><polyline points="${f}" fill="none" stroke="#0a84ff" stroke-width="2" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>${now!=null?`<circle cx="${X(t)}" cy="${Y(now)}" r="3.5" fill="#fff"/>`:''}</svg><div>${w} ${num(Math.round(base))}${u}, prévu ${num(Math.round(fut[3]))}${u} dans 4 semaines</div></div>`;
 }
-// Résumé compact d'un exercice : « 3 × 15 », « 3 × 10 × 43 kg », « 3 × 30 s ».
+// Compact summary of an exercise: "3 × 15", "3 × 10 × 43 kg", "3 × 30 s".
 function brief(x){
   const n=x.sets.filter(r=>!r.values.echauffement);if(!n.length)return '';
   const v=(n.find(r=>r.values.statut!==DONE)||n[0]).values,kg=chargeOf(x.name,v),reps=v.reps??v.reps_prevues;
   return `${n.length} × ${reps!=null?(isSec(x.name)?dur(reps).t+' '+dur(reps).u:num(reps)):'–'}${kg!=null?' × '+num(kg)+' kg':''}`;
 }
 function restOf(x){const n=x.sets.filter(r=>!r.values.echauffement),b=info(x.name),p=planLine(x);return n.find(r=>r.values.repos_s!=null)?.values.repos_s??b.repos_s??p.repos_s??90}
-// Cartes : les exercices d'un même superset (consécutifs) partagent une carte.
+// Cards: exercises in the same superset (consecutive) share a card.
 function cards(list){
   const out=[];
   list.forEach((x,i)=>{const ss=x.sets[0].values.superset,lastC=out[out.length-1];
     if(ss&&lastC&&lastC.ss===ss)lastC.items.push({x,i});else out.push({ss:ss||'',items:[{x,i}]})});
   return out;
 }
-// Contenu d'une pastille de série (« S1 ✓ », « 43×10 »), identique sur la carte ouverte et sur la carte repliée.
+// Set chip content ("S1 ✓", "43×10"), identical on the open card and the collapsed card.
 function chipOf(x,r,curSet){
   const v=r.values,st=v.statut===DONE,kg=st?v.charge:chargeOf(x.name,v),reps=v.reps??v.reps_prevues;
   const res=st?((v.douleur||v.rpe>=10)?'ko':(v.rpe!=null&&v.rpe>=(v.rpe_prevu??7)?'done':'off')):'';
   return {cls:`${res} ${curSet&&!st?'cur':''}`.trim(),html:`<small>${v.echauffement?'Éch.':'S'+(v.serie??'')}${st?' ✓':''}</small><b>${kg!=null?num(kg)+'×'+num(reps):(isSec(x.name)?dur(reps).t+' '+dur(reps).u:num(reps))}</b>`};
 }
-// Bonus proposé : un petit complément libre par série, lu dans la colonne facultative « bonus » du programme ou de la banque
-// (éléments séparés par « / », « ; » ou un retour à la ligne). Sans colonne ou sans valeur, rien n'est affiché.
-// Le « Fait » reste sur cet appareil (aucune écriture dans le carnet).
+// Suggested bonus: a small optional extra per set, read from the optional "bonus" column of the program or the bank
+// (items separated by "/", ";" or a line break). Without a column or a value, nothing is shown.
+// The "Fait" mark stays on this device (no write to the logbook).
 const BK='entr-bonus-v1';let bonusDone=new Set();try{bonusDone=new Set(JSON.parse(LS.getItem(BK)||'[]'))}catch(e){}
 function bonusHtml(x,p,b){
   const list=String(p.bonus||b.bonus||'').split(/\s*[\/;\n]\s*/).filter(Boolean),si=x.sets.findIndex(r=>r.id===cur);
@@ -885,7 +885,7 @@ function exRow(x,i,list){
     ${on?bonusHtml(x,p,b):''}
   </div>`;
 }
-// Carte repliée : un seul bouton, aucune série touchable dedans.
+// Collapsed card: a single button, no set touchable inside.
 function shut(c){
   const tgt=(c.items.find(o=>o.x.sets.some(r=>r.values.statut!==DONE))||c.items[0]).i;
   const lines=c.items.map(({x})=>{const n=x.sets.filter(r=>!r.values.echauffement),f=n.filter(r=>r.values.statut===DONE).length,ok=n.length&&f===n.length;
@@ -898,7 +898,7 @@ function cardHtml(c,list){
   if(!open) return shut(c);
   return `<div class="exc open${c.ss?' ss':''}" id="opencard">${c.ss?`<span class="sst">Superset · enchaîner sans repos</span>`:''}${c.items.map(({x,i})=>exRow(x,i,list)).join('')}</div>`;
 }
-// <calendrier> Séances de la semaine en cours et à venir, tirées des dates du carnet.
+// <calendar> Sessions of the current and coming week, taken from logbook dates.
 const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
 const dayShort=s=>cap(new Date(s+'T12:00').toLocaleDateString('fr-FR',{weekday:'long'}))+' '+short(s);
 function plus(s,n){const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)}
@@ -912,12 +912,12 @@ function dayInfo(d){
   const st=f===work.length&&work.length?'fait':f?'en cours':'prévu';
   const machine=s.some(r=>(r.values.charge??r.values.charge_prevue)!=null),ss=s.some(r=>r.values.superset);
   const what=s.length?(types.length===1&&types[0]!=='Musculation'?types[0]:`${ex} exercice${ex>1?'s':''} · ${work.length} série${work.length>1?'s':''}`):'Repos';
-  // Repos confirmé et rien d'autre prévu : le jour s'affiche comme un repos, pas comme une séance.
+  // Confirmed rest and nothing else planned: the day shows as rest, not as a session.
   return {d,names,st,f,n:work.length,what,machine,ss,rest:restActive(d)&&!s.length};
 }
-// <recuperation> Estimation, pas une mesure : un groupe travaillé demande 36 h (bras, épaules) ou 48 h
-// (cuisses, dos, pectoraux), +12 h à partir de 6 séries, +12 h à partir de 10, +12 h si l'effort moyen
-// atteint 8,5. Seules les séries faites comptent ; pour un jour futur, les séances prévues avant sont supposées faites.
+// <recovery> Estimate, not a measurement: a worked group needs 36 h (arms, shoulders) or 48 h
+// (thighs, back, chest), +12 h from 6 sets, +12 h from 10, +12 h if average effort
+// reaches 8.5. Only done sets count; for a future day, earlier planned sessions are assumed done.
 const DAYMS=864e5, noon=s=>new Date(s+'T12:00').getTime();
 function trainGroups(){
   const latest=new Map();
@@ -934,7 +934,7 @@ function recovery(at){
     if(!mine.length) return {...gr,last:null,pct:100,ready:null};
     const last=mine.map(v=>v.date).sort().pop(), day=mine.filter(v=>v.date===last);
     const rp=mean(day.map(v=>v.rpe??v.rpe_prevu).filter(x=>x!=null)), need=needH(gr.label,day.length,rp);
-    // Séance du jour faite : elle compte à partir de maintenant ; sinon à midi du jour.
+    // Today's session done: it counts from now on; otherwise from noon today.
     const from=last===today()&&isNow?Date.now():noon(last);
     const pct=Math.max(0,Math.min(100,Math.round((t-from)/36e5/need*100)));
     return {...gr,last,pct,ready:plus(last,Math.ceil(need/24))};
@@ -942,12 +942,12 @@ function recovery(at){
 }
 const sleepOf=d=>sleepBy[d]??null;
 const sleepTxt=d=>{const h=sleepOf(d);return h==null?'sommeil inconnu':'nuit : '+num(nice(h))+' h'+(h<6?' (courte)':h<7?' (un peu courte)':'')};
-// Séries faites depuis lundi, par groupe (pondérées comme les objectifs).
+// Sets done since Monday, per group (weighted like objectives).
 function weekDone(at,gr){const m=monday(at);return log.map(r=>r.values).filter(v=>v.statut===DONE&&!v.echauffement&&isSet(v)&&v.date>=m&&v.date<=at).reduce((t,v)=>t+weight(v.exercice,gr.parts),0)}
-// <proposition> Une seule règle pour les exercices en plus de fin de séance et pour « M'entraîner aujourd'hui » :
-// groupes récupérés (≥ 90 %), classés par séries manquantes sur l'objectif de la semaine puis par ancienneté,
-// un exercice de la banque par groupe (le moins récemment fait, de préférence déjà connu pour reprendre sa charge),
-// séries et effort réduits si la nuit a été courte.
+// <proposal> One rule for extra exercises at the end of a session and for "M'entraîner aujourd'hui":
+// recovered groups (≥ 90 %), ranked by sets missing from the weekly objective then by age,
+// one bank exercise per group (the least recently done, preferably already known to reuse its load),
+// sets and effort reduced if the night was short.
 function propose({at=today(),max=5,sets=3,exclude=new Set()}={}){
   if(restActive(at)) return {items:[],notes:['Repos confirmé : aucune séance générée.'],waiting:[],rec:recovery(at)};
   const rec=recovery(at), h=sleepOf(at), short=h!=null&&h<6, low=h!=null&&h<7;
@@ -974,7 +974,7 @@ function propose({at=today(),max=5,sets=3,exclude=new Set()}={}){
   const waiting=rec.filter(g=>g.pct<90&&g.ready).sort((a,b)=>a.ready.localeCompare(b.ready));
   return {items,notes,waiting,rec};
 }
-// Ce que dit l'agenda d'un jour de séance prévue : allégée ou à décaler, et pourquoi (recalculé chaque jour).
+// What the agenda says for a planned session day: lighter or to shift, and why (recalculated every day).
 function verdict(d,x){
   if(!x||x.st==='fait'||d<today()) return '';
   const l=on(d).filter(r=>!r.values.echauffement&&isSet(r.values));
@@ -996,7 +996,7 @@ function calCard(d,isToday){
   const x=dayInfo(d), past=d<today();
   const sl=(past||isToday)?`<span class="sl">${esc(cap(sleepTxt(d)))}</span>`:'';
   if(!x){
-    // Jour sans séance : c'est de la récupération, on dit ce qui récupère.
+    // Day without a session: this is recovery, we say what recovers.
     const chips=past?'':isToday?recChips(d):recChips(d,g=>g.pct>=100&&g.ready===d);
     return `<div class="cal-card rest full${isToday?' now':''}"><span class="cd">${isToday?'Aujourd’hui · ':''}${esc(dayShort(d))}<span class="pill">Récupération</span></span>${chips&&!isToday&&!past?'<span class="sl">Récupéré ce jour-là :</span>':''}${chips}${sl}</div>`;
   }
@@ -1029,12 +1029,12 @@ function calendar(){
   <p class="cal-note">Récupération estimée depuis les séries faites (36 à 84 h selon le groupe, le volume et l'effort) ; recalculée chaque jour avec le sommeil. Estimation, pas une mesure.</p>
   </div>`;
 }
-// Enregistre une proposition comme des séries prévues du jour, comme toute séance du carnet.
-async function addPlan(items,seance,from){
+// Saves a proposal as today's planned sets, like any logbook session.
+async function addPlan(items,session,from){
   let ordre=from;
   for(const it of items){
     ordre++;
-    for(let s=1;s<=it.sets;s++) await add({date,seance,ordre,exercice:it.exercice,type:'Musculation',serie:s,charge_prevue:it.charge,reps_prevues:it.reps,rpe_prevu:it.rpe,charge:it.guess?null:it.charge,reps:it.reps,repos_s:it.repos_s,echauffement:false,statut:TODO,source:'application',remarque:s===1?'Proposé : '+it.why:null});
+    for(let s=1;s<=it.sets;s++) await add({date,seance:session,ordre,exercice:it.exercice,type:'Musculation',serie:s,charge_prevue:it.charge,reps_prevues:it.reps,rpe_prevu:it.rpe,charge:it.guess?null:it.charge,reps:it.reps,repos_s:it.repos_s,echauffement:false,statut:TODO,source:'application',remarque:s===1?'Proposé : '+it.why:null});
   }
 }
 async function genToday(){
@@ -1051,8 +1051,8 @@ async function genToday(){
 async function addExtra(i){
   const names=new Set(rows.map(r=>r.values.exercice));
   const it=propose({at:date,max:2,sets:2,exclude:names}).items[i];if(!it) return;
-  const seance=rows.find(r=>r.values.seance)?.values.seance||'Du jour';
-  await addPlan([it],seance,Math.max(0,...rows.map(r=>r.values.ordre??0)));
+  const session=rows.find(r=>r.values.seance)?.values.seance||'Du jour';
+  await addPlan([it],session,Math.max(0,...rows.map(r=>r.values.ordre??0)));
   openDay(date);view='session';
 }
 function openDay(d){
@@ -1114,9 +1114,9 @@ function label2(){
   return `<span><b>${esc(abbr(g.name))}</b> ${k} ${kg}<span class="num" data-k="reps">${sec?dur(draft.reps).t:num(draft.reps)}</span>${sec?' '+dur(draft.reps).u:''} <span class="at">@&nbsp;<span class="num" data-k="rpe">${painLvl?'douleur':num(draft.rpe??'–')}</span></span></span>`;
 }
 
-// Libellé du gros bouton : les valeurs pré-remplies (charge retenue de la série d'avant).
+// Big button label: pre-filled values (load retained from the previous set).
 function quick(){return label2()}
-function incoh(){const p=$('#incoh');if(!p)return;const e=eff(draft.rpe,signs);p.hidden=!(draft.rpe!=null&&e>draft.rpe);p.textContent=`Tu as mis ${num(draft.rpe)}, mais tes signes valent ${num(e)} : effort retenu ${num(e)}, la charge suivante sera baissée.`}
+function inconsistent(){const p=$('#inconsistent');if(!p)return;const e=eff(draft.rpe,signs);p.hidden=!(draft.rpe!=null&&e>draft.rpe);p.textContent=`Tu as mis ${num(draft.rpe)}, mais tes signes valent ${num(e)} : effort retenu ${num(e)}, la charge suivante sera baissée.`}
 function relabel(){
   const b=document.getElementById('go');if(b&&!restEnd)b.innerHTML=label2();
   const f=document.getElementById('feel');if(f){const e=draft&&draft.rpe!=null?FEEL[Math.round(draft.rpe)]:'';f.innerHTML=e?'<strong>'+num(draft.rpe)+' =</strong> '+esc(e):''}
@@ -1162,10 +1162,10 @@ function finished(){
 
 const put=(list,r)=>{const i=list.findIndex(x=>x.id===r.replaced);if(i>=0)list[i]=r.row;else list.push(r.row)};
 const keep=r=>{put(rows,r);put(log,r)};
-// Hors ligne : chaque série est d'abord gardée sur le téléphone, puis envoyée à Scribe dès que possible.
+// Offline: each set is first kept on the phone, then sent to Scribe as soon as possible.
 const QK='entr-queue-v1', CK='entr-cache-v1', DK='entr-draft-v1', RK='entr-rest-v1';
 let queue=[];try{queue=JSON.parse(LS.getItem(QK)||'[]')}catch(e){}
-// Série en cours : la saisie non validée survit à une fermeture ou un rechargement de l'onglet.
+// Current set: unvalidated input survives closing or reloading the tab.
 function saveDraft(){if(!cur||!draft)return;try{LS.setItem(DK,JSON.stringify({id:cur,date,d:draft,signs:[...signs],painLvl,ts:Date.now()}))}catch(e){}}
 function restoreDraft(set){try{const s=JSON.parse(LS.getItem(DK)||'null');if(s&&s.id===set.id&&s.date===date)return s}catch(e){}return null}
 function clearDraft(){try{LS.removeItem(DK)}catch(e){}}
@@ -1173,7 +1173,7 @@ let flushing=false, lastErr='';
 const keepQ=()=>{try{LS.setItem(QK,JSON.stringify(queue))}catch(e){}};
 const cacheNow=()=>{try{LS.setItem(CK,JSON.stringify({B,bankRows,planRows,goals,log,sleepBy,health,night}))}catch(e){}};
 const syncTxt=()=>queue.length?`${queue.length} en attente${lastErr?' ('+lastErr+')':''}`:'Enregistré';
-// Indicateur d'envoi : affiché seulement si l'attente dure plus d'une seconde, pour ne pas clignoter à chaque série.
+// Send indicator: shown only if the wait lasts more than a second, to avoid blinking on each set.
 let syncT=null;
 function paintSync(){const el=document.getElementById('sync');if(!el)return;el.textContent=syncTxt();if(!queue.length){clearTimeout(syncT);syncT=null;el.hidden=true}else if(el.hidden&&!syncT)syncT=setTimeout(()=>{syncT=null;const e=document.getElementById('sync');if(e&&queue.length){e.textContent=syncTxt();e.hidden=false}},1000)}
 function remap(oldId,real){
@@ -1193,7 +1193,7 @@ async function flush(){
         let next;
         try{next=await call('update',{row:q.id,values:q.values})}
         catch(e){
-          // La ligne a pu être remplacée ailleurs (autre écran) : on retrouve la version active de la même série.
+          // The row may have been replaced elsewhere (another screen): we find the active version of the same set.
           const v=q.values, found=(await call('rows',{base:B.log.id,filters:Object.assign({date:v.date,exercice:v.exercice,serie:v.serie},v.seance!=null?{seance:v.seance}:{}),limit:20})).items;
           const same=found.find(r=>!!r.values.echauffement===!!v.echauffement&&r.values.statut!=='annulé');
           if(!same) throw e;
@@ -1208,7 +1208,7 @@ async function flush(){
   finally{flushing=false;keepQ();cacheNow();paintSync()}
 }
 addEventListener('online',flush);
-// Valeur tapée au clavier (virgule acceptée) : charge précise, pas seulement par crans.
+// Value typed on the keyboard (comma accepted): precise load, not only by steps.
 document.addEventListener('input',e=>{const t=e.target;if(!t.classList||!t.classList.contains('val')||!draft)return;const n=parseFloat(String(t.value).replace(',','.'));draft[t.dataset.k]=isNaN(n)?null:n;relabel()});
 document.addEventListener('focusin',e=>{if(e.target.classList&&e.target.classList.contains('val'))e.target.select()});
 setInterval(flush,15000);
@@ -1249,7 +1249,7 @@ async function done(){
   restFrom=0;restPlan=0;advice=null;delete ADV[row.id];
   let g=groups()[idx]; const rest0=saved.values.repos_s??info(g.name).repos_s??(saved.values.echauffement?60:90);
   let rest=rest0;
-  // Autorégulation : charge de la prochaine série du même exercice, calculée sur celle qu'on vient de faire.
+  // Autoregulation: load for the next set of the same exercise, computed from the one just done.
   const nx=g.sets.find(r=>r.values.statut!==DONE&&!r.values.echauffement);
   if(nx&&!inp.warm){
     const tv=nx.values, a=nextLoad({...inp,tReps:tv.reps_prevues??inp.reps,tRpe:tv.rpe_prevu??7,ceil:tv.charge_prevue});
@@ -1259,7 +1259,7 @@ async function done(){
   }
   const ss=saved.values.superset, list=groups();
   if(ss){
-    // Superset : on enchaîne l'autre exercice sans repos ; le repos vient après le dernier du bloc.
+    // Superset: move on to the other exercise without rest; rest comes after the last one in the block.
     const block=list.map((x,i)=>({x,i})).filter(o=>o.x.sets[0].values.superset===ss);
     const pos=block.findIndex(o=>o.i===idx);
     const nextIn=block.slice(pos+1).find(o=>o.x.sets.some(r=>r.values.statut!==DONE));
@@ -1270,12 +1270,12 @@ async function done(){
   const todo=g.sets.find(r=>r.values.statut!==DONE);
   if(todo){
     pick(todo);
-    // La charge réellement choisie vaut pour la série suivante prévue à la même charge.
+    // The load actually chosen applies to the next planned set at the same load.
     if(!todo.values.echauffement&&todo.values.charge_prevue===saved.values.charge_prevue&&saved.values.charge!=null) draft.charge=saved.values.charge;
     if(ADV[todo.id]&&!ADV[todo.id].stop) draft.charge=ADV[todo.id].to;
   }
   else if(idx<groups().length-1){idx++;cur=null}
-  // Pas de repos après l'échauffement : on enchaîne la série 1.
+  // No rest after warm-up: go straight to set 1.
   if(!saved.values.echauffement&&groups().some(x=>x.sets.some(r=>r.values.statut!==DONE))) timer(rest);
 }
 
@@ -1297,7 +1297,7 @@ async function variant(name){
   const g=groups()[idx], h=await history(name), b=info(name);
   for(const row of g.sets.filter(r=>r.values.statut!==DONE)){
     const note=[row.values.remarque,`Machine prise : à la place de ${g.name}`].filter(Boolean).join(' · ');
-    // La charge ne se transpose pas d'un appareil à l'autre : reprise de la dernière fois, sinon vide.
+    // Load does not carry over from one machine to another: resume from the last time, otherwise empty.
     const drop=['charge_prevue','repos_s'];if(h[0]?.charge==null)drop.push('charge');
     const changes={exercice:name,remarque:note};
     if(h[0]?.charge!=null&&!row.values.echauffement) changes.charge=h[0].charge;
@@ -1318,25 +1318,25 @@ const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
 const monday=s=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()-(d.getDay()+6)%7);return iso(d)};
 const short=s=>new Date(s+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
 const nice=n=>Math.round(n*10)/10;
-// <charge-activite>
-// Le carnet mêle séries (série, charge, répétitions) et activités importées (une ligne par activité, avec sa charge cardiaque ou ressentie).
+// <activity-load>
+// The logbook mixes sets (`série`, `charge`, `répétitions`) and imported activities (one row per activity, with its heart or perceived load).
 const isSet=v=>v.serie!=null||v.reps!=null||v.charge!=null;
 const loadOf=v=>v.charge_trimp!=null?{n:v.charge_trimp,k:'trimp'}:v.charge_srpe!=null?{n:v.charge_srpe,k:'srpe'}:null;
-// Charge sur 7 jours glissants (aujourd'hui compris) : somme des charges des activités faites ; null s'il n'y en a aucune.
+// Load over 7 rolling days (today included): sum of loads of done activities; null if none.
 const weekLoad=(vals,from,to)=>{
   const mine=vals.filter(v=>v.statut==='fait'&&v.date>from&&v.date<=to).map(v=>({v,l:loadOf(v)})).filter(x=>x.l);
   if(!mine.length) return null;
   const kind=mine.every(x=>x.l.k==='trimp')?'trimp':mine.every(x=>x.l.k==='srpe')?'srpe':'mixte';
   return {total:mine.reduce((t,x)=>t+x.l.n,0),count:mine.length,kind,last:mine.map(x=>x.v.date).sort().pop()};
 };
-// </charge-activite>
+// </activity-load>
 const doneRows=()=>log.map(r=>r.values).filter(v=>v.statut===DONE&&!v.echauffement);
 const doneSets=()=>doneRows().filter(isSet);
 const volume=l=>l.reduce((t,v)=>t+(v.charge||0)*(v.reps||0),0);
 const mean=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:null;
 
-// Un graphique en SVG : barres ou courbe, les valeurs aux extrémités suffisent.
-// Moins de 2 points : pas de graphique (un point seul ne dit rien), le texte fourni à la place.
+// An SVG chart: bars or curve, values at the ends are enough.
+// Fewer than 2 points: no chart (a single point says nothing), the supplied text instead.
 function chart(points,label,bars,few){
   if(points.length<2) return `<p class="muted">${few||(points.length?'La courbe apparaît dès la 2e semaine.':'Pas encore de séries enregistrées.')}</p>`;
   const W=320,H=110,top=16,base=H-18,max=Math.max(...points.map(p=>p.y),1),min=bars?0:Math.min(...points.map(p=>p.y))*.9;
@@ -1346,7 +1346,7 @@ function chart(points,label,bars,few){
   const end=points.length-1, tag=i=>`<text x="${x(i)}" y="${y(points[i].y)-7}" text-anchor="middle">${num(bars?Math.round(points[i].y):nice(points[i].y))}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${marks}<line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/>${points[end].y?tag(end):''}${points[0].y?tag(0):''}<text x="0" y="${H-4}">${esc(points[0].x)}</text><text x="${W}" y="${H-4}" text-anchor="end">${esc(points[end].x)}</text></svg>`;
 }
-// Charge maximale par séance (courbe) avec le volume de la séance en petites barres grises au pied.
+// Max load per session (curve) with session volume in small gray bars at the bottom.
 function loadChart(pts,label){
   const W=320,H=130,top=18,base=H-18,vh=26,max=Math.max(...pts.map(p=>p.y)),min=Math.min(...pts.map(p=>p.y)),lo=min-(max-min||max||1)*.15,vmax=Math.max(...pts.map(p=>p.v),1);
   const y=v=>base-vh-6-(base-vh-6-top)*((v-lo)/((max-lo)||1)), step=W/pts.length, x=i=>step*(i+.5), bw=Math.min(step*.5,24);
@@ -1367,7 +1367,7 @@ function objectives(recent){
     const n=known(parts)?recent.reduce((t,v)=>t+weight(v.exercice,parts),0):(g.series_semaine||0);
     return `<div class="goal"><div><span>${esc(g.groupe)}</span><span>${num(nice(n))} / ${num(g.objectif_series)} séries</span></div><div class="bar"><i style="width:${Math.min(100,100*n/g.objectif_series)}%"></i></div>${g.pret_le&&g.pret_le>today()?`<p class="muted">Prêt le ${esc(short(g.pret_le))}</p>`:''}</div>`;
   }).join('')||'<p class="muted">Aucun objectif enregistré.</p>';
-  // Séries de musculation sans groupe connu : signalées, pour ne pas les croire perdues.
+  // Strength sets without a known group: reported, so they are not thought lost.
   const orphans=[...new Set(recent.filter(v=>isSet(v)&&v.type!=='Cardio'&&!groupOf(v.exercice)).map(v=>v.exercice))];
   return lines+(orphans.length?`<p class="muted" id="orphans">Non rattaché à un groupe : ${orphans.map(esc).join(', ')}. Ajoutez-le à la banque pour le compter.</p>`:'');
 }
@@ -1375,14 +1375,14 @@ function objectives(recent){
 const hhmm=h=>{if(h==null)return null;const m=Math.round((+h%24)*60);return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 const hrs=h=>num(nice(+h))+' h';
 const INT={leger:'léger',modere:'modéré',severe:'sévère'},RANK={leger:1,modere:2,severe:3};
-// Un symptôme par ligne et par jour : libellé, intensité la plus forte, nombre de saisies.
+// One symptom per line and per day: label, highest intensity, number of entries.
 function symDay(l){
   const m=new Map();
   for(const v of l){const k=v.libelle;const o=m.get(k)||{n:0,i:null};o.n++;if(v.intensite&&(RANK[v.intensite]||0)>=(RANK[o.i]||0))o.i=v.intensite;m.set(k,o)}
   return [...m].sort((a,b)=>b[1].n-a[1].n||(RANK[b[1].i]||0)-(RANK[a[1].i]||0)).map(([k,o])=>esc(k)+(o.i||o.n>1?` (${[o.n>1?'×'+o.n:'',o.i?(o.n>1?'jusqu’à ':'')+esc(INT[o.i]||o.i):''].filter(Boolean).join(', ')})`:'')).join('<br>');
 }
 const cap1=t=>t?t[0].toUpperCase()+t.slice(1):t;
-function signes(){
+function signsTab(){
   const el=$('#signes');if(!el)return;
   const days=health.days||{}, dates=Object.keys(days).sort().reverse();
   const d0=dates.find(d=>days[d].sommeil_total_h!=null||days[d].vfc_ms!=null||days[d].fc_repos!=null);
@@ -1411,7 +1411,7 @@ function signes(){
   const none=!nightCard&&!symCard&&!moodCard;
   el.innerHTML=`<div class="card"><h2>Signes</h2><p class="muted">Ce que la nuit et le journal ont transmis, avec leur date. Aucune interprétation.</p>${none?'<p class="muted">Aucune donnée dans les bases Santé quotidienne, Symptômes et Humeur sur les 7 derniers jours.</p>':''}</div>${nightCard}${symCard}${moodCard}`;
 }
-// Records : meilleure série de chaque exercice (charge la plus lourde, puis le plus de répétitions), en liste.
+// Records: best set of each exercise (heaviest load, then most reps), as a list.
 function recordsCard(){
   const best=new Map();
   for(const v of doneSets()){
@@ -1423,18 +1423,18 @@ function recordsCard(){
   if(!list.length)return '<p class="muted">Aucun record tant que des séries ne sont pas faites.</p>';
   return `<div class="group">${list.map(([n,b])=>`<div class="li"><span>${esc(n)}</span><span class="r">${num(b.charge)} kg × ${num(b.reps)}</span></div>`).join('')}</div>`;
 }
-// Scénarios : charge pour 10 répétitions dans 12 semaines, depuis le max estimé de la dernière séance.
-// Prudent, normal, ambitieux : +0,75 %, +1,25 %, +1,9 % de max estimé par semaine. Choix gardé sur l'appareil.
+// Scenarios: load for 10 reps in 12 weeks, from the last session's estimated max.
+// Cautious, normal, ambitious: +0.75 %, +1.25 %, +1.9 % estimated max per week. Choice kept on the device.
 const SCK='entr-scenario-v1', SCEN=[['Prudent',.0075],['Normal',.0125],['Ambitieux',.019]];
 let scenSt={ex:'',pick:1};try{scenSt={...scenSt,...JSON.parse(LS.getItem(SCK)||'{}')}}catch(e){}
 scenSt.pick=Math.min(2,Math.max(0,+scenSt.pick|0));
-// Max estimé de la dernière séance faite sur un exercice chargé (même règle pour l'onglet Scénarios et pour les charges proposées).
+// Estimated max of the last done session on a loaded exercise (same rule for the Scenarios tab and offered loads).
 function lastMax(name){
   const mine=doneSets().filter(v=>v.exercice===name&&+v.charge>0&&+v.reps>0),lastD=mine.map(v=>v.date).sort().pop();
   return {lastD,max:lastD?Math.max(...mine.filter(v=>v.date===lastD).map(v=>e1(+v.charge,+v.reps,v.rpe??v.rpe_prevu??8))):null};
 }
-// Charge proposée pour la prochaine séance : un pas (une semaine) sur le scénario choisi, pour 10 répétitions à l'effort visé,
-// arrondie au cran de la banque. Sans historique chargé, null (la charge habituelle reste proposée).
+// Load offered for the next session: one step (one week) on the chosen scenario, for 10 reps at target effort,
+// rounded to the bank step. Without loaded history, null (the usual load stays offered).
 function scenNext(name,rpe){
   if(!loadedEx(name))return null;
   const m=lastMax(name);if(m.max==null)return null;
@@ -1486,8 +1486,8 @@ function journal(){
   const days=[...new Set(done.map(v=>v.date))].sort().reverse();
   const names=[...new Set(log.filter(r=>r.values.statut===DONE).map(r=>r.values.exercice))].sort((a,b)=>a.localeCompare(b,'fr'));
   const line=v=>v.charge!=null||v.reps!=null?`${num(v.reps)} × ${num(v.charge??0)} kg`:[v.duree_min!=null?num(v.duree_min)+' min':'',v.distance_km!=null?num(v.distance_km)+' km':''].filter(Boolean).join(' · ')||'fait';
-  const entry=d=>{const of=done.filter(v=>v.date===d).sort((a,b)=>(a.ordre??0)-(b.ordre??0)||(a.serie??0)-(b.serie??0)), seance=of.find(v=>v.seance)?.seance;
-    return `<div class="log"><b>${esc(day(d))}${seance?' · séance '+esc(seance):''}</b>${[...new Set(of.map(v=>v.exercice))].map(n=>`<p>${esc(n)} <span class="muted">${of.filter(v=>v.exercice===n).map(v=>(v.echauffement?'(éch.) ':'')+line(v)).join(', ')}</span></p>`).join('')}</div>`};
+  const entry=d=>{const of=done.filter(v=>v.date===d).sort((a,b)=>(a.ordre??0)-(b.ordre??0)||(a.serie??0)-(b.serie??0)), session=of.find(v=>v.seance)?.seance;
+    return `<div class="log"><b>${esc(day(d))}${session?' · séance '+esc(session):''}</b>${[...new Set(of.map(v=>v.exercice))].map(n=>`<p>${esc(n)} <span class="muted">${of.filter(v=>v.exercice===n).map(v=>(v.echauffement?'(éch.) ':'')+line(v)).join(', ')}</span></p>`).join('')}</div>`};
   $('#journal').innerHTML=`<div class="card"><h2>Journal des séances</h2><div class="row"><select id="jx" aria-label="Filtrer par exercice"><option value="">Tous les exercices</option>${names.map(n=>`<option ${n===filter.ex?'selected':''}>${esc(n)}</option>`).join('')}</select><select id="jd" aria-label="Filtrer par période">${[[30,'30 jours'],[90,'3 mois'],[365,'1 an'],[0,'Tout']].map(([v,t])=>`<option value="${v}" ${v===filter.days?'selected':''}>${t}</option>`).join('')}</select></div>
 ${days.slice(0,shown).map(entry).join('')||'<p class="muted">Aucune séance sur cette période.</p>'}${days.length>shown?'<button class="big" data-act="older">Voir plus</button>':''}</div>`;
 }
@@ -1501,7 +1501,7 @@ function sync(){
   bank=bankRows.map(r=>r.values).filter(v=>v.actif!==false).sort((a,b)=>a.exercice.localeCompare(b.exercice,'fr'));
   programme=planRows.map(r=>r.values).filter(v=>v.actif!==false).sort((a,b)=>(a.ordre??0)-(b.ordre??0));
 }
-// Les champs d'une fiche : colonne, libellé, nombre ou non.
+// Fields of a record: column, label, number or not.
 const FIELDS=[['groupe','Groupe'],['materiel','Matériel'],['increment_kg','Cran de charge (kg)',1],['repos_s','Repos (secondes)',1],['reps_min','Répétitions minimum',1],['reps_max','Répétitions maximum',1],['variantes','Variantes (séparées par /)'],['consigne','Consigne'],['precaution','Précaution']];
 
 const bankFilter={query:'',muscle:'',equipment:''};
@@ -1540,10 +1540,10 @@ ${v.description?`<p style="white-space:pre-line">${esc(v.description)}</p>`:''}
 ${form.row?`<p></p><button class="big" data-act="toggle">${v.actif===false?'Réactiver':'Désactiver'} l'exercice</button>`:''}</div>`;
 }
 function manage(){
-  // Une fiche en cours de saisie n'est jamais redessinée sous les doigts.
+  // A record being edited is never redrawn under the fingers.
   if(form&&$('#manage [data-f]')) return;
   if(showCredits){$('#manage').innerHTML=creditsScreen();return}
-  const seances=pgSeances();
+  const sessions=pgSessions();
   const exercises=(s)=>planRows.filter(r=>r.values.seance===s&&r.values.actif!==false).sort((a,b)=>(a.values.ordre??0)-(b.values.ordre??0));
   const bankBox=B.bank?`<details id="dbank" ${openBank?'open':''}><summary>Banque d'exercices (${bank.length})</summary>${form?sheet():`
 <button class="big" data-act="newcard">Créer un exercice</button>
@@ -1551,7 +1551,7 @@ function manage(){
 ${bankSelect('muscle','Muscle','Tous les muscles',bankOptions(bankRows,muscleTerms))}
 ${bankSelect('equipment','Matériel','Tout le matériel',bankOptions(bankRows,equipmentTerms))}
 <div id="bank-results" style="overflow-wrap:anywhere">${bankResults()}</div>`}</details><p><button data-act="credits-open">Crédits</button></p>`:'';
-  const planBox=B.plan?`<details id="dplan" ${openPlan?'open':''}><summary>Programme</summary>${pgTools()}${seances.map(s=>`<h2>Séance ${esc(s)}</h2>${exercises(s).map((r,i,all)=>`<div class="line"><span>${esc(r.values.exercice)}</span><span class="pg-dose">${pgDose(r.values)}</span><button data-act="up" data-id="${r.id}" aria-label="Monter : ${esc(r.values.exercice)}" ${i?'':'disabled'}>↑</button><button data-act="down" data-id="${r.id}" aria-label="Descendre : ${esc(r.values.exercice)}" ${i<all.length-1?'':'disabled'}>↓</button><button data-act="drop" data-id="${r.id}" aria-label="Retirer : ${esc(r.values.exercice)}">✕</button></div>`).join('')}<select data-plan="${esc(s)}" aria-label="Ajouter à la séance ${esc(s)}"><option value="">+ Ajouter un exercice…</option>${bank.map(b=>`<option>${esc(b.exercice)}</option>`).join('')}</select>`).join('')}</details>`:'';
+  const planBox=B.plan?`<details id="dplan" ${openPlan?'open':''}><summary>Programme</summary>${pgTools()}${sessions.map(s=>`<h2>Séance ${esc(s)}</h2>${exercises(s).map((r,i,all)=>`<div class="line"><span>${esc(r.values.exercice)}</span><span class="pg-dose">${pgDose(r.values)}</span><button data-act="up" data-id="${r.id}" aria-label="Monter : ${esc(r.values.exercice)}" ${i?'':'disabled'}>↑</button><button data-act="down" data-id="${r.id}" aria-label="Descendre : ${esc(r.values.exercice)}" ${i<all.length-1?'':'disabled'}>↓</button><button data-act="drop" data-id="${r.id}" aria-label="Retirer : ${esc(r.values.exercice)}">✕</button></div>`).join('')}<select data-plan="${esc(s)}" aria-label="Ajouter à la séance ${esc(s)}"><option value="">+ Ajouter un exercice…</option>${bank.map(b=>`<option>${esc(b.exercice)}</option>`).join('')}</select>`).join('')}</details>`:'';
   $('#manage').innerHTML=bankBox||planBox?`<div class="card">${bankBox}${planBox}</div>`:'';
 }
 async function rewrite(base,list,row,changes){
@@ -1580,9 +1580,9 @@ async function move(id,way){
   sync();
 }
 async function drop(id){await call('retire',{row:id});planRows=planRows.filter(r=>r.id!==id);sync()}
-async function include(seance,name){
-  const b=info(name), same=planRows.filter(r=>r.values.seance===seance), ordre=Math.max(same.length,...same.map(r=>r.values.ordre??0))+1;
-  const out=await call('add',{base:B.plan.id,values:fit(B.plan,{seance,exercice:name,ordre,series:3,reps_min:b.reps_min,reps_max:b.reps_max,increment_kg:b.increment_kg,actif:true}),origin:['app',uid()]});
+async function include(session,name){
+  const b=info(name), same=planRows.filter(r=>r.values.seance===session), ordre=Math.max(same.length,...same.map(r=>r.values.ordre??0))+1;
+  const out=await call('add',{base:B.plan.id,values:fit(B.plan,{seance:session,exercice:name,ordre,series:3,reps_min:b.reps_min,reps_max:b.reps_max,increment_kg:b.increment_kg,actif:true}),origin:['app',uid()]});
   planRows.push(out[0].row);sync();
 }
 document.addEventListener('toggle',e=>{if(e.target.id==='dbank')openBank=e.target.open;if(e.target.id==='dplan')openPlan=e.target.open},true);
@@ -1665,12 +1665,12 @@ document.addEventListener('click',e=>{
   if(a==='extra') return run(()=>addExtra(+t.dataset.i));
   if(a==='plus'||a==='minus'){
     const k=t.dataset.k, g=groups()[idx];
-    const step=1; // 1 kg ou 1 répétition par appui ; valeur exacte : taper dans la case.
+    const step=1; // 1 kg or 1 rep per press; exact value: type in the box.
     draft[k]=Math.max(0,Math.round(((draft[k]??0)+(a==='plus'?step:-step))*100)/100);
     document.querySelector(`[data-v="${k}"]`).value=num(draft[k]);relabel();return;
   }
-  if(a==='rpe'){draft.rpe=draft.rpe===+t.dataset.n?null:+t.dataset.n;for(const b of document.querySelectorAll('[data-act=rpe]'))b.classList.toggle('on',+b.dataset.n===draft.rpe);const f=$('#feel');if(f)f.innerHTML=draft.rpe!=null&&FEEL[draft.rpe]?'<strong>'+draft.rpe+' =</strong> '+FEEL[draft.rpe]:'';incoh();relabel();return}
-  if(a==='sign'){const k=t.dataset.k;signs.has(k)?signs.delete(k):signs.add(k);t.classList.toggle('on',signs.has(k));incoh();relabel();return}
+  if(a==='rpe'){draft.rpe=draft.rpe===+t.dataset.n?null:+t.dataset.n;for(const b of document.querySelectorAll('[data-act=rpe]'))b.classList.toggle('on',+b.dataset.n===draft.rpe);const f=$('#feel');if(f)f.innerHTML=draft.rpe!=null&&FEEL[draft.rpe]?'<strong>'+draft.rpe+' =</strong> '+FEEL[draft.rpe]:'';inconsistent();relabel();return}
+  if(a==='sign'){const k=t.dataset.k;signs.has(k)?signs.delete(k):signs.add(k);t.classList.toggle('on',signs.has(k));inconsistent();relabel();return}
   if(a==='painl'){painLvl=+t.dataset.n;pain=painLvl>0;for(const b of document.querySelectorAll('[data-act=painl]'))b.classList.toggle('on',+b.dataset.n===painLvl);$('#zone').hidden=!painLvl;relabel();return}
   if(busy){
     if(a==='finish') pendingFinishDate=date;
@@ -1700,10 +1700,10 @@ document.addEventListener('input',e=>{
   if(['fg','fm','fq'].includes(e.target.id)) $('#found').innerHTML=found($('#fg').value,$('#fm').value,$('#fq').value);
 });
 
-// <programme-ia>
-// Programme : créer, modifier ou convertir avec une IA, importer et exporter.
-// Format « robustus », version 1. Les colonnes sont lues dans les bases au moment du parcours :
-// aucune liste de colonnes n'est figée ici, sauf de simples aides de rédaction (libellés, exemples).
+// <program>
+// Program: create, edit or convert with an AI, import and export.
+// "robustus" format, version 1. Columns are read from the bases during the walk:
+// no column list is frozen here, except simple writing aids (labels, examples).
 const FMT='robustus', FMT_VER=1, PGK='entr-prog-remplacement-v1', FENCE='```';
 const PG={f:{},mat:[],skip:false,mode:'',errs:[],more:0,man:[],res:null,R:null,paste:'',fileMsg:'',fileIsApp:false,back:'p:home',prevPaste:'p:prompt',zeroErr:'',src:'paste',fileText:'',fileName:'',fileFrom:'p:home',noHead:false,draft:[]};
 let pgMem=null;
@@ -1711,11 +1711,11 @@ const pl=(n,one,many)=>n+' '+(n>1?many:one);
 const pgNorm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 const isAct=r=>r.values.actif!==false;
 
-// ---- Colonnes, schéma ----------------------------------------------------------------------
+// ---- Columns, schema ----------------------------------------------------------------------
 const KIND_FALLBACK={seance:'text',ordre:'integer',exercice:'text',series:'integer',reps_min:'integer',reps_max:'integer',rpe_prevu:'number',increment_kg:'number',echauffement:'boolean',actif:'boolean',repos_s:'integer'};
 const HINT_PLAN={seance:'nom de la séance, identique pour tous les exercices de cette séance',ordre:"position de l'exercice dans la séance, à partir de 1",exercice:"nom de l'exercice",series:'nombre de séries de travail',reps_min:'répétitions minimum par série (secondes pour un exercice tenu)',reps_max:'répétitions maximum par série (secondes pour un exercice tenu)',rpe_prevu:'effort visé de 5 à 10 (10 = échec)',increment_kg:'plus petit ajout de charge, en kg',echauffement:"true si une série d'échauffement est prévue",regle_arret:'règle pour arrêter ou alléger',variante_1:"exercice de remplacement",variante_2:'second exercice de remplacement',consigne:"consigne d'exécution",actif:'true par défaut'};
 const HINT_BANK={exercice:"nom de l'exercice",groupe:'groupe musculaire principal',groupe_secondaire:'groupe musculaire secondaire',materiel:'matériel nécessaire',type:"type d'exercice",increment_kg:'plus petit ajout de charge, en kg',repos_s:'repos entre séries, en secondes',reps_min:'répétitions minimum (secondes pour un exercice tenu)',reps_max:'répétitions maximum (secondes pour un exercice tenu)',echauffement:"true si une série d'échauffement est prévue",variantes:'variantes séparées par /',consigne:"consigne d'exécution",precaution:'précaution',actif:'true par défaut'};
-// Libellés français des colonnes : le nom technique reste entre parenthèses pour pouvoir le redonner à l'IA.
+// French labels for columns: the technical name stays in parentheses so it can be given back to the AI.
 const LABEL={seance:'séance',ordre:'ordre',exercice:'exercice',series:'séries',reps_min:'répétitions minimum',reps_max:'répétitions maximum',rpe_prevu:'RPE prévu',increment_kg:'incrément (kg)',echauffement:'échauffement',regle_arret:"règle d'arrêt",variante_1:'variante 1',variante_2:'variante 2',consigne:'consigne',actif:'actif',groupe:'groupe',groupe_secondaire:'groupe secondaire',materiel:'matériel',type:'type',repos_s:'repos (secondes)',variantes:'variantes',precaution:'précaution',source:'source du référentiel',licence:'licence',auteur:'crédit auteur',reference:'référence source',url_source:'lien source',url_licence:'lien de la licence',description:'description',categorie:'catégorie',niveau:'niveau',mecanique:'mécanique',force:'type de force',format:'format',version:'version',programme:'programme',banque:'banque'};
 const pgLab=n=>LABEL[n]&&LABEL[n]!==n?LABEL[n]+' ('+n+')':n;
 const RANGE={series:[1,20],reps_min:[1,600],reps_max:[1,600],rpe_prevu:[5,10],increment_kg:[0,20],ordre:[1,99],repos_s:[0,900]};
@@ -1756,7 +1756,7 @@ function schemaFor(){
 }
 
 // ---- Prompt ------------------------------------------------------------------------------
-// Le texte à copier garde un choix limité, compatible avec le matériel indiqué.
+// The text to copy keeps a limited choice, compatible with the listed equipment.
 function bankForPrompt(rows){
   const active=rows.filter(isAct);
   const gearKey=value=>pgNorm(value).replace(/s$/,'');
@@ -1842,9 +1842,9 @@ function pgExportDoc(){
   return doc;
 }
 
-// ---- Lecture de la réponse ---------------------------------------------------------------
-// Colonnes d'un export CSV de Strong ou de Hevy, d'après des descriptions publiques non officielles :
-// à confirmer sur un vrai fichier. Seul l'en-tête est lu.
+// ---- Reading the response ---------------------------------------------------------------
+// Columns of a Strong or Hevy CSV export, from unofficial public descriptions:
+// to confirm on a real file. Only the header is read.
 function pgCsvApp(s){
   const first=s.split(/\r?\n/,1)[0]||'';
   if(first.includes('{'))return '';
@@ -1852,8 +1852,8 @@ function pgCsvApp(s){
   const has2=(a,b)=>cols.includes(a)&&cols.includes(b);
   return has2('exercise name','set order')?'strong':has2('exercise_title','set_index')?'hevy':cols.length>2?'csv':'';
 }
-// Délimite l'objet JSON qui commence à st (gère les chaînes et les échappements) ; renvoie l'index de la }
-// fermante ou -1 si l'objet est incomplet.
+// Delimit the JSON object starting at st (handles strings and escapes); returns the index of the closing }
+// or -1 if the object is incomplete.
 function pgJsonEnd(body,st){
   let depth=0,str=false,esc2=false;
   for(let i=st;i<body.length;i++){
@@ -1873,8 +1873,8 @@ function pgExtract(text,file){
   }
   const fence=s.match(/```[a-zA-Z0-9_-]*[ \t]*\r?\n?([\s\S]*?)```/);
   const body=fence&&fence[1].includes('{')?fence[1]:s;
-  // Essayer chaque { jusqu'à un objet qui s'analyse et dont format vaut « robustus » (une accolade peut
-  // précéder le JSON, par exemple dans une phrase de l'IA).
+  // Try each { until an object parses and whose format is "robustus" (a brace may
+  // precede the JSON, for example in an AI sentence).
   const starts=[];for(let i=0;(i=body.indexOf('{',i))>=0;i++)starts.push(i);
   let fallback=null;
   for(const st of starts){
@@ -1892,13 +1892,13 @@ function pgExtract(text,file){
   if(firstStart===undefined)return {err:'Aucun bloc JSON trouvé : la réponse doit contenir un objet qui commence par {.',plain:true};
   if(pgJsonEnd(body,firstStart)<0)return {err:file?"Le fichier est incomplet : l’accolade fermante } manque. Exportez-le de nouveau depuis Robustus.":"Le bloc JSON est incomplet : l’accolade fermante } manque. La réponse a peut-être été coupée ; demandez à l’IA de la renvoyer en entier."};
   const raw=body.slice(firstStart,pgJsonEnd(body,firstStart)+1);
-  // Guillemets typographiques : ne les accuser que si les remplacer par des guillemets droits fait passer l'analyse.
+  // Typographic quotes: only report them if replacing them with straight quotes makes parsing pass.
   if(/[“”«»]/.test(raw)){
     const fixed=raw.replace(/[“”«»]/g,'"');
     try{const d=JSON.parse(fixed);if(d&&typeof d==='object'&&d.format===FMT)return {doc:d}}catch(e){}
     return {err:'Des guillemets typographiques (“ ”, « ») ont été trouvés : le JSON exige des guillemets droits ("). '+(file?'Ce fichier a sans doute été modifié à la main.':"Demandez à l’IA de les remplacer.")};
   }
-  // Message indépendant du navigateur : aucun détail brut en anglais, pas de position non garantie.
+  // Browser-independent message: no raw English detail, no non-guaranteed position.
   return {err:(file?"Le JSON de ce fichier n’est pas valide":"Le JSON n’est pas valide")+". Causes fréquentes : virgule en trop avant } ou ], commentaire, texte ajouté dans le bloc. "+(file?'':'Demandez à l’IA de renvoyer le bloc complet, sans texte autour.')};
 }
 
@@ -1910,7 +1910,7 @@ function pgExpect(n,p){
   if(t==='boolean')return 'true ou false attendu';
   return 'un texte attendu'+(typeof ex==='string'?', par exemple «\u00a0'+ex+'\u00a0»':'');
 }
-// Nom naturel des champs numériques, pour des erreurs lisibles sans connaître le JSON.
+// Natural names for numeric fields, for readable errors without knowing the JSON.
 const PG_NUM={series:'le nombre de séries',reps_min:'le nombre minimum de répétitions',reps_max:'le nombre maximum de répétitions',rpe_prevu:'l’effort visé (RPE)',increment_kg:'l’incrément de charge',ordre:'la position de l’exercice',repos_s:'le repos entre séries'};
 const pgNumName=n=>PG_NUM[n]?PG_NUM[n]+' ('+n+')':pgLab(n);
 function pgFields(o,item,place,err,unk){
@@ -1932,7 +1932,7 @@ function pgFields(o,item,place,err,unk){
 }
 function pgCheck(doc,file){
   const E=[],W=[],unk=new Set();
-  const out={errs:E,warn:W,man:[],lines:[],bankNew:[],newKeys:new Set(),hasProg:false,seances:0};
+  const out={errs:E,warn:W,man:[],lines:[],bankNew:[],newKeys:new Set(),hasProg:false,sessions:0};
   const err=(place,msg)=>E.push(place?place+' : '+msg:msg),ROOT='Fichier';
   if(!doc||typeof doc!=='object'||Array.isArray(doc)){err('',(file?'le fichier':'la réponse')+' doit contenir un objet JSON, de la forme { … }');return out}
   if(doc.format===undefined)err(ROOT,pgLab('format')+' manque («\u00a0'+FMT+'\u00a0» attendu)');
@@ -1949,7 +1949,7 @@ function pgCheck(doc,file){
   const hasP=doc.programme!==undefined,hasB=doc.banque!==undefined;
   if(!hasP&&!hasB){err(ROOT,'le fichier ne contient ni «\u00a0programme\u00a0» ni «\u00a0banque\u00a0»');return out}
   const sch=schemaFor(),PI=sch.properties.programme&&sch.properties.programme.items,BI=sch.properties.banque&&sch.properties.banque.items;
-  // Banque
+  // Bank
   const docBank=new Map();
   if(hasB){
     if(!Array.isArray(doc.banque))err('banque','une liste est attendue');
@@ -1964,7 +1964,7 @@ function pgCheck(doc,file){
       });
     }
   }
-  // Programme
+  // Program
   const lines=[];let skipped=0;
   if(hasP){
     if(!Array.isArray(doc.programme)||!doc.programme.length)err('programme','au moins une ligne est attendue (ou retirez cette section)');
@@ -1991,7 +1991,7 @@ function pgCheck(doc,file){
   if(unk.size)W.push('Colonnes inconnues ignorées : '+[...unk].join(', ')+'.');
   if(E.length)return out;
   if(skipped)W.push(skipped>1?skipped+" lignes marquées comme inactives ne sont pas importées.":"1 ligne marquée comme inactive n’est pas importée.");
-  // Assemblage
+  // Assembly
   const have=new Map(bankRows.map(r=>[pgNorm(r.values.exercice),r.values])),news=new Map();
   const mkBank=(e,name)=>{const v={};for(const [n,x] of Object.entries(e))if(has(B.bank,n)&&x!==null&&x!==''&&x!==undefined)v[n]=typeof x==='string'?x.trim():x;v.exercice=name;v.actif=true;return v};
   let aligned=0,renum=false;const inactive=new Set();
@@ -2012,7 +2012,7 @@ function pgCheck(doc,file){
     });
   }
   for(const [k,e] of docBank)if(!have.has(k)&&!news.has(k))news.set(k,mkBank(e,String(e.exercice).trim()));
-  out.hasProg=out.lines.length>0;out.seances=new Set(out.lines.map(v=>pgNorm(v.seance))).size;
+  out.hasProg=out.lines.length>0;out.sessions=new Set(out.lines.map(v=>pgNorm(v.seance))).size;
   out.bankNew=[...news.values()];out.newKeys=new Set(news.keys());
   if(renum)W.push("Les exercices sont numérotés dans l’ordre dans chaque séance.");
   if(aligned)W.push(pl(aligned,'nom','noms')+" d’exercice "+ (aligned>1?'ont':'a')+" été aligné"+(aligned>1?'s':'')+" sur l’orthographe de votre banque.");
@@ -2020,7 +2020,7 @@ function pgCheck(doc,file){
   return out;
 }
 
-// ---- Affichage ---------------------------------------------------------------------------
+// ---- Display ---------------------------------------------------------------------------
 const ICON_R='<svg viewBox="0 0 1024 1024" aria-hidden="true"><path d="M320 272h150c120 0 194 62 194 146 0 66-48 116-127 137L695 756H597L447 566h-44v190h-83z M403 355v128c16 4 32 6 50 6 70 0 118-30 118-70s-48-70-118-70c-18 0-34 2-50 6z" fill="#30d158" fill-rule="evenodd"/></svg>';
 const ICON_AI='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg>';
 const ICON_PEN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
@@ -2036,9 +2036,9 @@ const pgNotes=a=>a.length?`<div class="pg-notes"><ul>${a.map(x=>`<li>${esc(x)}</
 function pgPending(){try{const v=LS.getItem(PGK);if(v)return JSON.parse(v)}catch(e){}return pgMem}
 function pgSave(s){pgMem=s;try{s?LS.setItem(PGK,JSON.stringify(s)):LS.removeItem(PGK)}catch(e){}}
 const pgBanner=()=>pgPending()?`<div class="card err" role="alert">Un remplacement de programme n’est pas terminé. Terminez d’abord le remplacement en cours. <button class="lnk" data-act="pg-resume">Terminer le remplacement</button></div>`:'';
-// Au chargement, si aucun état n’est sauvegardé (cadre isolé, par exemple), on le recalcule depuis
-// les bases : des lignes du plan d’origine « pg-… » encore inactives signifient un remplacement
-// interrompu après l’enregistrement des nouvelles lignes.
+// On load, if no state is saved (isolated frame, for example), it is recomputed from
+// the bases: rows of the original plan "pg-…" still inactive mean a replacement
+// interrupted after saving the new rows.
 function pgRepair(){
   if(!B.plan||!planRows.length||pgPending())return;
   const mine=planRows.filter(r=>Array.isArray(r.origin)&&r.origin.some(o=>typeof o==='string'&&o.startsWith('pg-')));
@@ -2049,8 +2049,8 @@ function pgRepair(){
   pgSave({id:'rep-'+uid(),lines,oldIds,added:mine.map(r=>r.id),before:[],at:clock()});
 }
 const pgStart=()=>{if(B.plan)pgRepair();return B.plan&&!programme.length&&!PG.skip?'p:home':''};
-// Séances du Dossier : celles du programme, plus une séance vide créée par « Composer à la main » (sans écriture tant qu'aucun exercice n'y est ajouté).
-function pgSeances(){
+// Program sessions: those of the program, plus an empty session created by "Composer à la main" (no write until any exercise is added).
+function pgSessions(){
   const names=[...new Set(planRows.filter(isAct).map(r=>r.values.seance))];
   PG.draft=PG.draft.filter(n=>!names.includes(n));
   return [...names,...PG.draft].sort();
@@ -2140,7 +2140,7 @@ function pgPaste(){
 <button class="primary big" data-act="pg-check" style="margin-top:6px">Vérifier le format</button>
 ${pgFileLink('Importer un fichier')}${pgErrs(false)}</div>`;
 }
-// Fichier importé : jamais de zone de collage, jamais le mot « réponse ».
+// Imported file: never a paste area, never the word "réponse".
 function pgFile(){
   const ok=!PG.fileMsg&&!PG.errs.length;
   return `<div class="cal pg">${pgBack('Retour')}<h1>Fichier choisi</h1>${PG.fileName?`<p class="pg-sub">${esc(PG.fileName)}</p>`:''}
@@ -2152,7 +2152,7 @@ const pgDose=v=>{const s=isSec(v.exercice)?' s':'';const r=v.reps_min===v.reps_m
 const PGCMP=['series','reps_min','reps_max','rpe_prevu','increment_kg','echauffement','regle_arret','variante_1','variante_2','consigne'];
 const pgKey=v=>pgNorm(v.seance)+'|'+pgNorm(v.exercice);
 const pgVal=x=>x===undefined||x===null||x===''||x===false?'':typeof x==='string'?x.trim():x;
-// Compare les nouvelles lignes au programme actuel (séance + exercice) : ajoutée, modifiée, retirée ou inchangée.
+// Compare new rows with the current program (session + exercise): added, changed, removed or unchanged.
 function pgDiff(lines){
   const pool=new Map();
   for(const r of planRows.filter(isAct)){const k=pgKey(r.values);if(!pool.has(k))pool.set(k,[]);pool.get(k).push(r.values)}
@@ -2168,12 +2168,12 @@ function pgDiff(lines){
 const pgTag=(c,t)=>`<span class="pg-tag pg-t-${c}">${t}</span>`;
 function pgPreview(){
   const r=PG.res,old=programme.length,nN=r.bankNew.length,tag=B.bank,cmp=r.hasProg&&old>0,D=cmp?pgDiff(r.lines):null;
-  const seances=[...new Set(r.lines.map(v=>v.seance))];
+  const sessions=[...new Set(r.lines.map(v=>v.seance))];
   const repl=old?` ${r.lines.length>1?'Ces '+r.lines.length+' lignes remplacent':'Cette ligne remplace'} ${old>1?'les '+old+' actuelles':'la ligne actuelle'}.`:'';
-  const sum=r.hasProg?`${pl(r.lines.length,'ligne','lignes')} dans ${pl(r.seances,'séance','séances')}.${repl}${nN?` ${pl(nN,'nouvel exercice sera ajouté','nouveaux exercices seront ajoutés')} à votre banque.`:''}`:`${pl(nN,'exercice à ajouter','exercices à ajouter')} à votre banque (la liste de vos exercices). Votre programme n’est pas touché.`;
+  const sum=r.hasProg?`${pl(r.lines.length,'ligne','lignes')} dans ${pl(r.sessions,'séance','séances')}.${repl}${nN?` ${pl(nN,'nouvel exercice sera ajouté','nouveaux exercices seront ajoutés')} à votre banque.`:''}`:`${pl(nN,'exercice à ajouter','exercices à ajouter')} à votre banque (la liste de vos exercices). Votre programme n’est pas touché.`;
   const btn=r.hasProg?(PG.mode==='modify'?'Appliquer mes modifications':(old?'Remplacer mon programme':'Enregistrer le programme')):'Ajouter à la banque';
   const counts=cmp?(D.add||D.mod||D.gone.length?[D.add&&pl(D.add,'ajoutée','ajoutées'),D.mod&&pl(D.mod,'modifiée','modifiées'),D.gone.length&&pl(D.gone.length,'retirée','retirées'),D.same&&pl(D.same,'inchangée','inchangées')].filter(Boolean).join(', ')+'.':'Aucun changement : ce programme est identique à votre programme actuel.'):'';
-  // Champs cachés (consigne, règle d'arrêt, variantes) sur une 2e ligne grise.
+  // Hidden fields (`consigne`, `règle d'arrêt`, `variantes`) on a second gray line.
   const hidden=v=>{
     const parts=[];
     if(v.consigne)parts.push('Consigne\u00a0: '+v.consigne);
@@ -2202,7 +2202,7 @@ function pgPreview(){
 <p class="cal-note">3 × 8–12\u00a0: 3 séries de 8 à 12 répétitions. RPE 7\u00a0: effort de 7 sur 10, environ 3 répétitions en réserve. Les exercices sont numérotés dans l’ordre.</p>
 <p class="cal-note">Robustus a contrôlé le format, pas le contenu : relisez les charges, les répétitions et l’effort avant d’appliquer.</p>
 ${pgNotes(r.warn)}
-${seances.map(s=>{const g=r.lines.map((v,i)=>[v,i]).filter(([v])=>v.seance===s);return `<h2 class="cal-h">${esc(s)} · ${pl(g.length,'exercice','exercices')}</h2><div class="pg-list">${g.map(([v,i])=>rows(v,i)).join('')}</div>`}).join('')}${gone}${newOnly}
+${sessions.map(s=>{const g=r.lines.map((v,i)=>[v,i]).filter(([v])=>v.seance===s);return `<h2 class="cal-h">${esc(s)} · ${pl(g.length,'exercice','exercices')}</h2><div class="pg-list">${g.map(([v,i])=>rows(v,i)).join('')}</div>`}).join('')}${gone}${newOnly}
 ${r.man.length?`<h2 class="cal-h">${manTitle}</h2><div class="pg-notes"><ul>${r.man.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
 <div class="card pg-confirm">${r.hasProg&&old?`<p>Votre programme actuel (${pl(old,'ligne','lignes')}) sera retiré. Scribe en garde une trace dans son historique ; Robustus ne permet pas de le restaurer.</p>`:''}<p>Aucun exercice de votre banque (la liste de vos exercices) n’est supprimé.</p>${r.hasProg?`<p>Les nouvelles lignes sont enregistrées d’abord, l’ancien programme est retiré ensuite. Si une étape échoue, l’application indique ce qui est fait et ce qui reste.</p>`:''}</div>
 <p class="pg-msg" id="pg-net" role="alert">${esc(PG.zeroErr)}</p>
@@ -2258,13 +2258,13 @@ function pgExport(){
 
 // ---- Actions -----------------------------------------------------------------------------
 function pgGo(v){view=v;if(v.startsWith('p:'))setPanel('today');render();scrollTo({top:0});
-  // Focus déplacé sur le titre à chaque écran : le titre est annoncé sans montrer
-  // d’anneau de focus.
+  // Focus moved to the heading on each screen: the heading is announced without showing
+  // a focus ring.
   const h=document.querySelector('.cal.pg h1');if(h){h.tabIndex=-1;try{h.focus({preventScroll:true})}catch(e){h.focus()}}}
 function pgOpen(v){setPanel('today');pgGo(v)}
 const pgSay=(id,t)=>{const el=document.getElementById(id);if(el)el.textContent=t};
-// Copie : execCommand d'abord, car dans la page hébergée (origine isolée) le presse-papiers moderne est souvent refusé
-// et que l'appel doit rester dans le geste de l'utilisateur ; puis presse-papiers ; puis texte sélectionné pour une copie à la main.
+// Copy: execCommand first, because in the hosted page (isolated origin) the modern clipboard is often refused
+// and the call must stay within the user gesture; then clipboard; then selected text for manual copy.
 async function pgCopyFrom(ta){
   const text=ta.value,was=ta.hidden;
   ta.hidden=false;
@@ -2286,7 +2286,7 @@ function pgDownload(){
     const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');
     a.href=url;a.download='robustus-'+today()+'.json';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),4000);
-    /* le message permanent sous le bouton suffit */
+    /* the permanent message under the button is enough */
   }catch(e){pgSay('pg-dlmsg','Le téléchargement est impossible ici : copiez le texte ci-dessous.')}
 }
 function pgCheckText(){
@@ -2306,7 +2306,7 @@ function pgShowErrs(){
   const el=document.getElementById('pg-errs');
   if(el){el.scrollIntoView({block:'center'});el.focus({preventScroll:true})}
 }
-// « Composer à la main » : retire le programme actuel (après confirmation), puis ouvre le Dossier sur une séance vide.
+// "Composer à la main": remove the current program (after confirmation), then open the Folder on an empty session.
 function pgZeroStart(){
   const names=new Set(planRows.map(r=>String(r.values.seance)));
   let i=1;while(names.has(String(i)))i++;
@@ -2341,14 +2341,14 @@ async function pgAddPlan(P,R){
       added.push(out[0].row.id);R.n++;pgPaint();
     }
   }catch(e){
-    // Rien ne devient visible : on retire au mieux les lignes déjà enregistrées.
+    // Nothing becomes visible: remove the saved rows as best as possible.
     let left=0;
     for(const id of added){try{await call('retire',{row:id})}catch(_){left++}}
     R.left=left;throw e;
   }
   return added;
 }
-// Bascule, rejouable : active les nouvelles lignes (retrouvées par séance et exercice), puis retire les anciennes.
+// Replayable switch: activate the new rows (found by session and exercise), then remove the old ones.
 async function pgSwitch(st,R){
   R.stage=3;R.phase=3;R.n=0;R.act=0;R.ret=0;R.lines=st.lines.length;R.oldN=st.oldIds.length;R.total=R.lines+R.oldN;pgPaint();
   await pgReload();
@@ -2473,7 +2473,7 @@ async function pgReadFile(f){
   }
   pgCheckText();
 }
-// </programme-ia>
+// </program>
 load().catch(e=>{app.innerHTML=`<div class="card err" role="alert">${esc(e.message)}</div>`});
 })();
 </script>

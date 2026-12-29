@@ -23,7 +23,7 @@ Message prepared for the app: `version, browser, service, event` (`start`, `stil
 ## Testing
 
 ```sh
-cd scripts/e2e && npm ci && npx playwright install chromium webkit && node reunions.mjs
+cd scripts/e2e && npm ci && npx playwright install chromium webkit && node meetings.mjs
 ```
 
 The pages are **fictional**: the selectors have not been tried on the real Meet, Teams and Zoom pages.

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Connexions : la liste des assistants, leurs fenêtres, l'état « Connecté » et le retrait d'un
-// accès, sur ordinateur et téléphone. Données inventées, instance jetable.
+// Connections: the assistant list, their dialogs, the "Connecté" state and removing
+// an access, on desktop and phone. Invented data, throwaway instance.
 //
-//   node assistants.mjs ../../target/debug/arcula      (SHOTS=dossier garde des captures,
-//   E2E_BROWSER=webkit choisit le moteur, E2E_BROWSER_WS un navigateur déjà lancé,
-//   E2E_PUBLIC_URL=http://127.0.0.1:PORT exerce l'avertissement d'adresse non publique)
+//   node assistants.mjs ../../target/debug/arcula      (SHOTS=folder keeps the screenshots,
+//   E2E_BROWSER=webkit picks the engine, E2E_BROWSER_WS a browser already running,
+//   E2E_PUBLIC_URL=http://127.0.0.1:PORT exercises the non-public address warning)
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +20,7 @@ const binary = resolve(process.argv[2] || "../../target/debug/arcula");
 const port = Number(process.env.E2E_PORT || 18796);
 const url = `http://127.0.0.1:${port}`;
 const address = process.env.E2E_PUBLIC_URL || "https://memoire.example.org";
-// Miroir du contrôle Rust : seules les adresses HTTPS publiques sur le port 443 sont acceptées.
+// Mirror of the Rust check: only public HTTPS addresses on port 443 are accepted.
 function reachableFromOutside(address) {
   if (address.length > 2000 || address.includes("#") || address.includes("\\") || /\s/.test(address)) return false;
   try {
@@ -53,7 +53,7 @@ let browser;
 
 try {
   if (shots) mkdirSync(shots, { recursive: true });
-  const remote = process.env.E2E_BROWSER_WS; // navigateur dans un conteneur, par exemple WebKit
+  const remote = process.env.E2E_BROWSER_WS; // browser in a container, for example WebKit
   browser = remote ? await engine.connect(remote) : await engine.launch({ headless: true });
   const context = await browser.newContext({ locale: "fr-FR", viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
@@ -68,8 +68,8 @@ try {
   await page.waitForLoadState("networkidle");
 
   const views = [
-    ["ordinateur", 1280, 800, "light"], ["ordinateur", 1280, 800, "dark"],
-    ["telephone", 390, 844, "light"], ["telephone", 390, 844, "dark"], ["etroit", 320, 640, "light"],
+    ["desktop", 1280, 800, "light"], ["desktop", 1280, 800, "dark"],
+    ["phone", 390, 844, "light"], ["phone", 390, 844, "dark"], ["narrow", 320, 640, "light"],
   ];
   const tour = async (state) => {
     for (const [device, width, height, colorScheme] of views) {
@@ -78,46 +78,46 @@ try {
       await page.emulateMedia({ colorScheme });
       await page.goto(url + "/connexions");
       const shot = (what) => shots && page.screenshot({ path: join(shots, `${name}-${what}.png`) });
-      await shot("liste");
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `débordement ${name}`);
+      await shot("list");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `overflow ${name}`);
       for (const id of [...ids, "nouvelle-cle"]) {
         const target = id === "nouvelle-cle" ? id : `connecter-${id}`;
         const button = page.locator(`:not(dialog *)[data-open="${target}"]`).first();
         await button.click();
         const dialog = page.locator(`#${target}`);
-        assert.ok(await dialog.isVisible(), `${name} : fenêtre ${id}`);
+        assert.ok(await dialog.isVisible(), `${name}: dialog ${id}`);
         await dialog.locator("details").evaluateAll((all) => all.forEach((d) => (d.open = true)));
         const box = await dialog.boundingBox();
-        assert.ok(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height, `${name} : ${id} dans l'écran`);
-        assert.equal(await dialog.evaluate((d) => d.scrollWidth > d.clientWidth), false, `${name} : ${id} déborde`);
+        assert.ok(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height, `${name}: ${id} on screen`);
+        assert.equal(await dialog.evaluate((d) => d.scrollWidth > d.clientWidth), false, `${name}: ${id} overflows`);
         const small = await dialog.locator("button, a.btn").evaluateAll((all) => all.filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent));
-        assert.deepEqual(small, [], `${name} : ${id}, boutons trop petits`);
+        assert.deepEqual(small, [], `${name}: ${id}, buttons too small`);
         await shot(id);
         await page.keyboard.press("Escape");
-        assert.equal(await dialog.isVisible(), false, `${name} : ${id} se ferme`);
-        assert.ok(await button.evaluate((b) => b === document.activeElement), `${name} : ${id} rend le focus`);
+        assert.equal(await dialog.isVisible(), false, `${name}: ${id} closes`);
+        assert.ok(await button.evaluate((b) => b === document.activeElement), `${name}: ${id} returns focus`);
       }
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(url + "/connexions");
   };
 
-  await tour("vide");
+  await tour("empty");
   for (const [id, name] of [["mistral", "Mistral"], ["gemini", "Gemini"]]) {
-    assert.equal(await page.locator(`[data-assistant="${id}"] svg.logo-ai`).count(), 1, `${id} : logo`);
-    assert.equal(await page.locator(`[data-assistant="${id}"] button`).getAttribute("aria-label"), `Connecter ${name}`, `${id} : bouton Connecter`);
+    assert.equal(await page.locator(`[data-assistant="${id}"] svg.logo-ai`).count(), 1, `${id}: logo`);
+    assert.equal(await page.locator(`[data-assistant="${id}"] button`).getAttribute("aria-label"), `Connecter ${name}`, `${id}: Connect button`);
   }
-  assert.equal(await page.locator('#connecter-mistral a[href="https://docs.mistral.ai/vibe/code/cli/mcp-servers"]').count(), 1, "documentation Vibe CLI");
-  assert.ok((await page.locator("#connecter-mistral").textContent()).includes("vibe mcp add scribe --transport streamable-http --url"), "commande Vibe");
-  assert.ok((await page.locator("#connecter-gemini").textContent()).includes("gemini mcp add --transport http scribe"), "commande Gemini CLI");
-  assert.ok((await page.locator("#connecter-gemini").textContent()).includes("/mcp auth scribe"), "authentification Gemini CLI");
-  assert.equal(await page.locator('#connecter-gemini a[href="https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md"]').count(), 1, "documentation Gemini CLI");
-  assert.ok((await page.locator("#connecter-gemini").textContent()).includes("hypothèse non vérifiée"), "hypothèse du callback Gemini documentée");
-  assert.ok((await page.locator("#connecter-gemini").textContent()).includes("premier branchement réel"), "vérification empirique du callback Gemini documentée");
-  // Avec une adresse non publique, les cartes dont le web appelle depuis internet affichent l'avertissement.
+  assert.equal(await page.locator('#connecter-mistral a[href="https://docs.mistral.ai/vibe/code/cli/mcp-servers"]').count(), 1, "Vibe CLI documentation");
+  assert.ok((await page.locator("#connecter-mistral").textContent()).includes("vibe mcp add scribe --transport streamable-http --url"), "Vibe command");
+  assert.ok((await page.locator("#connecter-gemini").textContent()).includes("gemini mcp add --transport http scribe"), "Gemini CLI command");
+  assert.ok((await page.locator("#connecter-gemini").textContent()).includes("/mcp auth scribe"), "Gemini CLI authentication");
+  assert.equal(await page.locator('#connecter-gemini a[href="https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md"]').count(), 1, "Gemini CLI documentation");
+  assert.ok((await page.locator("#connecter-gemini").textContent()).includes("hypothèse non vérifiée"), "Gemini callback hypothesis documented");
+  assert.ok((await page.locator("#connecter-gemini").textContent()).includes("premier branchement réel"), "empirical check of the Gemini callback documented");
+  // With a non-public address, cards whose web page calls from the internet show the warning.
   if (warnExpected) {
     for (const id of ["mistral", "gemini"]) {
-      assert.ok((await page.locator(`#connecter-${id}`).textContent()).includes("ne peut pas joindre"), `${id} : avertissement adresse non publique`);
+      assert.ok((await page.locator(`#connecter-${id}`).textContent()).includes("ne peut pas joindre"), `${id}: non-public address warning`);
     }
   }
   if (!warnExpected) {
@@ -127,28 +127,28 @@ try {
     assert.equal(link.searchParams.get("connectorUrl"), `${address}/mcp`);
   }
 
-  // La croix et le fond ferment ; « Nouvelle clé » depuis « Autre » remplace la fenêtre.
+  // The cross and the backdrop close; "New key" from "Other" replaces the dialog.
   await page.click('[data-open="connecter-claude"]');
   await page.click("#connecter-claude [data-close]");
-  assert.equal(await page.locator("dialog[open]").count(), 0, "la croix ferme");
+  assert.equal(await page.locator("dialog[open]").count(), 0, "cross closes");
   await page.click('[data-open="connecter-claude"]');
   await page.mouse.click(5, 5);
-  assert.equal(await page.locator("dialog[open]").count(), 0, "le fond ferme");
+  assert.equal(await page.locator("dialog[open]").count(), 0, "backdrop closes");
   await page.click('[data-open="connecter-claude"]');
   const frame = await page.locator("#connecter-claude").boundingBox();
   await page.mouse.click(frame.x + frame.width - 3, frame.y + frame.height / 2);
-  assert.equal(await page.locator("dialog[open]").count(), 1, "le bord de la fenêtre ne ferme pas");
+  assert.equal(await page.locator("dialog[open]").count(), 1, "dialog edge does not close");
   await page.keyboard.press("Escape");
   await page.click('[data-open="connecter-autre"]');
   await page.click('#connecter-autre [data-open="nouvelle-cle"]');
   assert.deepEqual(await page.locator("dialog[open]").evaluateAll((all) => all.map((d) => d.id)), ["nouvelle-cle"]);
   await page.keyboard.press("Escape");
 
-  // Au retour dans l'onglet, la ligne passe d'elle-même à « Connecté ».
+  // On returning to the tab, the row switches to "Connecté" by itself.
   await page.click('[data-open="connecter-claude"]');
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.waitForTimeout(500);
-  assert.ok(await page.locator("#connecter-claude").isVisible(), "rien de nouveau : la fenêtre reste ouverte");
+  assert.ok(await page.locator("#connecter-claude").isVisible(), "nothing new: dialog stays open");
   connect("Claude", "https://claude.ai/api/mcp/auth_callback");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.locator('[data-assistant="claude"] .badge.on').waitFor({ timeout: 5000 });
@@ -158,16 +158,16 @@ try {
   connect("Mistral Vibe", "https://chat.mistral.ai/connectors/oauth/exemple");
   connect("Gemini CLI MCP Client", "http://localhost:47823/oauth/callback");
   await page.goto(url + "/connexions");
-  assert.equal(await page.locator('[data-assistant="mistral"] .badge').innerText(), "Connecté", "Mistral web seul");
-  assert.equal(await page.locator('[data-assistant="gemini"] .badge').innerText(), "Connecté", "Gemini CLI seul");
-  assert.equal(await page.locator('[data-assistant="autre"] .badge').count(), 0, "aucun de ces clients dans Autre");
+  assert.equal(await page.locator('[data-assistant="mistral"] .badge').innerText(), "Connecté", "Mistral web only");
+  assert.equal(await page.locator('[data-assistant="gemini"] .badge').innerText(), "Connecté", "Gemini CLI only");
+  assert.equal(await page.locator('[data-assistant="autre"] .badge').count(), 0, "none of these clients in Other");
   connect("Gemini", "https://gemini.google.com/apps/oauth/exemple");
   await page.goto(url + "/connexions");
-  assert.equal(await page.locator('[data-assistant="gemini"] .badge').innerText(), "2 connexions", "Gemini web ajouté à Gemini CLI");
-  assert.equal(await page.locator('[data-assistant="autre"] .badge').count(), 0, "Gemini web reconnu sur la carte");
+  assert.equal(await page.locator('[data-assistant="gemini"] .badge').innerText(), "2 connexions", "Gemini web added to Gemini CLI");
+  assert.equal(await page.locator('[data-assistant="autre"] .badge').count(), 0, "Gemini web recognised on the card");
   connect("Carnet de terrain", "http://127.0.0.1:4100/callback");
   connect("Un outil au nom vraiment très long pour vérifier le retour à la ligne", "http://127.0.0.1:4200/callback", "read write deposit");
-  await tour("branche");
+  await tour("connected");
   assert.equal(await page.locator('[data-assistant="chatgpt"] .badge').innerText(), "2 connexions");
   assert.equal(await page.locator('[data-assistant="autre"] .badge').innerText(), "2 connectées");
   assert.equal(await page.locator('[data-assistant="mistral"] .badge').innerText(), "Connecté");
@@ -178,10 +178,10 @@ try {
   await page.click('#connecter-claude form[action="/account/oauth/revoke"] button');
   await page.waitForLoadState("networkidle");
   assert.ok((await page.locator('[role="status"]').innerText()).includes("Accès retiré"));
-  assert.equal(await page.locator('[data-assistant="claude"] .badge').count(), 0, "Claude n'est plus connecté");
-  if (shots) await page.screenshot({ path: join(shots, "retire.png") });
-  assert.deepEqual(errors, [], "erreurs du navigateur");
-  console.log("assistants : liste, fenêtres, connexion et retrait OK");
+  assert.equal(await page.locator('[data-assistant="claude"] .badge').count(), 0, "Claude is no longer connected");
+  if (shots) await page.screenshot({ path: join(shots, "removed.png") });
+  assert.deepEqual(errors, [], "browser errors");
+  console.log("assistants: list, dialogs, connection and removal OK");
 } finally {
   await browser?.close();
   server.kill();

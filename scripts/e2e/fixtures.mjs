@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Données entièrement inventées, de la même forme que de vrais tableaux de bord.
+// Fully invented data, with the same shape as real dashboards.
 
 const col = (name, kind = "text", required = false) => ({ name, kind, required });
 const dates = ["2026-01-05", "2026-01-12", "2026-01-19"];

@@ -66,16 +66,16 @@ def labels(names, translations):
 def wger_entries(snapshot, report):
     records = snapshot.get("results") if isinstance(snapshot, dict) else snapshot
     if not isinstance(records, list) or not records:
-        raise ValueError("Instantané wger vide ou invalide")
+        raise ValueError("wger snapshot is empty or invalid")
     if isinstance(snapshot, dict) and (snapshot.get("next") or snapshot.get("count", len(records)) != len(records)):
-        raise ValueError("Instantané wger incomplet : réunissez toutes les pages avant l’import")
+        raise ValueError("wger snapshot is incomplete: collect all pages before the import")
     for record in records:
         base_license = record.get("license")
         if isinstance(base_license, dict):
             base_license = base_license.get("id")
         author = (record.get("license_author") or "").strip()
         if base_license not in LICENSES or not author:
-            report["wger_sans_credit_base"] += 1
+            report["wger_without_base_credit"] += 1
             continue
         translations = [
             t for t in record.get("translations", [])
@@ -86,10 +86,10 @@ def wger_entries(snapshot, report):
         if translation is None:
             translation = next((t for t in translations if t.get("language") == 2), None)
         if translation is None:
-            report["wger_sans_texte_credite"] += 1
+            report["wger_without_credited_text"] += 1
             continue
         if translation["language"] == 2:
-            report["wger_texte_anglais"] += 1
+            report["wger_english_text"] += 1
         licence, licence_url = LICENSES[translation["license"]]
         base_name, base_url = LICENSES[base_license]
         translation_author = translation["license_author"].strip()
@@ -117,7 +117,7 @@ def wger_entries(snapshot, report):
 
 def free_entries(records):
     if not isinstance(records, list) or not records:
-        raise ValueError("Instantané free-exercise-db vide ou invalide")
+        raise ValueError("free-exercise-db snapshot is empty or invalid")
     for record in records:
         name = record["name"].strip()
         number = record["id"]
@@ -143,7 +143,7 @@ def prepare(legacy, wger, free):
     for row, names, variation in wger_entries(wger, report):
         key = name_key(row["exercice"])
         if key in used_names:
-            report["doublons_wger"] += 1
+            report["wger_duplicates"] += 1
             continue
         used_names.add(key)
         candidates.append((row, names))
@@ -157,14 +157,14 @@ def prepare(legacy, wger, free):
     for row, names, _ in free_entries(free):
         key = name_key(row["exercice"])
         if not key or key in used_names or key in wger_aliases:
-            report["doublons_free"] += 1
+            report["free_duplicates"] += 1
             continue
         used_names.add(key)
         candidates.append((row, names))
         report["free_exercise_db"] += 1
 
     existing = [dict(row["values"]) for row in legacy["rows"]]
-    report["lignes_existantes"] = len(existing)
+    report["existing_rows"] = len(existing)
     existing_keys = Counter(name_key(v["exercice"]) for v in existing)
     by_name = defaultdict(list)
     for row, names in candidates:
@@ -175,23 +175,23 @@ def prepare(legacy, wger, free):
         key = name_key(entry["exercice"])
         matches = by_name[key]
         if len(matches) != 1 or existing_keys[key] != 1 or entry.get("source"):
-            report["a_relire"] += 1
+            report["needs_review"] += 1
             continue
         chosen = matches[0]
         if chosen["reference"] in consumed:
-            report["a_relire"] += 1
+            report["needs_review"] += 1
             continue
         consumed.add(chosen["reference"])
         for column, value in chosen.items():
             if column not in ("exercice", "description", "actif") and value and not entry.get(column):
                 entry[column] = value
-        report["rapprochements"] += 1
+        report["matches"] += 1
     additions = [
         {k: v for k, v in row.items() if v is not None and v != ""}
         for row, _ in candidates
         if row["reference"] not in consumed and name_key(row["exercice"]) not in existing_keys
     ]
-    report["ajouts"] = len(additions)
+    report["added"] = len(additions)
     columns = {column["name"]: column for column in legacy["columns"]}
     for name, kind in {**REQUIRED_LEGACY_COLUMNS, **dict.fromkeys(TEXT_COLUMNS, "text")}.items():
         columns.setdefault(name, {"name": name, "kind": kind, "required": name == "exercice"})
@@ -199,17 +199,17 @@ def prepare(legacy, wger, free):
     for row in [*existing, *additions]:
         missing = [name for name in sorted(required) if row.get(name) in (None, "")]
         if missing:
-            raise ValueError(f"Colonnes obligatoires à renseigner avant le chargement : {', '.join(missing)}")
+            raise ValueError(f"Required columns to fill before loading: {', '.join(missing)}")
     rows = []
     for index, (old, values) in enumerate(zip(legacy["rows"], existing)):
         identity = old.get("id") or hashlib.sha256(
             json.dumps([index, old["values"]], sort_keys=True).encode()
         ).hexdigest()
-        row = {"values": values, "origin": ["migration-banque", identity]}
+        row = {"values": values, "origin": ["bank-migration", identity]}
         if "created_at" in old:
             row["at"] = old["created_at"]
         rows.append(row)
-    rows.extend({"values": row, "origin": ["catalogue-exercices", row["reference"]]} for row in additions)
+    rows.extend({"values": row, "origin": ["exercise-catalog", row["reference"]]} for row in additions)
     return {"name": BANK_NAME, "columns": list(columns.values()), "rows": rows, "report": report}
 
 
@@ -222,7 +222,7 @@ def load_bank(prepared, endpoint, key, space):
     """Create or resume the staged bank. Stable origins make batch retries safe."""
     target = urlsplit(endpoint)
     if target.scheme != "https" and not (target.scheme == "http" and target.hostname in {"localhost", "127.0.0.1", "::1"}):
-        raise ValueError("Utilisez HTTPS ou une instance locale pour le chargement")
+        raise ValueError("Use HTTPS or a local instance for loading")
     opener = build_opener(NoRedirect())
     def call(name, arguments):
         payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -245,7 +245,7 @@ def load_bank(prepared, endpoint, key, space):
     else:
         base = call("base_list", {"base": base["id"], "full": True})[0]
         if base["columns"] != prepared["columns"]:
-            raise ValueError("Une banque de ce nom existe avec d’autres colonnes ; choisissez un nom de reprise distinct")
+            raise ValueError("A bank with this name exists with different columns; choose a distinct resume name")
     for start in range(0, len(prepared["rows"]), 200):
         batch = prepared["rows"][start:start + 200]
         call("base_add", {"base": base["id"], "rows": batch})
@@ -254,33 +254,33 @@ def load_bank(prepared, endpoint, key, space):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ancien", type=Path, required=True, help="Export JSON typé avec columns et rows")
-    parser.add_argument("--nom", choices=[BANK_NAME, BANK_NAME + " (avec crédits)"], default=BANK_NAME)
-    parser.add_argument("--charger", metavar="URL_MCP", help="Charger la banque préparée dans l’instance indiquée")
-    parser.add_argument("--espace")
-    parser.add_argument("--cle-fichier", type=Path, help="Fichier de la clé MCP pour --charger")
-    parser.add_argument("--wger", type=Path, required=True, help="Instantané complet de exerciseinfo")
-    parser.add_argument("--free-exercise-db", type=Path, required=True, help="Instantané JSON des exercices")
-    parser.add_argument("--sortie", type=Path, required=True)
+    parser.add_argument("--legacy", type=Path, required=True, help="Typed JSON export with columns and rows")
+    parser.add_argument("--name", choices=[BANK_NAME, BANK_NAME + " (avec crédits)"], default=BANK_NAME)
+    parser.add_argument("--load", metavar="URL_MCP", help="Load the prepared bank into the given instance")
+    parser.add_argument("--space")
+    parser.add_argument("--key-file", type=Path, help="MCP key file for --load")
+    parser.add_argument("--wger", type=Path, required=True, help="Full exerciseinfo snapshot")
+    parser.add_argument("--free-exercise-db", type=Path, required=True, help="Exercise JSON snapshot")
+    parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if args.charger and not (args.espace and args.cle_fichier):
-        parser.error("--charger requiert --espace et --cle-fichier")
+    if args.load and not (args.space and args.key_file):
+        parser.error("--load requires --space and --key-file")
 
     def read(path):
         return json.loads(path.read_text(encoding="utf-8"))
 
-    result = prepare(read(args.ancien), read(args.wger), read(args.free_exercise_db))
-    result["name"] = args.nom
+    result = prepare(read(args.legacy), read(args.wger), read(args.free_exercise_db))
+    result["name"] = args.name
     serialized = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     try:
-        with args.sortie.open("x", encoding="utf-8") as output:
+        with args.output.open("x", encoding="utf-8") as output:
             output.write(serialized)
     except FileExistsError:
-        if args.sortie.read_text(encoding="utf-8") != serialized:
+        if args.output.read_text(encoding="utf-8") != serialized:
             raise
-    if args.charger:
-        key = args.cle_fichier.read_text(encoding="utf-8").strip()
-        print(load_bank(result, args.charger, key, args.espace))
+    if args.load:
+        key = args.key_file.read_text(encoding="utf-8").strip()
+        print(load_bank(result, args.load, key, args.space))
     print(json.dumps(result["report"], ensure_ascii=False, sort_keys=True))
 
 

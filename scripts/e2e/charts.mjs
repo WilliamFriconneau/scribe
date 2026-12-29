@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Lisibilité des graphiques du tableau « Entraînement — Progrès » en thème sombre, sur une
-// instance jetable et des données inventées : contraste des textes (4,5:1) et des barres (3:1), barres côte à côte,
-// libellés d'axe horizontaux, semaines sans séance marquées, aucun « (priorité) » affiché.
+// Readability of the charts on the "Entraînement — Progrès" dashboard in dark theme, on a
+// throwaway instance with invented data: text contrast (4.5:1) and bar contrast (3:1), side-by-side bars,
+// horizontal axis labels, weeks without a session marked, no "(priorité)" shown.
 //
-//   node graphiques.mjs ../../target/debug/arcula
+//   node charts.mjs ../../target/debug/arcula
 //
-// SHOTS=dossier garde une capture de chaque graphique à 1280 et à 390 px.
+// SHOTS=folder keeps one screenshot of each chart at 1280 and 390 px.
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,18 +47,18 @@ const col = (name, kind, required = false) => ({ name, kind, required });
 
 async function seed() {
   await tool("space_create", { name: "sport" });
-  const carnet = await tool("base_create", { space: "sport", name: "Carnet", columns: [col("date", "date", true), col("exercice", "text"), col("charge", "number"), col("reps", "integer"), col("statut", "text")] });
-  const suivi = await tool("base_create", { space: "sport", name: "Suivi groupes", columns: [col("date", "date", true), col("groupe", "text", true), col("series_semaine", "integer"), col("objectif_series", "integer")] });
+  const logbook = await tool("base_create", { space: "sport", name: "Carnet", columns: [col("date", "date", true), col("exercice", "text"), col("charge", "number"), col("reps", "integer"), col("statut", "text")] });
+  const tracking = await tool("base_create", { space: "sport", name: "Suivi groupes", columns: [col("date", "date", true), col("groupe", "text", true), col("series_semaine", "integer"), col("objectif_series", "integer")] });
   const rows = [];
-  // Des séances, avec un trou de plusieurs semaines au milieu.
+  // Sessions, with a gap of several weeks in the middle.
   for (const ago of [100, 93, 86, 79, 72, 65, 58, 15, 8, 2]) {
     rows.push({ values: { date: day(ago), exercice: "Leg extension", charge: 50 + (100 - ago) / 4, reps: 8, statut: "fait" } });
     rows.push({ values: { date: day(ago), exercice: "Leg extension", charge: 45, reps: 10, statut: "fait" } });
   }
-  await tool("base_add", { base: carnet.id, rows });
+  await tool("base_add", { base: logbook.id, rows });
   const groups = [["Biceps (priorité)", 12, 9], ["Dos", 9, 6], ["Ischios / fessiers", 9, 6], ["Pectoraux", 9, 6], ["Quadriceps (priorité)", 13, 10], ["Triceps (priorité)", 0, 6]];
-  await tool("base_add", { base: suivi.id, rows: groups.map(([groupe, faites, objectif]) => ({ values: { date: day(0), groupe, series_semaine: faites, objectif_series: objectif } })) });
-  const cards = manifest.cards.map((card) => ({ ...card, base: card.base.startsWith("2522b04f") ? suivi.id : carnet.id }));
+  await tool("base_add", { base: tracking.id, rows: groups.map(([group, done, target]) => ({ values: { date: day(0), groupe: group, series_semaine: done, objectif_series: target } })) });
+  const cards = manifest.cards.map((card) => ({ ...card, base: card.base.startsWith("2522b04f") ? tracking.id : logbook.id }));
   const stored = await tool("file_put", { space: "sport", name: "progres.dashboard.json", mime: "application/json", base64: Buffer.from(JSON.stringify({ ...manifest, cards })).toString("base64") });
   return stored.id;
 }
@@ -82,32 +82,32 @@ async function inspectCharts(page, where) {
       };
     });
   });
-  check(report.length === 3, `${where} : 3 graphiques attendus, ${report.length}`);
+  check(report.length === 3, `${where}: 3 charts expected, ${report.length}`);
   for (const card of report) {
     const bg = channel(card.background);
     for (const t of card.texts) {
       if (!t.text.trim()) continue;
       const ratio = contrast(channel(t.fill), bg);
-      check(ratio >= 4.5, `${where} : « ${t.text} » (${card.title.slice(0, 30)}) contraste ${ratio.toFixed(2)}:1 < 4,5`);
-      if (t.label) check(!/rotate\(-?\d*[1-9]/.test(t.transform) || /rotate\(0\)/.test(t.transform), `${where} : libellé d'axe « ${t.text} » incliné`);
+      check(ratio >= 4.5, `${where}: "${t.text}" (${card.title.slice(0, 30)}) contrast ${ratio.toFixed(2)}:1 < 4.5`);
+      if (t.label) check(!/rotate\(-?\d*[1-9]/.test(t.transform) || /rotate\(0\)/.test(t.transform), `${where}: axis label "${t.text}" tilted`);
     }
-    // Barres : 3:1 au moins contre le fond de la carte (opacité mélangée au fond).
+    // Bars: at least 3:1 against the card background (opacity blended into the background).
     for (const r of card.rects) {
       if (!/rgb/.test(r.fill) || r.w < 1 || r.h < 1 || r.opacity === 0) continue;
       const mixed = channel(r.fill).map((v, i) => v * r.opacity + bg[i] * (1 - r.opacity));
       const ratio = contrast(mixed, bg);
-      check(ratio >= 3, `${where} : barre (${card.title.slice(0, 30)}) contraste ${ratio.toFixed(2)}:1 < 3`);
+      check(ratio >= 3, `${where}: bar (${card.title.slice(0, 30)}) contrast ${ratio.toFixed(2)}:1 < 3`);
     }
-    check(!card.texts.some((t) => /priorit/i.test(t.text)), `${where} : « (priorité) » affiché`);
+    check(!card.texts.some((t) => /priorit/i.test(t.text)), `${where}: "(priorité)" displayed`);
   }
   const weekly = report[1];
   const empty = weekly.texts.filter((t) => t.text.replace(/\s+/g, "") === "aucuneséance");
-  check(empty.length >= 2, `${where} : séries de semaines sans séance non marquées (${empty.length})`);
-  check(empty.every((t) => !/rotate\(\s*-?\d*[1-9]/.test(t.transform)), `${where} : « aucune séance » n'est pas horizontal`);
+  check(empty.length >= 2, `${where}: weekly rows without a session not marked (${empty.length})`);
+  check(empty.every((t) => !/rotate\(\s*-?\d*[1-9]/.test(t.transform)), `${where}: "aucune séance" is not horizontal`);
   const goals = report[2];
-  check(goals.texts.some((t) => t.text === "Triceps"), `${where} : groupe « Triceps » attendu sans suffixe`);
-  check(goals.texts.some((t) => t.text === "0"), `${where} : le 0 de « séries faites » n'est pas affiché`);
-  check(goals.texts.some((t) => t.text === "Séries faites") && goals.texts.some((t) => t.text === "Objectif"), `${where} : légende absente`);
+  check(goals.texts.some((t) => t.text === "Triceps"), `${where}: "Triceps" group expected without suffix`);
+  check(goals.texts.some((t) => t.text === "0"), `${where}: the 0 in "séries faites" is not displayed`);
+  check(goals.texts.some((t) => t.text === "Séries faites") && goals.texts.some((t) => t.text === "Objectif"), `${where}: legend missing`);
   return report;
 }
 
@@ -128,11 +128,11 @@ try {
   for (const [device, viewport] of [["1280", { width: 1280, height: 900 }], ["390", { width: 390, height: 844 }]]) {
     await page.setViewportSize(viewport);
     await page.goto(`${url}/app/dashboard/sport/${id}`);
-    await inspectCharts(page, `graphiques (${device})`);
-    check((await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0, `graphiques (${device}) : la page déborde`);
+    await inspectCharts(page, `charts (${device})`);
+    check((await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0, `charts (${device}): page overflows`);
     if (shots) {
       const cards = page.locator('.dcard[data-type="vega"]');
-      for (let i = 0; i < (await cards.count()); i++) await cards.nth(i).screenshot({ path: join(shots, `graphiques-${device}-${i + 1}.png`) });
+      for (let i = 0; i < (await cards.count()); i++) await cards.nth(i).screenshot({ path: join(shots, `charts-${device}-${i + 1}.png`) });
     }
   }
   await browser.close();
@@ -141,4 +141,4 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
-console.log("ok : graphiques lisibles (contraste, barres côte à côte, semaines vides, sans suffixe)");
+console.log("ok: readable charts (contrast, side-by-side bars, empty weeks, no suffix)");

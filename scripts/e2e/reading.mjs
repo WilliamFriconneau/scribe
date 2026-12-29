@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Bout en bout de la lecture : texte d'une note en Markdown (sans HTML ni lien de script
-// interprétés), recherche sans doublon et extraits sans syntaxe, espace compact sur téléphone
-// (onglets et début de la liste au-dessus de la barre du bas), fil d'Ariane sur une ligne.
-// Ordinateur et téléphone, données inventées.
+// End to end for reading: note text in Markdown (no HTML or script link
+// interpreted), search without duplicates and excerpts without syntax, compact space on phone
+// (tabs and list start above the bottom bar), breadcrumb on one line.
+// Desktop and phone, invented data.
 //
-//   node lecture.mjs ../../target/debug/arcula      (SHOTS=dossier garde des captures)
+//   node reading.mjs ../../target/debug/arcula      (SHOTS=folder keeps the screenshots)
 import { spawn, execFileSync } from "node:child_process";
 import { rmSync, mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +18,7 @@ const binary = resolve(process.argv[2] || "../../target/debug/arcula");
 const port = Number(process.env.E2E_PORT || 18798);
 const url = `http://127.0.0.1:${port}`;
 const shots = process.env.SHOTS;
-const dir = mkdtempSync(join(tmpdir(), "arcula-lecture-"));
+const dir = mkdtempSync(join(tmpdir(), "arcula-reading-"));
 const env = { ...process.env, ARCULA_DB: join(dir, "arcula.db"), ARCULA_DATA_DIR: dir };
 const cli = (...args) => execFileSync(binary, args, { env, encoding: "utf8" });
 cli("init");
@@ -67,7 +67,7 @@ const RICH = [
 const LONG_PARENT = "Projets d'exemple au long cours";
 const LONG_CHILD = "Outillage d'exemple (coffre, intégration continue, poste de développement, sauvegardes)";
 
-// Mesures au DOM, communes aux trois écrans.
+// DOM measurements, shared by the three screens.
 const measure = () => {
   const cs = (el) => getComputedStyle(el);
   const box = (el) => el && el.getBoundingClientRect();
@@ -81,9 +81,9 @@ const measure = () => {
     const links = [...trail.querySelectorAll("a")];
     const last = links[links.length - 1];
     const tops = new Set(links.map((a) => Math.round(box(a).top)));
-    // Une ligne = tous les niveaux sur la même rangée. Le padding vertical des
-    // liens (leur cible tactile) épaissit le fil sans le replier : la rangée
-    // se compte sur les hauts des liens, pas sur la hauteur du fil.
+    // One line = all levels on the same row. The vertical padding of the
+    // links (their touch target) thickens the trail without wrapping it: the row
+    // is counted on the tops of the links, not on the height of the trail.
     const lineHeight = parseFloat(cs(trail).lineHeight);
     const rows = new Set(links.map((a) => Math.round(box(a).top / lineHeight)));
     out.trail = {
@@ -148,7 +148,7 @@ const measure = () => {
 };
 
 const noOverflow = (m, where) =>
-  assert.ok(m.pageScrollWidth <= m.pageClientWidth, `${where} : pas de défilement horizontal (${m.pageScrollWidth} > ${m.pageClientWidth})`);
+  assert.ok(m.pageScrollWidth <= m.pageClientWidth, `${where}: no horizontal scrolling (${m.pageScrollWidth} > ${m.pageClientWidth})`);
 
 try {
   if (shots) mkdirSync(shots, { recursive: true });
@@ -171,7 +171,7 @@ try {
   await tool("space_create", { name: "projets", label: LONG_PARENT });
   await tool("space_create", { name: "outillage", label: LONG_CHILD, parent: "projets" });
   await tool("space_create", { name: "outillage-annexe", label: "Annexe d'exemple pour le poste de développement", parent: "outillage" });
-  // Une todo remplacée par une nouvelle note : seule la nouvelle est active.
+  // A todo replaced by a new note: only the new one is active.
   const old = await tool("memory_write", { space: "outillage-annexe", title: "Todo", body: RICH, tags: ["todo"], pinned: true });
   const todo = await tool("memory_write", { space: "outillage-annexe", title: "Todo", body: RICH, tags: ["todo"], pinned: true, replaces: old.note.id });
   for (let i = 1; i <= 3; i++) {
@@ -225,63 +225,63 @@ try {
   }
   assert.equal(skipCases, 24);
   assert.deepEqual(skipFailures, [], JSON.stringify(skipFailures));
-  console.log(`ok : lien d’évitement visible et focus sur le contenu (${skipCases}/24)`);
+  console.log(`ok: skip link visible and focus on content (${skipCases}/24)`);
 
   const report = {};
-  for (const [label, context] of [["ordinateur", desktop], ["téléphone", await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await desktop.storageState() })]]) {
-    const p = label === "ordinateur" ? page : await context.newPage();
-    const phone = label === "téléphone";
+  for (const [label, context] of [["desktop", desktop], ["phone", await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await desktop.storageState() })]]) {
+    const p = label === "desktop" ? page : await context.newPage();
+    const phone = label === "phone";
 
-    // 1 et 4. Lecture d'une note : Markdown rendu, rien d'interprété, fil d'Ariane sur une ligne.
+    // 1 and 4. Reading a note: rendered Markdown, nothing interpreted, breadcrumb on one line.
     await p.goto(url + notePath);
     let m = await p.evaluate(measure);
     noOverflow(m, `${label} note`);
-    // « # Todo » répète le titre : il n'est pas affiché, « ## Étapes » reste.
-    assert.ok(m.markdown.headings >= 1 && m.markdown.lists >= 2 && m.markdown.strong >= 1, `${label} : Markdown rendu ${JSON.stringify(m.markdown)}`);
-    assert.deepEqual(m.markdown.links.filter((h) => !/^https:\/\//.test(h)), [], `${label} : liens sûrs seulement`);
-    assert.equal(m.markdown.scripts, 0, `${label} : aucun élément HTML brut`);
-    assert.equal(m.markdown.handlers, 0, `${label} : aucun attribut on…`);
-    assert.equal(m.markdown.xss, false, `${label} : aucun script exécuté`);
-    assert.equal(m.markdown.rawSyntax, false, `${label} : aucune syntaxe visible`);
-    assert.equal(m.tables.count, 1, `${label} : tableau rendu`);
-    assert.deepEqual(m.tables.cut, [], `${label} : aucun mot coupé dans un tableau`);
-    assert.equal(m.trail.lines, 1, `${label} : fil d'Ariane sur une ligne ${JSON.stringify(m.trail)}`);
-    assert.equal(m.trail.distinctTops, 1, `${label} : niveaux alignés`);
+    // "# Todo" repeats the title: it is not displayed, "## Étapes" stays.
+    assert.ok(m.markdown.headings >= 1 && m.markdown.lists >= 2 && m.markdown.strong >= 1, `${label}: rendered Markdown ${JSON.stringify(m.markdown)}`);
+    assert.deepEqual(m.markdown.links.filter((h) => !/^https:\/\//.test(h)), [], `${label}: safe links only`);
+    assert.equal(m.markdown.scripts, 0, `${label}: no raw HTML element`);
+    assert.equal(m.markdown.handlers, 0, `${label}: no on… attribute`);
+    assert.equal(m.markdown.xss, false, `${label}: no script executed`);
+    assert.equal(m.markdown.rawSyntax, false, `${label}: no syntax visible`);
+    assert.equal(m.tables.count, 1, `${label}: table rendered`);
+    assert.deepEqual(m.tables.cut, [], `${label}: no word cut in a table`);
+    assert.equal(m.trail.lines, 1, `${label}: breadcrumb on one line ${JSON.stringify(m.trail)}`);
+    assert.equal(m.trail.distinctTops, 1, `${label}: levels aligned`);
     assert.equal(m.trail.whiteSpace, "nowrap");
     assert.equal(m.trail.lastTextOverflow, "ellipsis");
-    if (phone) assert.ok(m.trail.lastCut, `${label} : dernier niveau raccourci (${m.trail.lastText})`);
+    if (phone) assert.ok(m.trail.lastCut, `${label}: last level shortened (${m.trail.lastText})`);
     report[`${label} note`] = { trail: m.trail, markdown: m.markdown };
-    await shoot(p, `note-${phone ? "telephone" : "ordinateur"}`);
+    await shoot(p, `note-${phone ? "phone" : "desktop"}`);
 
-    // 2. Recherche : une seule « Todo », extraits sans syntaxe.
+    // 2. Search: a single "Todo", excerpts without syntax.
     await p.goto(`${url}/app/search?q=todo`);
     m = await p.evaluate(measure);
-    noOverflow(m, `${label} recherche`);
-    assert.equal(m.results.count, m.results.distinct, `${label} : aucun doublon`);
+    noOverflow(m, `${label} search`);
+    assert.equal(m.results.count, m.results.distinct, `${label}: no duplicate`);
     const todos = await p.locator("ul.notes .nt", { hasText: /^Todo$/ }).count();
-    assert.equal(todos, 1, `${label} : la todo remplacée ne sort pas`);
-    assert.deepEqual(m.excerpts.withSyntax, [], `${label} : extraits sans syntaxe`);
+    assert.equal(todos, 1, `${label}: the replaced todo does not show`);
+    assert.deepEqual(m.excerpts.withSyntax, [], `${label}: excerpts without syntax`);
     await p.goto(`${url}/app/search?q=exemple`);
     m = await p.evaluate(measure);
-    assert.equal(m.results.count, m.results.distinct, `${label} : aucun doublon (exemple)`);
-    assert.deepEqual(m.excerpts.withSyntax, [], `${label} : extraits sans syntaxe (exemple)`);
-    report[`${label} recherche`] = m.results;
-    await shoot(p, `recherche-${phone ? "telephone" : "ordinateur"}`);
+    assert.equal(m.results.count, m.results.distinct, `${label}: no duplicate (example)`);
+    assert.deepEqual(m.excerpts.withSyntax, [], `${label}: excerpts without syntax (example)`);
+    report[`${label} search`] = m.results;
+    await shoot(p, `search-${phone ? "phone" : "desktop"}`);
 
-    // 3. Espace : épinglées compactes, onglets et début de liste dans le premier écran.
+    // 3. Space: compact pinned notes, tabs and list start in the first screen.
     await p.goto(`${url}/app/space/outillage-annexe`);
     m = await p.evaluate(measure);
-    noOverflow(m, `${label} espace`);
-    assert.deepEqual(m.excerpts.withSyntax, [], `${label} : aperçus des épinglées sans syntaxe`);
+    noOverflow(m, `${label} space`);
+    assert.deepEqual(m.excerpts.withSyntax, [], `${label}: pinned note excerpts without syntax`);
     assert.equal(m.space.pinnedRowHeights.length, 4);
-    // Une ligne par épinglée : titre seul sur téléphone, titre et une ligne d'aperçu sur ordinateur.
-    assert.ok(Math.max(...m.space.pinnedRowHeights) <= (phone ? 56 : 72), `${label} : épinglées compactes ${m.space.pinnedRowHeights}`);
+    // One row per pinned note: title alone on phone, title and one preview line on desktop.
+    assert.ok(Math.max(...m.space.pinnedRowHeights) <= (phone ? 56 : 72), `${label}: compact pinned notes ${m.space.pinnedRowHeights}`);
     if (phone) {
-      assert.ok(m.space.filtersBottom <= m.space.bottomBarTop, `${label} : onglets au-dessus de la barre du bas ${JSON.stringify(m.space)}`);
-      assert.ok(m.space.firstNoteTop !== null && m.space.firstNoteTop < m.space.bottomBarTop - 24, `${label} : début de la liste visible ${JSON.stringify(m.space)}`);
+      assert.ok(m.space.filtersBottom <= m.space.bottomBarTop, `${label}: tabs above the bottom bar ${JSON.stringify(m.space)}`);
+      assert.ok(m.space.firstNoteTop !== null && m.space.firstNoteTop < m.space.bottomBarTop - 24, `${label}: list start visible ${JSON.stringify(m.space)}`);
     }
-    report[`${label} espace`] = m.space;
-    await shoot(p, `espace-${phone ? "telephone" : "ordinateur"}`);
+    report[`${label} space`] = m.space;
+    await shoot(p, `space-${phone ? "phone" : "desktop"}`);
   }
 
   // A long reference is readable without scrolling the whole page sideways.
@@ -330,16 +330,16 @@ try {
   }
   assert.equal(referenceCases, 16);
   assert.deepEqual(overflow, [], JSON.stringify(overflow));
-  console.log(`ok : référence longue lisible sans défilement horizontal (${referenceCases}/16)`);
+  console.log(`ok: long reference readable without horizontal scrolling (${referenceCases}/16)`);
 
-  // L'icône « Désépingler » garde son nom accessible et fonctionne.
+  // The "Désépingler" icon keeps its accessible name and works.
   await page.goto(`${url}/app/space/outillage-annexe`);
   await page.locator("details#pinned li", { hasText: "Plan d'exemple 1" }).getByRole("button", { name: "Désépingler" }).click();
   await page.waitForURL(/\/app\/space\/outillage-annexe/);
   assert.equal(await page.locator("details#pinned li").count(), 3);
   await browser.close();
   console.log(JSON.stringify(report));
-  console.log("ok : Markdown sûr, recherche sans doublon, extraits sans syntaxe, espace compact sur téléphone, fil d'Ariane sur une ligne");
+  console.log("ok: safe Markdown, search without duplicates, excerpts without syntax, compact space on phone, breadcrumb on one line");
 } finally {
   server.kill();
   rmSync(dir, { recursive: true, force: true });

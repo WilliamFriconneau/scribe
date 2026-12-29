@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Connexions : les tableaux des clés et de l'historique tiennent dans leur conteneur à 1280 px
-// et en cartes à 390 px, sans bouton coupé. Données inventées, instance jetable.
+// Connections: the key and history tables fit in their container at 1280 px
+// and as cards at 390 px, with no cut-off button. Invented data, throwaway instance.
 //
-//   node connexions.mjs ../../target/debug/arcula      (SHOTS=dossier garde des captures)
+//   node connections.mjs ../../target/debug/arcula      (SHOTS=folder keeps the screenshots)
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,9 +16,9 @@ const binary = resolve(process.argv[2] || "../../target/debug/arcula");
 const port = Number(process.env.E2E_PORT || 18799);
 const url = `http://127.0.0.1:${port}`;
 const shots = process.env.SHOTS;
-// AVANT=1 : mesure sans échouer, pour photographier une version sans le correctif.
-const soft = process.env.AVANT ? (ok, message) => { if (!ok) console.log("constat :", message); } : assert.ok;
-const dir = mkdtempSync(join(tmpdir(), "arcula-connexions-"));
+// BEFORE=1: measure without failing, to screenshot a version without the fix.
+const soft = process.env.BEFORE ? (ok, message) => { if (!ok) console.log("observation:", message); } : assert.ok;
+const dir = mkdtempSync(join(tmpdir(), "arcula-connections-"));
 const env = { ...process.env, ARCULA_DB: join(dir, "arcula.db"), ARCULA_DATA_DIR: dir };
 execFileSync(binary, ["init"], { env });
 const server = spawn(binary, ["serve", "--bind", `127.0.0.1:${port}`], { env, stdio: ["ignore", "ignore", "inherit"] });
@@ -37,7 +37,7 @@ try {
   await page.click('form[action="/onboarding"] button[type="submit"]');
   await page.waitForLoadState("networkidle");
 
-  // Des clés de formes différentes, noms longs compris.
+  // Keys of different shapes, including long names.
   await page.goto(url + "/connexions");
   const names = [
     "Assistant du bureau de la direction commerciale",
@@ -53,7 +53,7 @@ try {
     await page.click('form[action="/account/keys"] button[type="submit"]');
     await page.waitForLoadState("networkidle");
   }
-  // Une clé révoquée par le formulaire ; une clé expirée par la base de l'instance jetable.
+  // One key revoked through the form; one key expired in the throwaway instance database.
   await page.goto(url + "/connexions");
   await page.locator(".key-list li", { hasText: "Clé à révoquer" }).locator("button").click();
   const revoke = page.locator('dialog[open] form[action="/account/keys/revoke"] button');
@@ -63,20 +63,20 @@ try {
     "import sqlite3,sys,time; c=sqlite3.connect(sys.argv[1]); c.execute(\"update api_keys set expires_at=? where name=?\", (int(time.time())-86400, 'Clé ancienne à faire expirer')); c.commit()",
     join(dir, "arcula.db")]);
 
-  for (const [name, viewport] of [["ordinateur", { width: 1280, height: 800 }], ["telephone", { width: 390, height: 844 }]]) {
+  for (const [name, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
     await page.setViewportSize(viewport);
     await page.goto(url + "/connexions");
     await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
-    if (shots) await page.screenshot({ path: join(shots, `connexions-${name}.png`), fullPage: true });
+    if (shots) await page.screenshot({ path: join(shots, `connections-${name}.png`), fullPage: true });
     const wraps = await page.evaluate(() =>
       [...document.querySelectorAll(".table-wrap")].map((w) => ({ label: w.getAttribute("aria-label"), scroll: w.scrollWidth, client: w.clientWidth })),
     );
-    assert.ok(wraps.length >= 1, `historique des clés présent (${name})`);
-    assert.equal(await page.locator(".key-list li").count(), 3, `clés actives (${name})`);
-    for (const w of wraps) soft(w.scroll <= w.client, `${name} : « ${w.label} » déborde (${w.scroll} > ${w.client})`);
+    assert.ok(wraps.length >= 1, `key history present (${name})`);
+    assert.equal(await page.locator(".key-list li").count(), 3, `active keys (${name})`);
+    for (const w of wraps) soft(w.scroll <= w.client, `${name}: "${w.label}" overflows (${w.scroll} > ${w.client})`);
     const page_overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    soft(!page_overflow, `débordement de la page (${name})`);
-    // Aucun bouton coupé : chaque bouton reste dans le cadre de son conteneur.
+    soft(!page_overflow, `page overflow (${name})`);
+    // No cut-off button: every button stays inside its container.
     const cut = await page.evaluate(() =>
       [...document.querySelectorAll(".table-wrap button")].filter((b) => {
         const wrap = b.closest(".table-wrap").getBoundingClientRect();
@@ -84,37 +84,37 @@ try {
         return box.right > wrap.right + 1 || box.left < wrap.left - 1;
       }).length,
     );
-    soft(cut === 0, `boutons coupés (${name}) : ${cut}`);
-    // La date de fin se lit en entier, jamais coupée par des points de suspension.
+    soft(cut === 0, `cut-off buttons (${name}): ${cut}`);
+    // The end date is fully readable, never truncated with an ellipsis.
     const clipped = await page.locator(".key-list .muted").evaluateAll((all) => all.filter((t) => t.scrollHeight > t.clientHeight + 1).length);
-    soft(clipped === 0, `détails de clé coupés (${name}) : ${clipped}`);
+    soft(clipped === 0, `clipped key details (${name}): ${clipped}`);
     await page.locator(".key-list button").first().click();
     const sheet = page.locator("dialog[open]");
-    soft(await sheet.evaluate((d) => d.scrollWidth <= d.clientWidth), `fenêtre de la clé déborde (${name})`);
-    soft((await sheet.locator("button").evaluateAll((all) => all.filter((b) => b.getBoundingClientRect().height < 44).length)) === 0, `boutons de la clé trop petits (${name})`);
-    if (shots) await page.screenshot({ path: join(shots, `cle-${name}.png`) });
+    soft(await sheet.evaluate((d) => d.scrollWidth <= d.clientWidth), `key dialog overflows (${name})`);
+    soft((await sheet.locator("button").evaluateAll((all) => all.filter((b) => b.getBoundingClientRect().height < 44).length)) === 0, `key buttons too small (${name})`);
+    if (shots) await page.screenshot({ path: join(shots, `key-${name}.png`) });
     await sheet.locator('input[name="date"]').fill("31/12/2030");
     await sheet.locator('form[action="/account/keys/expiry"] button').click();
     await page.waitForLoadState("networkidle");
-    soft((await page.locator("dialog.sheet").allTextContents()).some((t) => t.includes("fin le 31/12/2030")), `date de fin enregistrée (${name})`);
-    soft((await page.locator('dialog.sheet input[name="date"]').evaluateAll((all) => all.map((i) => i.value))).includes("31/12/2030"), `date de fin rappelée dans le champ (${name})`);
+    soft((await page.locator("dialog.sheet").allTextContents()).some((t) => t.includes("fin le 31/12/2030")), `end date saved (${name})`);
+    soft((await page.locator('dialog.sheet input[name="date"]').evaluateAll((all) => all.map((i) => i.value))).includes("31/12/2030"), `end date shown back in the field (${name})`);
   }
-  // La clé expirée ne garde que « Renouveler la clé » ; les droits sont en français.
+  // An expired key keeps only "Renew key"; permissions are in French.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(url + "/connexions");
   await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
   const expired = page.locator("tr", { hasText: "Clé ancienne à faire expirer" });
-  soft((await expired.locator('button:has-text("Révoquer")').count()) === 0, "clé expirée sans Révoquer");
-  soft((await expired.locator('button:has-text("Renouveler la clé")').count()) === 1, "clé expirée : Renouveler");
+  soft((await expired.locator('button:has-text("Révoquer")').count()) === 0, "expired key has no Revoke");
+  soft((await expired.locator('button:has-text("Renouveler la clé")').count()) === 1, "expired key: Renew");
   const revoked = page.locator("tr", { hasText: "Clé à révoquer" });
-  soft((await revoked.locator("button").count()) === 0, "clé révoquée sans bouton");
+  soft((await revoked.locator("button").count()) === 0, "revoked key has no button");
   await page.goto(url + "/account");
-  soft((await page.locator("nav, .side, aside").first().innerText().catch(() => "")).includes("Identifiants") || (await page.locator("body").innerText()).includes("Identifiants"), "menu du compte : Identifiants");
+  soft((await page.locator("nav, .side, aside").first().innerText().catch(() => "")).includes("Identifiants") || (await page.locator("body").innerText()).includes("Identifiants"), "account menu: Identifiants");
   await page.goto(url + "/connexions");
   await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
   const text = await page.locator("body").innerText();
-  for (const english of ["read write deposit", "health:health"]) soft(!text.includes(english), `texte anglais : ${english}`);
-  console.log("connexions : 1280 px et 390 px OK");
+  for (const english of ["read write deposit", "health:health"]) soft(!text.includes(english), `English text: ${english}`);
+  console.log("connections: 1280 px and 390 px OK");
 } finally {
   await browser?.close();
   server.kill();
