@@ -1,0 +1,2 @@
+{"id":"t1","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}
+{"type":"message_update","usage":{},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"text":"renamed field"}}

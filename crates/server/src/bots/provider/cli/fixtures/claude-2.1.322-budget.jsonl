@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","session_id":"11111111-2222-3333-4444-555555555555"}
+{"type":"result","subtype":"error_max_budget_usd","is_error":true,"stop_reason":null,"total_cost_usd":2.01,"session_id":"11111111-2222-3333-4444-555555555555"}

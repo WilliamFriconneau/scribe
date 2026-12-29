@@ -194,13 +194,15 @@ pub struct Runtime {
     /// Provider that answers instead of the demo provider (tests and embedders).
     /// It is registered under the name `demo`, which is what a space uses by default.
     chat_provider: Option<Arc<dyn super::provider::Provider>>,
+    /// Provider home and workspace root; read from the environment when absent.
+    providers: Option<super::provider_config::ProvidersConfig>,
 }
 
 impl Runtime {
     /// Module on, with the given authenticator.
     pub fn new(auth: Arc<dyn Authenticator>) -> Self {
         let local = auth.mode() == "token";
-        Runtime { config: BotsConfig { enabled: true }, auth, local, chat_provider: None }
+        Runtime { config: BotsConfig { enabled: true, ..BotsConfig::default() }, auth, local, chat_provider: None, providers: None }
     }
 
     /// Module on, account session mode.
@@ -220,13 +222,23 @@ impl Runtime {
         self
     }
 
+    /// Use this provider configuration instead of the environment (tests and embedders).
+    pub fn with_providers_config(mut self, config: super::provider_config::ProvidersConfig) -> Self {
+        self.providers = Some(config);
+        self
+    }
+
+    pub(super) fn providers_config(&self) -> super::provider_config::ProvidersConfig {
+        self.providers.clone().unwrap_or_else(super::provider_config::ProvidersConfig::from_env)
+    }
+
     pub(super) fn chat_provider(&self) -> Option<Arc<dyn super::provider::Provider>> {
         self.chat_provider.clone()
     }
 
     /// Module off: `/` goes to the memory interface and no bots route exists.
     pub fn disabled() -> Self {
-        Runtime { config: BotsConfig::default(), auth: Arc::new(SessionAuth), local: false, chat_provider: None }
+        Runtime { config: BotsConfig::default(), auth: Arc::new(SessionAuth), local: false, chat_provider: None, providers: None }
     }
 
     pub fn from_env() -> Result<Self, String> {
@@ -239,7 +251,7 @@ impl Runtime {
             return Ok(Runtime::disabled());
         }
         let mode = lookup(ENV_AUTH).unwrap_or_default().trim().to_ascii_lowercase();
-        match mode.as_str() {
+        let built = match mode.as_str() {
             "" | "session" => Ok(Runtime::session()),
             "local" => {
                 let token = lookup(ENV_LOCAL_TOKEN)
@@ -248,7 +260,9 @@ impl Runtime {
                 Runtime::local(&token, account.as_deref())
             }
             other => Err(format!("{ENV_AUTH} must be `session` or `local`, not `{other}`")),
-        }
+        };
+        // The settings read from the environment (default provider, general folder) apply to every mode.
+        built.map(|runtime| Runtime { config, ..runtime })
     }
 
     pub fn enabled(&self) -> bool {
@@ -542,5 +556,26 @@ mod tests {
         assert!(no_token.is_err());
         let unknown = Runtime::from_lookup(env(&[("ARCULA_BOTS", "1"), ("ARCULA_BOTS_AUTH", "oidc")]));
         assert!(unknown.is_err());
+    }
+
+    #[test]
+    fn the_default_provider_and_the_general_folder_come_from_the_environment_in_every_mode() {
+        let session = Runtime::from_lookup(env(&[
+            ("ARCULA_BOTS", "1"),
+            ("ARCULA_BOTS_GENERAL_SPACE", "central"),
+            ("ARCULA_BOTS_DEFAULT_PROVIDER", "other"),
+        ]))
+        .unwrap();
+        let local = Runtime::from_lookup(env(&[
+            ("ARCULA_BOTS", "1"),
+            ("ARCULA_BOTS_AUTH", "local"),
+            ("ARCULA_BOTS_LOCAL_TOKEN", TOKEN),
+            ("ARCULA_BOTS_GENERAL_SPACE", "central"),
+            ("ARCULA_BOTS_DEFAULT_PROVIDER", "other"),
+        ]))
+        .unwrap();
+        for runtime in [session, local] {
+            assert_eq!((runtime.config.general_space.as_str(), runtime.config.default_provider.as_str()), ("central", "other"));
+        }
     }
 }

@@ -1,0 +1,6 @@
+{"id":"t1","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}
+{"type":"agent_start"}
+{"type":"message_end","message":{"role":"assistant","content":[],"usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"total":0}},"stopReason":"error","errorMessage":"401 Unauthorized: invalid api key"}}
+{"type":"agent_end","messages":[],"willRetry":false}
+{"type":"auto_retry_end","success":false,"attempt":1,"finalError":"401 Unauthorized: invalid api key"}
+{"type":"agent_settled","aborted":false}

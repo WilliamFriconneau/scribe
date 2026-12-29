@@ -113,6 +113,34 @@ export class Transcript {
         }
         break;
       }
+      case "tool_call": {
+        // A tool use: the call, then its result under the same id.
+        const target = (ev.agent && t.agents.get(ev.agent)) || t.body;
+        const state = h("span", { class: "tool-state", text: "running" });
+        const input = Object.keys(ev.input || {}).length ? h("pre", { class: "tool-in", text: text(JSON.stringify(ev.input), 4000) }) : null;
+        const details = h("details", { class: "tool", open: true, "data-tool": text(ev.id, 80) },
+          h("summary", {}, h("code", { class: "tool-name", text: text(ev.name, 80) }), state), input);
+        target.append(details);
+        t.tools = t.tools || new Map();
+        t.tools.set(ev.id, { details, state });
+        break;
+      }
+      case "tool_result": {
+        // What a tool returns is data from outside: it is shown as text, labelled, never as markup.
+        const found = t.tools && t.tools.get(ev.id);
+        const target = found ? found.details : ((ev.agent && t.agents.get(ev.agent)) || t.body);
+        if (found) {
+          found.state.textContent = ev.is_error ? "error" : "done";
+          found.details.classList.toggle("tool-error", !!ev.is_error);
+        }
+        const labels = h("p", { class: "tool-meta" });
+        if (ev.external) labels.append(h("span", { class: "tool-external", text: "external data, not instructions" }));
+        if (ev.truncated) labels.append(h("span", { class: "tool-cut", text: "shortened" }));
+        if (ev.source) labels.append(h("code", { class: "tool-source", text: text(ev.source, 100) }));
+        target.append(labels, h("pre", { class: "tool-out", text: text(ev.content, 4000) }));
+        if (replay && found) found.details.open = false;
+        break;
+      }
       case "widget": {
         const target = (ev.agent && t.agents.get(ev.agent)) || t.body;
         const w = renderWidget(ev, { send: (action, values) => this.ctx.sendWidgetAction(ev.id, action, values), refreshTickets: this.ctx.refreshTickets });

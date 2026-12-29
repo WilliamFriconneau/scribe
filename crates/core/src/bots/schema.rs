@@ -17,7 +17,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::error::Result;
 
 /// Version written by [`migrate_up`].
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 5;
 
 const UP: &str = r#"
 CREATE TABLE IF NOT EXISTS bots_schema_version (version INTEGER NOT NULL);
@@ -105,6 +105,26 @@ CREATE TABLE IF NOT EXISTS ticket_meta (
     created_by TEXT
 );
 CREATE INDEX IF NOT EXISTS ticket_meta_by_parent ON ticket_meta (account, parent_id);
+-- Provider registry (#264). One row per configured agent program of an account. `credential_ref`
+-- is a path relative to a provider home owned by the server user; it is never a secret value.
+CREATE TABLE IF NOT EXISTS bot_providers (
+    account TEXT NOT NULL,
+    id TEXT NOT NULL CHECK (length(id) BETWEEN 1 AND 40),
+    kind TEXT NOT NULL CHECK (length(kind) > 0),
+    label TEXT NOT NULL DEFAULT '',
+    executable TEXT,
+    version_policy TEXT NOT NULL DEFAULT 'warn' CHECK (length(version_policy) > 0),
+    version_pin TEXT,
+    credential_ref TEXT CHECK (credential_ref IS NULL OR length(credential_ref) <= 200),
+    default_model TEXT,
+    effort TEXT,
+    budget_usd REAL CHECK (budget_usd IS NULL OR budget_usd >= 0),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    options TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(options)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (account, id)
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS bot_messages_fts USING fts5(
     content,
     content = 'bot_messages',
@@ -130,6 +150,7 @@ DROP TRIGGER IF EXISTS bot_messages_fts_update;
 DROP TRIGGER IF EXISTS bot_messages_fts_delete;
 DROP TRIGGER IF EXISTS bot_messages_fts_insert;
 DROP TABLE IF EXISTS bot_messages_fts;
+DROP TABLE IF EXISTS bot_providers;
 DROP TABLE IF EXISTS ticket_meta;
 DROP TABLE IF EXISTS bot_audit;
 DROP TABLE IF EXISTS bot_settings;
@@ -148,6 +169,7 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let outcome = (|| -> Result<()> {
         conn.execute_batch(UP)?;
+        conn.execute_batch(super::mcp::UP)?;
         let version: Option<i64> = conn
             .query_row("SELECT version FROM bots_schema_version LIMIT 1", [], |row| row.get(0))
             .optional()?;
@@ -158,7 +180,7 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
                     params![SCHEMA_VERSION],
                 )?;
             }
-            // Versions 2 and 3 only add tables (`bot_audit`, `ticket_meta`), created above.
+            // Versions 2 to 5 only add tables (`bot_audit`, `ticket_meta`, the MCP registry, `bot_providers`), created above.
             Some(found) if found < SCHEMA_VERSION => {
                 conn.execute("UPDATE bots_schema_version SET version = ?1", params![SCHEMA_VERSION])?;
             }
@@ -172,7 +194,10 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
 /// Remove every bot table, trigger and index. Destroys all bot data and nothing else.
 pub fn migrate_down(conn: &Connection) -> Result<()> {
     conn.execute_batch("BEGIN IMMEDIATE")?;
-    let outcome = conn.execute_batch(DOWN).map_err(Into::into);
+    let outcome = conn
+        .execute_batch(super::mcp::DOWN)
+        .and_then(|()| conn.execute_batch(DOWN))
+        .map_err(Into::into);
     finish(conn, outcome)
 }
 

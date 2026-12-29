@@ -105,6 +105,19 @@ export const api = {
     request("POST", `${space(id)}/tickets/${encodeURIComponent(ticket)}/claim`, version === undefined ? {} : { expected_version: version }),
   releaseTicket: (id, ticket, version) =>
     request("POST", `${space(id)}/tickets/${encodeURIComponent(ticket)}/release`, version === undefined ? {} : { expected_version: version }),
+  laws: (id) => request("GET", `${space(id)}/laws`),
+  lawCatalogue: (id) => request("GET", `${space(id)}/laws/catalogue`),
+  createLaw: (id, body) => request("POST", `${space(id)}/laws/items`, body),
+  updateLaw: (id, item, body) => request("POST", `${space(id)}/laws/items/${encodeURIComponent(item)}`, body),
+  retireLaw: (id, item) => request("POST", `${space(id)}/laws/items/${encodeURIComponent(item)}/retire`, {}),
+  reorderLaws: (id, kind, ids) => request("POST", `${space(id)}/laws/order`, { kind, ids }),
+  linkLaw: (id, targetSpace, targetItem) =>
+    request("POST", `${space(id)}/laws/links`, { target_space: targetSpace, target_item: targetItem }),
+  unlinkLaw: (id, link) => request("POST", `${space(id)}/laws/links/${encodeURIComponent(link)}/remove`, {}),
+  addException: (id, targetSpace, targetItem, reason) =>
+    request("POST", `${space(id)}/laws/exceptions`, { target_space: targetSpace, target_item: targetItem, reason }),
+  removeException: (id, exception) => request("POST", `${space(id)}/laws/exceptions/${encodeURIComponent(exception)}/remove`, {}),
+  promoteLaw: (id, body) => request("POST", `${space(id)}/laws/promote`, body),
   config: (id) => request("GET", `${space(id)}/config`),
   terminal: (id) => request("POST", `${space(id)}/terminal`),
 };

@@ -125,6 +125,9 @@ pub struct PluginManifest {
     pub limits: ManifestLimits,
     #[serde(default)]
     pub restart: RestartPolicy,
+    /// How the CLI turns its own memory features off (#266).
+    #[serde(default)]
+    pub native_memory: Option<crate::bots::memory_guard::NativeMemory>,
 }
 
 /// Why a manifest was refused.
@@ -513,20 +516,20 @@ struct Proc {
 
 /// Error of the bounded line reader.
 #[derive(Debug)]
-enum LineError {
+pub(crate) enum LineError {
     TooLong,
     Io(std::io::Error),
 }
 
 /// Line reader whose memory use is bounded, and whose `next_line` can be
 /// dropped at any await point (in a `select!`) without losing bytes.
-struct LineReader<R> {
+pub(crate) struct LineReader<R> {
     reader: BufReader<R>,
     buf: Vec<u8>,
 }
 
 impl<R: tokio::io::AsyncRead + Unpin> LineReader<R> {
-    fn new(reader: R) -> Self {
+    pub(crate) fn new(reader: R) -> Self {
         LineReader {
             reader: BufReader::with_capacity(8 * 1024, reader),
             buf: Vec::new(),
@@ -534,7 +537,7 @@ impl<R: tokio::io::AsyncRead + Unpin> LineReader<R> {
     }
 
     /// Next complete line without its newline; `None` at end of stream.
-    async fn next_line(&mut self, max: usize) -> Result<Option<Vec<u8>>, LineError> {
+    pub(crate) async fn next_line(&mut self, max: usize) -> Result<Option<Vec<u8>>, LineError> {
         loop {
             let chunk = self.reader.fill_buf().await.map_err(LineError::Io)?;
             if chunk.is_empty() {
@@ -623,6 +626,7 @@ async fn launch(config: &Config, request: &SessionRequest) -> Result<Proc, Provi
             None => DEFAULT_PASSTHROUGH.iter().map(|s| s.to_string()).collect(),
         }),
         env: config.manifest.env.clone().into_iter().collect(),
+        native_memory: config.manifest.native_memory.clone(),
     };
     let mut cmd = confinement
         .command(&spec, &config.dir)

@@ -8,6 +8,9 @@
 //! holds the tables ([`schema`]), kept in the account database next to the cards;
 //! the server side (configuration, routes) lives in `arcula-server`'s `bots` module.
 
+pub mod bootstrap;
+pub mod providers;
 pub mod schema;
 pub mod read;
 pub mod write;
+pub mod mcp;

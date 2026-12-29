@@ -13,7 +13,8 @@ export class Tree {
     el.addEventListener("keydown", (e) => this.#key(e));
   }
 
-  setData(nodes) {
+  setData(nodes, general = null) {
+    this.general = general;
     this.index.clear();
     const walk = (list, parent) => list.forEach((n) => { this.index.set(n.id, { ...n, parent }); walk(n.children || [], n.id); });
     walk(nodes, null);
@@ -56,6 +57,7 @@ export class Tree {
         },
           h("span", { class: "twisty", "aria-hidden": "true", text: kids.length ? (open ? "▾" : "▸") : "" }),
           h("span", { class: "tree-name", text: n.label }),
+          n.id === this.general ? h("span", { class: "tag", "data-role": "general", text: "General" }) : null,
           n.template && n.template !== "base" ? h("span", { class: "tag", text: n.template }) : null,
           open_n ? h("span", { class: "count", "aria-label": `${open_n} open tickets`, text: open_n }) : null);
         item.addEventListener("click", (e) => {

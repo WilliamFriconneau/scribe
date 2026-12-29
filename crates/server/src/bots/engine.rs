@@ -25,6 +25,8 @@ use super::provider::{
     CancelToken, Event, ProviderError, Session, SessionRequest, StopReason, Turn, UserMessage,
 };
 use super::tickets::{self, Ctx};
+
+mod mcp_turn;
 use super::widget;
 use arcula_core::tickets::Actor;
 use crate::App;
@@ -160,6 +162,7 @@ pub struct Engine {
     labels: BTreeMap<String, String>,
     settings: BTreeMap<String, SettingsRow>,
     instructions: BTreeMap<String, String>,
+    memory: Arc<arcula_core::State>,
     rec: Recorder,
     message: Option<i64>,
     root: Option<String>,
@@ -204,6 +207,7 @@ impl Engine {
             labels,
             settings,
             instructions,
+            memory,
             rec: Recorder::new(),
             message: None,
             root: None,
@@ -378,6 +382,8 @@ impl Engine {
             }
         }
         self.audit(space, None, "widget_action", widget_id, json!({ "action": clip(action, 40), "kind": kind }));
+        // An approval that was asked for an MCP tool call is answered by running (or dropping) that call.
+        let mcp = if kind == "approval" { self.mcp_claim(&store, space, widget_id, action) } else { None };
         drop(store);
 
         let mut frame = json!({
@@ -388,6 +394,7 @@ impl Engine {
             frame["patch"] = patch.clone();
         }
         let input = match accepted.feedback {
+            _ if mcp.is_some() => mcp.map(Input::Mcp),
             widget::Feedback::UserText(text) => Some(Input::Text(text)),
             widget::Feedback::Notice(notice) => Some(Input::Prompt(notice.to_string())),
             widget::Feedback::None => None,
@@ -436,6 +443,7 @@ impl Engine {
             Input::Nothing => Outcome::default(),
             Input::Text(text) => self.drive(space, &text, &scope).await,
             Input::Prompt(prompt) => self.prompts(space, vec![prompt], &scope).await,
+            Input::Mcp(resume) => self.mcp_resume(space, resume, &scope).await,
         };
         let (stop, end, error) = if outcome.cancelled {
             ("cancelled", RunEnd::Cancelled, None)
@@ -482,6 +490,8 @@ impl Engine {
             match plan {
                 Plan::Prompts(list) => self.prompts(actor, list, scope).await,
                 Plan::Delegate { target, question } => self.delegate(actor, &target, &question, scope).await,
+                Plan::Mcp { server, tool, args } => self.mcp_call(actor, scope, &server, &tool, args).await,
+                Plan::McpHelp => self.mcp_help(actor, scope),
             }
         })
     }
@@ -502,6 +512,25 @@ impl Engine {
         total
     }
 
+    /// What the bot of `actor` is told: the effective laws and truths of its folder (the general
+    /// ones first, then each folder of the branch), the legacy pinned notes of the branch and its
+    /// todo, within the budget; then the text set on the bot itself, if any.
+    fn system_prompt(&self, actor: &str) -> String {
+        let tree = arcula_core::laws::Tree::new(
+            super::api::visible(&self.memory, &self.account),
+            Some(self.hub.general_space()).filter(|name| !name.is_empty()),
+        );
+        let effective = arcula_core::laws::effective(&self.memory, &self.account, &tree, actor, arcula_core::laws::Budget::default());
+        let mut text = arcula_core::laws::render(&effective);
+        if let Some(own) = self.instructions.get(actor).filter(|own| !own.trim().is_empty()) {
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(own.trim());
+        }
+        text
+    }
+
     async fn provider_turn(&mut self, actor: &str, prompt: &str, scope: &Scope) -> Outcome {
         let name = self.provider_name(actor);
         let provider = match self.hub.provider(&name) {
@@ -509,7 +538,7 @@ impl Engine {
             Err(error) => return Outcome { failed: Some(("unavailable".into(), error.to_string())), ..Outcome::default() },
         };
         let request = SessionRequest {
-            system: self.instructions.get(actor).cloned().unwrap_or_default(),
+            system: self.system_prompt(actor),
             model: self.settings.get(actor).and_then(|s| s.model.clone()),
             options: Value::Null,
         };
@@ -851,6 +880,8 @@ pub enum Input {
     Prompt(String),
     /// Only the echo of an action.
     Nothing,
+    /// The answer of the person to the approval of an MCP tool call (#265).
+    Mcp(mcp_turn::Resume),
 }
 
 /// Replace `$space` in the strings of the props of a demo widget.

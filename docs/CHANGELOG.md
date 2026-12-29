@@ -3,6 +3,18 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## 2.0.1
+
+- Connections map: the connection page is a graph with Scribe in the centre, the sources and tools Scribe uses on the left and the clients that use Scribe on the right, with a "+" on each side.
+- MCP servers: add any MCP server from the Connections menu (command or address, write-only secrets, test, per-tool switches, grants per folder). Presets for the official GitHub server are included.
+- Memory over a scoped STDIO process for every provider session, and a write guard so that an agent cannot keep notes or memory outside Scribe.
+- Providers: pi and Claude Code plugins and a provider registry with a real test (`/api/bots/v1/providers`); the interactive Claude sign-in stays manual.
+- Laws and truths: standing instructions kept per folder, inherited down the tree, with general ones that apply everywhere (see `docs/laws-and-truths.md`). Each folder has a Laws tab and a Truths tab in the workspace.
+- `scribe bots bootstrap`: gives every existing folder its bot and reports what it found; it never touches notes or cards.
+- Signing in always honours the page that was asked for (a same-origin path only), and `/` is the workspace once signed in; Home in the memory interface goes there.
+- One workspace: Memory, Files, Tickets and Connections show the selected space in the right pane, with one brand, one Home / Memory switch, one theme button and shared colours.
+- The tasks board has a list view next to the kanban, with a filter by state.
+
 ## 2.0.0
 
 - Bots: a new module, built with the `bots` feature and switched on with `ARCULA_BOTS`, lets each space have its own bots.
