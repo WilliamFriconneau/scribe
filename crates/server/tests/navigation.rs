@@ -462,7 +462,7 @@ async fn the_connections_page_explains_both_ways_in() {
         assert!(html.contains(&format!("data-open=\"connecter-{assistant}\"")), "line of {assistant}");
         assert!(html.contains(&format!("<dialog class=\"sheet\" id=\"connecter-{assistant}\"")), "window of {assistant}");
     }
-    assert!(!html.contains("Connecté</span>"), "nothing is connected yet");
+    assert!(!html.contains("class=\"badge on\""), "nothing is connected yet");
     assert!(html.contains("https://claude.ai/customize/connectors?modal=add-custom-connector&amp;connectorName=Scribe&amp;connectorUrl=https%3A%2F%2Fmemoire.example.org%2Fmcp"));
     assert!(html.contains("href=\"vscode:mcp/install?%7B"));
     assert!(html.contains("<pre data-copy>") && html.contains("createElement(\"button\")"), "every address has its copy button");
@@ -497,7 +497,7 @@ async fn connected_assistants_are_shown_on_their_line_and_can_be_disconnected() 
     assert!(html.contains("Droits : lire, écrire"));
     // Someone else's connections stay theirs.
     let (_, other) = page(&f, "/connexions", &f.admin).await;
-    assert!(!other.contains("Connecté</span>") && !other.contains("Carnet"));
+    assert!(!other.contains("class=\"badge on\"") && !other.contains("Carnet"));
     let status = post(&f, "/account/oauth/revoke", &f.member, &format!("csrf=c&client_id={}", clients[0])).await;
     assert!(status.is_redirection());
     let (_, html) = page(&f, "/connexions", &f.member).await;
@@ -822,8 +822,10 @@ async fn revoked_keys_fold_into_a_history_on_the_connections_page() {
     let (_, after) = page(&f, "/connexions", &f.admin).await;
     let history = after.find("id=\"historique-cles\"").expect("history present");
     assert!(after[history..].contains("old-key") && after[history..].contains("révoquée"));
-    assert!(!after[..history].contains("old-key"), "a revoked key does not stay in the active list");
-    assert!(after[..history].contains("active-key"));
+    // The map keeps a revoked key as revoked; the active list below it does not.
+    let list = after.find("id=\"cles-api\"").expect("key list");
+    assert!(!after[list..history].contains("old-key"), "a revoked key does not stay in the active list");
+    assert!(after[list..history].contains("active-key"));
     assert!(after.contains("1 clé révoquée ou expirée"));
     let (_, account) = page(&f, "/account", &f.admin).await;
     assert!(!account.contains("old-key") && !account.contains("active-key"), "no more keys on the Account page");

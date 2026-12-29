@@ -103,10 +103,10 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(url + "/connexions");
   await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
-  const expired = page.locator("tr", { hasText: "Clé ancienne à faire expirer" });
+  const expired = page.locator(".keys-table tr", { hasText: "Clé ancienne à faire expirer" });
   soft((await expired.locator('button:has-text("Révoquer")').count()) === 0, "expired key has no Revoke");
   soft((await expired.locator('button:has-text("Renouveler la clé")').count()) === 1, "expired key: Renew");
-  const revoked = page.locator("tr", { hasText: "Clé à révoquer" });
+  const revoked = page.locator(".keys-table tr", { hasText: "Clé à révoquer" });
   soft((await revoked.locator("button").count()) === 0, "revoked key has no button");
   await page.goto(url + "/account");
   soft((await page.locator("nav, .side, aside").first().innerText().catch(() => "")).includes("Identifiants") || (await page.locator("body").innerText()).includes("Identifiants"), "account menu: Identifiants");

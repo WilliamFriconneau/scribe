@@ -82,7 +82,7 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `overflow ${name}`);
       for (const id of [...ids, "nouvelle-cle"]) {
         const target = id === "nouvelle-cle" ? id : `connecter-${id}`;
-        const button = page.locator(`:not(dialog *)[data-open="${target}"]`).first();
+        const button = page.locator(`:not(dialog *, .conn-graph *)[data-open="${target}"]`).first();
         await button.click();
         const dialog = page.locator(`#${target}`);
         assert.ok(await dialog.isVisible(), `${name}: dialog ${id}`);
@@ -128,24 +128,24 @@ try {
   }
 
   // The cross and the backdrop close; "New key" from "Other" replaces the dialog.
-  await page.click('[data-open="connecter-claude"]');
+  await page.click('#applications [data-open="connecter-claude"]');
   await page.click("#connecter-claude [data-close]");
   assert.equal(await page.locator("dialog[open]").count(), 0, "cross closes");
-  await page.click('[data-open="connecter-claude"]');
+  await page.click('#applications [data-open="connecter-claude"]');
   await page.mouse.click(5, 5);
   assert.equal(await page.locator("dialog[open]").count(), 0, "backdrop closes");
-  await page.click('[data-open="connecter-claude"]');
+  await page.click('#applications [data-open="connecter-claude"]');
   const frame = await page.locator("#connecter-claude").boundingBox();
   await page.mouse.click(frame.x + frame.width - 3, frame.y + frame.height / 2);
   assert.equal(await page.locator("dialog[open]").count(), 1, "dialog edge does not close");
   await page.keyboard.press("Escape");
-  await page.click('[data-open="connecter-autre"]');
+  await page.click('#applications [data-open="connecter-autre"]');
   await page.click('#connecter-autre [data-open="nouvelle-cle"]');
   assert.deepEqual(await page.locator("dialog[open]").evaluateAll((all) => all.map((d) => d.id)), ["nouvelle-cle"]);
   await page.keyboard.press("Escape");
 
   // On returning to the tab, the row switches to "Connecté" by itself.
-  await page.click('[data-open="connecter-claude"]');
+  await page.click('#applications [data-open="connecter-claude"]');
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.waitForTimeout(500);
   assert.ok(await page.locator("#connecter-claude").isVisible(), "nothing new: dialog stays open");
@@ -174,7 +174,7 @@ try {
   assert.equal(await page.locator('[data-assistant="gemini"] .badge').innerText(), "2 connexions");
   assert.equal(await page.locator('[data-assistant="codex"] .badge').count(), 0);
 
-  await page.click('[data-open="connecter-claude"]');
+  await page.click('#applications [data-open="connecter-claude"]');
   await page.click('#connecter-claude form[action="/account/oauth/revoke"] button');
   await page.waitForLoadState("networkidle");
   assert.ok((await page.locator('[role="status"]').innerText()).includes("Accès retiré"));
