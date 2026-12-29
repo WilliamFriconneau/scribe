@@ -171,6 +171,7 @@ dependencies = [
  "qrcode",
  "rpassword",
  "rusqlite",
+ "rustix",
  "seccompiler",
  "serde",
  "serde_json",

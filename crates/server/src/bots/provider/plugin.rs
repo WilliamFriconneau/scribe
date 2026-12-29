@@ -20,6 +20,7 @@ use super::{
     BoxFuture, CancelToken, Emitter, Flow, Provider, ProviderError, Redactor, Session,
     SessionRequest, Turn, TurnPermit, TurnSlot, UsageReport, UserMessage, TURN_CHANNEL_CAPACITY,
 };
+use crate::bots::sandbox::{Confinement, LaunchSpec};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -28,7 +29,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
 
 /// Version of the plugin wire protocol (same number as the event model).
@@ -310,6 +311,8 @@ struct Config {
     owner: Option<ProcessId>,
     failures: Mutex<FailureLog>,
     sessions: Arc<Semaphore>,
+    /// How processes are started. Without it nothing starts (see #254).
+    confinement: Option<Confinement>,
 }
 
 impl Config {
@@ -369,9 +372,20 @@ impl PluginProvider {
                 owner,
                 failures: Mutex::new(failures),
                 sessions,
+                confinement: None,
                 manifest,
             }),
         })
+    }
+
+    /// Set how the processes of this plugin are confined. A provider without
+    /// confinement refuses to start any process: obtain the value from
+    /// [`Confinement::decide`], which applies the sandbox rule of #254.
+    pub fn with_confinement(mut self, confinement: Confinement) -> Self {
+        if let Some(config) = Arc::get_mut(&mut self.config) {
+            config.confinement = Some(confinement);
+        }
+        self
     }
 
     /// Replace the event bounds (the defaults are in [`Limits`]).
@@ -594,30 +608,32 @@ async fn launch(config: &Config, request: &SessionRequest) -> Result<Proc, Provi
         tokio::time::sleep(pause).await;
     }
 
-    let mut cmd = Command::new(&config.command);
-    cmd.args(&config.manifest.args)
-        .current_dir(&config.dir)
-        .env_clear()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        // Own process group, so that the whole tree can be signalled.
-        .process_group(0);
-    let passthrough: Vec<String> = match &config.manifest.env_passthrough {
-        Some(names) => names.clone(),
-        None => DEFAULT_PASSTHROUGH.iter().map(|s| s.to_string()).collect(),
+    let Some(confinement) = &config.confinement else {
+        return Err(start_failure(
+            config,
+            "no process confinement is configured; start refused".into(),
+        ));
     };
-    for name in passthrough {
-        if let Ok(value) = std::env::var(&name) {
-            cmd.env(name, value);
-        }
-    }
-    cmd.envs(&config.manifest.env);
+    let spec = LaunchSpec {
+        program: config.command.clone(),
+        args: config.manifest.args.clone(),
+        read_only: vec![config.dir.clone()],
+        env_pass: Some(match &config.manifest.env_passthrough {
+            Some(names) => names.clone(),
+            None => DEFAULT_PASSTHROUGH.iter().map(|s| s.to_string()).collect(),
+        }),
+        env: config.manifest.env.clone().into_iter().collect(),
+    };
+    let mut cmd = confinement
+        .command(&spec, &config.dir)
+        .map_err(|e| start_failure(config, format!("cannot confine the plugin: {e}")))?;
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| start_failure(config, format!("cannot start the plugin: {}", e.kind())))?;
+    let mut child = confinement
+        .spawn(&mut cmd)
+        .map_err(|e| start_failure(config, format!("cannot start the plugin: {e}")))?;
     let id = child.id().and_then(supervisor::identify);
     if let (Some(records), Some(owner), Some(child_id)) = (&config.records, config.owner, id) {
         let _ = records.write(&Record {

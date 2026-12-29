@@ -12,6 +12,9 @@ use arcula_server::bots::provider::{
     ErrorCode, Event, Provider, ProviderError, SecretRedactor, Session, SessionRequest, StopReason,
     UserMessage,
 };
+use arcula_server::bots::sandbox::{
+    AdminOverride, Availability, Confinement, MemoryJournal, ProviderKind, SandboxPolicy,
+};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
@@ -75,7 +78,21 @@ fn plugin(
         r#"{{"name":"fake","protocol":1,"command":"./plugin.sh","limits":{limits},"restart":{restart}}}"#
     ))
     .unwrap();
-    let provider = PluginProvider::new(dir.path(), manifest, redactor, records).unwrap();
+    // These tests exercise the protocol, not the sandbox (see bots_sandbox.rs):
+    // they go through the administrator override, which is journaled.
+    let confinement = Confinement::decide(
+        "fake",
+        ProviderKind::External,
+        SandboxPolicy::new(dir.path()),
+        std::path::PathBuf::new(),
+        &Availability::Unavailable("not used in this suite".into()),
+        AdminOverride::enabled(),
+        &MemoryJournal::default(),
+    )
+    .unwrap();
+    let provider = PluginProvider::new(dir.path(), manifest, redactor, records)
+        .unwrap()
+        .with_confinement(confinement);
     (dir, provider)
 }
 

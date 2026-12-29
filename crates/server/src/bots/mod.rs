@@ -24,6 +24,7 @@ mod demo_script;
 mod engine;
 mod perimeter;
 pub mod provider;
+pub mod sandbox;
 mod ticket_routes;
 mod tickets;
 mod web;
