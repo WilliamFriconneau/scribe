@@ -61,7 +61,7 @@ pub fn run_replace(
     }
     if let Err(error) = keep_cards(&db, &temp) {
         let _ = std::fs::remove_file(&temp);
-        state.error = Some(format!("cartes non recopiées, la base actuelle est conservée : {error}"));
+        state.error = Some(format!("cards not copied, the current database is kept: {error}"));
         return;
     }
     let backup = db.with_extension(format!(
@@ -69,7 +69,7 @@ pub fn run_replace(
         arcula_core::now()
     ));
     if std::fs::rename(&db, &backup).is_err() || std::fs::rename(&temp, &db).is_err() {
-        state.error = Some("bascule impossible, la base actuelle est conservée".to_string());
+        state.error = Some("switch failed, the current database is kept".to_string());
         let _ = std::fs::rename(&backup, &db);
         return;
     }
@@ -293,7 +293,7 @@ fn import_inner(
     }
 
     if total_notes == 0 {
-        return Err("export vide ou illisible, rien n'a été importé".to_string());
+        return Err("empty or unreadable export, nothing was imported".to_string());
     }
     Ok(())
 }
@@ -593,9 +593,9 @@ pub fn sync_incremental_with(
     blobs: Option<&Path>,
 ) -> std::result::Result<SyncReport, String> {
     let spaces: Vec<SpaceMeta> = read_json(&export.join("_spaces.json"))
-        .ok_or_else(|| "export illisible : _spaces.json absent ou invalide".to_string())?;
+        .ok_or_else(|| "unreadable export: _spaces.json missing or invalid".to_string())?;
     if spaces.is_empty() {
-        return Err("export vide : aucun espace, rien n'est synchronisé".to_string());
+        return Err("empty export: no space, nothing is synchronized".to_string());
     }
     let aliases: Vec<AliasMeta> = read_json(&export.join("_aliases.json")).unwrap_or_default();
 
@@ -915,7 +915,7 @@ pub fn sync_incremental_with(
                                         &meta.name,
                                         EventKind::RowRetired,
                                         0,
-                                        json!({ "base": id, "row": row.id, "reason": "retirée ou remplacée dans la source" }),
+                                        json!({ "base": id, "row": row.id, "reason": "retired or replaced in the source" }),
                                     ));
                                 } else {
                                     report.conflicts.push(format!(
@@ -1076,7 +1076,7 @@ pub fn sync_incremental_with(
                             &meta.name,
                             EventKind::FileRetired,
                             0,
-                            json!({ "id": id, "reason": "retiré ou remplacé dans la source" }),
+                            json!({ "id": id, "reason": "retired or replaced in the source" }),
                         ));
                     }
                 }
@@ -1085,7 +1085,7 @@ pub fn sync_incremental_with(
     }
 
     if report.notes_seen == 0 {
-        return Err("export sans aucune note : rien n'est synchronisé".to_string());
+        return Err("export without any note: nothing is synchronized".to_string());
     }
     report.events_appended = batch.len();
     if !dry_run && !batch.is_empty() {
@@ -1495,7 +1495,7 @@ mod sync_tests {
                 kind: EventKind::RowRetired,
                 at: 9000,
                 actor: "autre-acteur".into(),
-                payload: json!({ "base": "b1", "row": a, "reason": "refusé par le propriétaire" }),
+                payload: json!({ "base": "b1", "row": a, "reason": "refused by the owner" }),
             }])
             .unwrap();
         // The source still contains the removed line: several passes do not bring it back.
