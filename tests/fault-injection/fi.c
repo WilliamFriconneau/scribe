@@ -1,5 +1,5 @@
-// Injection de delai pour test (LD_PRELOAD) : ralentit fsync/pread/pwrite des fichiers d'un dossier,
-// seulement quand le fichier drapeau existe. Aucun effet sur le disque de l'hote (instance en tmpfs).
+// Delay injection for tests (LD_PRELOAD): slows fsync/pread/pwrite on the files of one directory,
+// only while the flag file exists. No effect on the host disk (instance on tmpfs).
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <unistd.h>
