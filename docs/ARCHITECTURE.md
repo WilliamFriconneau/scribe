@@ -30,5 +30,12 @@ A single service core serves the three entry points:
 - `crates/core`: log, state, accounts and keys. No dependency on the system.
 - `crates/server`: HTTP and STDIO transports, per-OS paths, commands.
 
+- `bots` (optional): per-space bots, behind the `bots` cargo feature of both
+  crates (`cargo build -p arcula-server --features bots`). Storage lives in
+  `crates/core/src/bots`, configuration and routes in `crates/server/src/bots`.
+  Without the feature nothing is compiled and nothing changes; with it, the
+  module stays inactive until `ARCULA_BOTS=1`. See
+  [ADR 0001](adr/0001-bots-module.md).
+
 The core knows neither Linux nor systemd: system integration lives in
 `src/service.rs` and in the installation scripts.

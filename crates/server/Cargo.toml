@@ -49,6 +49,10 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 url = { workspace = true }
 psl = "2"
 
+[features]
+# Per-space bots module. Off by default: the build is unchanged without it.
+bots = ["arcula-core/bots"]
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util", "time"] }
 tower = { workspace = true }

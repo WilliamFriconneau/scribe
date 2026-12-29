@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pub mod anomaly;
+#[cfg(feature = "bots")]
+pub mod bots;
 pub mod cards;
 pub mod commands;
 pub mod error;
