@@ -1618,6 +1618,7 @@ const CSS: &str = r#"
     .xp .xp-rows .xp-visual { grid-row: 1 / 3; }
     .xp-rows .xp-kind { display: none; }
     .xp-rows .xp-detail { display: block; grid-column: 2; }
+    .xp-trash button, .xp-bin button.small, .xp-done button.small { min-height: 44px; }
     .xp-panel { position: fixed; inset: 0; z-index: 40; overflow-y: auto; border: 0; border-radius: 0; background: var(--bg); padding: .8rem 1rem 2rem; }
   }
   @media (width <= 340px) { .xp .xp-grid .xp-text > span { -webkit-line-clamp: 3; } }
