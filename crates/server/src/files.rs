@@ -119,7 +119,7 @@ fn write_blob(dir: &std::path::Path, sha: &str, bytes: &[u8]) -> Result<(), Fail
     if path.exists() {
         return Ok(());
     }
-    let shard = path.parent().ok_or(("internal_error", "chemin invalide".to_string()))?;
+    let shard = path.parent().ok_or(("internal_error", "invalid path".to_string()))?;
     std::fs::create_dir_all(shard).map_err(io)?;
     let temp = dir.join(format!(".upload-{}", uuid::Uuid::new_v4().simple()));
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(io)?;
@@ -136,7 +136,7 @@ fn write_blob(dir: &std::path::Path, sha: &str, bytes: &[u8]) -> Result<(), Fail
 
 pub fn read_blob(app: &App, account: &str, sha: &str) -> Result<Vec<u8>, Fail> {
     if !valid_sha(sha) {
-        return fail("internal_error", "empreinte invalide");
+        return fail("internal_error", "invalid digest");
     }
     let dir = blobs_dir(app, account)?;
     std::fs::read(blob_path(&dir, sha)).map_err(|e| ("file_content_missing", e.to_string()))
@@ -188,7 +188,7 @@ fn free_dropped(dir: &std::path::Path, state: &State, account: &str, space: &str
 
 fn validate_name(name: &str) -> Result<(), Fail> {
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\']) || name.chars().any(char::is_control) {
-        return fail("invalid_argument", "Un nom de fichier doit être un nom simple");
+        return fail("invalid_argument", "A file name must be a plain name");
     }
     Ok(())
 }
@@ -239,7 +239,7 @@ pub fn call(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Option<Resul
 }
 
 fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fail> {
-    let mut store = app.memory(&auth.account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+    let mut store = app.memory(&auth.account).ok_or(("store_unavailable", "store busy".to_string()))?;
     let internal = |e: arcula_core::Error| ("internal_error", e.to_string());
     let state = store.state().map_err(internal)?;
     let account = auth.account.clone();
@@ -248,23 +248,23 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
 
     match name {
         "file_put" => {
-            let space = text("space").filter(|v| !v.trim().is_empty()).ok_or(("invalid_argument", "paramètre « space » manquant".to_string()))?;
-            let file_name = text("name").ok_or(("invalid_argument", "paramètre « name » manquant".to_string()))?;
-            let encoded = text("base64").ok_or(("invalid_argument", "paramètre « base64 » manquant".to_string()))?;
+            let space = text("space").filter(|v| !v.trim().is_empty()).ok_or(("invalid_argument", "missing parameter \"space\"".to_string()))?;
+            let file_name = text("name").ok_or(("invalid_argument", "missing parameter \"name\"".to_string()))?;
+            let encoded = text("base64").ok_or(("invalid_argument", "missing parameter \"base64\"".to_string()))?;
             if !auth.writes_space(space) {
-                return fail("space_not_allowed", format!("espace « {space} » (écriture)"));
+                return fail("space_not_allowed", format!("space \"{space}\" (write)"));
             }
             if !state.spaces.contains_key(&(account.clone(), space.to_string())) || state.is_retired(&account, space) {
-                return fail("space_not_found", format!("espace « {space} »"));
+                return fail("space_not_found", format!("space \"{space}\""));
             }
             validate_name(file_name)?;
             let (replace, as_new, if_absent) = (flag("replace"), flag("as_new"), flag("if_absent"));
             if replace && as_new {
-                return fail("invalid_argument", "replace et as_new s'excluent");
+                return fail("invalid_argument", "replace and as_new are mutually exclusive");
             }
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(encoded)
-                .map_err(|_| ("invalid_argument", "base64 invalide".to_string()))?;
+                .map_err(|_| ("invalid_argument", "invalid base64".to_string()))?;
             if bytes.len() as u64 > MAX_FILE_SIZE {
                 return fail("file_too_large", format!("{} octets, au plus {MAX_FILE_SIZE}", bytes.len()));
             }
@@ -296,10 +296,10 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 Some(encoded) => {
                     let image = base64::engine::general_purpose::STANDARD
                         .decode(encoded)
-                        .map_err(|_| ("invalid_argument", "preview : base64 invalide".to_string()))?;
+                        .map_err(|_| ("invalid_argument", "preview: invalid base64".to_string()))?;
                     let picture = matches!(crate::derive::sniff(&image), Some(k) if k != crate::derive::Kind::Pdf);
                     if image.len() > crate::derive::MAX_PREVIEW || !picture {
-                        return fail("invalid_argument", "preview : image PNG, JPEG ou WebP de 2 Mo au plus");
+                        return fail("invalid_argument", "preview: PNG, JPEG or WebP image of at most 2 MB");
                     }
                     Some((format!("{:x}", Sha256::digest(&image)), image))
                 }
@@ -343,7 +343,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             let file = fresh
                 .files
                 .get(&(account.clone(), space.to_string(), id))
-                .ok_or(("internal_error", "fichier absent après écriture".to_string()))?;
+                .ok_or(("internal_error", "file missing after write".to_string()))?;
             let mut result = info(file);
             if let Some(old) = replaces {
                 result["replaces"] = json!(old);
@@ -357,7 +357,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             }
             let bytes = read_blob(app, &account, &file.sha256)?;
             if bytes.len() as u64 != file.size {
-                return fail("internal_error", "taille du contenu différente de la fiche");
+                return fail("internal_error", "content size differs from the record");
             }
             let mut result = info(file);
             result["base64"] = json!(base64::engine::general_purpose::STANDARD.encode(bytes));
@@ -367,17 +367,17 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             let wanted = text("space");
             if let Some(space) = wanted {
                 if !auth.allows_space(space) {
-                    return fail("space_not_allowed", format!("espace « {space} »"));
+                    return fail("space_not_allowed", format!("space \"{space}\""));
                 }
             }
             let limit = args.get("limit").and_then(Value::as_u64).map(|v| v as usize).unwrap_or(DEFAULT_LIMIT);
             if !(1..=200).contains(&limit) {
-                return fail("invalid_argument", "limit de 1 à 200");
+                return fail("invalid_argument", "limit from 1 to 200");
             }
             let query = text("query").map(crate::dedup::fold).unwrap_or_default();
             let scope = if query.is_empty() { json!({ "space": wanted }) } else { json!({ "space": wanted, "query": query }) };
             let offset = match text("cursor") {
-                Some(cursor) => cursor_read(cursor, &scope).ok_or(("invalid_cursor", "curseur invalide".to_string()))?,
+                Some(cursor) => cursor_read(cursor, &scope).ok_or(("invalid_cursor", "invalid cursor".to_string()))?,
                 None => 0,
             };
             let mut files: Vec<&FileRecord> = state
@@ -408,10 +408,10 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             Ok(json!({ "items": page[..keep].iter().map(|f| info(f)).collect::<Vec<_>>(), "next_cursor": next }))
         }
         "file_retire" => {
-            let reason = text("reason").filter(|r| !r.trim().is_empty()).ok_or(("invalid_argument", "paramètre « reason » manquant".to_string()))?;
+            let reason = text("reason").filter(|r| !r.trim().is_empty()).ok_or(("invalid_argument", "missing parameter \"reason\"".to_string()))?;
             let file = resolve(&state, auth, text("id").unwrap_or(""), false)?;
             if !auth.writes_space(&file.space) {
-                return fail("space_not_allowed", format!("espace « {} » (écriture)", file.space));
+                return fail("space_not_allowed", format!("space \"{}\" (write)", file.space));
             }
             let (space, id) = (file.space.clone(), file.id.clone());
             store
@@ -426,7 +426,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 .map_err(internal)?;
             let fresh = store.state().map_err(internal)?;
             crate::derive::prune(app, &account, &fresh);
-            let file = fresh.files.get(&(account, space, id)).ok_or(("internal_error", "fichier absent".to_string()))?;
+            let file = fresh.files.get(&(account, space, id)).ok_or(("internal_error", "file missing".to_string()))?;
             Ok(info(file))
         }
         _ => fail("unknown_tool", name),
@@ -436,7 +436,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
 /// Stores a content under its hash in `dir` (used by the synchronization).
 pub fn store_blob(dir: &std::path::Path, sha: &str, bytes: &[u8]) -> Result<(), String> {
     if !valid_sha(sha) {
-        return Err("empreinte invalide".to_string());
+        return Err("invalid digest".to_string());
     }
     write_blob(dir, sha, bytes).map_err(|(_, detail)| detail)
 }

@@ -525,9 +525,9 @@ pub fn normalize_space_grants(list: &str) -> std::result::Result<Option<String>,
         .filter(|entry| !entry.is_empty())
     {
         let grant =
-            SpaceGrant::parse(entry).ok_or_else(|| format!("Espace invalide : « {entry} »."))?;
+            SpaceGrant::parse(entry).ok_or_else(|| format!("Invalid space: \"{entry}\"."))?;
         if grant.name.contains(char::is_whitespace) {
-            return Err(format!("Espace invalide : « {entry} »."));
+            return Err(format!("Invalid space: \"{entry}\"."));
         }
         let canonical = entry.to_string();
         if !seen.contains(&canonical) {
@@ -2228,7 +2228,7 @@ impl Store {
                 "UPDATE oauth_tokens SET revoked_at = ?2 WHERE replaces = ?1 AND revoked_at IS NULL",
                 params![hash, at],
             )?;
-            eprintln!("oauth: reponse de renouvellement perdue, nouvelle paire emise (client {client_id})");
+            eprintln!("oauth: renewal response lost, new pair issued (client {client_id})");
         } else {
             tx.execute(
                 "UPDATE oauth_tokens SET revoked_at = ?2, replaced_at = ?2 WHERE token_hash = ?1",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Stable error codes and the guides shown by the `aide` tool and `/aide`.
 //!
-//! Every MCP error carries a stable code, a self-contained French message and
+//! Every MCP error carries a stable code, a self-contained message and
 //! numbered steps. The text always points to `/aide` on the instance.
 
 use serde_json::{json, Value};
@@ -15,135 +15,135 @@ pub struct ErrorSpec {
 pub const ERROR_SPECS: &[ErrorSpec] = &[
     ErrorSpec {
         code: "admin_scope_required",
-        message: "Outil réservé aux clés d'administration. Voir /aide.",
+        message: "Tool reserved for administration keys. See /aide.",
         guide: &[
-            "Créer une clé admin sur /account (case admin).",
-            "Reconnecter : scribe login <adresse> --key <clé>.",
+            "Create an admin key on /account (admin box).",
+            "Reconnect: scribe login <address> --key <key>.",
         ],
     },
     ErrorSpec {
         code: "space_not_allowed",
-        message: "Espace non autorisé pour cette clé. Voir /aide.",
+        message: "Space not allowed for this key. See /aide.",
         guide: &[
-            "Vérifier les espaces de la clé sur /account.",
-            "Créer une clé tous espaces ou changer d'espace ; reconnecter.",
+            "Check the key's spaces on /account.",
+            "Create an all-spaces key or change space; reconnect.",
         ],
     },
     ErrorSpec {
         code: "invalid_argument",
-        message: "Argument manquant ou invalide. Voir /aide.",
+        message: "Missing or invalid argument. See /aide.",
         guide: &[
-            "Vérifier les paramètres via tools/list.",
-            "Corriger l'appel et relancer.",
+            "Check the parameters with tools/list.",
+            "Fix the call and retry.",
         ],
     },
     ErrorSpec {
         code: "note_not_found",
-        message: "Note introuvable dans cet espace. Voir /aide.",
+        message: "Note not found in this space. See /aide.",
         guide: &[
-            "Vérifier id + espace.",
-            "Chercher la note via memory_search.",
+            "Check id + space.",
+            "Look for the note with memory_search.",
         ],
     },
     ErrorSpec {
         code: "store_unavailable",
-        message: "Mémoire indisponible. Voir /aide.",
+        message: "Memory unavailable. See /aide.",
         guide: &[
-            "Réessayer dans un instant.",
-            "Persiste : /aide, guide récupération.",
+            "Try again in a moment.",
+            "Persists: /aide, recovery guide.",
         ],
     },
     ErrorSpec {
         code: "unknown_tool",
-        message: "Outil inconnu. Voir /aide.",
+        message: "Unknown tool. See /aide.",
         guide: &[
-            "Lister via tools/list.",
-            "Utiliser le nom exact exposé par cette instance.",
+            "List with tools/list.",
+            "Use the exact name exposed by this instance.",
         ],
     },
     ErrorSpec {
         code: "import_unavailable",
-        message: "Aucun import disponible. Voir /aide.",
+        message: "No import available. See /aide.",
         guide: &[
-            "Vérifier l'export sur /import.",
-            "Lancer l'import puis relire son état.",
+            "Check the export on /import.",
+            "Start the import, then read its state again.",
         ],
     },
     ErrorSpec {
         code: "janitor_failed",
-        message: "Janitor non terminé. Voir /aide.",
+        message: "Janitor not finished. See /aide.",
         guide: &[
-            "Relire janitor_status.",
-            "Persiste : /aide, guide récupération.",
+            "Read janitor_status again.",
+            "Persists: /aide, recovery guide.",
         ],
     },
     ErrorSpec {
         code: "space_not_found",
-        message: "Espace introuvable. Voir /aide.",
+        message: "Space not found. See /aide.",
         guide: &[
-            "Vérifier le nom via spaces.",
-            "Créer via space_create s'il manque.",
+            "Check the name with spaces.",
+            "Create it with space_create if missing.",
         ],
     },
     ErrorSpec {
         code: "space_not_empty",
-        message: "Espace non vide (notes actives, bases ou sous-espaces). Voir /aide.",
+        message: "Space not empty (active notes, bases or subspaces). See /aide.",
         guide: &[
-            "Retirer/déplacer notes actives (hors todo).",
-            "Retirer d'abord les sous-espaces actifs.",
-            "Relancer space_retire.",
+            "Retire or move active notes (excluding todo).",
+            "Retire the active subspaces first.",
+            "Run space_retire again.",
         ],
     },
     ErrorSpec {
         code: "space_retired",
-        message: "Espace retiré. Voir /aide.",
-        guide: &["Réactiver via space_create."],
+        message: "Space retired. See /aide.",
+        guide: &["Reactivate with space_create."],
     },
     ErrorSpec {
         code: "personal_data",
-        message: "Texte ressemble à des données personnelles ; espace interdit. Voir /aide.",
+        message: "Text looks like personal data; space forbidden. See /aide.",
         guide: &[
-            "Anonymiser (prénoms, coordonnées, numéros) et relancer.",
-            "Clé admin : allow_personal pour écrire quand même.",
+            "Anonymize (first names, contact details, numbers) and retry.",
+            "Admin key: allow_personal to write anyway.",
         ],
     },
     ErrorSpec {
         code: "note_not_active",
-        message: "Note inactive (retirée ou remplacée). Voir /aide.",
+        message: "Note inactive (retired or replaced). See /aide.",
         guide: &[
-            "Voir l'historique via history.",
-            "Restaurer via restore si nécessaire.",
+            "See the history with history.",
+            "Restore with restore if needed.",
         ],
     },
     ErrorSpec {
         code: "note_not_retired",
-        message: "Note non retirée. Voir /aide.",
-        guide: &["Retirer d'abord via retire."],
+        message: "Note not retired. See /aide.",
+        guide: &["Retire it first with retire."],
     },
     ErrorSpec {
         code: "not_a_state_note",
-        message: "Pas une note d'état (tag etat). Voir /aide.",
-        guide: &["Vérifier les tags via read."],
+        message: "Not a state note (tag etat). See /aide.",
+        guide: &["Check the tags with read."],
     },
     ErrorSpec {
         code: "alias_not_found",
-        message: "Alias introuvable. Voir /aide.",
-        guide: &["Créer via alias_set."],
+        message: "Alias not found. See /aide.",
+        guide: &["Create it with alias_set."],
     },
     ErrorSpec {
         code: "invalid_parent",
-        message: "Parent d'espace invalide. Voir /aide.",
+        message: "Invalid space parent. See /aide.",
         guide: &[
-            "Vérifier parent existant, sans cycle.",
-            "Relancer space_move.",
+            "Check the parent exists, with no cycle.",
+            "Run space_move again.",
         ],
     },
     ErrorSpec {
         code: "internal_error",
-        message: "Erreur interne. Voir /aide.",
+        message: "Internal error. See /aide.",
         guide: &[
-            "Réessayer une fois.",
-            "Persiste : /aide + journaux du service.",
+            "Try once more.",
+            "Persists: /aide + service logs.",
         ],
     },
 ];
@@ -304,9 +304,9 @@ pub fn payload(code: &str, detail: Option<&str>) -> Value {
         None => json!({
             "error": {
                 "code": "internal_error",
-                "message": "Erreur interne. Voir /aide.",
+                "message": "Internal error. See /aide.",
                 "detail": code,
-                "guide": ["Réessayer une fois.", "Persiste : /aide."],
+                "guide": ["Try once more.", "Persists: /aide."],
                 "help_url": "/aide"
             }
         }),

@@ -149,7 +149,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         summary: "Counts of notes by kind and sizes, for the account or one space; totals only, detail true adds per-space counts. Read only. Use it for an overview, not to find a note (use recall).",
         params: &[
             param("space", ParamKind::Space, false, "Espace à mesurer ; tous par défaut."),
-            param("detail", ParamKind::Boolean, false, "Ajouter le détail par espace."),
+            param("detail", ParamKind::Boolean, false, "Add the detail per space."),
         ],
         admin_only: false,
     },
