@@ -163,6 +163,7 @@ fn stdio_target(app: &App, resolved: &Resolved) -> Result<Target, McpError> {
         read_only,
         env_pass: Some(DEFAULT_ENV_ALLOW.iter().map(|name| name.to_string()).collect()),
         env: resolved.env.iter().cloned().collect(),
+        native_memory: None,
     };
     let helper = helper()?;
     let confinement = Confinement::decide(
