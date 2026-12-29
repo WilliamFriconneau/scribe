@@ -1772,6 +1772,8 @@ pub(crate) const GRAPH_ST_CONNECTED: Label = Label("Connecté", "Connected");
 pub(crate) const GRAPH_ST_IDLE: Label = Label("Inactif", "Idle");
 pub(crate) const GRAPH_ST_ERROR: Label = Label("En erreur", "Error");
 pub(crate) const GRAPH_ST_REVOKED: Label = Label("Révoqué", "Revoked");
+pub(crate) const GRAPH_ST_DISABLED: Label = Label("Désactivé", "Disabled");
+pub(crate) const GRAPH_KIND_MCP: Label = Label("Serveur MCP", "MCP server");
 pub(crate) const GRAPH_LEGEND: Label = Label("Légende des liens", "Link legend");
 pub(crate) const GRAPH_LEGEND_IDLE: Label = Label(
     "Inactif : jamais utilisé, ou pas depuis 30 jours.",
@@ -1870,3 +1872,75 @@ pub(crate) const GRAPH_GATEWAY_PLANNED: Label = Label(
     "Prévu ({ref}) : un client branché pourra utiliser, par Scribe, les outils des sources, source par source et outil par outil. Lecture activée par défaut pour vos propres clients, écriture désactivée. Rien n'est réglable pour l'instant.",
     "Planned ({ref}): a connected client will be able to use the tools of the sources through Scribe, source by source and tool by tool. Read on by default for your own clients, write off. Nothing can be set yet.",
 );
+
+/// Labels of the MCP registry on the Connections page (#265). Only built with the `bots` feature.
+#[cfg(feature = "bots")]
+pub(crate) mod mcp {
+    use super::Label;
+    pub(crate) const ADD: Label = Label("Ajouter un serveur MCP", "Add MCP server");
+    pub(crate) const ADD_HINT: Label = Label("Un serveur MCP local (commande) ou distant (HTTP), à donner aux branches des bots.", "A local (command) or remote (HTTP) MCP server, to grant to bot branches.");
+    pub(crate) const EDIT: Label = Label("Modifier le serveur MCP", "Edit MCP server");
+    pub(crate) const PRESET: Label = Label("Modèle", "Preset");
+    pub(crate) const PRESET_CUSTOM: Label = Label("Serveur personnalisé", "Custom server");
+    pub(crate) const PRESET_GH_LOCAL: Label = Label("GitHub (officiel), local", "GitHub (official), local");
+    pub(crate) const PRESET_GH_REMOTE: Label = Label("GitHub (officiel), distant", "GitHub (official), remote");
+    pub(crate) const HELP_GH_LOCAL: Label = Label("Lance le binaire officiel github-mcp-server en mode lecture seule, avec le jeton en variable secrète. Le binaire n'est pas installé par Scribe : installez-le (voir le lien) ou donnez son chemin complet dans Commande. Préférez un jeton à granularité fine, limité aux dépôts voulus.", "Runs the official github-mcp-server binary in read-only mode, with the token as a secret variable. Scribe does not install the binary: install it (see the link) or give its full path in Command. Prefer a fine-grained token limited to the repositories you want.");
+    pub(crate) const HELP_GH_REMOTE: Label = Label("Utilise le serveur distant officiel en lecture seule (suffixe /readonly de l'adresse), avec le jeton dans l'en-tête Authorization (secret ; valeur : Bearer suivi du jeton). Préférez un jeton à granularité fine, limité aux dépôts voulus.", "Uses the official remote server in read-only mode (the /readonly suffix of the address), with the token in the Authorization header (secret; value: Bearer followed by the token). Prefer a fine-grained token limited to the repositories you want.");
+    pub(crate) const DOCS: Label = Label("Documentation officielle", "Official documentation");
+    pub(crate) const NAME: Label = Label("Nom (lettres, chiffres, _ - .)", "Name (letters, digits, _ - .)");
+    pub(crate) const TYPE: Label = Label("Type", "Type");
+    pub(crate) const TYPE_STDIO: Label = Label("Commande locale (STDIO)", "Local command (STDIO)");
+    pub(crate) const TYPE_HTTP: Label = Label("Serveur distant (HTTP)", "Remote server (HTTP)");
+    pub(crate) const COMMAND: Label = Label("Commande", "Command");
+    pub(crate) const ARGS: Label = Label("Arguments (un par ligne)", "Arguments (one per line)");
+    pub(crate) const CWD: Label = Label("Dossier de travail (chemin absolu, facultatif)", "Working directory (absolute path, optional)");
+    pub(crate) const PORTS: Label = Label("Ports TCP sortants autorisés (séparés par des virgules ; vide : aucun réseau)", "Allowed outgoing TCP ports (comma separated; empty: no network)");
+    pub(crate) const READ_PATHS: Label = Label("Chemins en lecture seule en plus (un par ligne)", "Extra read-only paths (one per line)");
+    pub(crate) const URL: Label = Label("Adresse (http:// ou https://)", "Address (http:// or https://)");
+    pub(crate) const ENV: Label = Label("Variables d'environnement", "Environment variables");
+    pub(crate) const HEADERS: Label = Label("En-têtes HTTP", "HTTP headers");
+    pub(crate) const VAR_NAME: Label = Label("Nom", "Name");
+    pub(crate) const VAR_VALUE: Label = Label("Valeur", "Value");
+    pub(crate) const VAR_SECRET: Label = Label("Secret", "Secret");
+    pub(crate) const VAR_SECRET_SET: Label = Label("Enregistré, laisser vide pour le garder", "Stored, leave empty to keep it");
+    pub(crate) const VAR_ADD: Label = Label("Ajouter", "Add");
+    pub(crate) const VAR_REMOVE: Label = Label("Retirer", "Remove");
+    pub(crate) const SECRET_NOTE: Label = Label("Une valeur secrète s'écrit une fois : elle n'est plus jamais affichée ni renvoyée.", "A secret value is written once: it is never shown or returned again.");
+    pub(crate) const TIMEOUT_CONNECT: Label = Label("Délai de connexion (s)", "Connection timeout (s)");
+    pub(crate) const TIMEOUT_CALL: Label = Label("Délai d'un appel (s)", "Call timeout (s)");
+    pub(crate) const MAX_OUTPUT: Label = Label("Taille maximale d'une réponse (Kio)", "Largest output (KiB)");
+    pub(crate) const TEST: Label = Label("Tester", "Test");
+    pub(crate) const SAVE: Label = Label("Enregistrer", "Save");
+    pub(crate) const CANCEL: Label = Label("Annuler", "Cancel");
+    pub(crate) const TESTING: Label = Label("Test en cours…", "Testing…");
+    pub(crate) const SAVING: Label = Label("Enregistrement…", "Saving…");
+    pub(crate) const TEST_OK: Label = Label("Connecté. Outils trouvés :", "Connected. Tools found:");
+    pub(crate) const TEST_NONE: Label = Label("Connecté, mais le serveur n'annonce aucun outil.", "Connected, but the server announces no tools.");
+    pub(crate) const TEST_FAIL: Label = Label("Échec du test :", "Test failed:");
+    pub(crate) const TOOL_READ: Label = Label("lecture", "read");
+    pub(crate) const TOOL_WRITE: Label = Label("écrit ou envoie : désactivé par défaut", "writes or sends: off by default");
+    pub(crate) const TOOLS: Label = Label("Outils", "Tools");
+    pub(crate) const TOOLS_NOTE: Label = Label("Les outils en lecture seule (indication readOnlyHint du serveur) sont actifs par défaut. Tout le reste est désactivé tant que vous ne l'activez pas, et demande votre accord à chaque appel.", "Read-only tools (the server's readOnlyHint) are on by default. Everything else is off until you enable it, and asks your approval on every call.");
+    pub(crate) const RETEST: Label = Label("Tester à nouveau", "Test again");
+    pub(crate) const DISABLE: Label = Label("Désactiver", "Disable");
+    pub(crate) const ENABLE: Label = Label("Activer", "Enable");
+    pub(crate) const DELETE: Label = Label("Supprimer", "Delete");
+    pub(crate) const DELETE_ASK: Label = Label("Confirmer la suppression", "Confirm deletion");
+    pub(crate) const GRANTS: Label = Label("Branches autorisées", "Branches allowed");
+    pub(crate) const GRANTS_NOTE: Label = Label("Une autorisation vaut pour la branche et ses descendantes. Une branche plus bas peut restreindre, jamais élargir.", "A grant covers the branch and its descendants. A branch further down can narrow it, never widen it.");
+    pub(crate) const GRANT_DIRECT: Label = Label("Autorisée ici", "Granted here");
+    pub(crate) const GRANT_INHERITED: Label = Label("hérité", "inherited");
+    pub(crate) const GRANT_NARROW: Label = Label("outils", "tools");
+    pub(crate) const CALLS: Label = Label("Derniers appels", "Recent calls");
+    pub(crate) const NO_CALLS: Label = Label("Aucun appel.", "No call yet.");
+    pub(crate) const NO_TREE: Label = Label("Aucune branche.", "No branch.");
+    pub(crate) const LAST_TEST: Label = Label("Dernier test", "Last test");
+    pub(crate) const NEVER_TESTED: Label = Label("jamais", "never");
+    pub(crate) const TOOL_COUNT: Label = Label("Outils", "Tools");
+    pub(crate) const DETAIL: Label = Label("Détail", "Detail");
+    pub(crate) const TARGET: Label = Label("Cible", "Target");
+    pub(crate) const PLAIN_DB: Label = Label("La base de ce compte n'est pas chiffrée : les secrets sont scellés, mais le fichier de clé est à côté.", "This account's database is not encrypted: secrets are sealed, but the key file sits next to it.");
+    pub(crate) const FAILED: Label = Label("Échec :", "Failed:");
+    pub(crate) const GH_DOC_LINK: Label = Label("https://github.com/github/github-mcp-server#installation", "https://github.com/github/github-mcp-server#installation");
+    pub(crate) const FIELD_REQUIRED: Label = Label("Champ obligatoire.", "Required field.");
+}

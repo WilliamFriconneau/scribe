@@ -68,7 +68,8 @@ const main = h("main", { id: "main", class: "main", tabindex: -1 }, h("div", { c
 
 const nav = h("nav", { class: "switch", "aria-label": "Scribe sections" },
   h("a", { href: "./", "aria-current": "page", class: "switch-link" }, "Home"),
-  h("a", { href: memUrl, class: "switch-link" }, "Memory"));
+  h("a", { href: memUrl, class: "switch-link" }, "Memory"),
+  h("a", { href: `${memUrl}/connexions`, class: "switch-link", id: "nav-connections" }, "Connections"));
 const header = h("header", { class: "header" },
   menuBtn,
   h("div", { class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true", text: "S" }), h("span", { class: "brand-name", text: "Scribe" })),
