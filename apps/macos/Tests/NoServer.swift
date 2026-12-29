@@ -48,7 +48,7 @@ final class NoServer: Trial {
         waitFor(folder)
         click(folder)
         choosePath(try variable("SCRIBE_FOLDERS") + "/\(suffix)/My notes")
-        let note = text("reunion")
+        let note = text("meeting")
         waitFor(note)
         // In the tree is not enough: the person must see it.
         XCTAssertTrue(note.isHittable, "the note is not on screen")
