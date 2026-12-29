@@ -258,6 +258,7 @@ impl Confinement {
                 "an in-process provider has no process to start".into(),
             )),
             Confinement::Unconfined(_) => {
+                crate::bots::memory_guard::check_declaration(spec.native_memory.as_ref(), false)?;
                 let mut command = Command::new(&spec.program);
                 command
                     .args(&spec.args)
