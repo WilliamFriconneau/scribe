@@ -11,5 +11,6 @@
 //! listed in #236.
 
 mod config;
+pub mod provider;
 
 pub use config::BotsConfig;
