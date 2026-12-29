@@ -105,8 +105,8 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "base_list",
-            "List bases with their columns (written name:kind, no kind for text, * when required) and active row count. Each vault with cards also has a read-only Tâches base (derived), written with the card_* tools. Give space when you know it. full true details the columns.",
-            json!({ "space": { "type": "string" }, "full": { "type": "boolean" } }),
+            "List bases (id, space, name, active rows; no columns). Each vault with cards also has a read-only Tâches base (derived), written with the card_* tools. Give space when you know it. Give base (id, 8+ prefix, or name) for one base with columns (name:kind, no kind for text, * when required); full true details them.",
+            json!({ "space": { "type": "string" }, "base": { "type": "string" }, "full": { "type": "boolean" } }),
             &[],
         ),
         tool(
@@ -116,6 +116,7 @@ pub fn tools() -> Vec<Value> {
                 "base": id_schema(),
                 "cursor": { "type": "string" },
                 "filters": { "type": "object" },
+                "full": { "type": "boolean" },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
                 "oldest_first": { "type": "boolean" },
                 "since": { "type": "integer" },
@@ -696,6 +697,26 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 .filter(|base| access.can_read(&base.space) && wanted.is_none_or(|space| space == base.space))
                 .collect();
             bases.sort_by_key(|base| (base.space.clone(), fold(&base.name)));
+            if let Some(wanted) = args.get("base").and_then(Value::as_str).map(str::trim).filter(|value| !value.is_empty()) {
+                let prefix = wanted.to_ascii_lowercase();
+                let folded = crate::rules::norm(wanted);
+                let exact: Vec<&Base> = bases
+                    .iter()
+                    .copied()
+                    .filter(|base| {
+                        base.id == wanted
+                            || (prefix.len() >= 8
+                                && prefix.bytes().all(|b| b.is_ascii_hexdigit())
+                                && base.id.to_ascii_lowercase().starts_with(&prefix))
+                            || crate::rules::norm(&base.name) == folded
+                    })
+                    .collect();
+                bases = match exact.len() {
+                    0 => return not_found("base_not_found"),
+                    1 => exact,
+                    _ => return invalid("base: several tables match, use the id"),
+                };
+            }
             Ok(Value::Array(
                 bases
                     .into_iter()

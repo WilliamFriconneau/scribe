@@ -186,7 +186,7 @@ pub fn compute_filtered(state: &State, account: &str, space: Option<&str>, allow
     }
 
     for dashboard in state.dashboards.values() {
-        if dashboard.account != account {
+        if dashboard.account != account || dashboard.trashed {
             continue;
         }
         if space.is_some_and(|wanted| dashboard.space != wanted) || !allow(&dashboard.space) {

@@ -146,8 +146,11 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         name: "stats",
         aliases: &[],
-        summary: "Counts of notes by kind and sizes, for the account or one space. Read only. Use it for an overview, not to find a note (use recall).",
-        params: &[param("space", ParamKind::Space, false, "Espace à mesurer ; tous par défaut.")],
+        summary: "Counts of notes by kind and sizes, for the account or one space; totals only, detail true adds per-space counts. Read only. Use it for an overview, not to find a note (use recall).",
+        params: &[
+            param("space", ParamKind::Space, false, "Espace à mesurer ; tous par défaut."),
+            param("detail", ParamKind::Boolean, false, "Ajouter le détail par espace."),
+        ],
         admin_only: false,
     },
     CommandSpec {
@@ -209,8 +212,11 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         name: "todo",
         aliases: &[],
-        summary: "Show the pinned todo of a space. Read only.",
-        params: &[param("space", ParamKind::Space, true, "Espace à consulter.")],
+        summary: "Show the pinned todo of a space and its tasks (cards). Read only.",
+        params: &[
+            param("space", ParamKind::Space, true, "Espace à consulter."),
+            param("full", ParamKind::Boolean, false, "Texte entier des notes."),
+        ],
         admin_only: false,
     },
     CommandSpec {

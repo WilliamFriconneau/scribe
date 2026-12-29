@@ -97,7 +97,7 @@ fn info(file: &FileRecord) -> Value {
     })
 }
 
-fn blobs_dir(app: &App, account: &str) -> Result<PathBuf, Fail> {
+pub(crate) fn blobs_dir(app: &App, account: &str) -> Result<PathBuf, Fail> {
     if app.accounts_dir.as_os_str().is_empty() {
         return fail("store_unavailable", "stockage de fichiers indisponible");
     }

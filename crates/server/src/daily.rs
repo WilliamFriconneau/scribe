@@ -960,7 +960,7 @@ pub fn save_with_rows(app: &App, auth: &KeyAuth, date: &str, edit: Edit, specs: 
     }
 
     if consumed.iter().any(|used| !used) {
-        warnings.push(json!({ "code": "row_unused", "message": "A row sent with the call matched no new block that a write rule covers: it was not written." }));
+        warnings.push(json!({ "code": "row_unused", "message": "Row matched no new block covered by a write rule: not written." }));
     }
     let written = !batch.is_empty();
     if written {
@@ -1070,8 +1070,8 @@ pub mod web {
     /// Kept here so the shared shell stylesheet stays untouched.
     const JOURNAL_CSS: &str = r#"
 .day-title { font-size: clamp(1.3rem, 6.2vw, 2rem); }
-.daynav { display: flex; flex-wrap: nowrap; align-items: stretch; margin: .9rem 0 1.25rem; padding: 3px; gap: 3px; background: var(--soft); border-radius: 12px; max-width: 26rem; }
-.daynav a { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-height: 44px; padding: 0 .6rem; border-radius: 9px; background: transparent; color: var(--ink); font-weight: 600; font-size: .92rem; text-decoration: none; white-space: nowrap; }
+.daynav { display: flex; flex-wrap: nowrap; align-items: stretch; margin: .9rem 0 1.25rem; padding: 3px; gap: 3px; background: var(--soft); border-radius: 12px; max-width: min(26rem, 100%); overflow: hidden; }
+.daynav a { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-height: 44px; padding: 0 .45rem; border-radius: 9px; background: transparent; color: var(--ink); font-weight: 600; font-size: min(.92rem, 4.4vw); text-decoration: none; white-space: nowrap; }
 .daynav a:hover { background: var(--surface); color: var(--ink); }
 .daynav a[aria-current="date"] { background: var(--surface); box-shadow: 0 1px 3px rgba(16,24,40,.12); }
 .daynav a span { font-size: 1.2rem; line-height: 1; }

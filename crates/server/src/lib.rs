@@ -7,12 +7,14 @@ pub mod buffer;
 pub mod cards;
 mod card_board;
 mod card_page;
+mod card_repeat;
 mod card_table;
 pub mod civil;
 pub mod cli;
 pub mod apps;
 mod dash_web;
 mod home;
+pub mod todo_import;
 mod tutorial;
 pub mod dashboards;
 mod words;
@@ -31,11 +33,15 @@ pub mod keyring;
 pub mod key_spaces;
 pub mod janitor;
 pub mod loculus;
+pub mod codemap;
+pub mod progress;
+pub mod repo;
 pub mod explorer;
 pub mod files;
 pub mod mcp;
 pub mod voice;
 pub mod oauth;
+mod offload;
 pub mod paths;
 pub mod providers;
 pub mod ratelimit;
@@ -44,6 +50,7 @@ pub mod service;
 pub mod setup;
 pub mod stats;
 pub mod site;
+mod parole;
 mod slim;
 pub mod stdio;
 pub mod tpm;
@@ -330,6 +337,8 @@ pub fn router_with_app(app: App) -> Router {
         .route("/account/keys/revoke", post(site::revoke_key))
         .route("/account/keys/expiry", post(site::key_expiry))
         .route("/account/keys/rotate", post(site::rotate_key))
+        .route("/account/devices", get(site::devices_page))
+        .route("/account/devices/close", post(site::devices_close))
         .route("/account/recovery-codes", post(site::account_recovery_codes))
         .route("/account/oauth/revoke", post(site::account_oauth_revoke))
         .route("/setup", get(site::setup_page).post(site::setup_save))
@@ -381,10 +390,22 @@ pub fn router_with_app(app: App) -> Router {
         .route("/app/page/{space}/{id}/api", post(apps::api).layer(axum::extract::DefaultBodyLimit::max(apps::MAX_BODY)))
         .route("/app/explorer", get(explorer::root))
         .route("/app/explorer/{space}", get(explorer::folder))
+        .route("/app/explorer/{space}/fichiers", get(explorer::files))
+        .route("/app/explorer/{space}/renommer", post(explorer::rename))
+        .route("/app/explorer/{space}/corbeille", get(explorer::trash).post(explorer::move_note))
+        .route("/app/explorer/{space}/deplacer", post(explorer::move_folder))
+        .route("/app/explorer/{space}/carte", get(codemap::page))
+        .route("/app/explorer/{space}/carte/donnees", get(codemap::data))
+        .route("/app/explorer/{space}/carte/relier", post(codemap::link))
+        .route("/codemap/{version}/{*file}", get(codemap::file))
+        .route("/app/explorer/{space}/suivi", get(progress::page))
+        .route("/app/explorer/{space}/suivi/relier", post(progress::link))
+        .route("/app/explorer/{space}/suivi/relire", post(progress::refresh))
         .route("/app/files", get(apps::files_list))
         .route("/app/files/{space}", get(apps::files_page))
         .route("/app/files/{space}/depot", get(apps::files_content))
         .route("/app/files/{space}/telecharger", get(apps::files_download))
+        .route("/app/files/{space}/rapport", get(apps::files_report))
         .route("/app/files/{space}/retirer", post(apps::files_remove))
         .route("/app/files/{space}/api", post(apps::files_api).layer(axum::extract::DefaultBodyLimit::max(apps::MAX_BODY)))
         .fallback(site::not_found)
@@ -403,11 +424,14 @@ pub fn router_with_app(app: App) -> Router {
         ))
         .layer(axum::middleware::from_fn_with_state(app.clone(), replay::dedupe))
         .layer(axum::middleware::from_fn(watchdog::track))
+        // Every handler and layer above runs off the async workers.
+        .layer(axum::middleware::from_fn(offload::middleware))
         // Outermost: the replay ledger and the page rewriting see plain bodies.
         .layer(
             tower_http::compression::CompressionLayer::new()
                 .compress_when(DefaultPredicate::new().and(SizeAbove::new(1024)).and(text_like)),
         )
+        .layer(axum::middleware::from_fn(primary_address_pages))
         .with_state(app)
 }
 
@@ -541,6 +565,28 @@ async fn no_store(request: axum::extract::Request, next: Next) -> Response {
     response
 }
 
+/// A human page opened on another address listed in `ARCULA_PUBLIC_URL` goes
+/// to the same page on the first address. Machine endpoints keep answering on
+/// the address an assistant or an application already uses.
+async fn primary_address_pages(request: Request, next: Next) -> Response {
+    if matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD) {
+        if let Ok(list) = std::env::var("ARCULA_PUBLIC_URL") {
+            let host = request
+                .headers()
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok());
+            if let Some(path_and_query) = request.uri().path_and_query().map(|p| p.as_str()) {
+                if let Some(target) = site::old_address_page_redirect(&list, host, path_and_query) {
+                    if let Ok(location) = header::HeaderValue::from_str(&target) {
+                        return (StatusCode::FOUND, [(header::LOCATION, location)]).into_response();
+                    }
+                }
+            }
+        }
+    }
+    next.run(request).await
+}
+
 /// True when the request reached the origin through the public https route.
 /// Cloudflare announces it in `CF-Visitor`, other proxies in
 /// `X-Forwarded-Proto`. Plain http from a local or private address stays
@@ -586,6 +632,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let isolated = response.extensions().get::<apps::Isolated>().is_some();
     let downloads = response.extensions().get::<apps::Downloads>().is_some();
+    let scripts = response.extensions().get::<codemap::Scripts>().copied();
     let headers = response.headers_mut();
     headers.insert(
         header::STRICT_TRANSPORT_SECURITY,
@@ -610,6 +657,21 @@ async fn security_headers(request: Request, next: Next) -> Response {
         header::X_FRAME_OPTIONS,
         header::HeaderValue::from_static("DENY"),
     );
+    // The code map alone loads modules from this server, compiles WebAssembly and starts a worker.
+    if let Some(scripts) = scripts {
+        let policy = if scripts.asset {
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'".to_string()
+        } else {
+            format!(
+                "default-src 'none'; script-src 'nonce-{nonce}' 'self' 'wasm-unsafe-eval'; worker-src 'self'; \
+                 style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; \
+                 form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
+            )
+        };
+        if let Ok(value) = header::HeaderValue::from_str(&policy) {
+            headers.insert(header::CONTENT_SECURITY_POLICY, value);
+        }
+    }
     // Contenu d'une page applicative : sa propre politique, plus stricte, et aucun nonce.
     if isolated {
         headers.remove(header::X_FRAME_OPTIONS);
