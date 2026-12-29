@@ -544,7 +544,7 @@ pub(crate) fn plan(
         }
         consumed[index] = true;
         if !auth.writes_space(&base.space) {
-            return fail("space_not_allowed", format!("espace « {} » (écriture)", base.space));
+            return fail("space_not_allowed", format!("space \"{}\" (write)", base.space));
         }
         let values = spec.get("values").and_then(Value::as_object).cloned().unwrap_or_default();
         let values = check_values(&base.columns, &values).map_err(|m| ("invalid_argument", format!("row for base \"{}\": {m}", base.name)))?;

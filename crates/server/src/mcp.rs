@@ -20,7 +20,7 @@ pub async fn describe(State(app): State<App>, headers: HeaderMap) -> Json<Value>
         "service": "arcula",
         "transport": "streamable-http",
         "endpoint": "/mcp",
-        "auth": "OAuth 2.1 (page de connexion) ou Bearer <clé API>",
+        "auth": "OAuth 2.1 (sign-in page) or Bearer <API key>",
         "oauth": crate::oauth::challenge(&app, &headers),
         "resource_metadata": format!("{}/.well-known/oauth-protected-resource", crate::site::oauth_base(&app, &headers))
     }))
@@ -41,7 +41,7 @@ pub fn busy_response() -> Response {
     (
         StatusCode::SERVICE_UNAVAILABLE,
         [(header::RETRY_AFTER, header::HeaderValue::from_static("5"))],
-        Json(json!({ "error": "busy", "error_description": "Serveur occupé, réessayez dans quelques secondes." })),
+        Json(json!({ "error": "busy", "error_description": "Server busy, try again in a few seconds." })),
     )
         .into_response()
 }
@@ -85,7 +85,7 @@ pub async fn handle(
             )],
             Json(json!({
                 "error": "unauthorized",
-                "error_description": "Authentification requise (OAuth ou clé API)."
+                "error_description": "Authentication required (OAuth or API key)."
             })),
         )
             .into_response();
@@ -118,8 +118,8 @@ pub async fn handle(
         Err(_) => rpc_error(
             id,
             -32000,
-            "Écriture encore en cours : le résultat est inconnu, elle peut avoir abouti. \
-             Vérifiez (lecture) avant de la renvoyer, pour ne pas créer de doublon.",
+            "Write still in progress: the result is unknown, it may have succeeded. \
+             Check (read) before sending it again, to avoid a duplicate.",
         ),
     }
 }
@@ -344,7 +344,7 @@ fn arg<'a>(args: &'a Value, field: &str) -> Result<&'a str, Failure> {
     args.get(field)
         .and_then(Value::as_str)
         .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| Failure::new("invalid_argument", format!("paramètre « {field} » manquant")))
+        .ok_or_else(|| Failure::new("invalid_argument", format!("missing parameter \"{field}\"")))
 }
 
 fn require_space(auth: &KeyAuth, space: &str) -> Result<(), Failure> {
@@ -353,7 +353,7 @@ fn require_space(auth: &KeyAuth, space: &str) -> Result<(), Failure> {
     } else {
         Err(Failure::new(
             "space_not_allowed",
-            format!("espace « {space} »"),
+            format!("space \"{space}\""),
         ))
     }
 }
@@ -364,7 +364,7 @@ fn require_write_space(auth: &KeyAuth, space: &str) -> Result<(), Failure> {
     } else {
         Err(Failure::new(
             "space_not_allowed",
-            format!("espace « {space} » (écriture)"),
+            format!("space \"{space}\" (write)"),
         ))
     }
 }
@@ -376,7 +376,7 @@ pub(crate) fn run_tool(app: &App, auth: &KeyAuth, name: &str, arguments: Value) 
     let body = result["content"][0]["text"].as_str().unwrap_or("");
     let parsed: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     if result["isError"] == json!(true) {
-        let detail = parsed["error"]["detail"].as_str().or_else(|| parsed["error"]["message"].as_str()).unwrap_or("refusé");
+        let detail = parsed["error"]["detail"].as_str().or_else(|| parsed["error"]["message"].as_str()).unwrap_or("refused");
         return Err(detail.to_string());
     }
     Ok(parsed)
@@ -396,7 +396,7 @@ fn call_tool(app: &App, auth: &KeyAuth, params: &Value) -> Value {
         || matches!(name, "memory_write" | "memory_retract" | "health_ingest" | "health_ingest_notes" | "janitor_run");
     let result = if writes {
         app.with_account_lock(&resolved_auth.account, || call_tool_inner(app, &resolved_auth, &resolved_params)).unwrap_or_else(|| {
-            text(guides::payload("store_unavailable", Some("écriture en cours sur ce compte, réessayez")), true)
+            text(guides::payload("store_unavailable", Some("write in progress on this account, try again")), true)
         })
     } else {
         call_tool_inner(app, &resolved_auth, &resolved_params)
@@ -429,7 +429,7 @@ fn record_refusal(app: &App, auth: &KeyAuth, params: &Value, result: &Value) {
         return;
     }
     let detail = error["detail"].as_str().unwrap_or("");
-    let kind = if detail == "Write access required" || detail.contains("(écriture)") {
+    let kind = if detail == "Write access required" || detail.contains("(write)") {
         AnomalyKind::ForbiddenWrite
     } else {
         AnomalyKind::ForbiddenSpace
@@ -556,7 +556,7 @@ fn call_tool_inner(app: &App, auth: &KeyAuth, params: &Value) -> Value {
         return text(
             guides::payload(
                 "admin_scope_required",
-                Some(&format!("clé « {} » de portée mémoire", auth.name)),
+                Some(&format!("key \"{}\" with memory scope", auth.name)),
             ),
             true,
         );
@@ -654,7 +654,7 @@ fn memory_write(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failur
 
     let mut store = app
         .memory(&auth.account)
-        .ok_or_else(|| Failure::new("store_unavailable", "magasin occupé"))?;
+        .ok_or_else(|| Failure::new("store_unavailable", "store busy"))?;
     let state = store.state().map_err(Failure::internal)?;
     let note_id = requested_id
         .clone()
@@ -705,10 +705,10 @@ fn memory_write(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failur
                     Failure::new("note_not_found", "note absente")
                 }
                 arcula_core::Error::Update(UpdateConflict::NotLive) => {
-                    Failure::new("note_not_active", "note retirée ou remplacée")
+                    Failure::new("note_not_active", "note retired or replaced")
                 }
                 arcula_core::Error::Update(UpdateConflict::Replaced) => {
-                    Failure::new("note_replaced", "la note a déjà une version vivante")
+                    Failure::new("note_replaced", "the note already has a live version")
                 }
                 other => Failure::internal(other),
             })?
@@ -720,10 +720,10 @@ fn memory_write(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failur
             .supersede_note(&auth.account, &space, &previous, "mcp", arcula_core::now(), &payload)
             .map_err(|e| match e {
                 arcula_core::Error::Supersede(SupersedeConflict::NotActive) => {
-                    Failure::new("note_not_active", "la version à remplacer n'est plus active")
+                    Failure::new("note_not_active", "the version to replace is no longer active")
                 }
                 arcula_core::Error::Supersede(SupersedeConflict::Replaced) => {
-                    Failure::new("note_replaced", "la version à remplacer a déjà un successeur vivant")
+                    Failure::new("note_replaced", "the version to replace already has a live successor")
                 }
                 other => Failure::internal(other),
             })?
@@ -736,7 +736,7 @@ fn memory_write(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failur
     let state = store.state().map_err(Failure::internal)?;
     let note = state
         .note(&auth.account, &space, &note_id)
-        .ok_or_else(|| Failure::new("internal_error", "note absente après écriture"))?;
+        .ok_or_else(|| Failure::new("internal_error", "note missing after write"))?;
     let mut result = json!({
         "note": note,
         "event": { "seq": event.seq, "id": event.id, "kind": event.kind },
@@ -753,7 +753,7 @@ fn memory_read(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failure
     let note_id = arg(args, "note_id")?;
     let store = app
         .memory(&auth.account)
-        .ok_or_else(|| Failure::new("store_unavailable", "magasin occupé"))?;
+        .ok_or_else(|| Failure::new("store_unavailable", "store busy"))?;
     let state = store.state().map_err(Failure::internal)?;
     match state.note(&auth.account, space, note_id) {
         Some(note) => Ok(json!(note)),
@@ -779,7 +779,7 @@ fn memory_search(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failu
 
     let store = app
         .memory(&auth.account)
-        .ok_or_else(|| Failure::new("store_unavailable", "magasin occupé"))?;
+        .ok_or_else(|| Failure::new("store_unavailable", "store busy"))?;
     let state = store.state().map_err(Failure::internal)?;
     let words: Vec<&str> = query.split_whitespace().collect();
     let subtree = space_filter.map(|space| state.subtree(&auth.account, space));
@@ -823,7 +823,7 @@ fn memory_search(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failu
 fn spaces_list(app: &App, auth: &KeyAuth) -> Result<Value, Failure> {
     let store = app
         .memory(&auth.account)
-        .ok_or_else(|| Failure::new("store_unavailable", "magasin occupé"))?;
+        .ok_or_else(|| Failure::new("store_unavailable", "store busy"))?;
     let state = store.state().map_err(Failure::internal)?;
     let mut spaces = Vec::new();
     for key in state
@@ -846,7 +846,7 @@ fn todo(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failure> {
     require_space(auth, space)?;
     let store = app
         .memory(&auth.account)
-        .ok_or_else(|| Failure::new("store_unavailable", "magasin occupé"))?;
+        .ok_or_else(|| Failure::new("store_unavailable", "store busy"))?;
     let state = store.state().map_err(Failure::internal)?;
     let mut notes: Vec<Value> = state
         .notes
@@ -887,7 +887,7 @@ fn memory_retract(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Fail
     let note_id = arg(args, "note_id")?;
     let mut store = app
         .memory(&auth.account)
-        .ok_or_else(|| Failure::new("store_unavailable", "magasin occupé"))?;
+        .ok_or_else(|| Failure::new("store_unavailable", "store busy"))?;
     let payload = serde_json::to_value(NotePayload {
         note_id: Some(note_id.to_string()),
         ..Default::default()

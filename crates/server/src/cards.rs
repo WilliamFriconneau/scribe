@@ -129,12 +129,12 @@ fn opt<'a>(args: &'a Value, field: &str) -> Option<&'a str> {
 }
 
 fn need<'a>(args: &'a Value, field: &str) -> Result<&'a str, Fail> {
-    opt(args, field).ok_or_else(|| invalid(format!("paramètre « {field} » manquant")))
+    opt(args, field).ok_or_else(|| invalid(format!("missing parameter \"{field}\"")))
 }
 
 fn forbidden(space: &str, write: bool) -> Fail {
-    let suffix = if write { " (écriture)" } else { "" };
-    ("space_not_allowed", format!("espace « {space} »{suffix}"))
+    let suffix = if write { " (write)" } else { "" };
+    ("space_not_allowed", format!("space \"{space}\"{suffix}"))
 }
 
 fn visible(store: &Store, auth: &KeyAuth, id: &str, now: i64) -> Result<Card, Fail> {
@@ -151,7 +151,7 @@ fn due(value: Option<&str>) -> Result<Option<&str>, Fail> {
             && text.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
     };
     match value {
-        Some(text) if !well_formed(text) => Err(invalid("due : attendu AAAA-MM-JJ")),
+        Some(text) if !well_formed(text) => Err(invalid("due: expected YYYY-MM-DD")),
         other => Ok(other),
     }
 }
@@ -205,16 +205,16 @@ pub fn open_tasks(store: &Store, auth: &KeyAuth, space: &str, now: i64) -> Vec<V
 fn moved(outcome: Moved) -> Result<(), Fail> {
     match outcome {
         Moved::Done => Ok(()),
-        Moved::Held(holder) => Err(("card_held", format!("carte tenue par « {} »", holder.agent))),
+        Moved::Held(holder) => Err(("card_held", format!("card held by \"{}\"", holder.agent))),
         Moved::Lost => Err((
             "prise_perdue",
-            "votre prise n'est plus valable : arrêtez le travail sur cette carte".to_string(),
+            "your claim is no longer valid: stop working on this card".to_string(),
         )),
     }
 }
 
 fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<Value, Fail> {
-    let mut store = app.memory(&auth.account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+    let mut store = app.memory(&auth.account).ok_or(("store_unavailable", "store busy".to_string()))?;
     let account = auth.account.as_str();
     let agent = opt(args, "agent").unwrap_or(&auth.name);
     store.card_touch(account, agent, now).map_err(internal)?;
@@ -229,25 +229,25 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
             if !state.spaces.contains_key(&(account.to_string(), space.to_string()))
                 || state.is_retired(account, space)
             {
-                return Err(("space_not_found", format!("espace « {space} » inconnu ou retiré")));
+                return Err(("space_not_found", format!("space \"{space}\" unknown or retired")));
             }
             let items: Vec<&Value> = match args.get("cards").and_then(Value::as_array) {
                 Some(list) => list.iter().collect(),
                 None => vec![args],
             };
             if items.is_empty() || items.len() > BATCH_MAX {
-                return Err(invalid(format!("cards : de 1 à {BATCH_MAX} cartes")));
+                return Err(invalid(format!("cards: from 1 to {BATCH_MAX} cards")));
             }
             let mut batch = Vec::with_capacity(items.len());
             for item in items {
                 let mut deps = Vec::new();
                 for wanted in item.get("depends_on").and_then(Value::as_array).into_iter().flatten() {
-                    let id = wanted.as_str().ok_or_else(|| invalid("depends_on : des identifiants"))?;
+                    let id = wanted.as_str().ok_or_else(|| invalid("depends_on: identifiers"))?;
                     visible(&store, auth, id, now)?;
                     deps.push(Dependency::Card(id.to_string()));
                 }
                 for wanted in item.get("after").and_then(Value::as_array).into_iter().flatten() {
-                    let index = wanted.as_u64().ok_or_else(|| invalid("after : des positions"))?;
+                    let index = wanted.as_u64().ok_or_else(|| invalid("after: positions"))?;
                     deps.push(Dependency::Earlier(index as usize));
                 }
                 let repeats = match opt(item, "repeat") {
@@ -274,7 +274,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
                 return Err(forbidden(space, false));
             }
             let wanted = opt(args, "state")
-                .map(|text| CardState::parse(text).ok_or_else(|| invalid("state inconnu")))
+                .map(|text| CardState::parse(text).ok_or_else(|| invalid("unknown state")))
                 .transpose()?;
             let mut out = Vec::new();
             for card in store.cards(account, space, now).map_err(internal)? {
@@ -315,10 +315,10 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
                     Claim::Won { token, expires_at, after } => {
                         Ok(json!({ "token": token, "expires_at": expires_at, "after": after }))
                     }
-                    Claim::Held(holder) => Err(("card_held", format!("carte tenue par « {} »", holder.agent))),
-                    Claim::Done => Err(("card_done", "carte déjà faite ; card_move vers a_faire la rouvre".into())),
+                    Claim::Held(holder) => Err(("card_held", format!("card held by \"{}\"", holder.agent))),
+                    Claim::Done => Err(("card_done", "card already done; card_move to a_faire reopens it".into())),
                     Claim::Blocked(reason) => Err(("card_blocked", reason)),
-                    Claim::Waiting(ids) => Err(("card_waiting", format!("à finir d'abord : {}", ids.join(", ")))),
+                    Claim::Waiting(ids) => Err(("card_waiting", format!("finish first: {}", ids.join(", ")))),
                 },
                 "card_renew" => match store.card_renew(account, id, need(args, "token")?, now).map_err(internal)? {
                     Some(expires_at) => Ok(json!({ "expires_at": expires_at })),
@@ -336,7 +336,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
                     let result = opt(args, "result");
                     let (version, proof) = (opt(args, "version"), opt(args, "proof"));
                     if to == CardState::Done && result.is_none() && card.result.is_none() {
-                        return Err(invalid("result : dire ce qui a été fait"));
+                        return Err(invalid("result: say what was done"));
                     }
                     if result.is_some() || version.is_some() || proof.is_some() {
                         moved(store.card_result(account, id, result, version, proof, writer, now).map_err(internal)?)?;
