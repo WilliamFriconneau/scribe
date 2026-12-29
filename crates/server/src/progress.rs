@@ -1046,7 +1046,7 @@ mod tests {
         for verb in verbs {
             assert!(
                 !source.contains(verb),
-                "la lecture d'un dépôt ne doit jamais écrire : {verbe} est apparu dans progress.rs"
+                "reading a repository must never write: {verb} appeared in progress.rs"
             );
         }
     }
