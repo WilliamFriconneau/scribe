@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Bout en bout des tableaux de bord dans un vrai navigateur, sur une instance jetable
-// et des données inventées. Échoue sur un bloc en erreur, un texte anglais, un libellé
-// brut, un titre coupé ou une saisie refusée.
+// End to end for dashboards in a real browser, on a throwaway instance
+// with invented data. Fails on an error block, English text, a raw label,
+// a truncated title or a refused entry.
 //
 //   cargo build && cd scripts/e2e && npm ci && npx playwright install chromium
 //   node dashboards.mjs ../../target/debug/arcula
 //
-// SHOTS=dossier garde des captures (ordinateur et téléphone). NO_ASSERT=1 ne fait que les captures.
+// SHOTS=folder keeps the screenshots (desktop and phone). NO_ASSERT=1 only takes screenshots.
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,7 +35,7 @@ async function waitUp() {
   for (let i = 0; i < 100; i++) {
     try { await fetch(url + "/"); return; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
-  throw new Error("serveur injoignable");
+  throw new Error("server unreachable");
 }
 
 let key;
@@ -68,7 +68,7 @@ async function seed() {
 }
 
 const ENGLISH = /\b(dashboards?|title|characters|required|invalid|unknown|needs|columns?|rows?|not found|error|null|undefined|true|false)\b/i;
-// Mots qui trahissent un nom de colonne affiché tel quel (sans accent).
+// Words that betray a column name displayed as is (without accents).
 const RAW = /\b(duree|declencheur|seance|serie|series|sommeil h|intensite|categorie|etat|prevue|prevues|echauffement|frequence|energie|sante|recuperation)\b/i;
 
 async function inspect(page, where) {
@@ -76,7 +76,7 @@ async function inspect(page, where) {
     text: document.querySelector("main").innerText,
     labels: [...document.querySelectorAll("main th, main label, main .tl-k, main .kpi + p, main .legend li, main .dtile strong, main .dtile .when")].map((e) => e.textContent.trim()),
     errors: [...document.querySelectorAll("main .banner.err, main [data-type=error]")].map((e) => e.textContent.trim()),
-    // Un mot coupé au milieu dans une cellule : plus de lignes à l'écran que de mots.
+    // A word split in the middle of a cell: more lines on screen than words.
     crushed: [...document.querySelectorAll("main th, main td")].filter((cell) => {
       const range = document.createRange();
       range.selectNodeContents(cell);
@@ -86,16 +86,16 @@ async function inspect(page, where) {
     tab: document.querySelector("nav.tabs a[aria-current=page]")?.textContent.trim() || "",
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }));
-  check(report.errors.length === 0, `${where} : bloc en erreur : ${report.errors.join(" | ")}`);
-  check(!/ne peut pas être affiché|Bloc non pris en charge|illisible/.test(report.text), `${where} : message d'erreur affiché`);
+  check(report.errors.length === 0, `${where}: error block: ${report.errors.join(" | ")}`);
+  check(!/ne peut pas être affiché|Bloc non pris en charge|illisible/.test(report.text), `${where}: error message displayed`);
   const english = report.text.match(ENGLISH);
-  check(!english, `${where} : texte anglais « ${english?.[0]} »`);
+  check(!english, `${where}: English text "${english?.[0]}"`);
   for (const label of report.labels) {
-    check(!/_/.test(label) && !RAW.test(label) && !/^[a-zà-ÿ]/.test(label), `${where} : libellé brut « ${label} »`);
+    check(!/_/.test(label) && !RAW.test(label) && !/^[a-zà-ÿ]/.test(label), `${where}: raw label "${label}"`);
   }
-  check(report.crushed.length === 0, `${where} : mots écrasés dans un tableau : ${report.crushed.slice(0, 3).join(", ")}`);
-  check(report.tab === "Tableaux", `${where} : onglet actif « ${report.tab} »`);
-  check(report.overflow <= 0, `${where} : la page déborde de ${report.overflow}px`);
+  check(report.crushed.length === 0, `${where}: words crushed in a table: ${report.crushed.slice(0, 3).join(", ")}`);
+  check(report.tab === "Tableaux", `${where}: active tab "${report.tab}"`);
+  check(report.overflow <= 0, `${where}: page overflows by ${report.overflow}px`);
   return report.text;
 }
 
@@ -103,7 +103,7 @@ async function shoot(page, name) {
   if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
 }
 
-// Remplit tous les champs d'un formulaire avec une valeur du bon type.
+// Fills every field of a form with a value of the right type.
 async function fill(form) {
   for (const field of await form.locator("input:not([type=hidden]), select").all()) {
     const type = await field.evaluate((e) => (e.tagName === "SELECT" ? "select" : e.type));
@@ -130,26 +130,26 @@ try {
   key = cli("key", "create", "essai", "--label", "e2e").match(/\b[A-Za-z0-9_-]{32,}\b/)[0];
   await seed();
 
-  for (const [device, viewport] of [["ordinateur", { width: 1440, height: 900 }], ["telephone", { width: 390, height: 844 }]]) {
+  for (const [device, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
     await page.setViewportSize(viewport);
     await page.goto(url + "/app/dashboards");
-    const home = await inspect(page, `accueil (${device})`);
-    check((await page.locator(".dtile:not(.tasks)").count()) === dashboards.length, `accueil : ${dashboards.length} tuiles attendues`);
-    check((await page.locator(".dtile.tasks").count()) > 0, "accueil : tableau des tâches d'un coffre attendu");
-    for (const dashboard of dashboards) check(home.includes(dashboard.manifest.title), `accueil : titre « ${dashboard.manifest.title} » absent`);
-    await shoot(page, `${device}-accueil`);
+    const home = await inspect(page, `home (${device})`);
+    check((await page.locator(".dtile:not(.tasks)").count()) === dashboards.length, `home: ${dashboards.length} tiles expected`);
+    check((await page.locator(".dtile.tasks").count()) > 0, "home: vault task board expected");
+    for (const dashboard of dashboards) check(home.includes(dashboard.manifest.title), `home: title "${dashboard.manifest.title}" missing`);
+    await shoot(page, `${device}-home`);
     for (const dashboard of dashboards) {
       const name = dashboard.file.replace(".dashboard.json", "");
       const where = `${name} (${device})`;
       const response = await page.goto(`${url}/app/dashboard/${dashboard.space}/${dashboard.id}`);
-      check(response.status() === 200, `${where} : réponse ${response.status()}`);
+      check(response.status() === 200, `${where}: response ${response.status()}`);
       const text = await inspect(page, where);
       const crumbs = await page.locator(".crumbs").allInnerTexts();
-      check(crumbs[0] === `Tableaux de bord › ${dashboard.manifest.title}`, `${where} : fil d'Ariane « ${crumbs[0]} »`);
-      // Chaque titre est affiché en entier, coupé seulement en titre et sous-titre.
+      check(crumbs[0] === `Tableaux de bord › ${dashboard.manifest.title}`, `${where}: breadcrumb "${crumbs[0]}"`);
+      // Every title is shown in full, split only into title and subtitle.
       for (const card of dashboard.manifest.cards) {
         const [head, ...rest] = card.title.split(" · ");
-        check(text.includes(head) && text.includes(rest.join(" · ")), `${where} : titre incomplet « ${card.title.slice(0, 60)}… »`);
+        check(text.includes(head) && text.includes(rest.join(" · ")), `${where}: incomplete title "${card.title.slice(0, 60)}…"`);
       }
       await shoot(page, `${device}-${name}`);
     }
@@ -160,7 +160,7 @@ try {
     const address = `${url}/app/dashboard/${dashboard.space}/${dashboard.id}`;
     const expected = dashboard.manifest.cards.filter((card) => card.type === "entry").length;
     await page.goto(address);
-    check((await page.locator("form.entry-form").count()) === expected, `${dashboard.file} : ${expected} formulaires attendus`);
+    check((await page.locator("form.entry-form").count()) === expected, `${dashboard.file}: ${expected} forms expected`);
     for (let i = 0; i < expected; i++) {
       await page.goto(address);
       const details = page.locator("details:has(form.entry-form)").nth(i);
@@ -169,8 +169,8 @@ try {
       await fill(form);
       await form.locator("button[type=submit]").click();
       await page.waitForLoadState("networkidle");
-      check((await page.getByText("Ligne enregistrée.").count()) === 1, `${dashboard.file} : saisie ${i + 1} non enregistrée`);
-      await inspect(page, `${dashboard.file} après saisie`);
+      check((await page.getByText("Ligne enregistrée.").count()) === 1, `${dashboard.file}: entry ${i + 1} not saved`);
+      await inspect(page, `${dashboard.file} after entry`);
     }
   }
   await browser.close();
@@ -183,4 +183,4 @@ try {
 if (failures.length) {
   process.exit(1);
 }
-console.log(`ok : ${dashboards.length} tableaux de bord, accueil, saisies`);
+console.log(`ok: ${dashboards.length} dashboards, home, entries`);

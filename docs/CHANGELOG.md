@@ -1,8 +1,7 @@
-# Notes de version
+# Release notes
 
-Une section par version, la plus récente en haut. Une ligne par changement visible pour la
-personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
-recopier.
+One section per version, most recent at the top. One line per change visible to the person
+using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## 0.1.96
 
@@ -27,49 +26,32 @@ recopier.
 
 ## 0.1.93
 
-- Suivi : un dépôt privé s’ouvre quand la clé GitHub en lecture seule du serveur est posée dans `code/github.token`, sans changer les dépôts publics.
+- Tracking: a private repository opens when the server's read-only GitHub key is placed in `code/github.token`, without changing public repositories.
 
 ## 0.1.92
 
-- Les outils `remember`, `remember_many` et `supersede` demandent aux assistants un texte télégraphique, sans articles ni remplissage, en gardant exacts chiffres, dates, noms, chemins, identifiants et négations ; le texte destiné à une personne reste entier.
-- Explorateur : une pièce 3MF imprimée en noir garde un relief et des arêtes lisibles à l’aperçu, sans changer sa couleur ni les autres teintes.
-- Les descriptions d'outils, l'aide, les guides et les consignes de départ sont plus courts, en style télégraphique ; les schémas ne répètent plus les descriptions de paramètres évidentes.
-- Les messages de refus et d'avertissement sont plus courts.
-- Les réponses des outils omettent les champs vides, sauf les repères utiles (fin de page, espace par défaut, note produite, tâche absente) ; le texte des notes n'est jamais modifié.
-- `recall` (et l’ancien `memory_search`) renvoie des extraits plus courts (120 caractères) avec
-  le passage autour du mot cherché, même pour un seul résultat ; `read` donne la note entière et
-  `full: true` donne tous les textes entiers.
-- `write_debt` n'est plus qu'un nombre dans `access` et `recall` ; le détail (message, exemples)
-  reste dans `start`.
-- `stats` ne renvoie plus que les totaux par défaut ; `detail: true` ajoute le détail par espace.
-- `base_list` ne donne plus les colonnes par défaut ; `base` (identifiant, préfixe ou nom) donne
-  une seule table avec ses colonnes, `full: true` leur détail.
-- `base_rows` coupe les valeurs texte de plus de 200 caractères (`truncated` nomme les colonnes,
-  `full: true` donne le texte entier) ; `todo` coupe les corps de notes à 500 caractères
-  (`truncated: true`, `full: true` pour le texte entier). Les identifiants et titres restent.
-- Explorateur : les fichiers 3MF de Bambu Studio s’ouvrent avec leurs pièces et leurs couleurs,
-  même quand l’archive contient un G-code volumineux ; un modèle trop lourd est signalé sans être
-  confondu avec une archive abîmée.
-- Explorateur : une note se déplace vers un autre dossier depuis son aperçu, avec les lecteurs
-  avant et après, et le déplacement s’annule.
-- Explorateur : une note se renomme depuis son aperçu, sans changer son texte ni ses liens, et
-  le renommage s’annule d’un bouton.
-- Explorateur : une note se met à la corbeille depuis son aperçu et se restaure, tout de suite
-  ou plus tard depuis la corbeille du dossier. Rien n’est effacé.
+- The `remember`, `remember_many` and `supersede` tools ask assistants for telegraphic text, without articles or filler, while keeping numbers, dates, names, paths, identifiers and negations exact; text meant for a person stays whole.
+- Explorer: a 3MF part printed in black keeps relief and readable edges in the preview, without changing its color or the other shades.
+- Tool descriptions, help, guides and starter instructions are shorter, in telegraphic style; schemas no longer repeat obvious parameter descriptions.
+- Refusal and warning messages are shorter.
+- Tool answers omit empty fields, except useful markers (end of page, default space, produced note, missing task); note text is never changed.
+- `recall` (and the old `memory_search`) returns shorter excerpts (120 characters) with the passage around the searched word, even for a single result; `read` gives the whole note and `full: true` gives all whole texts.
+- `write_debt` is now only a number in `access` and `recall`; the detail (message, examples) stays in `start`.
+- `stats` returns only totals by default; `detail: true` adds the detail per space.
+- `base_list` no longer gives columns by default; `base` (identifier, prefix or name) gives a single table with its columns, `full: true` their detail.
+- `base_rows` truncates text values longer than 200 characters (`truncated` names the columns, `full: true` gives the whole text); `todo` truncates note bodies at 500 characters (`truncated: true`, `full: true` for the whole text). Identifiers and titles stay.
+- Explorer: Bambu Studio 3MF files open with their parts and colors, even when the archive contains a large G-code; a model that is too heavy is reported without being mistaken for a damaged archive.
+- Explorer: a note moves to another folder from its preview, with readers before and after, and the move can be undone.
+- Explorer: a note is renamed from its preview, without changing its text or links, and the rename is undone with a button.
+- Explorer: a note is moved to the trash from its preview and restored, right away or later from the folder trash. Nothing is erased.
 
 ## 0.1.91
 
-- L'adresse affichée et copiée dans le site (compte, connexions, guide, clés,
-  invitations) est toujours l'adresse principale de Scribe, même si la page a été
-  ouverte par l'ancienne adresse.
-- Une page ouverte par un humain sur l'ancienne adresse renvoie vers la même page
-  sur la nouvelle ; les assistants et applications déjà reliés à l'ancienne adresse
-  continuent de fonctionner sans changement.
+- The address shown and copied in the site (account, connections, guide, keys, invitations) is always Scribe's main address, even if the page was opened through the old address.
+- A page opened by a person on the old address redirects to the same page on the new one; assistants and applications already linked to the old address keep working without change.
 
 ## 0.1.90
 
-- Un coffre peut maintenant porter ses tâches en cartes, avec un tableau par coffre : une carte
-  par tâche, des colonnes à faire, en cours et fait, les cartes bloquées marquées de leur motif.
-- `todo` et `start` lisent les tâches ouvertes (les cartes) à côté des notes, en lecture seule.
-- `todo` : le compte inclut désormais les cartes venues des notes. `notes` et `taches` donnent
-  le détail, et le compte reste la longueur de la liste.
+- A vault can now carry its tasks as cards, with one board per vault: one card per task, columns to do, in progress and done, blocked cards marked with their reason.
+- `todo` and `start` read open tasks (cards) next to notes, read-only.
+- `todo`: the count now includes cards coming from notes. `notes` and `taches` give the detail, and the count stays the length of the list.

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Bout en bout de la recherche : le jeton anti-CSRF ne doit pas finir dans
-// l'adresse (historique, référent, journaux), et les formulaires qui modifient
-// quelque chose doivent continuer de le porter.
+// End to end for search: the anti-CSRF token must not end up in
+// the address (history, referrer, logs), and forms that change
+// something must keep carrying it.
 //
-//   node recherche.mjs ../../target/debug/arcula      (SHOTS=dossier garde les captures)
+//   node search.mjs ../../target/debug/arcula      (SHOTS=folder keeps the screenshots)
 import { spawn, execFileSync } from "node:child_process";
 import { rmSync, mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ const binary = resolve(process.argv[2] || "../../target/debug/arcula");
 const port = Number(process.env.E2E_PORT || 18807);
 const url = `http://127.0.0.1:${port}`;
 const shots = process.env.SHOTS;
-const dir = mkdtempSync(join(tmpdir(), "arcula-recherche-"));
+const dir = mkdtempSync(join(tmpdir(), "arcula-search-"));
 const env = { ...process.env, ARCULA_DB: join(dir, "arcula.db"), ARCULA_DATA_DIR: dir };
 const cli = (...args) => execFileSync(binary, args, { env, encoding: "utf8" });
 cli("init");
@@ -37,7 +37,7 @@ async function tool(name, args) {
   return JSON.parse(result.content[0].text);
 }
 
-// Combien de formulaires de la page portent le jeton, et combien n'en portent pas.
+// How many forms on the page carry the token, and how many do not.
 const forms = () => ({
   posts: [...document.querySelectorAll("form")].filter((f) => (f.getAttribute("method") || "").toLowerCase() !== "get").length,
   postsWithToken: [...document.querySelectorAll("form")]
@@ -74,7 +74,7 @@ try {
     tags: ["essai"],
   });
 
-  // 1. La recherche depuis la barre ne laisse pas le jeton dans l'adresse.
+  // 1. Searching from the bar leaves no token in the address.
   await page.goto(url + "/app");
   const before = await page.evaluate(forms);
   await page.fill('form.find input[name="q"]', "recherche");
@@ -82,22 +82,22 @@ try {
   await page.waitForLoadState("networkidle");
   const after = new URL(page.url());
   const keys = [...after.searchParams.keys()];
-  if (shots) await page.screenshot({ path: join(shots, "recherche-apres.png") });
+  if (shots) await page.screenshot({ path: join(shots, "search-after.png") });
 
-  // 2. Les formulaires qui écrivent portent toujours le jeton.
+  // 2. Forms that write still carry the token.
   const failures = [];
-  if (before.getsWithToken) failures.push(`un formulaire GET porte déjà le jeton avant l'envoi (${before.getsWithToken})`);
-  if (keys.includes("csrf")) failures.push(`l'adresse de recherche contient csrf : ${after.pathname}${after.search}`);
-  if (after.pathname !== "/app/search") failures.push(`la recherche n'a pas ouvert /app/search (${after.pathname})`);
-  if (after.searchParams.get("q") !== "recherche") failures.push(`la recherche a perdu son mot (${after.searchParams.get("q")})`);
+  if (before.getsWithToken) failures.push(`a GET form already carries the token before submit (${before.getsWithToken})`);
+  if (keys.includes("csrf")) failures.push(`the search address contains csrf: ${after.pathname}${after.search}`);
+  if (after.pathname !== "/app/search") failures.push(`search did not open /app/search (${after.pathname})`);
+  if (after.searchParams.get("q") !== "recherche") failures.push(`search lost its word (${after.searchParams.get("q")})`);
   if (before.posts > 0 && before.postsWithToken !== before.posts) {
-    failures.push(`${before.posts - before.postsWithToken} formulaire(s) qui écrivent sans jeton`);
+    failures.push(`${before.posts - before.postsWithToken} form(s) that write without a token`);
   }
   const results = await page.locator("ul.notes li").count();
-  if (results < 1) failures.push("aucun résultat affiché pour une note qui contient le mot");
+  if (results < 1) failures.push("no result displayed for a note containing the word");
 
-  assert.deepEqual(failures, [], failures.join(" ; "));
-  console.log("recherche sans jeton dans l'adresse : ok");
+  assert.deepEqual(failures, [], failures.join("; "));
+  console.log("search without token in the address: ok");
 } finally {
   await browser?.close();
   server.kill();

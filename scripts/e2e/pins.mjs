@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Bout en bout des notes épinglées d'un espace, ordinateur et téléphone, données inventées.
+// End to end for pinned notes in a space, desktop and phone, invented data.
 //
-//   node pins.mjs ../../target/debug/arcula      (SHOTS=dossier garde des captures)
+//   node pins.mjs ../../target/debug/arcula      (SHOTS=folder keeps the screenshots)
 import { spawn, execFileSync } from "node:child_process";
 import { rmSync, mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,25 +51,25 @@ try {
   const todoId = todo.note.id;
   await tool("memory_write", { space: "maison", title: "Contrôles d'exemple", body: "tension, poids, glycémie", pinned: true });
   for (let i = 1; i <= 6; i++) await tool("memory_write", { space: "maison", title: `Note libre ${i}`, body: `contenu ${i}` });
-  // Mettre à jour sans parler de l'épingle ne la retire pas.
+  // Updating without mentioning the pin does not remove it.
   await tool("memory_write", { space: "maison", note_id: todoId, title: "À faire d'exemple", body: "acheter du pain\nappeler le plombier\nranger", tags: ["todo"] });
 
-  // L'ordinateur reprend la session créée à l'accueil : on se connecte avec le même contexte.
+  // The desktop reuses the session created at onboarding: we sign in with the same context.
   const shoot = async (p, name) => { if (shots) await p.screenshot({ path: join(shots, `${name}.png`), fullPage: true }); };
   await page.goto(`${url}/app/space/maison`);
   const block = page.locator("details#pinned");
   await block.waitFor();
   assert.equal(await block.locator("li").count(), 2);
-  assert.ok((await block.innerText()).includes("ranger"), "l'aperçu montre la note à jour");
+  assert.ok((await block.innerText()).includes("ranger"), "the preview shows the updated note");
   const order = await page.evaluate(() => {
     const pins = document.querySelector("details#pinned").getBoundingClientRect().top;
     const feed = [...document.querySelectorAll("ul.notes")].pop().getBoundingClientRect().top;
     return pins < feed;
   });
-  assert.ok(order, "le bloc est avant le fil");
-  await shoot(page, "epinglees-ordinateur");
+  assert.ok(order, "the block comes before the feed");
+  await shoot(page, "pinned-desktop");
 
-  // Replier : le choix est mémorisé au rechargement.
+  // Collapse: the choice is remembered across a reload.
   await block.locator("summary").click();
   await page.waitForFunction(() => localStorage.getItem("arcula.pinned.open") === "0");
   await page.reload();
@@ -78,7 +78,7 @@ try {
   assert.equal(await page.locator("details#pinned").evaluate((d) => d.open), true);
   await page.waitForFunction(() => localStorage.getItem("arcula.pinned.open") === "1");
 
-  // Désépingler depuis le bloc, épingler depuis la note.
+  // Unpin from the block, pin from the note.
   await page.locator("details#pinned li", { hasText: "Contrôles" }).getByRole("button", { name: "Désépingler" }).click();
   await page.waitForURL(/\/app\/space\/maison/);
   assert.equal(await page.locator("details#pinned li").count(), 1);
@@ -88,7 +88,7 @@ try {
   await page.goto(`${url}/app/space/maison`);
   assert.equal(await page.locator("details#pinned li").count(), 2);
 
-  // Téléphone : même rendu, même session.
+  // Phone: same rendering, same session.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", deviceScaleFactor: 2, hasTouch: true, storageState: await desktop.storageState() });
   const mobile = await phone.newPage();
   await mobile.goto(`${url}/app/space/maison`);
@@ -96,10 +96,10 @@ try {
   assert.equal(await mobile.locator("details#pinned li").count(), 2);
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   if (overflow) console.log(await mobile.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 6).map((e) => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right))));
-  assert.equal(overflow, false, "pas de défilement horizontal sur téléphone");
-  await shoot(mobile, "epinglees-iphone");
+  assert.equal(overflow, false, "no horizontal scrolling on phone");
+  await shoot(mobile, "pinned-phone");
   await browser.close();
-  console.log("ok : épinglées (bloc, aperçu, repli mémorisé, épingler et désépingler, ordinateur et téléphone)");
+  console.log("ok: pinned notes (block, preview, remembered collapse, pin and unpin, desktop and phone)");
 } finally {
   server.kill();
   rmSync(dir, { recursive: true, force: true });

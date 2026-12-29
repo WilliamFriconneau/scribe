@@ -1,5 +1,5 @@
 {
-  "_doc": "Règles génériques de classement des libellés bancaires (expressions régulières, sans casse). Les règles propres à une personne (commerces locaux, noms, comptes) vont dans un fichier à part, hors dépôt, passé avec --regles-perso. Un libellé prend la première catégorie dont une règle correspond ; « interne » passe avant tout.",
+  "_doc": "Generic rules for classifying bank statement labels (case-insensitive regular expressions). Person-specific rules (local shops, names, accounts) go in a separate file outside the repository, passed with --personal-rules. A label takes the first category whose rule matches; \"interne\" comes before everything.",
   "interne": [
     "^VIR (LIVRET|EPARGNE|COMPTE)",
     "^VIR .*EPARGN",

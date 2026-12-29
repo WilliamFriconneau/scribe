@@ -72,8 +72,8 @@ const at=(s,o)=>new Date(s+'T12:00').toLocaleDateString('fr-FR',o);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const call=(op,args)=>arcula.call(op,args);
 const RAS='Rien à signaler', NOTE='Note';
-// Chaque colonne numérique du journal devient un curseur ; son nom donne l'échelle.
-// LABELS peut remplacer les libellés déduits des noms de colonnes.
+// Each numeric column of the journal becomes a slider; its name gives the scale.
+// LABELS can replace labels inferred from column names.
 const LABELS={};
 const OTHER=['intensite','duree_min','valeur'];
 const gauge=c=>{const pct=c.name.endsWith('_pct'), hours=c.name.endsWith('_h'), plain=c.name.replace(/_(pct|h)$/,'').replace(/_/g,' ');
@@ -137,7 +137,7 @@ function frieze(){
     +(dates.length>shown?'<button data-act="older">Voir plus</button>':'')||'<p class="muted">Rien de noté pour le moment.</p>';
 }
 
-// Une observation en une phrase : la valeur d'un curseur les jours chargés en signes, et les autres.
+// A one-sentence observation: the value of a slider on days heavy with signs, and on the others.
 function corr(){
   const list=days(90), out=[];
   for(const [k,label,max,,unit] of GAUGES){
@@ -158,7 +158,7 @@ function corr(){
   return out.length?`<details><summary>Ce que montrent vos 90 derniers jours</summary>${out.map(s=>`<p class="muted">${s}</p>`).join('')}<p class="muted">Une observation, pas un verdict.</p></details>`:'';
 }
 
-// Douze mois en une grille : une case par jour, la couleur dit l'intensité la plus forte.
+// Twelve months in a grid: one cell per day, the color gives the highest intensity.
 function yearPixels(){
   const months=[];
   for(let m=11;m>=0;m--){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-m);months.push(d)}
@@ -231,15 +231,15 @@ async function save(){
     if(names.length){values.signe=names[0];values.intensite=d.signs[names[0]]}
     const next=await call('update',{row:d.row.id,values:fit(values)});
     log=log.map(r=>r.id===d.row.id?next:r);
-    // Les signes ajoutés pendant la correction deviennent leurs propres lignes.
+    // Signs added during correction become their own rows.
     for(const n of names.slice(1)) await put({date:d.date,heure:d.heure,signe:n,intensite:d.signs[n],source:'application'});
   }else{
-    // Une ligne par signe ; le texte et les curseurs accompagnent la première.
+    // One row per sign; text and sliders go with the first.
     const list=names.length?names:[NOTE];
     let first=true;
     for(const n of list){
       await put({date:d.date,heure:d.heure,signe:n,intensite:d.signs[n],source:'application',...(first?{remarque:text,...d.gauges}:{})});
-      // Ce qui est enregistré quitte le brouillon : un nouvel essai ne double rien.
+      // What is saved leaves the draft: a new attempt does not double anything.
       first=false;delete d.signs[n];d.text='';d.gauges={};
     }
   }

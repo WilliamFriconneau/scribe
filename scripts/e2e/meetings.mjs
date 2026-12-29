@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Détection des réunions par l'extension de navigateur, sur des pages fictives : début, fin, service, titre.
-// Aucune vraie page n'est chargée : toute adresse https est servie d'ici.
+// Meeting detection by the browser extension, on fictional pages: start, end, service, title.
+// No real page is loaded: every https address is served from here.
 //
-//   node reunions.mjs        (REUNIONS_ENGINES=chromium pour se passer de WebKit)
+//   node meetings.mjs        (MEETINGS_ENGINES=chromium to skip WebKit)
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
@@ -62,7 +62,7 @@ async function until(read, done, what, ms = 20000) {
     if (done(seen)) return seen;
     await sleep(200);
   }
-  assert.fail(`${what} : ${JSON.stringify(seen)}`);
+  assert.fail(`${what}: ${JSON.stringify(seen)}`);
 }
 const enterCall = (tab, html) =>
   tab.evaluate((h) => {
@@ -97,14 +97,14 @@ async function pageScripts(engine) {
         for (const content of ["detection.js", "content.js"]) await tab.addScriptTag({ content: source(content) });
         const sent = () => tab.evaluate(() => window.sent);
         await sleep(2000);
-        assert.deepEqual(await sent(), [], `${engine} ${service} : rien avant l'appel (salle d'attente, discussion)`);
+        assert.deepEqual(await sent(), [], `${engine} ${service}: nothing before the call (lobby, chat)`);
 
         await enterCall(tab, site.call);
-        const started = await until(sent, (s) => s.length > 0, `${engine} ${service} : début`);
+        const started = await until(sent, (s) => s.length > 0, `${engine} ${service}: start`);
         assert.deepEqual(
           started[0],
           { type: "scribe-call", service, state: "active", title: site.title },
-          `${engine} ${service} : service et titre`,
+          `${engine} ${service}: service and title`,
         );
 
         // The button flickers away for a moment (the page redraws): the call goes on.
@@ -113,17 +113,17 @@ async function pageScripts(engine) {
         await sleep(1500);
         await leaveCall(tab, stage);
         await sleep(1500);
-        assert.ok((await sent()).every((m) => m.state === "active"), `${engine} ${service} : pas de fausse fin`);
+        assert.ok((await sent()).every((m) => m.state === "active"), `${engine} ${service}: no false end`);
 
         await leaveCall(tab, site.after);
-        const all = await until(sent, (s) => s.at(-1)?.state === "ended", `${engine} ${service} : fin`);
-        assert.equal(all.filter((m) => m.state === "ended").length, 1, `${engine} ${service} : une seule fin`);
-        assert.ok(!JSON.stringify(all).includes(PRIVATE), `${engine} ${service} : rien d'autre que le titre`);
-        assert.deepEqual(asked, [], `${engine} ${service} : aucune requête`);
+        const all = await until(sent, (s) => s.at(-1)?.state === "ended", `${engine} ${service}: end`);
+        assert.equal(all.filter((m) => m.state === "ended").length, 1, `${engine} ${service}: a single end`);
+        assert.ok(!JSON.stringify(all).includes(PRIVATE), `${engine} ${service}: nothing besides the title`);
+        assert.deepEqual(asked, [], `${engine} ${service}: no request`);
         await context.close();
       }),
     );
-    console.log(`ok scripts de page (${engine}) : Meet, Teams, Zoom`);
+    console.log(`ok page scripts (${engine}): Meet, Teams, Zoom`);
   } finally {
     await browser.close();
   }
@@ -151,10 +151,10 @@ async function titles() {
       "Réunion Zoom de Personne Fictive",
       "Salle de réunion personnelle de Personne Fictive",
     ])
-      assert.equal(await clean(none), "", `pas un titre : ${none}`);
+      assert.equal(await clean(none), "", `not a title: ${none}`);
     assert.equal(await clean("(2)  Point   hebdo fictif "), "Point hebdo fictif");
     assert.equal((await clean("a".repeat(500))).length, 200);
-    console.log("ok titres");
+    console.log("ok titles");
   } finally {
     await browser.close();
   }
@@ -163,7 +163,7 @@ async function titles() {
 // 3. The whole extension, loaded in Chromium: what it would hand to the Mac app.
 async function loaded() {
   const manifest = JSON.parse(source("manifest.json"));
-  assert.deepEqual(Object.keys(manifest).filter((k) => /permission/.test(k)), [], "aucune autorisation demandée");
+  assert.deepEqual(Object.keys(manifest).filter((k) => /permission/.test(k)), [], "no permission requested");
   assert.deepEqual(manifest.content_scripts.flatMap((c) => c.matches), [
     "https://meet.google.com/*",
     "https://teams.microsoft.com/*",
@@ -172,7 +172,7 @@ async function loaded() {
     "https://app.zoom.us/wc/*",
   ]);
 
-  const profile = mkdtempSync(join(tmpdir(), "scribe-reunions-"));
+  const profile = mkdtempSync(join(tmpdir(), "scribe-meetings-"));
   const context = await playwright.chromium.launchPersistentContext(profile, {
     channel: "chromium",
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
@@ -191,7 +191,7 @@ async function loaded() {
         [message.version, message.browser, message.event, message.service, message.title],
         [1, "chrome", event, service, title],
       );
-      if (call !== undefined) assert.equal(message.call, call, "le même appel garde son numéro");
+      if (call !== undefined) assert.equal(message.call, call, "the same call keeps its number");
       return message.call;
     };
     const events = async () => (await journal()).filter((m) => m.event !== "still");
@@ -202,54 +202,54 @@ async function loaded() {
     await sleep(1500);
     assert.deepEqual(await journal(), []);
     await enterCall(first, meet.call);
-    const a = is((await next(1, "début Meet"))[0], "start", "meet", meet.title);
+    const a = is((await next(1, "Meet start"))[0], "start", "meet", meet.title);
 
     // A second call opened later takes over, and the first one comes back when it closes.
     const other = await context.newPage();
     await other.goto(teams.url);
     await enterCall(other, teams.call);
-    is(await change(2, "Meet cède la place"), "end", "meet", meet.title, a);
-    const b = is(await change(3, "début Teams"), "start", "teams", teams.title);
+    is(await change(2, "Meet yields"), "end", "meet", meet.title, a);
+    const b = is(await change(3, "Teams start"), "start", "teams", teams.title);
     assert.notEqual(a, b);
     await other.close();
-    is(await change(4, "onglet fermé"), "end", "teams", teams.title, b);
-    is(await change(5, "retour à Meet"), "start", "meet", meet.title, a);
+    is(await change(4, "tab closed"), "end", "teams", teams.title, b);
+    is(await change(5, "back to Meet"), "start", "meet", meet.title, a);
 
     // A title that changes during the call is the same call.
     await first.evaluate(() => (document.title = "Meet - Point renommé fictif"));
-    await until(journal, (j) => j.at(-1)?.title === "Point renommé fictif", "titre mis à jour");
+    await until(journal, (j) => j.at(-1)?.title === "Point renommé fictif", "title updated");
     assert.equal((await events()).length, 5);
     is((await journal()).at(-1), "still", "meet", "Point renommé fictif", a);
     // Still in the call: said again now and then.
     const before = (await journal()).length;
-    await until(journal, (j) => j.length > before && j.at(-1).event === "still", "signal de présence", 15000);
+    await until(journal, (j) => j.length > before && j.at(-1).event === "still", "presence signal", 15000);
 
     // Another meeting code in the same tab is another meeting.
     await first.evaluate(() => history.pushState({}, "", "/klm-nopq-rst"));
-    is(await change(6, "autre réunion : fin"), "end", "meet", "Point renommé fictif", a);
-    const c = is(await change(7, "autre réunion : début"), "start", "meet", "Point renommé fictif");
+    is(await change(6, "other meeting: end"), "end", "meet", "Point renommé fictif", a);
+    const c = is(await change(7, "other meeting: start"), "start", "meet", "Point renommé fictif");
     assert.notEqual(a, c);
 
     // Reloaded and rejoined at once: not an end.
     await first.reload();
     await enterCall(first, meet.call);
     await sleep(7000);
-    assert.equal((await events()).length, 7, "un rechargement suivi d'un retour ne coupe pas l'appel");
+    assert.equal((await events()).length, 7, "a reload followed by a return does not cut the call");
     is((await journal()).at(-1), "still", "meet", meet.title, c);
 
     // The page goes elsewhere for good: the call ends.
     await first.goto(meet.url);
-    is(await change(8, "page quittée"), "end", "meet", meet.title, c);
+    is(await change(8, "page left"), "end", "meet", meet.title, c);
 
     assert.ok(!JSON.stringify(await journal()).includes(PRIVATE));
-    assert.deepEqual(asked.filter((u) => !/favicon/.test(u)), [], "aucune requête hors des pages ouvertes");
-    console.log("ok extension chargée dans Chromium");
+    assert.deepEqual(asked.filter((u) => !/favicon/.test(u)), [], "no request outside the open pages");
+    console.log("ok extension loaded in Chromium");
   } finally {
     await context.close();
     rmSync(profile, { recursive: true, force: true });
   }
 }
 
-for (const engine of (process.env.REUNIONS_ENGINES || "webkit,chromium").split(",")) await pageScripts(engine);
+for (const engine of (process.env.MEETINGS_ENGINES || "webkit,chromium").split(",")) await pageScripts(engine);
 await titles();
 await loaded();

@@ -24,7 +24,7 @@ external resource. Scripts and styles are written in the file.
 Writes follow the assistants' rules: type checking, history,
 reversible replacement and retirement, no deletion.
 
-Examples: [`examples/apps/entrainement.app.html`](../examples/apps/entrainement.app.html) (progress,
-session, journal) and [`examples/apps/signes.app.html`](../examples/apps/signes.app.html) (timeline, trends,
-input in a sheet). [`examples/apps/cartes.app.html`](../examples/apps/cartes.app.html) is a template without an
+Examples: [`examples/apps/training.app.html`](../examples/apps/training.app.html) (progress,
+session, journal) and [`examples/apps/signs.app.html`](../examples/apps/signs.app.html) (timeline, trends,
+input in a sheet). [`examples/apps/cards.app.html`](../examples/apps/cards.app.html) is a template without an
 imposed schema: tables and counters from the cards of a manifest, with add, edit and retire.

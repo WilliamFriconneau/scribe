@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Bout en bout du tutoriel « Brancher Scribe à votre IA », ordinateur et téléphone, données inventées.
+// End to end for the "Connect Scribe to your AI" tutorial, desktop and phone, invented data.
 //
-//   node brancher.mjs ../../target/debug/arcula      (SHOTS=dossier garde des captures)
+//   node connect.mjs ../../target/debug/arcula      (SHOTS=folder keeps the screenshots)
 import { spawn, execFileSync } from "node:child_process";
 import { rmSync, mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ const binary = resolve(process.argv[2] || "../../target/debug/arcula");
 const port = Number(process.env.E2E_PORT || 18797);
 const url = `http://127.0.0.1:${port}`;
 const shots = process.env.SHOTS;
-const dir = mkdtempSync(join(tmpdir(), "arcula-brancher-"));
+const dir = mkdtempSync(join(tmpdir(), "arcula-connect-"));
 const env = { ...process.env, ARCULA_DB: join(dir, "arcula.db"), ARCULA_DATA_DIR: dir };
 execFileSync(binary, ["init"], { env });
 const server = spawn(binary, ["serve", "--bind", `127.0.0.1:${port}`], { env, stdio: ["ignore", "ignore", "inherit"] });
@@ -33,7 +33,7 @@ try {
   if (await accept.count()) await accept.check();
   await first.click('form[action="/onboarding"] button[type="submit"]');
   await first.waitForLoadState("networkidle");
-  assert.ok(await first.locator('a[href="/brancher"]').count(), "lien depuis la fin de la configuration");
+  assert.ok(await first.locator('a[href="/brancher"]').count(), "link from the end of setup");
 
   const languages = {
     "en-GB": {
@@ -73,7 +73,7 @@ try {
   for (const { locale, width, colorScheme } of views) {
     const name = `${locale}-${width}-${colorScheme}`;
     const expected = languages[locale];
-    // Sans session : la page se lit depuis l'accueil.
+    // Without a session: the page is reached from onboarding.
     const context = await browser.newContext({ viewport: { width, height: 844 }, locale, colorScheme });
     const page = await context.newPage();
     await page.goto(url + "/");
@@ -90,23 +90,23 @@ try {
     assert.ok(headers.vary?.toLowerCase().split(/,\s*/).includes("accept-language"), name);
     assert.deepEqual(await page.locator("main h2").allTextContents(), expected.steps, name);
     assert.ok((await page.locator("main").innerText()).includes(expected.instruction), name);
-    assert.ok((await page.locator("main").innerText()).includes(`${url}/mcp`), "adresse de l'instance");
+    assert.ok((await page.locator("main").innerText()).includes(`${url}/mcp`), "instance address");
     const images = page.locator('img[src^="/brancher/"]');
-    assert.equal(await images.count(), 2, "captures affichées");
+    assert.equal(await images.count(), 2, "screenshots displayed");
     for (const [index, altPrefix] of expected.imageNames.entries()) {
       const image = images.nth(index);
       assert.ok((await image.getAttribute("alt"))?.startsWith(altPrefix), name);
       await image.evaluate((img) => img.decode());
     }
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `débordement ${name}`);
-    if (shots) await page.screenshot({ path: join(shots, `brancher-${name}.png`), fullPage: true });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `overflow ${name}`);
+    if (shots) await page.screenshot({ path: join(shots, `connect-${name}.png`), fullPage: true });
     await context.close();
   }
   for (const path of ["/account", "/connexions"]) {
     await first.goto(url + path);
-    assert.ok(await first.locator('a[href="/brancher"]').count(), `lien depuis ${path}`);
+    assert.ok(await first.locator('a[href="/brancher"]').count(), `link from ${path}`);
   }
-  console.log("brancher : ordinateur et 8 configurations mobiles OK");
+  console.log("connect: desktop and 8 mobile configurations OK");
 } finally {
   await browser?.close();
   server.kill();
