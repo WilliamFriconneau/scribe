@@ -140,6 +140,42 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
 }
 
 #[tokio::test]
+async fn a_project_folder_shows_the_render_of_its_cover_not_a_folder_icon() {
+    let (dir, guard) = scratch::scratch();
+    let path = dir.join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    store.set_setting("storage", "sqlite").unwrap();
+    let alice = format!("arcula_session={}; arcula_csrf=c", store.create_session("alice", 3600).unwrap());
+    let (key, _) = store.create_key_full("alice", "poste", "admin", None, None).unwrap();
+    let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
+
+    ok(&app, &key, "space_create", json!({ "name": "projets", "label": "Projets" })).await;
+    ok(&app, &key, "space_create", json!({ "name": "cellier", "label": "Cellier", "parent": "projets" })).await;
+    ok(&app, &key, "space_create", json!({ "name": "brouillons", "label": "Brouillons", "parent": "projets" })).await;
+    let code = |text: &str| base64::engine::general_purpose::STANDARD.encode(text);
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8DAAMIMMAYAKegD/QE6Y34AAAAASUVORK5CYII=";
+    let model = ok(&app, &key, "file_put", json!({ "space": "cellier", "name": "z-rendu.glb", "mime": "model/gltf-binary", "base64": code("gltf"), "preview": png })).await;
+    let model_id = model["id"].as_str().unwrap_or_else(|| panic!("{model}"));
+    let doc = ok(&app, &key, "file_put", json!({ "space": "cellier", "name": "a-notice.pdf", "mime": "application/pdf", "base64": code("%PDF-1.4\n") })).await;
+    let doc_id = doc["id"].as_str().unwrap_or_else(|| panic!("{doc}"));
+    ok(&app, &key, "file_put", json!({ "space": "cellier", "name": "lisez-moi.txt", "mime": "text/plain", "base64": code("notes") })).await;
+
+    let (status, body) = page(&app, &alice, "/app/explorer/projets").await;
+    assert_eq!(status, StatusCode::OK);
+    let tile = |slug: &str| {
+        let marker = format!("href=\"/app/explorer/{slug}\"");
+        body.split(&marker).nth(1).unwrap_or_else(|| panic!("{slug}: {body}")).split("</a>").next().unwrap().to_string()
+    };
+    let cellier = tile("cellier");
+    assert!(cellier.contains(&format!("/app/thumb/{model_id}?v=")), "the folder shows the render of its cover: {cellier}");
+    assert!(!cellier.contains("xp-icon"), "not the folder icon: {cellier}");
+    assert!(!cellier.contains(&format!("/app/thumb/{doc_id}?v=")), "a PDF does not come before the render: {cellier}");
+    let empty = tile("brouillons");
+    assert!(empty.contains("xp-icon"), "a folder without a render keeps its icon: {empty}");
+}
+
+#[tokio::test]
 async fn an_stl_part_opens_in_a_viewer_served_by_scribe_and_stays_intact() {
     let (dir, guard) = scratch::scratch();
     let path = dir.join("arcula.db");
@@ -456,6 +492,10 @@ async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
     assert_eq!(status, StatusCode::OK);
     assert!(note.contains("Le robinet se ferme en hiver."), "{note}");
 
+    // The way back keeps the list view and sort of the source folder.
+    let (_, listed) = page(&app, &alice, &format!("/app/explorer/chalet?v=liste&tri=taille&fait=deplace&deplace={id}&vers=cave")).await;
+    assert!(listed.contains("action=\"/app/explorer/cave/deplacer?v=liste&amp;tri=taille\""), "the way back loses the view: {listed}");
+
     // Le chemin inverse remet la note dans son dossier, avec son identifiant.
     let response = app.clone().oneshot(post(&alice, "c", "chalet", "1", "cave")).await.unwrap();
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
@@ -607,4 +647,27 @@ async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
     assert_eq!(response.status(), StatusCode::OK);
     let got = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(got.as_ref(), archive.as_slice(), "the original archive is unchanged");
+}
+
+#[tokio::test]
+async fn the_explorer_controls_are_tall_enough_to_touch() {
+    let (dir, guard) = scratch::scratch();
+    let path = dir.join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    store.set_setting("storage", "sqlite").unwrap();
+    let alice = format!("arcula_session={}; arcula_csrf=c", store.create_session("alice", 3600).unwrap());
+    let (key, _) = store.create_key_full("alice", "poste", "admin", None, None).unwrap();
+    let app = scratch::keep(arcula_server::router_at(store, true, path.clone()), guard);
+    ok(&app, &key, "space_create", json!({ "name": "chalet", "label": "Chalet" })).await;
+    let (status, body) = page(&app, &alice, "/app/explorer/chalet").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        body.contains(".xp-seg a { display: grid; place-items: center; min-width: 44px; min-height: 44px; }"),
+        "the grid/list switch reaches 44 px on a phone: {body}"
+    );
+    assert!(
+        body.contains(".xp-sort a { display: inline-flex; gap: .25rem; align-items: center; min-height: 44px; padding: 0 .6rem; border-radius: 999px; }"),
+        "the sort links reach 44 px on a phone: {body}"
+    );
 }

@@ -4,6 +4,12 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## 0.1.94
+
+- Explorer: a project folder shows the render of its cover page; a folder without a render keeps its icon.
+- Explorer: on phones, the sort and view buttons are 44 px high, like the other controls.
+- Explorer: undoing a move keeps the list view, sort, search and page.
+
 ## 0.1.93
 
 - Suivi : un dépôt privé s’ouvre quand la clé GitHub en lecture seule du serveur est posée dans `code/github.token`, sans changer les dépôts publics.

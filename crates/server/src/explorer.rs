@@ -185,7 +185,7 @@ fn items(
             at: None,
             weight: count as u64,
             size: count_label(count, language),
-            visual: drawing("folder"),
+            visual: folder_cover(state, account, child).unwrap_or_else(|| drawing("folder")),
         });
     }
     for note in state.notes_in(account, space).into_iter().filter(|n| live_note(n)) {
@@ -301,6 +301,24 @@ fn items(
         });
     }
     found
+}
+
+/// The picture of a folder that holds a project: the render of its cover, not the folder icon.
+/// A visual file (3D render or image) comes before a PDF; names decide inside each rank.
+fn folder_cover(state: &State, account: &str, space: &str) -> Option<String> {
+    let extension = |name: &str| name.rsplit_once('.').map(|(_, e)| e.to_ascii_uppercase()).unwrap_or_default();
+    let mut shown: Vec<(u8, String, String, String)> = state
+        .files
+        .values()
+        .filter(|f| f.account == account && f.space == space && f.status == FileStatus::Active)
+        .filter_map(|f| {
+            let extension = extension(&f.name);
+            let rank = if extension == "PDF" { 1 } else { 0 };
+            crate::derive::picture(f, &extension).map(|visual| (rank, crate::dedup::fold(&f.name), f.id.clone(), visual))
+        })
+        .collect();
+    shown.sort_by(|a, b| (a.0, &a.1, &a.2).cmp(&(b.0, &b.1, &b.2)));
+    shown.into_iter().next().map(|(_, _, _, visual)| visual.replace("obj-visual", "xp-visual"))
 }
 
 /// Folders first, as in a file manager, then the order asked for.
@@ -1095,7 +1113,7 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
         out.push_str(&format!(
             "<div class=\"xp-done\" role=\"status\"><span>{}</span>{}</div>",
             language.format(i18n::XP_MOVED, &[("place", &escape(place))]),
-            move_back_form(&format!("/app/explorer/{}/deplacer", enc(target)), &moving.csrf, id, space, tree.label(space), language),
+            move_back_form(&move_action(target, view), &moving.csrf, id, space, tree.label(space), language),
         ));
     }
 
@@ -1294,11 +1312,11 @@ const CSS: &str = r#"
   .xp-tools form { flex: 1 1 8rem; margin: 0; min-width: 0; }
   .xp-tools input[type=search] { width: 100%; box-sizing: border-box; min-height: 44px; margin: 0; }
   .xp-seg { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-  .xp-seg a { display: grid; place-items: center; min-width: 44px; min-height: 42px; }
+  .xp-seg a { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
   .xp-add { display: flex; align-items: center; justify-content: center; gap: .4rem; min-width: 44px; min-height: 44px; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; font-weight: 600; }
   .xp-sort { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; margin: .5rem 0; font-size: .85rem; color: var(--muted); }
   .xp-sort > span:first-child { margin-right: .3rem; }
-  .xp-sort a { display: inline-flex; gap: .25rem; align-items: center; min-height: 36px; padding: 0 .6rem; border-radius: 999px; }
+  .xp-sort a { display: inline-flex; gap: .25rem; align-items: center; min-height: 44px; padding: 0 .6rem; border-radius: 999px; }
   .xp-total { flex-basis: 100%; }
   .xp ul.xp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: .7rem; }
   .xp-grid li { min-width: 0; }
