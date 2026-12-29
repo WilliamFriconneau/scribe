@@ -31,7 +31,8 @@ const scrim = h("div", { class: "scrim", "data-open": "false" });
 const log = h("div", { class: "messages", role: "log", "aria-label": "Conversation", tabindex: 0 });
 const input = h("textarea", { id: "composer-input", class: "input", rows: 1, autocomplete: "off", "aria-label": "Message", enterkeyhint: "send" });
 const sendBtn = h("button", { type: "submit", class: "btn btn-primary", text: "Send" });
-const composer = h("form", { class: "composer" }, input, sendBtn);
+const stopBtn = h("button", { type: "button", class: "btn", id: "stop-btn", text: "Stop", hidden: true, "aria-label": "Stop the reply" });
+const composer = h("form", { class: "composer" }, input, stopBtn, sendBtn);
 const chatPane = h("section", { class: "pane pane-chat", id: "pane-chat", role: "tabpanel", "aria-labelledby": "tab-chat" }, log, composer);
 
 const ticketsRoot = h("div", {});
@@ -94,7 +95,9 @@ paintTheme();
 const transcript = new Transcript(log, {
   sendWidgetAction: (widget, action, values) => !!state.chat && state.chat.send({ type: "widget_action", widget, action, values }),
   refreshTickets: () => tickets.load(state.space),
+  onTurn: (active) => { stopBtn.hidden = !active; },
 });
+stopBtn.addEventListener("click", () => { state.chat?.send({ type: "cancel" }); });
 const tickets = new TicketsPanel(ticketsRoot, (n) => { ticketBadge.hidden = !n; ticketBadge.textContent = n; ticketBadge.setAttribute("aria-label", `${n} open`); });
 const config = new ConfigPanel(configRoot);
 const terminal = new TerminalPane(termRoot);
@@ -188,6 +191,7 @@ function openSpace(id) {
   state.chat = new ChatConnection(id, {
     status: (s) => { if (state.space === id) { state.link = s; if (s !== "open") transcript.interrupted(); paintLink(); } },
     event: (ev) => { if (state.space === id) transcript.handle(ev); },
+    resync: () => { if (state.space === id) loadHistory(id); },
   });
   paintLink();
   state.chat.open();

@@ -16,6 +16,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use super::api;
+use super::chat::{self, ChatHub};
 use super::auth::{authorize, Refusal, Runtime};
 use crate::App;
 
@@ -27,6 +28,7 @@ pub const API_BASE: &str = "/api/bots/v1";
 pub struct BotsState {
     pub app: App,
     pub runtime: Arc<Runtime>,
+    pub chat: Arc<ChatHub>,
 }
 
 /// Marks the responses that carry the workspace shell, so that the security
@@ -98,7 +100,11 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
     if !runtime.enabled() {
         return crate::mem::root_redirect();
     }
-    let state = BotsState { app: app.clone(), runtime: Arc::new(runtime) };
+    let chat = match runtime.chat_provider() {
+        Some(provider) => ChatHub::with_provider(provider),
+        None => ChatHub::demo(),
+    };
+    let state = BotsState { app: app.clone(), runtime: Arc::new(runtime), chat: Arc::new(chat) };
     let mut router: Router<BotsState> = Router::new().route("/", get(home));
     for asset in ASSETS {
         // The shell and its files hold no data: they are the same for everyone, and the
@@ -114,7 +120,7 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/spaces/{id}/messages", get(api::messages))
         .route("/api/bots/v1/spaces/{id}/config", get(api::config))
         .route("/api/bots/v1/spaces/{id}/terminal", post(api::terminal))
-        .route("/api/bots/v1/spaces/{id}/chat", get(api::chat))
+        .route("/api/bots/v1/spaces/{id}/chat", get(chat::chat))
         .route("/api/bots/v1/{*rest}", any(api::unknown))
         .layer(middleware::from_fn_with_state(state.clone(), guard));
     router.merge(api).with_state(state)
