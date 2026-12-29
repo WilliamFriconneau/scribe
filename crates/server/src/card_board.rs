@@ -116,6 +116,53 @@ pub(crate) struct Folder {
     /// Internal field: keeps the query parameter name `dossier`.
     #[serde(default, rename = "dossier")]
     folder: Option<String>,
+    /// Internal field: keeps the query parameter name `vue` (`liste` for the list view).
+    #[serde(default, rename = "vue")]
+    view: Option<String>,
+    /// Internal field: keeps the query parameter name `etat` (the state shown in the list).
+    #[serde(default, rename = "etat")]
+    only: Option<String>,
+}
+
+/// How the board is shown: the kanban (default) or a list, optionally of one state.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct View {
+    pub list: bool,
+    pub only: Option<CardState>,
+}
+
+impl View {
+    pub(crate) fn parse(view: Option<&str>, only: Option<&str>) -> Self {
+        View { list: view == Some("liste"), only: only.and_then(CardState::parse) }
+    }
+    /// Query parameters that keep the view from one address to the next.
+    fn params(self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.list {
+            out.push("vue=liste".to_string());
+        }
+        if let (true, Some(only)) = (self.list, self.only) {
+            out.push(format!("etat={}", only.as_str()));
+        }
+        out
+    }
+}
+
+/// `?a=1&b=2` from the parts that exist, or nothing.
+fn query_of(parts: Vec<String>) -> String {
+    if parts.is_empty() { String::new() } else { format!("?{}", parts.join("&")) }
+}
+
+impl Folder {
+    fn view(&self) -> View {
+        View::parse(self.view.as_deref(), self.only.as_deref())
+    }
+    /// The parameters to keep after an action, to append to a query that already has one.
+    fn kept(&self, folder: Option<&str>) -> String {
+        let mut parts: Vec<String> = folder.map(|f| format!("dossier={}", enc(f))).into_iter().collect();
+        parts.extend(self.view().params());
+        parts.iter().map(|part| format!("&{part}")).collect()
+    }
 }
 
 /// What a chosen folder shows: itself and its subfolders; the board space, its cards without folder.
@@ -128,7 +175,7 @@ fn covered(state: &State, account: &str, root: &str, folder: &str) -> BTreeSet<S
 }
 
 /// The chips "All", "No folder" and one per folder that has cards; nothing when no folder is filled.
-fn folder_chips(state: &State, account: &str, root: &str, spaces: &BTreeSet<String>, cards: &[Card], folder: Option<&str>, language: Language) -> String {
+fn folder_chips(state: &State, account: &str, root: &str, spaces: &BTreeSet<String>, cards: &[Card], folder: Option<&str>, view: View, language: Language) -> String {
     let count = |held: &BTreeSet<String>| cards.iter().filter(|card| held.contains(&card.space)).count();
     let mut folders: Vec<(String, &str, usize)> = spaces
         .iter()
@@ -142,7 +189,9 @@ fn folder_chips(state: &State, account: &str, root: &str, spaces: &BTreeSet<Stri
     folders.sort();
     let base = format!("/app/dashboard/{}/{BOARD_ID}", enc(root));
     let chip = |name: &str, space: Option<&str>, held: usize| {
-        let query = space.map_or_else(String::new, |space| format!("?dossier={}", enc(space)));
+        let mut parts: Vec<String> = space.map(|space| format!("dossier={}", enc(space))).into_iter().collect();
+        parts.extend(view.params());
+        let query = query_of(parts);
         let current = if folder == space { " aria-current=\"true\"" } else { "" };
         format!("<a class=\"chip\" href=\"{base}{query}\"{current}>{}<span class=\"chip-count\">{held}</span></a>", escape(name))
     };
@@ -160,7 +209,7 @@ fn folder_chips(state: &State, account: &str, root: &str, spaces: &BTreeSet<Stri
 }
 
 /// "+ Task": a collapsed form; the folder can only be chosen if there are some.
-fn add_form(state: &State, account: &str, root: &str, spaces: &BTreeSet<String>, folder_shown: Option<&str>, csrf: &str, language: Language) -> String {
+fn add_form(state: &State, account: &str, root: &str, spaces: &BTreeSet<String>, folder_shown: Option<&str>, view: View, csrf: &str, language: Language) -> String {
     let folder = if spaces.len() < 2 {
         String::new()
     } else {
@@ -183,7 +232,7 @@ fn add_form(state: &State, account: &str, root: &str, spaces: &BTreeSet<String>,
         escape(csrf),
         language.text(i18n::TASKS_COL_TITLE),
         language.text(i18n::TASKS_ADD),
-        query = folder_shown.map_or_else(String::new, |space| format!("?dossier={}", enc(space))),
+        query = query_of(folder_shown.map(|space| format!("dossier={}", enc(space))).into_iter().chain(view.params()).collect()),
     )
 }
 
@@ -292,8 +341,83 @@ fn card_html(store: &Store, state: &State, account: &str, root: &str, card: &Car
     )
 }
 
+/// Kanban | List, in the switch shared with the rest of the interface.
+fn view_toggle(root: &str, folder: Option<&str>, view: View, language: Language) -> String {
+    let base = format!("/app/dashboard/{}/{BOARD_ID}", enc(root));
+    let folder_part: Vec<String> = folder.map(|f| format!("dossier={}", enc(f))).into_iter().collect();
+    let kanban = query_of(folder_part.clone());
+    let list = query_of(folder_part.into_iter().chain(["vue=liste".to_string()]).collect());
+    let mark = |on: bool| if on { " aria-current=\"page\"" } else { "" };
+    format!(
+        "<nav class=\"switch kview\" aria-label=\"{}\"><a class=\"switch-link\" href=\"{base}{kanban}\"{}>{}</a><a class=\"switch-link\" href=\"{base}{list}\"{}>{}</a></nav>",
+        language.text(i18n::TASKS_VIEW),
+        mark(!view.list),
+        language.text(i18n::TASKS_KANBAN),
+        mark(view.list),
+        language.text(i18n::TASKS_LIST),
+    )
+}
+
+/// The same cards as one list, with a filter by state.
+#[allow(clippy::too_many_arguments)]
+fn list_page(store: &Store, state: &State, account: &str, space: &str, cards: &[Card], shown: &[CardState], folder: Option<&str>, view: View, chips: &str, query: &str, csrf: &str, title: &str, moved: Option<&str>, added: bool, language: Language) -> Response {
+    let base = format!("/app/dashboard/{}/{BOARD_ID}", enc(space));
+    let state_link = |only: Option<CardState>, count: usize, label: &str| {
+        let mut parts: Vec<String> = folder.map(|f| format!("dossier={}", enc(f))).into_iter().collect();
+        parts.push("vue=liste".to_string());
+        if let Some(only) = only {
+            parts.push(format!("etat={}", only.as_str()));
+        }
+        let current = if view.only == only { " aria-current=\"true\"" } else { "" };
+        format!("<a class=\"chip\" href=\"{base}{}\"{current}>{label}<span class=\"chip-count\">{count}</span></a>", query_of(parts))
+    };
+    let mut filters = format!("<nav class=\"chips kstates\" aria-label=\"{}\">", language.text(i18n::TASKS_STATE_FILTER));
+    filters.push_str(&state_link(None, cards.len(), language.text(i18n::TASKS_ALL)));
+    for &column in shown {
+        let count = cards.iter().filter(|card| card.state == column).count();
+        filters.push_str(&state_link(Some(column), count, language.text(column_label(column))));
+    }
+    filters.push_str("</nav>");
+    let mut held: Vec<&Card> = cards.iter().filter(|card| view.only.is_none_or(|only| card.state == only)).collect();
+    held.sort_by_key(|card| {
+        let order = shown.iter().position(|column| *column == card.state).unwrap_or(usize::MAX);
+        (order, std::cmp::Reverse(card.priority), card.created_at, card.rank)
+    });
+    let mut body = format!(
+        "<p class=\"crumbs\"><a href=\"/app/dashboards\">{}</a> › {title}</p><div class=\"khead\"><h1>{title}</h1>{}</div>{}{chips}{filters}<ul class=\"klist\">",
+        language.text(i18n::DASHBOARDS),
+        add_form_for_list(state, account, space, folder, view, csrf, language),
+        view_toggle(space, folder, view, language),
+        title = escape(title)
+    );
+    for card in &held {
+        let html = card_html(store, state, account, space, card, shown, query, csrf, language);
+        let label = escape(language.text(column_label(card.state)));
+        body.push_str(&html.replacen("<p class=\"kmeta\">", &format!("<p class=\"kmeta\"><strong>{label}</strong> · "), 1));
+    }
+    if held.is_empty() {
+        body.push_str(&format!("<li class=\"muted\">{}</li>", language.text(i18n::TASKS_NONE)));
+    }
+    body.push_str("</ul>");
+    if let Some(card) = moved.and_then(|id| cards.iter().find(|card| card.id == id)) {
+        body.push_str(&format!(
+            "<p class=\"ksaid\" role=\"status\">{} : {} → {}</p>",
+            language.text(if added { i18n::TASKS_ADDED } else { i18n::TASKS_MOVED }),
+            escape(&card.title),
+            language.text(column_label(card.state))
+        ));
+    }
+    memory_page(language, title, &body).into_response()
+}
+
+/// The "+ Task" form of the list: in the board space, or the folder shown.
+fn add_form_for_list(state: &State, account: &str, root: &str, folder: Option<&str>, view: View, csrf: &str, language: Language) -> String {
+    let spaces = tree(state, account, root);
+    add_form(state, account, root, &spaces, folder, view, csrf, language)
+}
+
 /// The board page of a vault or a folder. `None`: this space does not exist.
-pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMap, moved: Option<&str>, added: bool, folder: Option<&str>) -> Option<Response> {
+pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMap, moved: Option<&str>, added: bool, folder: Option<&str>, view: View) -> Option<Response> {
     let state = store.state().ok()?;
     if !state.spaces.contains_key(&(account.to_string(), space.to_string())) || state.is_retired(account, space) {
         return None;
@@ -314,8 +438,8 @@ pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMa
         .collect();
     // An unknown folder, removed or from another vault: show everything.
     let folder = folder.filter(|space| spaces.contains(*space));
-    let chips = folder_chips(&state, account, space, &spaces, &cards, folder, language);
-    let query = folder.map_or_else(String::new, |space| format!("?dossier={}", enc(space)));
+    let chips = folder_chips(&state, account, space, &spaces, &cards, folder, view, language);
+    let query = query_of(folder.map(|space| format!("dossier={}", enc(space))).into_iter().chain(view.params()).collect());
     let cards: Vec<Card> = match folder {
         Some(folder) => {
             let held = covered(&state, account, space, folder);
@@ -324,15 +448,19 @@ pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMa
         None => cards,
     };
     let csrf = csrf_token(headers);
+    if view.list {
+        return Some(list_page(store, &state, account, space, &cards, &shown, folder, view, &chips, &query, &csrf, &title, moved, added, language));
+    }
     let moved = moved.and_then(|id| cards.iter().find(|card| card.id == id));
     // The tab open on the phone: the column of the card just touched, otherwise the first.
     let current = moved.map_or(CardState::Todo, |card| card.state);
     let mut body = format!(
-        "<p class=\"crumbs\"><a href=\"/app/dashboards\">{}</a> › {title}</p><div class=\"khead\"><h1>{title}</h1>{}</div>{chips}<div class=\"dgrid kanban\"><div class=\"kpick\" role=\"group\" aria-label=\"{}\">",
+        "<p class=\"crumbs\"><a href=\"/app/dashboards\">{}</a> › {title}</p><div class=\"khead\"><h1>{title}</h1>{}</div>{toggle}{chips}<div class=\"dgrid kanban\"><div class=\"kpick\" role=\"group\" aria-label=\"{}\">",
         language.text(i18n::DASHBOARDS),
-        add_form(&state, account, space, &spaces, folder, &csrf, language),
+        add_form(&state, account, space, &spaces, folder, view, &csrf, language),
         language.text(i18n::TASKS_COLUMN),
-        title = escape(&title)
+        title = escape(&title),
+        toggle = view_toggle(space, folder, view, language),
     );
     for &column in &shown {
         body.push_str(&format!(
@@ -430,7 +558,7 @@ pub(crate) async fn move_card(
         crate::card_repeat::after_done(&store, &account, &card.id, now);
     }
     let card_id = enc(&card.id);
-    let kept = filter.folder.map_or_else(String::new, |folder| format!("&dossier={}", enc(&folder)));
+    let kept = filter.kept(filter.folder.as_deref());
     Redirect::to(&format!("/app/dashboard/{}/{BOARD_ID}?carte={card_id}{kept}#c-{card_id}", enc(&space))).into_response()
 }
 
@@ -476,7 +604,7 @@ pub(crate) async fn add_card(
         Ok(card) => {
             let card = enc(&card);
             // The added card stays visible: the filter follows its folder.
-            let kept = filter.folder.map_or_else(String::new, |_| format!("&dossier={}", enc(folder)));
+            let kept = filter.kept(filter.folder.as_ref().map(|_| folder.as_str()));
             Redirect::to(&format!("/app/dashboard/{}/{BOARD_ID}?carte={card}&ajoutee=1{kept}#c-{card}", enc(&space))).into_response()
         }
         Err(arcula_core::Error::Invalid(_)) => {
