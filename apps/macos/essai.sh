@@ -54,6 +54,19 @@ done
 cd "$ici"
 xcodegen generate
 rm -rf build/essai.xcresult build/captures
+# macOS can still ask for the real microphone while the app reads back its own
+# recordings, and XCUITest cannot click that question over the desktop widgets:
+# it then stays up and every later trial fails. Closing it allows nothing and
+# records no answer.
+while :; do
+  if pkill -x UserNotificationCenter 2>/dev/null; then
+    echo "question système fermée sans réponse à $(date -u +%T)" >&2
+  fi
+  sleep 1
+done &
+veilleur=$!
+trap 'kill "$serveur" "$veilleur" 2>/dev/null || true; rm -rf "$banc"' EXIT
+
 fin=0
 TEST_RUNNER_SCRIBE_BASE="$SCRIBE_BASE" TEST_RUNNER_SCRIBE_KEY="$SCRIBE_KEY" \
   TEST_RUNNER_SCRIBE_LOGIN="$SCRIBE_LOGIN" TEST_RUNNER_SCRIBE_PASSWORD="$SCRIBE_PASSWORD" \
