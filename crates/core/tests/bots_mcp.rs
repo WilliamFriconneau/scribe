@@ -74,7 +74,7 @@ fn version_four_is_additive_and_applies_on_a_copy_of_version_three() {
 
     drop(Store::open(&copy).unwrap());
     assert_eq!(version(&Connection::open(&copy).unwrap()).unwrap(), Some(SCHEMA_VERSION));
-    assert_eq!(SCHEMA_VERSION, 4);
+    assert!(SCHEMA_VERSION >= 4, "the registry tables come with version 4 and later");
     let after = names(&copy);
     for table in ["mcp_servers", "mcp_secrets", "mcp_tools", "mcp_grants", "mcp_calls"] {
         assert!(after.iter().any(|name| name == table), "{table}");
