@@ -62,6 +62,8 @@ folder.
   restricted to dictation only (see [Voice dictation](docs/voice.md));
 - MCP over HTTP and STDIO, and a CLI.
 
+Scribe Meet, which transcribes meetings and calls, is a separate satellite application: it is not part of this repository.
+
 ## Documentation
 
 - [Full documentation](docs/index.md)
