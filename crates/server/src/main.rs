@@ -947,6 +947,15 @@ async fn serve(
     {
         let bots = arcula_server::bots::BotsConfig::from_env();
         tracing::info!(enabled = bots.enabled, "bots module compiled in");
+        // The local single-user mode refuses to start on anything but loopback.
+        match arcula_server::bots::Runtime::from_env() {
+            Ok(runtime) => {
+                if let Err(reason) = runtime.check_bind(&addresses, public) {
+                    return Err(reason.into());
+                }
+            }
+            Err(reason) => return Err(reason.into()),
+        }
     }
     let app = arcula_server::app_at(store, public, path);
     // At boot, a TPM-sealed passphrase also unlocks any account memory whose
