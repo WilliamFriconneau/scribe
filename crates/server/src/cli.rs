@@ -279,16 +279,16 @@ pub fn call(url: &str, key: &str, tool: &str, arguments: Value) -> Result<Value,
         .header("Authorization", &format!("Bearer {key}"))
         .header("Content-Type", "application/json")
         .send(body.to_string())
-        .map_err(|error| format!("connexion à {url} impossible : {error}"))?;
+        .map_err(|error| format!("cannot connect to {url}: {error}"))?;
     let value: Value = response
         .into_body()
         .read_json()
-        .map_err(|error| format!("réponse illisible : {error}"))?;
+        .map_err(|error| format!("unreadable response: {error}"))?;
     if let Some(error) = value.get("error") {
         return Err(error
             .get("message")
             .and_then(Value::as_str)
-            .unwrap_or("erreur")
+            .unwrap_or("error")
             .to_string());
     }
     let result = value.get("result").cloned().unwrap_or(Value::Null);
@@ -296,7 +296,7 @@ pub fn call(url: &str, key: &str, tool: &str, arguments: Value) -> Result<Value,
         let text = result
             .pointer("/content/0/text")
             .and_then(Value::as_str)
-            .unwrap_or("erreur");
+            .unwrap_or("error");
         return Err(render_error(url, text));
     }
     Ok(result)
@@ -313,10 +313,10 @@ fn render_error(url: &str, text: &str) -> String {
     let message = error
         .get("message")
         .and_then(Value::as_str)
-        .unwrap_or("erreur");
+        .unwrap_or("error");
     let mut out = message.to_string();
     if let Some(detail) = error.get("detail").and_then(Value::as_str) {
-        out.push_str(&format!("\nDétail : {detail}"));
+        out.push_str(&format!("\nDetail: {detail}"));
     }
     if let Some(steps) = error.get("guide").and_then(Value::as_array) {
         for step in steps.iter().filter_map(Value::as_str) {
@@ -340,17 +340,17 @@ pub fn login(url: &str, key: Option<String>) -> Result<(), String> {
         Some(key) => key,
         None => {
             if std::io::stdin().is_terminal() {
-                rpassword::prompt_password("Clé d'accès (ark_...) : ")
+                rpassword::prompt_password("Access key (ark_...): ")
                     .map_err(|error| error.to_string())?
             } else {
-                return Err("Aucune clé fournie. Utilisez --key ou un terminal.".to_string());
+                return Err("No key provided. Use --key or a terminal.".to_string());
             }
         }
     };
     let result = call(url, key.trim(), "whoami", json!({}))?;
     let account = text_of(&result);
     save(url, key.trim()).map_err(|error| error.to_string())?;
-    println!("Connecté à {url} en tant que {account}");
+    println!("Connected to {url} as {account}");
     Ok(())
 }
 
@@ -358,7 +358,7 @@ pub fn login(url: &str, key: Option<String>) -> Result<(), String> {
 /// accepted as command-line arguments and never echoed.
 pub fn read_passphrase(prompt: &str) -> Result<String, String> {
     rpassword::prompt_password(prompt)
-        .map_err(|error| format!("lecture sur le terminal impossible : {error}"))
+        .map_err(|error| format!("cannot read from the terminal: {error}"))
 }
 
 /// Read the same secret twice; refuses an empty or differing entry.
@@ -367,16 +367,16 @@ pub fn read_new_passphrase() -> Result<String, String> {
     if first.is_empty() {
         return Err("La phrase de passe est vide.".to_string());
     }
-    let again = read_passphrase("Répétez la phrase de passe : ")?;
+    let again = read_passphrase("Repeat the passphrase: ")?;
     if first != again {
-        return Err("Les deux saisies diffèrent.".to_string());
+        return Err("The two entries differ.".to_string());
     }
     Ok(first)
 }
 
 pub fn require() -> Result<(String, String), String> {
     load().ok_or_else(|| {
-        "Aucune instance connectée. Lancez : scribe login <adresse> --key <clé>".to_string()
+        "No instance connected. Run: scribe login <address> --key <key>".to_string()
     })
 }
 
@@ -426,7 +426,7 @@ pub fn run_api(api: ApiCommand) -> Result<(), String> {
                 std::fs::read_to_string(&records).map_err(|error| error.to_string())?
             };
             let records: Value = serde_json::from_str(&raw)
-                .map_err(|error| format!("JSON invalide : {error}"))?;
+                .map_err(|error| format!("invalid JSON: {error}"))?;
             print_json(&call_connected(
                 "health_ingest",
                 json!({ "space": space, "source": source, "records": records }),
@@ -521,8 +521,8 @@ pub fn run_api(api: ApiCommand) -> Result<(), String> {
                 let text = text_of(&result);
                 let value: Value = serde_json::from_str(&text).unwrap_or_default();
                 println!(
-                    "{} : {} notes, {} todo, {} instructions, {} états, {} rêvées, {} santé, {} bases ({} lignes), {} tableaux, {} octets",
-                    value.get("scope").and_then(|v| v.as_str()).unwrap_or("mémoire"),
+                    "{}: {} notes, {} todo, {} instructions, {} states, {} dreams, {} health, {} bases ({} rows), {} dashboards, {} bytes",
+                    value.get("scope").and_then(|v| v.as_str()).unwrap_or("memory"),
                     value.get("notes").and_then(|v| v.as_u64()).unwrap_or(0),
                     value.get("todo").and_then(|v| v.as_u64()).unwrap_or(0),
                     value.get("instructions").and_then(|v| v.as_u64()).unwrap_or(0),
