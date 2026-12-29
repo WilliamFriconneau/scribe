@@ -8,7 +8,7 @@ export const FIXTURES = {
     { label: "A chart", value: "show me a chart" },
     { label: "Everything", value: "demo" }] },
   approval: { tool: "notes.read", summary: "Read notes inside the current space (read only).", args: { space: "garden", query: "decisions", limit: 3 } },
-  ticket: { ticket_id: 1, title: "Check the widget rendering", state: "open", space: "garden", claimed: false, comments: [{ author: "bot", text: "Created from chat." }] },
+  ticket: { ticket_id: "t1", title: "Check the widget rendering", state: "open", space: "garden", claimed: false, claimed_by: null, version: 1, comments: [{ author: "bot", text: "Created from chat." }] },
   table: { title: "Spaces in scope", columns: ["Space", "Provider", "Notes"], rows: [["Garden", "demo", "12"], ["Budget", "demo", "7"], ["Alpha", "demo", "31"]] },
   bar_chart: { title: "Notes per space", unit: "notes", data: [{ label: "Alpha", value: 31 }, { label: "Garden", value: 12 }, { label: "Budget", value: 7 }] },
   line_chart: { title: "Notes per week", unit: "notes", data: [{ label: "W1", value: 3 }, { label: "W2", value: 8 }, { label: "W3", value: 5 }, { label: "W4", value: 11 }] },

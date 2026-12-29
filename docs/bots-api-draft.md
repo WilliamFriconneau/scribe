@@ -1,10 +1,10 @@
 # Bots API (draft)
 
-> **Status: draft, read half and chat implemented.** This is the contract the
+> **Status: draft, read half, chat and tickets implemented.** This is the contract the
 > bots front-end (`crates/server/assets/bots/`) is written against. The server
 > implements the routes marked **implemented** below (#222: read-only half and
-> the chat WebSocket; authentication #220; routes #243). The others (tickets,
-> terminal) are still to be built: the sections that describe them are the
+> the chat WebSocket; authentication #220; routes #243). Tickets are implemented too (#216). The others (terminal)
+> are still to be built: the sections that describe them are the
 > target. Names and shapes may change when #222 is completed; the front-end
 > keeps all HTTP and WebSocket access in `js/api.js` and `js/chat.js` so that a
 > change stays local.
@@ -115,8 +115,9 @@ another account is never returned. `id` is the space name, `label` its label
 or, without one, its name. `has_bot` is false for a space without a live bot.
 `provider` and `model` come from the bot settings (`null` when not set).
 `template` (`base`, `sensitive`, `dev`; unknown values are shown as plain
-tags) and `tickets_open` are `null` until templates (#219) and native tickets
-(#216) exist; the front-end treats `null` as "base" and 0.
+tags) is `null` until templates (#219) exist; the front-end treats `null` as
+"base". `tickets_open` is the number of unfinished tickets of the space and of
+the spaces below it.
 
 ### `GET spaces/{id}/messages?before=<cursor>&limit=<n>` (implemented)
 
@@ -141,22 +142,92 @@ empty. `text` is the concatenated `delta` text and is the fallback when
 `events` is missing. A space the account does not have, a retired one and a
 space of another account all answer `404 not_found`.
 
-### Tickets (not implemented)
+### Tickets (implemented, #216)
+
+A ticket is an existing Scribe card, seen through the bots module: same table,
+same comments, same lease table, same append-only history (so the card board and
+the card tools see the same rows). Tickets of a space are the cards of that space
+and of the spaces below it. The perimeter is the one of the chat (#207): from a
+space, a ticket outside its subtree answers `404 not_found`, exactly like a ticket
+that does not exist, and the refusal is journaled (`ticket_denied` in `bot_audit`).
+The check runs on every operation and again inside the transaction that changes
+the ticket.
 
 | Route | Body | Result |
 |---|---|---|
-| `GET spaces/{id}/tickets` | | `{ "tickets": [Ticket] }` |
-| `POST spaces/{id}/tickets` | `{ "title": "..." }` (1 to 240 chars) | `201 { "ticket": Ticket }` |
-| `PATCH spaces/{id}/tickets/{tid}` | `{ "state": "open"\|"in_progress"\|"done" }` and/or `{ "claim": true }` | `{ "ticket": Ticket }` |
-| `POST spaces/{id}/tickets/{tid}/comments` | `{ "text": "..." }` (1 to 600 chars) | `201 { "ticket": Ticket }` |
+| `GET spaces/{id}/tickets?include_done=1` | | `{ "tickets": [Ticket] }` (open ones unless asked, at most 100) |
+| `POST spaces/{id}/tickets` | `{ "title", "body"?, "parent"?, "space"? }` (title 1 to 240 chars; `space` is a space of the subtree) | `201 { "ticket": Ticket }` |
+| `GET spaces/{id}/tickets/{tid}` | | `{ "ticket": Ticket, "journal": [{ at, actor, action, detail }] }` (last 100 entries) |
+| `POST spaces/{id}/tickets/{tid}/comments` | `{ "text" }` (1 to 600 chars), `expected_version`? | `201 { "ticket": Ticket }` |
+| `POST spaces/{id}/tickets/{tid}/transition` | `{ "state", "expected_version", "question"?, "waiting_on"?: [id], "result"? }` | `{ "ticket": Ticket }` |
+| `POST spaces/{id}/tickets/{tid}/claim` | `{ "expected_version"? }` | `{ "ticket": Ticket }` |
+| `POST spaces/{id}/tickets/{tid}/release` | `{ "expected_version"? }` | `{ "ticket": Ticket }` |
+
+Authentication, origin and CSRF checks are those of every other route. Bodies are
+at most 16 KiB, unknown fields are refused.
 
 ```json
-Ticket = { "id": 1, "title": "...", "state": "open", "claimed_by": null,
-           "comments": [ { "author": "bot", "text": "...", "at": 1735000000 } ] }
+Ticket = { "id": "9c1f...", "space": "garden", "title": "...", "body": "", "state": "open",
+           "version": 1, "claimed_by": null, "lease_expires": null, "parent": null,
+           "waiting_on": [ { "id": "...", "title": "...", "state": "open" } ],
+           "question": null, "open_children": 0, "comments_count": 0,
+           "comments": [ { "author": "alice", "text": "...", "at": 1735000000 } ],
+           "result": null, "created_at": 1735000000, "updated_at": 1735000000 }
 ```
 
-States are `open`, `in_progress`, `done`. A state the front-end does not know
-is displayed as received.
+`comments` are the last five in a list and the last fifty in a detail.
+`claimed_by` is the person (`alice`) or a bot (`bot:garden`).
+
+**States and how they map to cards.** The card table has four states and a CHECK
+constraint that cannot be altered, so the two extra ticket states are a `hold` kept
+in the table `ticket_meta` (bots schema version 3), next to the version, the open
+question, the parent and the tickets waited on. `cards` itself is untouched.
+
+| Ticket | `cards.state` | `hold` | `cards.blocked_reason` |
+|---|---|---|---|
+| `open` | `a_faire` | | |
+| `in_progress` | `en_cours` | | |
+| `waiting` | `a_faire` | `waiting` | "Waiting on: ..." (the card views show it blocked) |
+| `needs_you` | `a_faire` | `needs_you` | the question |
+| `needs_review` | `a_controler` | | |
+| `done` | `fait` | | |
+
+A card that has no `ticket_meta` row (made before, or by the card tools) is a
+ticket at version 0; a card blocked with the card tools reads as `waiting`.
+
+**Rules.**
+
+- *Version.* `version` starts at 1 and moves on every change of state, claim and
+  release (not on a comment, not on a lease renewal). A change of state must send
+  `expected_version` (`400 invalid`, field `expected_version`, when missing); a
+  stale one is `409 stale_version` with `current_version`. Claim, release and
+  comment accept it and enforce it when given: the lease is already their arbiter.
+  Writers that do not know the version (the card tools of the previous server)
+  change a card without moving it; a ticket first written through this API takes
+  version 1.
+- *Lease.* A claim lasts 30 minutes (`lease_expires`). One holder at a time: a
+  second claim is `409 held` (`holder`, `lease_expires`). The holder claiming
+  again renews. Every ticket operation first releases the expired leases: the
+  ticket goes back to `open` at a new version and the journal says `lease_expired`.
+  The person can release any lease (taking it back, journaled); a bot only its own.
+  Moving to `in_progress` takes the lease; any other state drops it.
+- *Transitions.* Any state reaches any other except itself; a `done` ticket can
+  only be reopened (`open`). `409 invalid_transition` otherwise. `waiting` needs
+  `waiting_on` (1 to 5 open tickets of the scope, no loop); the tickets waited on
+  finishing frees it (`open`, journaled as `dependencies_done`). `needs_you` needs
+  a `question` (1 to 600 chars, also added as a comment). A comment of the person
+  on a `needs_you` ticket answers it: the ticket is `open` again. A bot's comment
+  does not.
+- *Close guard.* `done` is refused with `409 close_guard` and `blockers`
+  (`{ "kind": "open_child", "id", "title" }` and `{ "kind": "unanswered_question" }`)
+  while the ticket has an open child (created with `parent`) or is `needs_you`.
+- *Journal.* Each change is a row of the append-only card history (`created`,
+  `claimed`, `released`, `commented`, `ticket_moved` with `from`, `to`, `version`),
+  with the actor. The database refuses to update or delete a row.
+- *Bounds (#250).* Title 240, body 4000 bytes, comment and question 600 characters,
+  500 comments per ticket.
+
+The front-end treats a state it does not know as received text.
 
 ### `GET spaces/{id}/config` (implemented, read only)
 
@@ -335,8 +406,8 @@ the perimeter again. A refused action is answered with `ok: false` and the
 reason (and `field`); it never reaches the provider, and is journaled. An
 accepted action is journaled and fed back to the provider: the option picked in
 `choices` continues the conversation as a message, approvals and forms as a
-notice. Tickets (#216) do not exist yet, so the ticket actions are validated and
-echoed but change nothing.
+notice. Ticket actions go through the same service as the ticket routes, as the
+person, from the space of the chat: the answer is the ticket as it is now.
 
 A follow-up turn (`delta`, widgets, `done`) may come after the echo.
 `expires` (Unix seconds) disables the controls once passed.
@@ -347,7 +418,7 @@ A follow-up turn (`delta`, widgets, `done`) may come after the echo.
 |---|---|---|---|
 | `choices` | `prompt`, `options: [{label, value}]` | `choose` (`{value}`) | |
 | `approval` | `tool`, `summary`, `args: {}` | `allow`, `deny` | |
-| `ticket` | `ticket_id`, `title`, `state`, `space`, `claimed`, `comments: [{author?, text}]` | `claim`, `comment` (`{text}`), `state` (`{state}`) | `{claimed, state, comment}` |
+| `ticket` | `ticket_id` (text), `title`, `state`, `space`, `claimed`, `claimed_by`, `version`, `comments: [{author?, text}]` | `claim`, `comment` (`{text}`), `state` (`{state}`, plus `question` or `waiting_on`), each with the `version` shown | `{state, claimed, claimed_by, version, comments}` |
 | `table` | `title`, `columns: [text]`, `rows: [[text]]` | | |
 | `bar_chart` | `title`, `unit?`, `data: [{label, value}]` | | |
 | `line_chart` | `title`, `unit?`, `data: [{label, value}]` | | |
@@ -361,6 +432,16 @@ Form validation runs in the browser (required, `min`/`max` length, checkbox
 must be checked) for quick feedback and again on the server, whose refusal comes
 back with `field`. Select `options` may be strings or `{label, value}`.
 Examples of every kind live in `crates/server/assets/bots/dev/fixtures.js`.
+
+The props of a `ticket` widget are never the provider's: the server reads the ticket
+named by `ticket_id` inside the perimeter of the bot and replaces the props with
+it; a ticket outside, or unknown, is not drawn (`widget_refused`). A ticket action
+carries the `version` the widget last showed, compared with the live ticket, so a
+stale one is refused (`ok: false`); the stored widget is never the judge of the
+version. An accepted action answers with `patch` = the resolved ticket and a
+sentence; a refused one with the service message and `field`. The widget offers
+the four states that need nothing more; `waiting` and `needs_you` are set from the
+Tickets panel.
 
 Providers that only emit text can use the `render_widget` tool described in
 #241 to produce these events.

@@ -145,6 +145,51 @@ for (const [label, viewport, scheme, largeText] of [
   await context.close();
 }
 
+// 3b. Tickets panel on the ticket routes: claim with a lease, comment, states, versions, close guard
+{
+  const { context, page } = await open({});
+  await page.waitForSelector(".tree-item");
+  await page.click("#tab-tickets");
+  await page.waitForSelector(".ticket");
+  const card = () => page.locator(".ticket", { hasText: "Panel check" });
+  await page.fill(".ticket-form input", "Panel check");
+  await page.click(".ticket-form button[type=submit]");
+  await card().waitFor();
+  check("tickets: a ticket is created through the route and listed open", /Open/.test(await card().locator(".badge").textContent()));
+  await card().getByRole("button", { name: "Claim" }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".ticket")].some((t) => /Panel check/.test(t.textContent) && /Claimed by alice/.test(t.textContent)));
+  check("tickets: a claim is a lease held by the person and shows In progress", /In progress/.test(await card().locator(".badge").textContent()) && (await card().getByRole("button", { name: "Release" }).count()) === 1);
+  await card().locator("form input").fill("Started");
+  await card().getByRole("button", { name: "Comment", exact: true }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".ticket")].some((t) => /alice: Started/.test(t.textContent)));
+  check("tickets: a comment is listed with its author", true);
+  await card().locator("select").selectOption("needs_you");
+  await card().getByRole("button", { name: "Set state" }).click();
+  check("tickets: needs_you without a question is refused with a message", await card().locator(".panel-status", { hasText: "question is required" }).waitFor({ timeout: 3000 }).then(() => true, () => false));
+  await card().locator('input[maxlength="600"]').first().fill("Which colour?");
+  await card().getByRole("button", { name: "Set state" }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".ticket")].some((t) => /Needs you/.test(t.textContent) && /Question: Which colour/.test(t.textContent)));
+  await card().locator("select").selectOption("done");
+  await card().getByRole("button", { name: "Set state" }).click();
+  check("tickets: a ticket with an unanswered question cannot be closed", await card().locator(".panel-status", { hasText: "Cannot close: unanswered question" }).waitFor({ timeout: 3000 }).then(() => true, () => false));
+  await card().locator("form input").fill("Blue");
+  await card().getByRole("button", { name: "Comment", exact: true }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".ticket")].some((t) => /Panel check/.test(t.textContent) && /Open/.test(t.querySelector(".badge").textContent)));
+  check("tickets: the person's comment answers the question", true);
+  await card().locator("select").selectOption("done");
+  await card().getByRole("button", { name: "Set state" }).click();
+  await page.waitForFunction(() => ![...document.querySelectorAll(".ticket")].some((t) => /Panel check/.test(t.textContent)));
+  await page.check(".tickets-done, #pane-tickets input[type=checkbox]");
+  await card().waitFor();
+  check("tickets: a done ticket leaves the list and comes back with Show done", /Done/.test(await card().locator(".badge").textContent()));
+  await page.reload();
+  await page.waitForSelector(".tree-item");
+  await page.click("#tab-tickets");
+  await page.waitForSelector(".ticket");
+  check("tickets: the list is read from the server again after a reload", (await card().count()) === 0);
+  await context.close();
+}
+
 // 4. Terminal offered, auth gate, reconnect, offline shell, PWA files
 {
   const { context, page } = await open({}, base + "dev/index.html?terminal=1");
