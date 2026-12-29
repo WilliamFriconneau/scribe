@@ -1,9 +1,9 @@
 # Bots API (draft)
 
-> **Status: draft, read half implemented.** This is the contract the bots
-> front-end (`crates/server/assets/bots/`) is written against. The server
-> implements the routes marked **implemented** below (#222, read-only half;
-> authentication #220; routes #243). The others (tickets, chat WebSocket,
+> **Status: draft, read half and chat implemented.** This is the contract the
+> bots front-end (`crates/server/assets/bots/`) is written against. The server
+> implements the routes marked **implemented** below (#222: read-only half and
+> the chat WebSocket; authentication #220; routes #243). The others (tickets,
 > terminal) are still to be built: the sections that describe them are the
 > target. Names and shapes may change when #222 is completed; the front-end
 > keeps all HTTP and WebSocket access in `js/api.js` and `js/chat.js` so that a
@@ -26,7 +26,7 @@ Related tickets: #222 (API), #220 and #237 (authentication, local profile),
   `login_url` is present in session mode only.
 - Error codes in use: `unauthenticated` (401), `forbidden_origin`, `csrf`,
   `not_local` (403), `invalid` (400, with `field`), `not_found` (404),
-  `not_implemented` (501), `unavailable` (503, memory busy or locked).
+  `not_implemented` (501), `upgrade_required` (426, not a WebSocket upgrade), `unavailable` (503, memory busy or locked).
 - Timestamps are Unix seconds. `expires` fields use the same unit.
 - Lists are paginated with `before` (opaque cursor) and return `next_before`
   (`null` at the end).
@@ -194,37 +194,109 @@ single-use and short-lived (#220) and travels as the subprotocol
 `{"t":"o","d":"output"}` from the server, `{"t":"i","d":"input"}` and
 `{"t":"r","cols":80,"rows":24}` from the client.
 
-## Chat WebSocket (not implemented)
+## Chat WebSocket (implemented, demo provider only)
 
-Today `GET spaces/{id}/chat` runs the authentication and origin checks above
-and then answers `501 not_implemented`. The target is: `GET spaces/{id}/chat` upgrades to a WebSocket (`ws:` or `wss:` following the
-page). One socket per open space. All frames are JSON objects with a `type`.
+`GET spaces/{id}/chat` upgrades to a WebSocket (`ws:` or `wss:` following the
+page). One socket per open space, any number of sockets per space. All frames
+are JSON objects with a `type`.
+
+Before the upgrade, the checks of the Authentication section run and a refusal
+is an ordinary HTTP answer: `401`, `403` (origin, CSRF, not local), `404` (a
+space that is not the account's, or whose bot was retired), `400` (the
+`scribe.v1` subprotocol was not offered, or `after` is not a number), `426` (the
+request is not a WebSocket upgrade). The server answers with the subprotocol
+`scribe.v1`.
+
+A space gets its bot row the first time it is chatted with or asked (bot
+management is a later ticket). The provider of a space is the `provider` of its
+settings, `demo` when not set; only the demo provider exists for now.
 
 ### Client to server
 
 ```json
 { "type": "message", "text": "..." }
-{ "type": "widget_action", "widget": "w-1", "action": "choose", "values": { "value": "..." } }
+{ "type": "widget_action", "widget": "r7-w-1", "action": "choose", "values": { "value": "..." } }
+{ "type": "cancel" }
 ```
 
-`text` is at most 4000 characters.
+`text` is 1 to 4000 characters after trimming. A turn runs on the server and
+not on the socket: closing the socket does not stop it. One turn runs at a time
+per space; a message sent meanwhile is answered with an `error` (`busy`) and a
+`done`. `cancel` stops the running turn at every level (nested bots included);
+it is a no-op when idle. Frames over 32 KiB close the socket. Unknown `type`
+values are ignored.
 
 ### Server to client
+
+Every frame carries `seq`, a number that increases by one per frame within a
+space. The frames of a turn are broadcast to every socket of the space.
 
 | `type` | Fields | Meaning |
 |---|---|---|
 | `delta` | `text` | Assistant text, appended to the current reply. |
-| `agent_start` | `id`, `label`, `space`, `provider`, optional `parent` (id of an enclosing agent) | A sub-agent starts working; its output nests under it. |
-| `agent_delta` | `id`, `text` | Text from that sub-agent. |
-| `agent_end` | `id` | The sub-agent finished. |
-| `widget` | `id`, `kind`, `props`, optional `expires`, optional `agent` (id of the sub-agent it belongs to) | A rich component (see catalogue). |
+| `agent_start` | `id`, `label`, `space`, `provider`, optional `parent` (id of an enclosing agent) | A delegated bot starts working; its output nests under it. |
+| `agent_delta` | `id`, `text` | Text from that bot. |
+| `agent_end` | `id` | The bot finished (or was stopped). Every started agent ends before `done`. |
+| `tool_call`, `tool_result` | `id`, `name`, `input` / `content`, `is_error`, optional `agent` | A tool the bot used. Inputs and results are bounded. Clients may ignore them. |
+| `widget` | `id`, `kind`, `props`, optional `expires`, optional `agent` | A rich component (see catalogue). Ids are unique within the space. |
 | `widget_action` | `widget`, `action`, `values`, `ok`, optional `error`, `field`, `patch`, `result`, `final` | Server answer to a client action (see below). |
-| `done` | | The turn is over. |
-| `error` | `message`, optional `code` | The turn failed. Shown in the conversation; the socket stays open. |
+| `done` | `stop` (`end_turn`, `cancelled` or `error`) | The turn is over. |
+| `error` | `message`, `code`, optional `retryable` | The turn failed (always followed by `done`), or a frame of this client was refused (`invalid`, `busy`). The socket stays open. |
+| `resync` | `seq` | Sent first after a reconnection that cannot be resumed: reload the stored messages. |
 
-Unknown `type` values are ignored by the client. After an abnormal close the
-client reconnects with a back-off (1 s doubling to 15 s), disables the composer
-meanwhile, and reloads nothing it already shows.
+Unknown `type` values are ignored by the client.
+
+### Reconnecting
+
+The client remembers the highest `seq` it received and reconnects with
+`?after=<seq>` (back-off 1 s doubling to 15 s, composer disabled meanwhile).
+The server keeps the last 2000 frames of each space in memory and sends the
+ones after `seq`, in order and without repeating any, then continues live. If
+`after` is ahead of the server (it restarted) or older than the buffer, the
+first frame is `resync` and nothing is replayed. A client too slow to keep up
+is closed with code `1013` and resumes the same way. Without `after`, nothing
+is replayed (the stored messages are the history).
+
+### What is stored
+
+The user message, then one assistant message per turn with the same events that
+were streamed (text of the same speaker merged, `seq` and `done` left out), and
+one run per turn (and per delegated bot, with the run that asked as parent).
+Text, events, tool payloads and the audit details are bounded; output past the
+bound is dropped and marked. Widgets are stored as soon as they are sent, so
+they can be acted on while the turn is still running. Refusals, delegations and
+widget actions are journaled in `bot_audit` (kinds `delegation`,
+`delegation_via_ancestor`, `delegation_denied`, `event_denied`,
+`widget_refused`, `widget_action`, `widget_action_refused`, `widget_settled`,
+`turn_cancelled`).
+
+### Perimeter and delegation (#207, #208)
+
+A bot reads and writes only its own subtree. Every event of a provider is
+checked before it is forwarded or stored: a `space` named by a widget or a tool
+call must be the bot's own space or below it, and a delegation must be
+routable. A refused event is replaced by a line of text, journaled, and its
+nested events and tool result are dropped.
+
+A delegation hands a *question*, never the context, to another space and
+returns a short answer: down to a descendant, up to an ancestor, or to any
+other space through the lowest common ancestor (shown as a relay agent, and
+journaled as `delegation_via_ancestor`). A space with no common ancestor, an
+unknown space and a space of another account are refused and journaled. Nested
+agents stream under `agent_start` / `agent_delta` / `agent_end` with `parent`.
+**Depth is limited to 4 levels by a fixed constant, as a stopgap**; fan-out,
+budgets and the other caps are #251.
+
+### Demo script
+
+With the demo provider, the text of the person selects a fixture (whole words,
+case-insensitive; see `crates/server/src/bots/demo_script.rs`): `table`,
+`chart`, `line`, `form`, `ticket`, `note`, `tasks`, `code`, `file`, `choices`,
+`approval` give the widget of that kind (several words give several widgets),
+`demo` or `everything` gives all eleven, `delegate` / `ask <space>` /
+`escalate` / `ask a sibling` / `chain` exercise the routes, and `slow`,
+`error`, `tools` run the built-in fixtures. The options of the choices widget
+are phrases that select the other fixtures.
 
 ## Widgets (#241)
 
@@ -248,8 +320,23 @@ event on the same socket:
   at fault). The widget stays usable.
 - `final`: optional boolean. When absent the client treats these as settling the
   widget (controls disabled, state `done`): `choices.choose`, `approval.allow`,
-  `approval.deny`, `form.submit`. The server must refuse a second settling
-  action. Other actions can repeat.
+  `approval.deny`, `form.submit`. The server refuses a second settling action
+  (the claim is one unique row, so two concurrent attempts cannot both win).
+  Other actions can repeat.
+
+The server validates an action against the widget **as stored**, never against
+what the client says about it: the id must belong to a widget of this space (an
+id of another space or account is unknown), the kind must offer the action, the
+`expires` time must not have passed, a widget whose `props` carry a `version`
+only accepts an action that sends the same `values.version`, and the values
+must fit the stored widget (an option it offered, the fields of the form with
+their `required`, `min`, `max`, `options`). Data inside the widget goes through
+the perimeter again. A refused action is answered with `ok: false` and the
+reason (and `field`); it never reaches the provider, and is journaled. An
+accepted action is journaled and fed back to the provider: the option picked in
+`choices` continues the conversation as a message, approvals and forms as a
+notice. Tickets (#216) do not exist yet, so the ticket actions are validated and
+echoed but change nothing.
 
 A follow-up turn (`delta`, widgets, `done`) may come after the echo.
 `expires` (Unix seconds) disables the controls once passed.

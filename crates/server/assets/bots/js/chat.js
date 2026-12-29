@@ -4,7 +4,7 @@
 import { chatSocket } from "./api.js";
 
 export class ChatConnection {
-  /** handlers: { event(ev), status("connecting"|"open"|"closed"|"unauthorized") } */
+  /** handlers: { event(ev), status("connecting"|"open"|"closed"|"unauthorized"), resync() } */
   constructor(space, handlers) {
     this.space = space;
     this.handlers = handlers;
@@ -12,6 +12,7 @@ export class ChatConnection {
     this.attempt = 0;
     this.timer = null;
     this.closed = false;
+    this.seq = 0; // last event number received, to resume after a lost connection
   }
 
   open() {
@@ -19,7 +20,7 @@ export class ChatConnection {
     this.handlers.status(this.attempt ? "reconnecting" : "connecting");
     let socket;
     try {
-      socket = chatSocket(this.space);
+      socket = chatSocket(this.space, this.seq);
     } catch {
       this.#retry();
       return;
@@ -36,7 +37,15 @@ export class ChatConnection {
       } catch {
         return;
       }
-      if (ev && typeof ev === "object" && typeof ev.type === "string") this.handlers.event(ev);
+      if (!ev || typeof ev !== "object" || typeof ev.type !== "string") return;
+      if (ev.type === "resync") {
+        // The server cannot replay what was missed: start again from the stored messages.
+        this.seq = Number.isSafeInteger(ev.seq) ? ev.seq : 0;
+        if (this.handlers.resync) this.handlers.resync();
+        return;
+      }
+      if (Number.isSafeInteger(ev.seq) && ev.seq > this.seq) this.seq = ev.seq;
+      this.handlers.event(ev);
     });
     socket.addEventListener("close", (e) => {
       if (this.socket !== socket) return;

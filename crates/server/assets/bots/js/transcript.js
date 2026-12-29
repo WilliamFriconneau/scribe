@@ -20,6 +20,7 @@ export class Transcript {
     this.el.replaceChildren();
     this.turn = null;
     this.widgets.clear();
+    this.ctx.onTurn?.(false);
   }
 
   empty(message) {
@@ -49,12 +50,14 @@ export class Transcript {
     this.el.append(article);
     this.turn = { article, body, agents: new Map(), target: null };
     this.el.setAttribute("aria-busy", "true");
+    this.ctx.onTurn?.(true);
   }
 
   end() {
     if (this.turn && !this.turn.body.firstElementChild) this.turn.article.remove();
     this.turn = null;
     this.el.removeAttribute("aria-busy");
+    this.ctx.onTurn?.(false);
   }
 
   /** Connection lost: close the open turn and release widgets waiting for a reply. */

@@ -102,8 +102,10 @@ export const api = {
 };
 
 /** WebSocket for a space chat. The token (if any) travels as a subprotocol, never in the URL. */
-export function chatSocket(id) {
+export function chatSocket(id, after = 0) {
   const url = new URL(`${space(id)}/chat`, BASE);
+  // Resume after the last event received (the server numbers every frame with `seq`).
+  if (after > 0) url.searchParams.set("after", String(after));
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return new WebSocket(url, bearer ? ["scribe.v1", `bearer.${bearer}`] : ["scribe.v1"]);
 }

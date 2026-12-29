@@ -24,11 +24,11 @@ use super::web::{error, BotsState};
 pub const DEFAULT_PAGE: usize = 50;
 pub const MAX_PAGE: usize = 200;
 
-fn unavailable() -> Response {
+pub(super) fn unavailable() -> Response {
     error(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "The memory is busy or locked.")
 }
 
-fn no_space() -> Response {
+pub(super) fn no_space() -> Response {
     error(StatusCode::NOT_FOUND, "not_found", "Unknown space.")
 }
 
@@ -43,7 +43,7 @@ fn memory(state: &BotsState, identity: &Identity) -> Result<(arcula_core::Store,
 /// whole perimeter of the read API: a session sees the spaces of its own
 /// account. Like the memory interface, it also lists a space that only has
 /// notes and was never declared.
-fn visible(memory: &Memory, account: &str) -> BTreeMap<String, Option<String>> {
+pub(super) fn visible(memory: &Memory, account: &str) -> BTreeMap<String, Option<String>> {
     let mut found: BTreeMap<String, Option<String>> = memory
         .spaces
         .iter()
@@ -61,7 +61,7 @@ fn visible(memory: &Memory, account: &str) -> BTreeMap<String, Option<String>> {
     found
 }
 
-fn label_of(memory: &Memory, account: &str, space: &str) -> String {
+pub(super) fn label_of(memory: &Memory, account: &str, space: &str) -> String {
     memory
         .spaces
         .get(&(account.to_string(), space.to_string()))
@@ -239,7 +239,7 @@ pub async fn messages(
     Json(json!({ "messages": messages, "next_before": next_before.unwrap_or(Value::Null) })).into_response()
 }
 
-fn bad_field(field: &str, message: &str) -> Response {
+pub(super) fn bad_field(field: &str, message: &str) -> Response {
     let body = json!({ "error": { "code": "invalid", "message": message, "field": field } });
     (StatusCode::BAD_REQUEST, Json(body)).into_response()
 }
@@ -309,13 +309,6 @@ pub async fn config(
 /// `POST /api/bots/v1/spaces/{id}/terminal`: no terminal exists yet (#221).
 pub async fn terminal(Extension(_identity): Extension<Identity>) -> Response {
     Json(json!({ "available": false, "reason": "Terminals are not available on this server." })).into_response()
-}
-
-/// `GET /api/bots/v1/spaces/{id}/chat`: the chat socket is a later ticket. The
-/// guard has already authenticated the caller and checked the origin, so an
-/// upgrade that reaches this point is a legitimate one that is not served yet.
-pub async fn chat(Extension(_identity): Extension<Identity>) -> Response {
-    error(StatusCode::NOT_IMPLEMENTED, "not_implemented", "The chat socket is not available yet.")
 }
 
 /// Any other path under the API.

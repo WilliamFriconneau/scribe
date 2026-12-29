@@ -191,13 +191,16 @@ pub struct Runtime {
     pub config: BotsConfig,
     pub auth: Arc<dyn Authenticator>,
     local: bool,
+    /// Provider that answers instead of the demo provider (tests and embedders).
+    /// It is registered under the name `demo`, which is what a space uses by default.
+    chat_provider: Option<Arc<dyn super::provider::Provider>>,
 }
 
 impl Runtime {
     /// Module on, with the given authenticator.
     pub fn new(auth: Arc<dyn Authenticator>) -> Self {
         let local = auth.mode() == "token";
-        Runtime { config: BotsConfig { enabled: true }, auth, local }
+        Runtime { config: BotsConfig { enabled: true }, auth, local, chat_provider: None }
     }
 
     /// Module on, account session mode.
@@ -211,9 +214,19 @@ impl Runtime {
         Ok(Runtime::new(Arc::new(auth)))
     }
 
+    /// Answer with this provider instead of the demo provider. Its name must be `demo`.
+    pub fn with_chat_provider(mut self, provider: Arc<dyn super::provider::Provider>) -> Self {
+        self.chat_provider = Some(provider);
+        self
+    }
+
+    pub(super) fn chat_provider(&self) -> Option<Arc<dyn super::provider::Provider>> {
+        self.chat_provider.clone()
+    }
+
     /// Module off: `/` goes to the memory interface and no bots route exists.
     pub fn disabled() -> Self {
-        Runtime { config: BotsConfig::default(), auth: Arc::new(SessionAuth), local: false }
+        Runtime { config: BotsConfig::default(), auth: Arc::new(SessionAuth), local: false, chat_provider: None }
     }
 
     pub fn from_env() -> Result<Self, String> {

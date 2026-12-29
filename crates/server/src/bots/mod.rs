@@ -9,14 +9,22 @@
 //! lives in `arcula-core`'s `bots` module. This crate holds the configuration, the
 //! authentication of the workspace ([`auth`]: account session or local single-user
 //! token), the routes of the workspace and the read-only half of the versioned API
-//! (`web`, `api`; contract in `docs/bots-api-draft.md`). The provider interface and the
-//! other parts are added by later tickets listed in #236.
+//! (`web`, `api`; contract in `docs/bots-api-draft.md`), the chat WebSocket (`chat`),
+//! the turn engine with delegation (`engine`), the perimeter (`perimeter`), the
+//! widget schemas (`widget`) and the demo script (`demo_script`). The provider
+//! interface is in `provider`. The other parts are added by later tickets listed
+//! in #236.
 
 mod api;
 mod auth;
+mod chat;
 mod config;
+mod demo_script;
+mod engine;
+mod perimeter;
 pub mod provider;
 mod web;
+mod widget;
 
 pub use auth::{authorize, Authenticator, Identity, Intent, LocalTokenAuth, Refusal, Runtime, SessionAuth};
 pub use config::BotsConfig;

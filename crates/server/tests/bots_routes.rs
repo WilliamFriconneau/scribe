@@ -331,12 +331,14 @@ async fn a_request_from_another_origin_is_refused_even_with_a_valid_session() {
     foreign.push(("origin", "https://evil.test"));
     let reply = send(&app, "GET", "/api/bots/v1/spaces/garden/chat", &foreign).await;
     assert_eq!(reply.status, 403);
-    // The same upgrade from the page itself passes the guard (the chat socket is not built yet).
+    // The same upgrade from the page itself passes the guard. These requests go through
+    // `oneshot`, which cannot be upgraded, so the chat handler answers 426; the real
+    // upgrade is covered end to end in `bots_chat.rs`.
     let mut own = upgrade.to_vec();
     own.push(("origin", "https://scribe.test"));
     let reply = send(&app, "GET", "/api/bots/v1/spaces/garden/chat", &own).await;
-    assert_eq!(reply.status, 501);
-    assert_eq!(reply.json()["error"]["code"], "not_implemented");
+    assert_eq!(reply.status, 426);
+    assert_eq!(reply.json()["error"]["code"], "upgrade_required");
 }
 
 #[tokio::test]
@@ -572,7 +574,7 @@ async fn local_mode_takes_the_token_of_a_websocket_from_the_subprotocol() {
     let wrong = send(&app, "GET", path, &upgrade("scribe.v1, bearer.wrong-token-0123456789-abcdefghij")).await;
     assert_eq!(wrong.status, 401);
     let protocols: &'static str = Box::leak(format!("scribe.v1, bearer.{TOKEN}").into_boxed_str());
-    assert_eq!(send(&app, "GET", path, &upgrade(protocols)).await.status, 501);
+    assert_eq!(send(&app, "GET", path, &upgrade(protocols)).await.status, 426);
     let mut foreign = upgrade(protocols);
     foreign.push(("origin", "https://evil.test"));
     assert_eq!(send(&app, "GET", path, &foreign).await.status, 403);
