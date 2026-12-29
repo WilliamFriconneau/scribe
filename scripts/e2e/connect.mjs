@@ -35,6 +35,13 @@ try {
   await first.waitForLoadState("networkidle");
   assert.ok(await first.locator('a[href="/brancher"]').count(), "link from the end of setup");
 
+  // The previous page addresses answer a permanent redirect to the same path under /mem, query kept.
+  for (const [old, moved] of [["/brancher", "/mem/brancher"], ["/app/search?q=a", "/mem/app/search?q=a"]]) {
+    const redirected = await fetch(url + old, { redirect: "manual" });
+    assert.equal(redirected.status, 308, `${old} answers 308`);
+    assert.equal(new URL(redirected.headers.get("location"), url).pathname + new URL(redirected.headers.get("location"), url).search, moved);
+  }
+
   const languages = {
     "en-GB": {
       code: "en",
@@ -78,7 +85,7 @@ try {
     const page = await context.newPage();
     await page.goto(url + "/");
     const [response] = await Promise.all([
-      page.waitForResponse(`${url}/brancher`),
+      page.waitForResponse(`${url}/mem/brancher`),
       page.click('a[href="/brancher"]'),
     ]);
     assert.equal(response.status(), 200, name);
@@ -102,7 +109,7 @@ try {
     if (shots) await page.screenshot({ path: join(shots, `connect-${name}.png`), fullPage: true });
     await context.close();
   }
-  for (const path of ["/account", "/connexions"]) {
+  for (const path of ["/mem/account", "/mem/connexions"]) {
     await first.goto(url + path);
     assert.ok(await first.locator('a[href="/brancher"]').count(), `link from ${path}`);
   }

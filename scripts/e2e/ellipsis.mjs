@@ -101,7 +101,7 @@ try {
   if (await accept.count()) await accept.check();
   await page.click('form[action="/onboarding"] button[type="submit"]');
   await page.waitForLoadState("networkidle");
-  if (new URL(page.url()).pathname === "/setup" || (await page.goto(`${url}/app`), new URL(page.url()).pathname === "/setup")) {
+  if (new URL(page.url()).pathname === "/mem/setup" || (await page.goto(`${url}/mem/app`), new URL(page.url()).pathname === "/mem/setup")) {
     await page.check('form.setup-storage input[value="sqlite"]');
     await page.click('form.setup-storage button[type="submit"]');
     await page.waitForLoadState("networkidle");
@@ -115,7 +115,7 @@ try {
   const shoot = async (p, name) => { if (shots) await p.screenshot({ path: join(shots, `${name}.png`), scale: "css" }); };
 
   // Desktop: home, long label in the spaces bar.
-  await page.goto(`${url}/app`);
+  await page.goto(`${url}/mem/app`);
   await page.evaluate(() => document.fonts.ready);
   let m = await page.evaluate(measure, LONG_LABEL);
   const edition = page.locator(".note-edition").first();
@@ -137,33 +137,33 @@ try {
   console.log("desktop", JSON.stringify({ title: cut, space: m.tree }));
 
   // Space view and search: same titles on one line.
-  await page.goto(`${url}/app/space/outillage`);
+  await page.goto(`${url}/mem/app/space/outillage`);
   checkTitles(await page.evaluate(measure, LONG_LABEL), "space desktop");
-  await page.goto(`${url}/app/search?q=exemple`);
+  await page.goto(`${url}/mem/app/search?q=exemple`);
   checkTitles(await page.evaluate(measure, LONG_LABEL), "search desktop");
 
   // "New note" form on this test base: the note is created then displayed.
-  await page.goto(`${url}/app/new`);
+  await page.goto(`${url}/mem/app/new`);
   await page.selectOption("select#space", "outillage");
   await page.fill("input#title", "Note créée par le formulaire");
   await page.fill("textarea#body", "Texte inventé.");
   await page.click('form.note-form button[type="submit"]');
-  await page.waitForURL(/\/app\/note\/outillage\//);
+  await page.waitForURL(/\/mem\/app\/note\/outillage\//);
   assert.equal((await page.locator(".mem-main > h1").innerText()).trim(), "Note créée par le formulaire");
 
   // Phone: same session, home then open spaces drawer.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await desktop.storageState() });
   const mobile = await phone.newPage();
-  for (const path of ["/app/space/outillage", "/app/search?q=exemple"]) {
+  for (const path of ["/mem/app/space/outillage", "/mem/app/search?q=exemple"]) {
     await mobile.goto(url + path);
     checkTitles(await mobile.evaluate(measure, LONG_LABEL), `phone ${path}`);
   }
-  for (const path of ["/app/new", (await page.url()).replace(url, "")]) {
+  for (const path of ["/mem/app/new", (await page.url()).replace(url, "")]) {
     await mobile.goto(url + path);
     const width = await mobile.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     assert.ok(width[0] <= width[1], `phone ${path}: no horizontal scrolling (${width})`);
   }
-  await mobile.goto(`${url}/app`);
+  await mobile.goto(`${url}/mem/app`);
   const feed = mobile.getByRole("region", { name: "Arrivé récemment" });
   assert.match((await feed.locator(".feed-views a[aria-current]").innerText()).trim(), /^Tout\b/, "the feed opens on \"Tout\"");
   assert.match(await feed.locator(".note-day time").first().getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}$/);
@@ -197,7 +197,7 @@ try {
   await older.press("Enter");
   assert.doesNotMatch(await (await batchResponse).text(), /<html/);
   await feed.getByRole("status").filter({ hasText: "Notes précédentes affichées." }).waitFor();
-  assert.equal(new URL(mobile.url()).pathname + new URL(mobile.url()).search, "/app");
+  assert.equal(new URL(mobile.url()).pathname + new URL(mobile.url()).search, "/mem/app");
   const allLinks = await hrefs();
   assert.equal(allLinks.length, 19);
   assert.equal(new Set(allLinks).size, allLinks.length);
@@ -211,7 +211,7 @@ try {
   assert.equal(await mobile.evaluate(() => document.activeElement.getAttribute("href")), allLinks[15]);
   assert.equal(await older.count(), 0);
   await mobile.keyboard.press("Enter");
-  await mobile.waitForURL("**/app/note/**");
+  await mobile.waitForURL("**/mem/app/note/**");
   await mobile.goBack();
   assert.ok(new URL(mobile.url()).searchParams.has("before"));
   assert.equal(new URL(mobile.url()).hash, "#" + resumedId);
@@ -220,7 +220,7 @@ try {
 
   const fallback = await browser.newContext({ javaScriptEnabled: false, locale: "fr-FR", storageState: await desktop.storageState() });
   const plain = await fallback.newPage();
-  await plain.goto(url + "/app");
+  await plain.goto(url + "/mem/app");
   await plain.getByRole("link", { name: "Afficher les notes précédentes" }).click();
   assert.equal(await plain.locator(".note-feed ul.note-edition li").count(), 4);
   await plain.getByRole("link", { name: "Revenir au début du fil" }).click();
@@ -229,7 +229,7 @@ try {
 
   // The create link stays in the bar while scrolling. A late response
   // from the feed leaves focus where the person put it in the meantime.
-  await mobile.goto(url + "/app");
+  await mobile.goto(url + "/mem/app");
   await older.scrollIntoViewIfNeeded();
   const topFab = mobile.getByRole("link", { name: "Nouvelle note", exact: true });
   assert.ok((await topFab.boundingBox()).y >= 0 && (await topFab.boundingBox()).y < 60);

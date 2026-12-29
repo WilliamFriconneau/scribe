@@ -80,7 +80,7 @@ try {
   if (await accept.count()) await accept.check();
   await page.click('form[action="/onboarding"] button[type="submit"]');
   await page.waitForLoadState("networkidle");
-  if (new URL(page.url()).pathname === "/setup" || (await page.goto(`${url}/app`), new URL(page.url()).pathname === "/setup")) {
+  if (new URL(page.url()).pathname === "/mem/setup" || (await page.goto(`${url}/mem/app`), new URL(page.url()).pathname === "/mem/setup")) {
     await page.check('form.setup-storage input[value="sqlite"]');
     await page.click('form.setup-storage button[type="submit"]');
     await page.waitForLoadState("networkidle");
@@ -127,7 +127,7 @@ try {
     const p = await context.newPage();
     const where = `${device} ${scheme}`;
 
-    await p.goto(`${url}/app/space/${space}`);
+    await p.goto(`${url}/mem/app/space/${space}`);
     const c = await p.evaluate(counters);
     assert.equal(c.header, live, `${where}: header ${JSON.stringify(c)}`);
     assert.deepEqual(c.tabs[0], ["Tout", live], `${where}: Tout tab ${JSON.stringify(c)}`);
@@ -137,7 +137,7 @@ try {
     await shoot(p, `space-${device}-${scheme}`);
 
     for (const note of written) {
-      await p.goto(`${url}/app/note/domaine-2/${note.id}`);
+      await p.goto(`${url}/mem/app/note/domaine-2/${note.id}`);
       const shown = (await p.locator(".mem-main > h1").textContent()).trim();
       const start = (await p.locator(".note.md").innerText()).trim();
       const stem = shown.replace(/…$/, "").trim();
@@ -148,7 +148,7 @@ try {
     await shoot(p, `note-${device}-${scheme}`);
 
     // Excerpts: pinned block and search results.
-    for (const route of ["/app/space/domaine-2", "/app/search?q=fictif", "/app/search?q=courses", "/app/search?q=veille"]) {
+    for (const route of ["/mem/app/space/domaine-2", "/mem/app/search?q=fictif", "/mem/app/search?q=courses", "/mem/app/search?q=veille"]) {
       await p.goto(url + route);
       const rows = await p.evaluate(() =>
         [...document.querySelectorAll("ul.notes > li")].map((li) => ({
@@ -163,7 +163,7 @@ try {
 
     // 3. Scrolled space list on desktop: no row cut under the opaque header.
     if (device === "desktop") {
-      await p.goto(`${url}/app`);
+      await p.goto(`${url}/mem/app`);
       const max = await p.evaluate(() => { const n = document.querySelector("nav.tree"); return n.scrollHeight - n.clientHeight; });
       assert.ok(max > 100, `${where}: the list scrolls (${max})`);
       for (const target of [0, 37, 150, 333, Math.round(max / 2) + 7, max]) {

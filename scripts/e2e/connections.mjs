@@ -38,7 +38,7 @@ try {
   await page.waitForLoadState("networkidle");
 
   // Keys of different shapes, including long names.
-  await page.goto(url + "/connexions");
+  await page.goto(url + "/mem/connexions");
   const names = [
     "Assistant du bureau de la direction commerciale",
     "Téléphone de démonstration",
@@ -46,7 +46,7 @@ try {
     "Clé à révoquer",
   ];
   for (const name of names) {
-    await page.goto(url + "/connexions");
+    await page.goto(url + "/mem/connexions");
     await page.click('#cles-api [data-open="nouvelle-cle"]');
     await page.fill('form[action="/account/keys"] input[name="name"]', name);
     await page.selectOption('form[action="/account/keys"] select[name="expiry"]', "90");
@@ -54,7 +54,7 @@ try {
     await page.waitForLoadState("networkidle");
   }
   // One key revoked through the form; one key expired in the throwaway instance database.
-  await page.goto(url + "/connexions");
+  await page.goto(url + "/mem/connexions");
   await page.locator(".key-list li", { hasText: "Clé à révoquer" }).locator("button").click();
   const revoke = page.locator('dialog[open] form[action="/account/keys/revoke"] button');
   await revoke.click();
@@ -65,7 +65,7 @@ try {
 
   for (const [name, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
     await page.setViewportSize(viewport);
-    await page.goto(url + "/connexions");
+    await page.goto(url + "/mem/connexions");
     await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
     if (shots) await page.screenshot({ path: join(shots, `connections-${name}.png`), fullPage: true });
     const wraps = await page.evaluate(() =>
@@ -101,16 +101,16 @@ try {
   }
   // An expired key keeps only "Renew key"; permissions are in French.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(url + "/connexions");
+  await page.goto(url + "/mem/connexions");
   await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
   const expired = page.locator("tr", { hasText: "Clé ancienne à faire expirer" });
   soft((await expired.locator('button:has-text("Révoquer")').count()) === 0, "expired key has no Revoke");
   soft((await expired.locator('button:has-text("Renouveler la clé")').count()) === 1, "expired key: Renew");
   const revoked = page.locator("tr", { hasText: "Clé à révoquer" });
   soft((await revoked.locator("button").count()) === 0, "revoked key has no button");
-  await page.goto(url + "/account");
+  await page.goto(url + "/mem/account");
   soft((await page.locator("nav, .side, aside").first().innerText().catch(() => "")).includes("Identifiants") || (await page.locator("body").innerText()).includes("Identifiants"), "account menu: Identifiants");
-  await page.goto(url + "/connexions");
+  await page.goto(url + "/mem/connexions");
   await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
   const text = await page.locator("body").innerText();
   for (const english of ["read write deposit", "health:health"]) soft(!text.includes(english), `English text: ${english}`);
