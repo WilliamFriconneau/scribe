@@ -1,28 +1,28 @@
-# Brancher un assistant
+# Connecting an assistant
 
-## Par la page de connexion (recommandé)
+## Through the sign-in page (recommended)
 
-1. Dans l'application, ajoutez un serveur MCP par son adresse : `https://<hôte>/mcp`.
-2. L'application ouvre la page de connexion de Scribe : identifiant, mot de passe,
-   puis le code à deux facteurs si vous l'avez activé.
-3. Choisissez les droits accordés (lire, écrire, déposer), puis **Autoriser**.
-4. L'assistant apparaît « Connecté » dans **Connexions**, où **Gérer** permet de
-   retirer son accès.
+1. In the application, add an MCP server by its address: `https://<host>/mcp`.
+2. The application opens Scribe's sign-in page: username, password,
+   then the two-factor code if you enabled it.
+3. Choose the granted rights (read, write, deposit), then select **Authorize** ("Autoriser").
+4. The assistant appears as "Connected" in **Connections** ("Connexions"), where **Manage** ("Gérer") lets you
+   remove its access.
 
-Le serveur expose les métadonnées OAuth standard
+The server exposes standard OAuth metadata
 (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`)
-et accepte l'inscription dynamique du client (`/register`). Le flux est
-OAuth 2.1 avec PKCE (S256) et jeton de rafraîchissement ; les jetons sont liés au
-compte et aux droits choisis.
+and accepts dynamic client registration (`/register`). The flow is
+OAuth 2.1 with PKCE (S256) and a refresh token; tokens are bound to the
+account and the chosen rights.
 
-## Avec une clé API (application sans page de connexion)
+## With an API key (application without a sign-in page)
 
-1. Créez une clé : `scribe key create <compte> --label <assistant>`.
-2. Configurez l'assistant avec :
-   - adresse : `https://<hôte>/mcp`
-   - en-tête : `Authorization: Bearer <clé>`
+1. Create a key: `scribe key create <account> --label <assistant>`.
+2. Configure the assistant with:
+   - address: `https://<host>/mcp`
+   - header: `Authorization: Bearer <key>`
 
-Exemple de configuration MCP :
+Example MCP configuration:
 
 ```json
 {
@@ -36,12 +36,12 @@ Exemple de configuration MCP :
 }
 ```
 
-## En STDIO (assistant sur la même machine)
+## Over STDIO (assistant on the same machine)
 
-STDIO convient quand tu lances Scribe sous ton propre utilisateur (macOS, Windows,
-ou à la main). **Avec le service Linux**, la mémoire appartient à l'utilisateur
-`arcula` : branche plutôt l'assistant en HTTP sur `http://127.0.0.1:8791/mcp`,
-par exemple `claude mcp add --transport http scribe http://127.0.0.1:8791/mcp`.
+STDIO is suitable when you run Scribe under your own user (macOS, Windows,
+or by hand). **With the Linux service**, memory belongs to the `arcula` user:
+instead connect the assistant over HTTP on `http://127.0.0.1:8791/mcp`,
+for example `claude mcp add --transport http scribe http://127.0.0.1:8791/mcp`.
 
 ```json
 {
@@ -54,31 +54,31 @@ par exemple `claude mcp add --transport http scribe http://127.0.0.1:8791/mcp`.
 }
 ```
 
-Le mode STDIO lit et écrit le même journal que le serveur HTTP : il n'y a pas de
-seconde base.
+STDIO mode reads and writes the same log as the HTTP server: there is no
+second database.
 
-## Ce qui sort de ta machine
+## What leaves your machine
 
-Scribe garde la mémoire sur ta machine. Mais un assistant qui tourne chez un
-fournisseur (Claude, ChatGPT, Gemini, Mistral, et aussi les outils en ligne de
-commande qui les appellent) lui envoie ce qu'il lit dans ta mémoire.
+Scribe keeps memory on your machine. But an assistant running at a
+provider (Claude, ChatGPT, Gemini, Mistral, and command-line tools that call them)
+sends it what it reads from your memory.
 
-## Outils exposés
+## Exposed tools
 
-Les principaux : `start` (au début d'une conversation), `recall` et `list` (chercher, parcourir),
-`read` (lire une note entière), `remember` (écrire), `supersede` (corriger), `retire` (retirer),
-`spaces`, `tags`, `todo`, `base_rows` et `base_add` (tables), `file_list` et `file_get` (fichiers).
-`tools/list` donne la liste complète, avec leurs paramètres.
+The main ones: `start` (at the beginning of a conversation), `recall` and `list` (search, browse),
+`read` (read a whole note), `remember` (write), `supersede` (correct), `retire` (retire),
+`spaces`, `tags`, `todo`, `base_rows` and `base_add` (tables), `file_list` and `file_get` (files).
+`tools/list` gives the full list, with their parameters.
 
-`memory_write`, `memory_read`, `memory_search`, `memory_retract` et `spaces_list` sont d'anciens
-noms : ils répondent toujours, mais ne sont plus proposés.
+`memory_write`, `memory_read`, `memory_search`, `memory_retract` and `spaces_list` are old
+names: they still respond, but are no longer offered.
 
-Pour économiser les tokens, les réponses sont courtes :
+To save tokens, responses are short:
 
-- les champs vides ne sont pas envoyés ;
-- `recall` rend les 10 meilleures notes, `list` les 30 plus récentes (`limit` va jusqu'à 200, puis
-  `cursor` donne la suite, et `total` le nombre de notes trouvées par `recall`) ;
-- une note longue arrive en extrait, avec `truncated: true` : `read` la donne entière, `full: true`
-  les donne toutes entières ;
-- une écriture renvoie le début du texte, une ligne créée seulement son identifiant ;
-- `base_list` écrit les colonnes `nom:type` (`*` : obligatoire) ; `full: true` les détaille.
+- empty fields are not sent;
+- `recall` returns the top 10 notes, `list` the 30 most recent (`limit` goes up to 200, then
+  `cursor` gives the rest, and `total` the number of notes found by `recall`);
+- a long note arrives as an excerpt, with `truncated: true`: `read` gives it whole, `full: true`
+  gives them all whole;
+- a write returns the beginning of the text, a created row only its identifier;
+- `base_list` writes the `name:type` columns (`*`: required); `full: true` details them.

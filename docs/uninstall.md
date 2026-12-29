@@ -1,7 +1,7 @@
-# Désinstaller
+# Uninstalling
 
-Sous Linux. Pour macOS et Windows, voir [le guide](install-desktop.md).
-Fais d'abord une [sauvegarde](backup.md).
+On Linux. For macOS and Windows, see [the guide](install-desktop.md).
+First make a [backup](backup.md).
 
 ```sh
 sudo systemctl disable --now arcula
@@ -11,13 +11,13 @@ sudo systemctl daemon-reload
 sudo rm /usr/local/bin/scribe /usr/local/bin/arcula
 ```
 
-La mémoire reste dans `/var/lib/arcula` : réinstaller Scribe la retrouve. Pour
-l'effacer pour de bon, avec l'utilisateur système :
+Memory remains in `/var/lib/arcula`: reinstalling Scribe finds it again. To
+erase it for good, with the system user:
 
 ```sh
 sudo rm -rf /var/lib/arcula
 sudo userdel arcula
 ```
 
-Si tu as publié Scribe, retire aussi l'accès : `sudo tailscale serve reset`, ou
-la redirection de ports, le proxy et l'enregistrement DNS.
+If you published Scribe, also remove access: `sudo tailscale serve reset`, or
+port forwarding, the proxy and the DNS record.

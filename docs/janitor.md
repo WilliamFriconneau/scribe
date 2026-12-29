@@ -1,29 +1,29 @@
-# Janitor (entretien de la mémoire)
+# Janitor (memory maintenance)
 
-Le janitor ne modifie rien tout seul. Il produit des **propositions** :
-doublons, notes vides, liens entre notes qui partagent un tag, tags manquants.
-Vous acceptez ou refusez chaque proposition dans **Janitor → À valider**.
-Accepter écrit un événement dans le journal (le tag ou le lien est appliqué) ;
-refuser ne change rien, et la proposition ne revient pas à chaque affichage.
+The janitor changes nothing by itself. It produces **proposals**:
+duplicates, empty notes, links between notes that share a tag, missing tags.
+You accept or reject each proposal in **Janitor → "À valider"** ("To validate").
+Accepting writes an event in the log (the tag or link is applied);
+rejecting changes nothing, and the proposal does not come back on each display.
 
-## Lancement
+## Running
 
-- **Lancer maintenant** : une passe immédiate.
-- **Lancer automatiquement après une inactivité** : un interrupteur et un délai
-  réglable (5 à 1440 minutes, 30 par défaut). Le serveur vérifie toutes les
-  minutes, lance au plus une passe par période d'inactivité, et se réarme dès
-  qu'une écriture arrive (`memory_write`, `memory_retract`, `base_add`,
+- **Run now**: an immediate pass.
+- **Run automatically after inactivity**: a switch and an adjustable delay
+  (5 to 1440 minutes, 30 by default). The server checks every
+  minute, runs at most one pass per inactivity period, and re-arms as soon
+  as a write arrives (`memory_write`, `memory_retract`, `base_add`,
   `base_update`).
 
-## En ligne de commande
+## On the command line
 
-Avec une clé de portée administration :
+With an administration-scope key:
 
 ```sh
-scribe janitor_status    # dernier passage et travaux en attente
-scribe janitor_run       # passe, sans appliquer
-scribe janitor_review    # propositions en attente
+scribe janitor_status    # last pass and pending work
+scribe janitor_run       # pass, without applying
+scribe janitor_review    # pending proposals
 ```
 
-Le janitor ne supprime jamais une note : une note retirée reste dans
-l'historique.
+The janitor never deletes a note: a retired note remains in the
+history.

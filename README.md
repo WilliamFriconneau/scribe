@@ -1,36 +1,36 @@
 # Scribe
 
-Mémoire personnelle, sur votre serveur. Loculus Scribe (la commande s’appelle `scribe`, l’ancienne `arcula` reste un alias) garde un journal de tout ce qui
-est écrit, expose cette mémoire à un assistant par MCP (HTTP et STDIO), et la
-montre dans une page web locale.
+Personal memory, on your server. Loculus Scribe (the command is `scribe`; the old `arcula` remains an alias) keeps a log of everything
+that is written, exposes that memory to an assistant over MCP (HTTP and STDIO), and
+shows it in a local web page.
 
-Un seul état de mémoire fait foi : le journal d'événements. Les stockages (base
-SQLite, dossier Markdown, Drive) n'en sont que des projections : ils montrent la
-même mémoire, chacun avec ses limites.
+A single memory state is authoritative: the event log. Storages (SQLite
+database, Markdown folder, Drive) are only projections of it: they show the
+same memory, each with its own limits.
 
-Scribe est un logiciel libre sous **AGPL-3.0-only**. Voir [LICENSE](LICENSE).
+Scribe is free software under **AGPL-3.0-only**. See [LICENSE](LICENSE).
 
-## Installer
+## Installing
 
-Rien à compiler : télécharge le programme de ton système sur la
-[page des versions](https://github.com/WilliamFriconneau/scribe/releases/latest),
-puis suis son guide :
+Nothing to compile: download the program for your system from the
+[releases page](https://github.com/WilliamFriconneau/scribe/releases/latest),
+then follow its guide:
 
-- [Linux](docs/install-linux.md) (démarre tout seul avec l'ordinateur) ;
-- [macOS ou Windows](docs/install-desktop.md).
+- [Linux](docs/install-linux.md) (starts automatically with the computer);
+- [macOS or Windows](docs/install-desktop.md).
 
-Scribe est un serveur : l'ordinateur qui l'héberge doit rester allumé, sans veille.
-Choisis ensuite selon ton usage :
+Scribe is a server: the computer hosting it must stay on, without sleeping.
+Then choose according to your use:
 
-| Tu veux l'utiliser | Il te faut | Guide |
+| You want to use it | You need | Guide |
 |---|---|---|
-| sur ce seul ordinateur | rien de plus | [En local](docs/local.md) |
-| depuis tes autres appareils | Tailscale sur chacun | [Tailscale](docs/tailscale.md) |
-| avec un assistant en ligne (Claude, ChatGPT…) | un nom de domaine et une box réglable | [Nom de domaine](docs/domaine.md) |
+| on this computer only | nothing more | [Local](docs/local.md) |
+| from your other devices | Tailscale on each | [Tailscale](docs/tailscale.md) |
+| with an online assistant (Claude, ChatGPT...) | a domain name and a configurable router | [Domain name](docs/domaine.md) |
 
-Puis [brancher un assistant](docs/connect-assistant.md).
+Then [connect an assistant](docs/connect-assistant.md).
 
-## Compiler (développement)
+## Building (development)
 
 ```sh
 cargo build --release
@@ -40,52 +40,47 @@ cargo build --release
 ./target/release/scribe serve            # http://127.0.0.1:8791
 ```
 
-La base vit par défaut dans le dossier de données du système
-(`~/.local/share/arcula` sous Linux, `~/Library/Application Support/Arcula`
-sous macOS, `%PROGRAMDATA%\Arcula` sous Windows ; `/var/lib/arcula` avec le
-service Linux). `ARCULA_DB` force un autre fichier ; `ARCULA_DATA_DIR` un autre
-dossier.
+The database lives by default in the system data folder
+(`~/.local/share/arcula` on Linux, `~/Library/Application Support/Arcula`
+on macOS, `%PROGRAMDATA%\Arcula` on Windows; `/var/lib/arcula` with the
+Linux service). `ARCULA_DB` forces another file; `ARCULA_DATA_DIR` another
+folder.
 
-## Ce que Scribe sait faire
+## What Scribe can do
 
-- un journal d'événements append-only, avec chaîne de hachage vérifiable ;
-- des comptes cloisonnés : une base mémoire par compte, une clé par assistant ;
-- une page web : espaces, notes, todo, recherche, bases, tableaux de bord,
-  historique, statistiques ;
-- une mémoire chiffrée SQLCipher, avec clé de récupération et déverrouillage
-  automatique par TPM 2.0 ;
-- une copie Markdown dans un dossier, y compris synchronisé, où une modification
-  faite à la main revient comme un événement ;
-- un janitor qui propose doublons, notes vides, liens et tags, sans rien
-  appliquer sans accord ;
-- des passkeys (WebAuthn), un mot de passe Argon2id, un code TOTP et des codes
-  de récupération ;
-- MCP en HTTP et en STDIO, et une CLI.
+- an append-only event log, with a verifiable hash chain;
+- isolated accounts: one memory database per account, one key per assistant;
+- a web page: spaces, notes, todos, search, bases, dashboards,
+  history, statistics;
+- encrypted SQLCipher memory, with a recovery key and automatic unlock through TPM 2.0;
+- a Markdown copy in a folder, including a synced one, where a change made by
+  hand comes back as an event;
+- a janitor that suggests duplicates, empty notes, links and tags, without applying anything without agreement;
+- passkeys (WebAuthn), an Argon2id password, a TOTP code and recovery codes;
+- MCP over HTTP and STDIO, and a CLI.
 
 ## Documentation
 
-- [Documentation complète](docs/index.md)
+- [Full documentation](docs/index.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Installer sous Linux](docs/install-linux.md)
-- [Se connecter en local](docs/local.md)
-- [Se connecter avec Tailscale](docs/tailscale.md)
-- [Brancher un assistant](docs/connect-assistant.md)
-- [Ligne de commande](docs/cli.md)
-- [Stockages](docs/storage.md)
-- [Clés et récupération](docs/keys-recovery.md)
+- [Installing on Linux](docs/install-linux.md)
+- [Connecting locally](docs/local.md)
+- [Connecting with Tailscale](docs/tailscale.md)
+- [Connecting an assistant](docs/connect-assistant.md)
+- [Command line](docs/cli.md)
+- [Storages](docs/storage.md)
+- [Keys and recovery](docs/keys-recovery.md)
 - [Janitor](docs/janitor.md)
-- [Sauvegarder](docs/backup.md)
-- [Migrer vers une autre machine](docs/migrate.md)
-- [Désinstaller](docs/uninstall.md)
+- [Backing up](docs/backup.md)
+- [Migrating to another machine](docs/migrate.md)
+- [Uninstalling](docs/uninstall.md)
 
-## Contribuer
+## Contributing
 
-Les contributions sont bienvenues sous AGPL-3.0-only. Le journal, les
-sauvegardes et les appareils réels ne servent jamais de banc d'essai : les tests
-tournent sur des bases temporaires et des simulateurs.
+Contributions are welcome under AGPL-3.0-only. The journal, backups and real devices are never used as a test bench: tests
+run on temporary databases and simulators.
 
-## Licence
+## License
 
-Scribe est distribué sous [GNU Affero General Public License v3.0
-uniquement](LICENSE). Si vous faites tourner une version modifiée comme service
-réseau, vous devez en publier le code source.
+Scribe is distributed under the [GNU Affero General Public License v3.0
+only](LICENSE). If you run a modified version as a network service, you must publish its source code.

@@ -1,44 +1,44 @@
-# Installer sur macOS ou Windows
+# Installing on macOS or Windows
 
-Des programmes prêts à l'emploi sont publiés : ni Git ni Rust à installer.
-Sur la [page des versions](https://github.com/WilliamFriconneau/scribe/releases/latest),
-prends l'archive de ton système :
+Ready-to-use programs are published: no Git or Rust to install.
+On the [releases page](https://github.com/WilliamFriconneau/scribe/releases/latest),
+take the archive for your system:
 
-| Système | Archive |
+| System | Archive |
 |---|---|
-| Mac à puce Apple | `scribe-<version>-aarch64-macos.tar.gz` |
-| Windows 64 bits | `scribe-<version>-x86_64-windows.zip` |
+| Apple silicon Mac | `scribe-<version>-aarch64-macos.tar.gz` |
+| 64-bit Windows | `scribe-<version>-x86_64-windows.zip` |
 
-Le fichier `.sha256` de même nom permet de vérifier le téléchargement. La commande
-principale est `scribe` ; `arcula`, aussi dans l'archive, est le même programme
-(ancien nom). Les Mac à processeur Intel et Windows sur ARM n'ont pas de
-programme prêt à l'emploi pour le moment.
+The `.sha256` file with the same name lets you check the download. The main
+command is `scribe`; `arcula`, also in the archive, is the same program
+(old name). Intel Macs and Windows on ARM do not have a
+ready-to-use program for now.
 
-> Ces deux parcours n'ont pas été rejoués de bout en bout sur une machine neuve :
-> seul le parcours Linux l'a été. Si une étape ne passe pas, signale-la.
+> These two paths have not been replayed end to end on a fresh machine:
+> only the Linux path has been. If a step does not work, report it.
 
 ## macOS
 
-### 1. Installer
+### 1. Install
 
-Dans le Terminal, depuis le dossier des téléchargements :
+In Terminal, from the downloads folder:
 
 ```sh
 tar -xzf scribe-<version>-aarch64-macos.tar.gz
 mkdir -p ~/Applications/Scribe
 cp scribe-<version>-aarch64-macos/scribe ~/Applications/Scribe/
 cd ~/Applications/Scribe
-xattr -d com.apple.quarantine ./scribe   # si macOS refuse d'ouvrir le programme
+xattr -d com.apple.quarantine ./scribe   # if macOS refuses to open the program
 ./scribe init
 ./scribe serve
 ```
 
-Ouvre <http://127.0.0.1:8791> et crée le premier compte. Tant que la fenêtre du
-Terminal reste ouverte, Scribe répond. `Ctrl-C` l'arrête.
+Open <http://127.0.0.1:8791> and create the first account. As long as the
+Terminal window stays open, Scribe answers. `Ctrl-C` stops it.
 
-### 2. Le faire démarrer avec le Mac
+### 2. Make it start with the Mac
 
-Arrête d'abord le programme (`Ctrl-C`), puis :
+First stop the program (`Ctrl-C`), then:
 
 ```sh
 mkdir -p ~/Library/LaunchAgents
@@ -47,75 +47,75 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.arcula.server.plist
 curl http://127.0.0.1:8791/healthz
 ```
 
-Scribe démarre alors à l'ouverture de ta session. Après un redémarrage, ouvre
-donc une session pour que la mémoire réponde.
+Scribe then starts when you log in. After a restart, log in
+for memory to answer.
 
-### 3. Empêcher la veille
+### 3. Prevent sleep
 
-Dans Réglages Système, section Batterie ou Énergie, empêche la mise en veille
-automatique sur secteur. Un Mac endormi ne répond plus.
+In System Settings, Battery or Energy section, prevent automatic sleep
+on power adapter. A sleeping Mac no longer answers.
 
-### Mettre à jour
+### Updating
 
 ```sh
 launchctl bootout gui/$(id -u)/dev.arcula.server
-cp <dossier de la nouvelle archive>/scribe ~/Applications/Scribe/
+cp <new archive folder>/scribe ~/Applications/Scribe/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.arcula.server.plist
 ```
 
-### Sauvegarder, désinstaller
+### Backing up, uninstalling
 
-La mémoire est dans `~/Library/Application Support/Arcula`. Pour la sauvegarder,
-arrête le service (`bootout`), copie tout ce dossier, puis relance-le. Pour
-restaurer, remets le dossier à sa place, service arrêté.
+Memory is in `~/Library/Application Support/Arcula`. To back it up,
+stop the service (`bootout`), copy the whole folder, then start it again. To
+restore, put the folder back in place, service stopped.
 
-Désinstaller : `bootout`, puis supprime
-`~/Library/LaunchAgents/dev.arcula.server.plist` et `~/Applications/Scribe`.
-Le dossier de la mémoire ne part que si tu le supprimes toi-même.
+Uninstall: `bootout`, then delete
+`~/Library/LaunchAgents/dev.arcula.server.plist` and `~/Applications/Scribe`.
+The memory folder only goes away if you delete it yourself.
 
 ## Windows (PowerShell)
 
-### 1. Installer
+### 1. Install
 
-Décompresse le zip, place `scribe.exe` dans un dossier fixe, par exemple
-`%LOCALAPPDATA%\Scribe`, ouvre PowerShell dans ce dossier, puis :
+Unzip the archive, place `scribe.exe` in a fixed folder, for example
+`%LOCALAPPDATA%\Scribe`, open PowerShell in that folder, then:
 
 ```powershell
 .\scribe.exe init
 .\scribe.exe serve
 ```
 
-Si Windows affiche un avertissement, choisis « Informations complémentaires »
-puis « Exécuter quand même ». Ouvre <http://127.0.0.1:8791> et crée le premier
-compte. Fermer la fenêtre arrête Scribe.
+If Windows shows a warning, choose "Informations complémentaires" ("More information")
+then "Exécuter quand même" ("Run anyway"). Open <http://127.0.0.1:8791> and create the first
+account. Closing the window stops Scribe.
 
-### 2. Le faire démarrer avec Windows
+### 2. Make it start with Windows
 
-Arrête d'abord le programme (`Ctrl-C`). Dans PowerShell, depuis le même dossier,
-affiche les commandes à coller :
+First stop the program (`Ctrl-C`). In PowerShell, from the same folder,
+display the commands to paste:
 
 ```powershell
 .\scribe.exe service print
 ```
 
-Elles créent une tâche « Scribe » lancée à l'ouverture de ta session.
+They create a "Scribe" task launched when you log in.
 
-### 3. Empêcher la veille
+### 3. Prevent sleep
 
-Paramètres, Système, Alimentation : règle la mise en veille sur « Jamais » quand
-le PC est branché.
+Settings, System, Power: set sleep to "Jamais" ("Never") when
+the PC is plugged in.
 
-### Mettre à jour, sauvegarder, désinstaller
+### Updating, backing up, uninstalling
 
-La mémoire est dans `%PROGRAMDATA%\Arcula`. Avant toute manipulation, arrête
-la tâche : `Stop-ScheduledTask -TaskName Scribe`.
+Memory is in `%PROGRAMDATA%\Arcula`. Before any operation, stop
+the task: `Stop-ScheduledTask -TaskName Scribe`.
 
-- Mettre à jour : remplace `scribe.exe`, puis `Start-ScheduledTask -TaskName Scribe`.
-- Sauvegarder : copie tout le dossier de la mémoire.
-- Désinstaller : `Unregister-ScheduledTask -TaskName Scribe`, puis supprime le
-  dossier du programme. La mémoire ne part que si tu supprimes son dossier.
+- Update: replace `scribe.exe`, then `Start-ScheduledTask -TaskName Scribe`.
+- Back up: copy the whole memory folder.
+- Uninstall: `Unregister-ScheduledTask -TaskName Scribe`, then delete the
+  program folder. Memory only goes away if you delete its folder.
 
-## Ensuite
+## Next
 
-[En local](local.md) · [Tailscale](tailscale.md) · [Nom de domaine](domaine.md) ·
-[Brancher un assistant](connect-assistant.md)
+[Local](local.md) · [Tailscale](tailscale.md) · [Domain name](domaine.md) ·
+[Connecting an assistant](connect-assistant.md)

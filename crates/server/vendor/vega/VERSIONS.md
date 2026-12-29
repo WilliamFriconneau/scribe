@@ -1,46 +1,46 @@
-# Framework de tableaux Scribe — fichiers externes vendoriés
+# Scribe dashboard framework - vendored external files
 
-Vega-Lite est le framework de graphiques des tableaux de bord Scribe (choix du
-12/12, voir `arcula-tableaux-html-conception.md`). Les fichiers sont **vendoriés**
-dans ce dossier et servis par le serveur Scribe (route locale, aucun CDN), puis
-injectés dans la page de tableau de bord. Aucun chargement réseau à l'exécution :
-les données des graphiques arrivent par le pont local, jamais par `fetch`.
+Vega-Lite is the chart framework for Scribe dashboards (choice of
+12/12, see `arcula-tableaux-html-conception.md`). Files are **vendored**
+in this folder and served by the Scribe server (local route, no CDN), then
+injected into the dashboard page. No network load at runtime:
+chart data arrives through the local bridge, never through `fetch`.
 
-## Versions figées (12/12)
+## Pinned versions (12/12)
 
-| Paquet | Version | Fichier | Poids (o) | Poids gzip (o) | sha256 |
+| Package | Version | File | Weight (bytes) | Gzip weight (bytes) | sha256 |
 |---|---|---|---|---|---|
 | vega | 6.4.2 | `vega.min.js` | 520 846 | 179 836 | `6852e423775065a4c1c71d11345e455eaeda4a7b7b9f59d1764e5984504ed5f3` |
 | vega-lite | 6.5.0 | `vega-lite.min.js` | 257 954 | 81 928 | `83e215e84e308ee8688fa6503ba0f1cf8a3c05c0d61df2841a0b92bf86809e00` |
 | vega-embed | 7.5.0 | `vega-embed.min.js` | 67 111 | 22 760 | `e538a3555ac7481a8ece148524edc28928392021defe73a27933295066e1fe2b` |
 | **Total** | | | **845 911** | **284 524** | |
 
-Empreintes vérifiées après téléchargement depuis le registre npm (paquets
-`vega@6.4.2`, `vega-lite@6.5.0`, `vega-embed@7.5.0`), fichiers de build minifiés
-officiels.
+Fingerprints checked after download from the npm registry (packages
+`vega@6.4.2`, `vega-lite@6.5.0`, `vega-embed@7.5.0`), official minified build
+files.
 
-## Licences
+## Licenses
 
-Les trois paquets sont publiés par l'Université de Washington (Interactive Data
-Lab) sous **BSD-3-Clause** :
+The three packages are published by the University of Washington (Interactive Data
+Lab) under **BSD-3-Clause**:
 
 - `vega-LICENSE.txt` (vega 6.4.2)
 - `vega-lite-LICENSE.txt` (vega-lite 6.5.0)
 - `vega-embed-LICENSE.txt` (vega-embed 7.5.0)
 
-Copies intégrales conservées ci-contre.
+Full copies kept alongside.
 
-## Note sur le chargement réseau
+## Note on network loading
 
-`vega.min.js` contient un chargeur de données externes (`fetch`) utilisé par
-Vega quand une spec demande une URL de données. Les specs Scribe n'utilisent que
-des données **inline** (JSON passé par le pont), donc aucun `fetch` n'est émis à
-l'exécution ; la CSP de la page coupe de toute façon `connect-src`.
+`vega.min.js` contains an external data loader (`fetch`) used by
+Vega when a spec requests a data URL. Scribe specs use only
+**inline** data (JSON passed by the bridge), so no `fetch` is emitted at
+runtime; the page CSP blocks `connect-src` anyway.
 
-## Mise à jour
+## Updating
 
-- Télécharger les nouveaux fichiers minifiés depuis npm, recopier les licences.
-- Retirer les anciens fichiers et licences du dossier.
-- Noter ici les nouvelles versions, poids, poids gzip et sha256 (colonne retirée
-  ? non : remplacer les lignes).
-- Mettre à jour les constantes de `vendor.rs` (noms de fichiers exposés).
+- Download the new minified files from npm, copy the licenses again.
+- Remove the old files and licenses from the folder.
+- Note the new versions, weights, gzip weights and sha256 here (column removed?
+  no: replace the rows).
+- Update the constants in `vendor.rs` (exposed file names).

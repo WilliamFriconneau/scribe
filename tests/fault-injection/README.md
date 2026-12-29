@@ -1,12 +1,12 @@
-# Test de charge avec delai injecte
+# Load test with injected delay
 
-Simule un disque lent sans toucher au disque de la machine (aucun plafond cgroup d E/S) :
-une bibliotheque LD_PRELOAD ajoute un delai aux fsync, lectures et ecritures des seuls fichiers
-de l instance jetable (en tmpfs), une fois le fichier drapeau cree.
+Simulates a slow disk without touching the machine's disk (no cgroup I/O cap):
+an LD_PRELOAD library adds a delay to fsync, reads and writes of only the files
+of the throwaway instance (in tmpfs), once the flag file is created.
 
     gcc -shared -fPIC -O2 -o /tmp/fi.so fi.c -ldl
-    cargo build --release --examples -p arcula-core   # exemple synth (base fictive)
-    python3 -I load_inj.py <dossier du binaire arcula> <exemple synth> --fsync-ms 3000 --read-ms 100 --seconds 90 --janitor
+    cargo build --release --examples -p arcula-core   # synth example (fictional base)
+    python3 -I load_inj.py <arcula binary folder> <synth example> --fsync-ms 3000 --read-ms 100 --seconds 90 --janitor
 
-Sortie JSON : ecart max des battements du chien de garde (>30 s = il serait tue), echecs de /healthz,
-ecritures acceptees perdues, ecritures refusees mais ecrites (annonce a tort), reponses « resultat inconnu ».
+JSON output: max watchdog heartbeat gap (>30 s = it would be killed), /healthz failures,
+accepted writes lost, refused writes but still written (falsely announced), "unknown result" responses.

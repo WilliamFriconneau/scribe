@@ -1,85 +1,85 @@
-# Déverrouillage automatique par TPM (Linux)
+# Automatic unlock through TPM (Linux)
 
-Avec le stockage chiffré SQLCipher, la base s'ouvre avec une phrase de passe.
-Sur Linux, Scribe peut sceller cette phrase dans la puce TPM 2.0 pour que le
-service se déverrouille seul au démarrage.
+With SQLCipher encrypted storage, the database opens with a passphrase.
+On Linux, Scribe can seal this passphrase in the TPM 2.0 chip so that the
+service unlocks by itself at startup.
 
-La phrase de passe reste la clé de secours : le TPM n'en est qu'une seconde
-enveloppe. Un TPM effacé, une carte mère changée ou un disque déplacé se
-déverrouille à la main, sans perte.
+The passphrase remains the backup key: the TPM is only a second
+wrapper. A wiped TPM, a changed motherboard or a moved disk
+unlocks by hand, without loss.
 
-## Ce qu'il faut
+## Requirements
 
-- Linux avec systemd 250 ou plus récent (`systemd-creds`, `systemd-analyze`).
-- Une puce TPM 2.0 active : `systemd-analyze has-tpm2`.
-- La base au format SQLCipher.
+- Linux with systemd 250 or newer (`systemd-creds`, `systemd-analyze`).
+- An active TPM 2.0 chip: `systemd-analyze has-tpm2`.
+- The database in SQLCipher format.
 
-Sans TPM, l'option est grisée dans **Mon compte > Stockage** avec la raison, et
-les commandes refusent l'enrôlement.
+Without a TPM, the option is greyed out in **My account > Storage** ("Mon compte > Stockage") with the reason, and
+the commands refuse enrollment.
 
-Scribe ne touche ni au démarrage, ni au chargeur d'amorçage, ni à LUKS, ni aux
-PCR. Il écrit seulement un fichier credential et un drop-in d'unité.
+Scribe touches neither boot, nor the bootloader, nor LUKS, nor PCRs. It only
+writes a credential file and a unit drop-in.
 
-## Commandes
+## Commands
 
 ```sh
-# État : TPM présent, enrôlement, dernière erreur de descellement.
+# Status: TPM present, enrollment, last unsealing error.
 scribe tpm status
 scribe tpm status --json
 
-# Sceller la phrase de passe (saisie sur le terminal, jamais en argument).
+# Seal the passphrase (entered on the terminal, never as an argument).
 sudo scribe tpm enroll
 
-# Révoquer : la base reste chiffrée par la phrase de passe.
+# Revoke: the database remains encrypted with the passphrase.
 sudo scribe tpm disable
 
-# Après un changement de carte mère : révoquer puis sceller de nouveau.
+# After a motherboard change: revoke then seal again.
 sudo scribe tpm reenroll
 
-# Secours : ouvrir la base avec la phrase de passe et servir.
+# Rescue: open the database with the passphrase and serve.
 sudo systemctl stop arcula
 sudo scribe unlock
 ```
 
-`scribe tpm enroll` vérifie d'abord que la phrase ouvre bien la base, puis
-scelle la clé avec `systemd-creds encrypt --with-key=tpm2`. La phrase ne passe
-que par des tubes : elle n'est jamais écrite en clair sur le disque, jamais
-visible dans la liste des processus et jamais dans les journaux.
+`scribe tpm enroll` first checks that the passphrase really opens the database, then
+seals the key with `systemd-creds encrypt --with-key=tpm2`. The passphrase only goes
+through pipes: it is never written in plaintext to disk, never
+visible in the process list and never in logs.
 
-## Fichiers
+## Files
 
-- `$ARCULA_DATA_DIR/tpm/arcula-db-key.cred` : credential scellé (0600).
-- `$ARCULA_DATA_DIR/tpm/state.json` : date d'enrôlement et dernière erreur.
-- `$ARCULA_DATA_DIR/tpm/audit.log` : enrôlement, révocation, échecs de descellement.
-- `/etc/systemd/system/arcula.service.d/10-tpm.conf` : drop-in avec
-  `LoadCredentialEncrypted=arcula-db-key:…`.
+- `$ARCULA_DATA_DIR/tpm/arcula-db-key.cred`: sealed credential (0600).
+- `$ARCULA_DATA_DIR/tpm/state.json`: enrollment date and last error.
+- `$ARCULA_DATA_DIR/tpm/audit.log`: enrollment, revocation, unsealing failures.
+- `/etc/systemd/system/arcula.service.d/10-tpm.conf`: drop-in with
+  `LoadCredentialEncrypted=arcula-db-key:...`.
 
-`ARCULA_TPM_DIR` et `ARCULA_SYSTEMD_UNIT_DIR` déplacent ces chemins (tests et
-installations non standard).
+`ARCULA_TPM_DIR` and `ARCULA_SYSTEMD_UNIT_DIR` move these paths (tests and
+non-standard installations).
 
 ## Interface
 
-Dans **Mon compte > Stockage**, l'interrupteur affiche :
+In **My account > Storage** ("Mon compte > Stockage"), the switch shows:
 
-- **Se déverrouille seule au démarrage** quand l'enrôlement est actif ;
-- **Verrouillée après chaque redémarrage** quand il ne l'est pas.
+- **Unlocks by itself at startup** ("Se déverrouille seule au démarrage") when enrollment is active;
+- **Locked after each restart** ("Verrouillée après chaque redémarrage") when it is not.
 
-La page permet d'activer (phrase de passe demandée dans le formulaire) et de
-désactiver. L'action est réservée au propriétaire de l'instance.
+The page lets you enable it (passphrase requested in the form) and
+disable it. The action is reserved to the instance owner.
 
-## Ce que cela protège
+## What this protects
 
-- Vol du disque seul, copie des fichiers, sauvegarde non montée.
-- Le même niveau que LUKS2 avec TPM.
+- Disk theft alone, copying files, unmounted backup.
+- The same level as LUKS2 with TPM.
 
-## Ce que cela ne protège pas
+## What this does not protect
 
-- Une machine allumée et déverrouillée.
-- Un accès root pendant que le service tourne.
-- Un TPM compromis ou un firmware modifié.
+- A powered-on, unlocked machine.
+- Root access while the service is running.
+- A compromised TPM or modified firmware.
 
-## Hors Linux
+## Outside Linux
 
-macOS et Windows ne sont pas couverts par ce lot : l'option reste indisponible
-et la base s'ouvre avec la phrase de passe. Les équivalents (Keychain,
-DPAPI/TPM Windows) demandent une autre implémentation de la trait `Tpm`.
+macOS and Windows are not covered by this batch: the option remains unavailable
+and the database opens with the passphrase. The equivalents (Keychain,
+DPAPI/TPM Windows) require another implementation of the `Tpm` trait.

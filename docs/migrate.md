@@ -1,24 +1,24 @@
-# Migration vers une autre machine
+# Migrating to another machine
 
-Toute la mémoire tient dans le dossier de données (`/var/lib/arcula` par
-défaut) : la base, une base par compte sous `accounts/`, et les sauvegardes.
-Un déménagement est une copie de ce dossier, puis un arrêt de l'ancienne
+All memory fits in the data folder (`/var/lib/arcula` by
+default): the database, one database per account under `accounts/`, and backups.
+A move is a copy of this folder, then stopping the old
 instance.
 
-## 1. Sauvegarder et arrêter
+## 1. Back up and stop
 
 ```sh
 sudo systemctl stop arcula
 sudo tar czf arcula-complet-$(date +%F).tgz /var/lib/arcula
 ```
 
-La sauvegarde contient la mémoire en clair si le stockage est SQLite : chiffrez
-l'archive (age, GPG) avant de la déplacer.
+The backup contains memory in plaintext if the storage is SQLite: encrypt
+the archive (age, GPG) before moving it.
 
-## 2. Préparer la nouvelle machine
+## 2. Prepare the new machine
 
-Installez Scribe comme pour une installation neuve, sans lancer le premier
-compte :
+Install Scribe as for a fresh installation, without creating the first
+account:
 
 ```sh
 cargo build --release
@@ -26,7 +26,7 @@ sudo ARCULA_BIN=./target/release/arcula sh scripts/install-linux.sh
 sudo systemctl stop arcula
 ```
 
-## 3. Copier les données
+## 3. Copy the data
 
 ```sh
 sudo rm -rf /var/lib/arcula/*
@@ -35,24 +35,24 @@ sudo chown -R arcula:arcula /var/lib/arcula
 sudo chmod 700 /var/lib/arcula
 ```
 
-Si l'ancienne base était chiffrée par SQLCipher, la nouvelle machine demandera
-la phrase de passe au premier démarrage. La clé de récupération reste valable.
-Le déverrouillage TPM est lié à la puce : réactivez-le sur la nouvelle machine
-(**Stockage → TPM**), il ne se copie pas.
+If the old database was encrypted with SQLCipher, the new machine will ask
+for the passphrase on first start. The recovery key remains valid.
+TPM unlock is bound to the chip: enable it again on the new machine
+(**Storage → TPM**, "Stockage → TPM"), it is not copied.
 
-## 4. Démarrer et vérifier
+## 4. Start and check
 
 ```sh
 sudo systemctl start arcula
 curl -sS http://127.0.0.1:8791/healthz
 ```
 
-Ouvrez le site, vérifiez le nombre de notes et l'historique, puis branchez les
-assistants sur la nouvelle adresse. Ne laissez jamais deux instances écrire sur
-deux copies du même journal : gardez l'ancienne arrêtée.
+Open the site, check the number of notes and the history, then connect the
+assistants to the new address. Never let two instances write to
+two copies of the same log: keep the old one stopped.
 
-## 5. Adresse et certificats
+## 5. Address and certificates
 
-Les clés d'accès (passkey) sont liées à l'adresse du serveur. Si l'adresse
-change, réenregistrez-les. Les clés d'API continuent de fonctionner ; révoquez
-celles que vous ne voulez plus.
+Passkeys are bound to the server address. If the address
+changes, register them again. API keys continue to work; revoke
+those you no longer want.

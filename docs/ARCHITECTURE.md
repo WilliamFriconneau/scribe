@@ -1,35 +1,34 @@
 # Architecture
 
-## Une seule vérité : le journal
+## One truth: the log
 
-Chaque écriture devient un événement immuable dans un journal (table `events`).
-Un événement porte : compte, espace, type, date, auteur, contenu, et le hachage
-de l'événement précédent. Toute la mémoire se reconstruit en rejouant le journal.
+Every write becomes an immutable event in a log (the `events` table).
+An event carries: account, space, type, date, author, content, and the hash
+of the previous event. All memory is rebuilt by replaying the log.
 
-L'état matérialisé (notes, versions, statuts) est calculé à partir du journal et
-jamais modifié à la main. Les statuts sont : active, remplacée, retirée, état
-confirmé. Un retrait ne supprime rien : il change le statut et ajoute une version.
+Materialized state (notes, versions, statuses) is computed from the log and
+never modified by hand. Statuses are: active, superseded, retired, confirmed state. A retirement deletes nothing: it changes the status and adds a version.
 
-## Les stockages sont des projections
+## Storages are projections
 
-Un stockage (SQLite, dossier Markdown, Google Drive) ne détient pas la vérité.
-Il reçoit l'état et le reflète. Une modification faite dans un stockage (édition
-dans Obsidian, ajout dans un Doc) devient d'abord un événement, puis se propage.
-En cas de conflit, la dernière écriture gagne et l'ancienne version reste dans
-l'historique : jamais deux vérités.
+A storage (SQLite, Markdown folder, Google Drive) does not hold the truth.
+It receives the state and reflects it. A change made in a storage (editing
+in Obsidian, adding to a Doc) first becomes an event, then propagates.
+On conflict, the last write wins and the old version stays in the
+history: never two truths.
 
-## Accès
+## Access
 
-Un seul cœur de service sert les trois entrées :
+A single service core serves the three entry points:
 
-- `/mcp` en HTTP (Streamable HTTP, clé API `Authorization: Bearer`) ;
-- `scribe mcp` en STDIO (même état, même base, pas de second serveur) ;
-- le site local (onboarding, lecture, recherche) — jalons suivants.
+- `/mcp` over HTTP (Streamable HTTP, API key `Authorization: Bearer`);
+- `scribe mcp` over STDIO (same state, same database, no second server);
+- the local site (onboarding, reading, search) - later milestones.
 
 ## Code
 
-- `crates/core` : journal, état, comptes et clés. Aucune dépendance au système.
-- `crates/server` : transports HTTP et STDIO, chemins par OS, commandes.
+- `crates/core`: log, state, accounts and keys. No dependency on the system.
+- `crates/server`: HTTP and STDIO transports, per-OS paths, commands.
 
-Le cœur ne connaît ni Linux, ni systemd : l'intégration système vit dans
-`src/service.rs` et dans les scripts d'installation.
+The core knows neither Linux nor systemd: system integration lives in
+`src/service.rs` and in the installation scripts.

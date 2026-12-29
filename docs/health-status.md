@@ -39,35 +39,35 @@ health kind in that space and read dates, nothing else. `idp=loculus` on `/autho
 to the Loculus sign-in when the instance offers it. `/revoke` ends the access, as does the account
 page.
 
-## Statuts datés (`status_period`)
+## Dated statuses (`status_period`)
 
-Un statut est une période pendant laquelle le titulaire du compte se trouve dans un état donné (pour
-l'instant `malade`). Le serveur le stocke et le restitue, rien de plus : il n'ajuste ni objectifs ni
-conseils. Il y a une ligne par période et par compte, dans la base `Statuts` de l'espace de santé, créée
-au premier dépôt (aucune migration SQL, aucune donnée existante touchée).
+A status is a period during which the account holder is in a given state (for
+now `malade`, "sick"). The server stores it and returns it, nothing more: it adjusts neither goals nor
+advice. There is one row per period and per account, in the `Statuts` base of the health space, created
+on first deposit (no SQL migration, no existing data touched).
 
-| Colonne | Type | Rôle |
+| Column | Type | Role |
 |---|---|---|
-| `id` | texte | identifiant stable donné par l'émetteur (UUID conseillé, 1 à 48 caractères, lettres, chiffres, `-`) |
-| `type` | texte | énumération ouverte, `malade` pour l'instant |
-| `debut` | texte | instant ISO 8601 ; une date seule vaut le début de journée à Paris |
-| `fin` | texte, optionnel | absente tant que le statut dure ; un instant complet est exigé |
-| `source` | texte | `app`, `agent` ou `arcula` |
-| `modifie_le` | texte | instant UTC de la dernière modification chez l'émetteur |
-| `retire` | booléen | annule la période sans la supprimer |
-| `fhir_json` | texte | ressource FHIR R4 `Condition` reconstruite à chaque écriture |
+| `id` | text | stable identifier given by the sender (UUID recommended, 1 to 48 characters, letters, digits, `-`) |
+| `type` | text | open enumeration, `malade` for now |
+| `debut` | text | ISO 8601 instant; a date alone means the start of that day in Paris |
+| `fin` | text, optional | absent while the status lasts; a full instant is required |
+| `source` | text | `app`, `agent` or `arcula` |
+| `modifie_le` | text | UTC instant of the last change at the sender |
+| `retire` | boolean | cancels the period without deleting it |
+| `fhir_json` | text | FHIR R4 `Condition` resource rebuilt on each write |
 
-Règle de conflit, par `id` : la valeur de `modifie_le` la plus récente l'emporte. Une écriture plus
-ancienne est ignorée et la réponse renvoie l'état retenu (`applied: false`, `reason: "older"`) ; à
-égalité, la ligne existante est gardée (`reason: "same_instant"`). Un `modifie_le` à plus de 24 h dans le
-futur est refusé.
+Conflict rule, per `id`: the most recent `modifie_le` value wins. An older write
+is ignored and the response returns the retained state (`applied: false`, `reason: "older"`); on
+a tie, the existing row is kept (`reason: "same_instant"`). A `modifie_le` more than 24 h in the
+future is refused.
 
-### Écrire avec une clé de santé
+### Writing with a health key
 
-`health_ingest` avec `kind: "status_period"`, un enregistrement par statut ; le champ `source` de l’appel doit être `app`, `agent` ou `arcula`. La clé doit avoir le droit
-plein sur l'espace (le nom de l'espace seul, lecture et écriture), comme pour `health_symptoms` :
-`<espace>:read` et `<espace>:deposit` sont refusés, en écriture comme en lecture. Une clé `:deposit` ne
-reçoit donc jamais le tableau `statuses`. La réponse contient un tableau `statuses`, un élément par enregistrement :
+`health_ingest` with `kind: "status_period"`, one record per status; the call's `source` field must be `app`, `agent` or `arcula`. The key must have full
+rights on the space (the space name alone, read and write), as for `health_symptoms`:
+`<space>:read` and `<space>:deposit` are refused, on write and on read. A `:deposit` key
+therefore never receives the `statuses` array. The response contains a `statuses` array, one element per record:
 
 ```json
 {"id":"11111111-2222-3333-4444-555555555555","outcome":"created","applied":true,
@@ -76,55 +76,55 @@ reçoit donc jamais le tableau `statuses`. La réponse contient un tableau `stat
           "source":"app","modifie_le":"2026-03-02T07:30:00Z"}}
 ```
 
-`outcome` vaut `created`, `updated`, `unchanged` ou `ignored`. Ce détail par enregistrement remplace
-les compteurs `created` / `updated` / `unchanged` que le serveur masque pour une clé de santé : c'est
-acceptable parce que la même clé peut relire ces lignes avec `health_statuses`.
+`outcome` is `created`, `updated`, `unchanged` or `ignored`. This per-record detail replaces
+the `created` / `updated` / `unchanged` counters that the server hides for a health key: this is
+acceptable because the same key can read these rows again with `health_statuses`.
 
-**Le lot n'est pas atomique.** Chaque enregistrement est jugé seul : un enregistrement refusé (voir
-`errors` dans la réponse) n'empêche pas l'écriture des autres, de ce kind comme des autres kinds du
-lot. Seul le schéma de la base `Statuts` est contrôlé avant toute écriture : si une base de ce nom a
-d'autres colonnes, l'appel est refusé en entier avant d'écrire quoi que ce soit. Une erreur d'écriture
-survenant après coup (disque, verrou) peut en revanche laisser une partie du lot écrite ; rejouer le lot
-est sans danger, car l'`id` et `modifie_le` rendent chaque enregistrement idempotent. Dans un même lot,
-deux enregistrements de même `id` sont appliqués dans l'ordre, avec la même règle de conflit.
+**The batch is not atomic.** Each record is judged on its own: a refused record (see
+`errors` in the response) does not prevent writing the others, of this kind or other kinds of the
+batch. Only the schema of the `Statuts` base is checked before any write: if a base with this name has
+other columns, the call is refused entirely before writing anything. A write error
+occurring later (disk, lock) can however leave part of the batch written; replaying the batch
+is safe, because the `id` and `modifie_le` make each record idempotent. Within one batch,
+two records with the same `id` are applied in order, with the same conflict rule.
 
-**Conseil : envoyer les `status_period` dans un lot à part**, séparé des relevés. Si ce code est retiré
-un jour, les lots mixtes seraient refusés en entier (kind inconnu), alors qu'un lot de statuts seul ne
-fait perdre que les statuts.
+**Tip: send `status_period` records in a separate batch**, separate from readings. If this code is removed
+one day, mixed batches would be refused entirely (unknown kind), whereas a status-only batch
+only loses the statuses.
 
-### Lire
+### Reading
 
-`health_statuses` (clé de santé avec droit d'écriture sur l'espace, comme `health_symptoms`, ou clé
-mémoire qui voit l'espace). Sans argument : les statuts actifs maintenant. Arguments : `space`, `at`
-(instant ou date), `from` / `to` (liste d'une période, exclusifs avec `at`), `type`, `include_retired`,
-`limit`. Avec `at` et `include_retired`, une période retirée qui commence exactement à `at` est
-listée comme une période active. À ne pas confondre avec `health_status`, qui décrit les dates déjà reçues.
+`health_statuses` (health key with write rights on the space, like `health_symptoms`, or a memory
+key that can see the space). With no argument: statuses active now. Arguments: `space`, `at`
+(instant or date), `from` / `to` (listing of a period, exclusive with `at`), `type`, `include_retired`,
+`limit`. With `at` and `include_retired`, a retired period that starts exactly at `at` is
+listed as an active period. Do not confuse it with `health_status`, which describes dates already received.
 
-### Outils pour un agent
+### Tools for an agent
 
-Clé mémoire avec droit d'écriture : `health_status_set` (création ou mise à jour, `source` forcée à
-`agent`) et `health_status_end` (pose `fin`, défaut maintenant). Ils ne sont pas idempotents sans
-arguments : `health_status_set` sans `id` crée un nouveau statut à chaque appel, et `health_status_end`
-sans `fin` date la fin de l'instant de l'appel. Avec un `id` et des dates explicites, un rejeu ne
-change rien (règle de `modifie_le`).
+Memory key with write rights: `health_status_set` (create or update, `source` forced to
+`agent`) and `health_status_end` (sets `fin`, default now). They are not idempotent without
+arguments: `health_status_set` without `id` creates a new status on each call, and `health_status_end`
+without `fin` sets the end to the instant of the call. With an `id` and explicit dates, a replay changes
+nothing (`modifie_le` rule).
 
-`health_day` (lecture seule : la lecture de l'espace suffit, pas de droit d'écriture) renvoie la
-journée santé : les statuts qui touchent la date, la ligne de santé quotidienne, les signes, et une
-`Composition` FHIR générée à la lecture. Chaque statut y porte `actif_maintenant` (il tient à
-l'instant de l'appel), non « actif ce jour » : tous ceux listés touchent le jour. Les `Condition`
-contenues dans la `Composition` n'ont ni `meta.lastUpdated` ni `meta.versionId` (invariant dom-4 de
-FHIR R4, http://hl7.org/fhir/R4/domainresource.html#invs).
+`health_day` (read-only: read access on the space is enough, no write right) returns
+the health day: statuses that touch the date, the daily health row, signs, and a
+FHIR `Composition` generated on read. Each status there carries `actif_maintenant` (it holds at
+the instant of the call), not "active that day": all listed ones touch the day. The `Condition`s
+contained in the `Composition` have neither `meta.lastUpdated` nor `meta.versionId` (FHIR R4 invariant
+dom-4, http://hl7.org/fhir/R4/domainresource.html#invs).
 
 ### FHIR
 
-`Condition` R4 : `debut` vers `onsetDateTime`, `fin` vers `abatementDateTime` et `clinicalStatus`
-`resolved`, `retire` vers `verificationStatus` `entered-in-error` (sans `clinicalStatus` ni abatement,
-règles de la ressource). Code local `urn:arcula:codes|statut-malade`, avec SNOMED CT 367391008 en
-second codage. Ce choix est une décision de conception : la page HL7 note que les signes et symptômes
-sont d'ordinaire des `Observation`.
+R4 `Condition`: `debut` mapped to `onsetDateTime`, `fin` to `abatementDateTime` and `clinicalStatus`
+`resolved`, `retire` to `verificationStatus` `entered-in-error` (without `clinicalStatus` or abatement,
+resource rules). Local code `urn:arcula:codes|statut-malade`, with SNOMED CT 367391008 as
+second coding. This choice is a design decision: the HL7 page notes that signs and symptoms
+are usually `Observation`s.
 https://hl7.org/fhir/R4/condition.html
 
-### Retour arrière
+### Rollback
 
-Retirer chaque ligne (`base_retire`) puis supprimer la base `Statuts` (`base_drop`) ; les autres bases ne
-sont pas touchées. Le code se retire par un simple revert.
+Retire each row (`base_retire`) then delete the `Statuts` base (`base_drop`); the other bases are
+not touched. The code is removed with a simple revert.

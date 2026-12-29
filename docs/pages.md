@@ -1,30 +1,30 @@
-# Pages applicatives
+# Application pages
 
-Un fichier `<nom>.app.html` (1 Mo au plus) déposé dans un espace avec `file_put` devient une
-page de l'accueil des tableaux de bord. `replace: true` publie une nouvelle version ; les
-dernières versions sont conservées.
+A file `<name>.app.html` (1 MB at most) deposited in a space with `file_put` becomes a
+page on the dashboards home. `replace: true` publishes a new version; the
+latest versions are kept.
 
-## Isolement
+## Isolation
 
-La page s'affiche dans un cadre isolé : origine opaque, aucun cookie, aucun réseau, aucune
-ressource externe. Scripts et styles sont écrits dans le fichier.
+The page is displayed in an isolated frame: opaque origin, no cookies, no network, no
+external resource. Scripts and styles are written in the file.
 
-## Données
+## Data
 
-`await arcula.call(operation, arguments)`, uniquement sur les bases de l'espace du fichier :
+`await arcula.call(operation, arguments)`, only on the bases of the file's space:
 
-| Opération | Arguments |
+| Operation | Arguments |
 | --- | --- |
-| `bases` | aucun |
+| `bases` | none |
 | `rows` | `base`, `filters`, `limit`, `cursor`, `oldest_first` |
-| `add` | `base`, `values`, `origin` (facultatif, deux textes, évite les doublons) |
-| `update` | `row`, `values` (toutes les valeurs) |
+| `add` | `base`, `values`, `origin` (optional, two texts, avoids duplicates) |
+| `update` | `row`, `values` (all values) |
 | `retire` | `row` |
 
-Les écritures suivent les règles des assistants : vérification des types, historique,
-remplacement et retrait réversibles, aucun effacement.
+Writes follow the assistants' rules: type checking, history,
+reversible replacement and retirement, no deletion.
 
-Exemples : [`examples/apps/entrainement.app.html`](../examples/apps/entrainement.app.html) (progrès,
-séance, journal) et [`examples/apps/signes.app.html`](../examples/apps/signes.app.html) (frise, tendances,
-saisie en feuille). [`examples/apps/cartes.app.html`](../examples/apps/cartes.app.html) est un gabarit sans
-schéma imposé : tableaux et compteurs d'après les cartes d'un manifeste, avec ajout, modification et retrait.
+Examples: [`examples/apps/entrainement.app.html`](../examples/apps/entrainement.app.html) (progress,
+session, journal) and [`examples/apps/signes.app.html`](../examples/apps/signes.app.html) (timeline, trends,
+input in a sheet). [`examples/apps/cartes.app.html`](../examples/apps/cartes.app.html) is a template without an
+imposed schema: tables and counters from the cards of a manifest, with add, edit and retire.
