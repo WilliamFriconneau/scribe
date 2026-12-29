@@ -1185,6 +1185,16 @@ document.addEventListener("click", function (event) {
 });
 document.addEventListener("keydown", function (event) {
   if (event.key === "Escape") { document.querySelectorAll("details.acct[open]").forEach(function (menu) { menu.removeAttribute("open"); }); }
+  if (event.key === "Escape") {
+    var rename = event.target.closest && event.target.closest("details.xp-rename[open]");
+    if (rename) {
+      var form = rename.querySelector("form");
+      if (form) { form.reset(); }
+      rename.removeAttribute("open");
+      var summary = rename.querySelector("summary");
+      if (summary) { summary.focus(); }
+    }
+  }
 });
 document.querySelectorAll("form").forEach(function (form) {
   if ((form.getAttribute("method") || "").toLowerCase() === "get") { return; }

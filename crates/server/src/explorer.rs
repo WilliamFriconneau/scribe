@@ -476,6 +476,7 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
     let here_key = format!("d:{space}");
     let folder = tree.ancestors(&space).last().cloned().map(|parent| Folder {
         key: here_key,
+        here: space.clone(),
         label: tree.label(&space).to_string(),
         destinations: destinations(&tree, &space)
             .into_iter()
@@ -514,6 +515,8 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
 /// The folder being looked at, when it sits inside another one.
 struct Folder {
     key: String,
+    /// The folder itself, where a cancelled rename goes back to.
+    here: String,
     label: String,
     parent: String,
     destinations: Vec<(String, String)>,
@@ -1431,11 +1434,15 @@ fn object_form(action: &str, csrf: &str, key: &str, inner: &str) -> String {
 /// Rename, move and trash the folder being looked at.
 fn folder_block(folder: &Folder, view: &View, language: Language) -> String {
     let plain = View { mode: view.mode.clone(), sorting: view.sorting.clone(), ..View::default() };
+    let number = view.page.map(|number| number.to_string()).unwrap_or_default();
+    let back = address(&folder.here, view.list(), view.sort(), &[("q", &view.q), ("page", &number)]);
     let field = format!(
-        "<label for=\"xp-folder-name\">{}</label><input id=\"xp-folder-name\" type=\"text\" name=\"titre\" maxlength=\"80\" required value=\"{}\"><button type=\"submit\">{}</button>",
+        "<label for=\"xp-folder-name\">{}</label><input id=\"xp-folder-name\" type=\"text\" name=\"titre\" maxlength=\"80\" required value=\"{}\"><button type=\"submit\">{}</button><a class=\"xp-cancel\" href=\"{}\">{}</a>",
         language.text(i18n::XP_NEW_NAME),
         escape(&folder.label),
-        language.text(i18n::XP_SAVE)
+        language.text(i18n::XP_SAVE),
+        escape(&back),
+        language.text(i18n::XP_CANCEL)
     );
     let rename = object_form(&rename_action(&folder.parent, &plain), &folder.csrf, &folder.key, &field);
     let moving = if folder.destinations.is_empty() {
@@ -1626,6 +1633,13 @@ const CSS: &str = r#"
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_folder_rename_offers_a_cancel_back_to_the_folder() {
+        let folder = Folder { key: "f:1".into(), here: "plans".into(), label: "Plans".into(), parent: "projects".into(), destinations: Vec::new(), csrf: "t".into() };
+        let html = folder_block(&folder, &View::default(), Language::English);
+        assert!(html.contains(r#"<a class="xp-cancel" href="/app/explorer/plans">Cancel</a>"#), "{html}");
+    }
 
     #[test]
     fn an_empty_folder_does_not_count_like_a_sort() {
