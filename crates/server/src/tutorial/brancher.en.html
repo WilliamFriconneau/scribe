@@ -14,11 +14,11 @@
     <li>On the software repository's Releases page, download the archive for your system: <code>x86_64-linux.tar.gz</code>, <code>aarch64-macos.tar.gz</code> (Apple silicon Mac) or <code>x86_64-windows.zip</code>. The <code>.sha256</code> file with the same name lets you check the download.</li>
     <li>Unpack the archive, open a terminal in the resulting folder and run:</li>
   </ol>
-  <pre data-copy>./arcula init
-./arcula serve</pre>
-  <p class="muted">On Windows, in PowerShell: <code>.\arcula.exe init</code>, then <code>.\arcula.exe serve</code>. If macOS refuses to open the program, run <code>xattr -d com.apple.quarantine ./arcula</code>; if Windows shows a warning, choose “More info”, then “Run anyway”.</p>
+  <pre data-copy>./scribe init
+./scribe serve</pre>
+  <p class="muted">On Windows, in PowerShell: <code>.\scribe.exe init</code>, then <code>.\scribe.exe serve</code>. If macOS refuses to open the program, run <code>xattr -d com.apple.quarantine ./scribe</code>; if Windows shows a warning, choose “More info”, then “Run anyway”.</p>
   <p>Then open <code>http://127.0.0.1:8791</code> on that computer and create the first account.</p>
-  <p class="muted">On Linux, for a service that starts with the computer: <code>sudo ARCULA_BIN=./arcula sh install-linux.sh</code> (the script is in the archive).</p>
+  <p class="muted">On Linux, for a service that starts with the computer: <code>sudo ARCULA_BIN=./scribe sh install-linux.sh</code> (the script is in the archive).</p>
   <p class="muted">By default, only that computer can connect. Tools installed on it, such as Claude Code and Codex, can use Scribe. Online assistants (Claude, ChatGPT, Gemini and Mistral) need a public HTTPS address: see the two options below, which need no Loculus account.</p>
 </div>
 <div class="card">
@@ -37,7 +37,7 @@
 # Environment=ARCULA_PUBLIC_URL=https://scribe.example.com
 # Environment=ARCULA_PUBLIC=true
 sudo systemctl restart arcula</pre>
-On macOS or Windows, or when you start it by hand, set these two environment variables before <code>arcula serve</code>.</li>
+On macOS or Windows, or when you start it by hand, set these two environment variables before <code>scribe serve</code>.</li>
     <li>The address to paste into your assistant (MCP client):
 <pre data-copy>https://scribe.example.com/mcp</pre></li>
   </ol>

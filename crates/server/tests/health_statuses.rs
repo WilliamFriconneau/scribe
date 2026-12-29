@@ -137,7 +137,7 @@ async fn a_health_key_writes_a_status_and_reads_it_back() {
     // The FHIR column is a Condition made by the server from the columns.
     let (_, listed) = tool(&f.app, &f.admin, "base_list", json!({ "space": "health" })).await;
     let base = listed.as_array().unwrap().iter().find(|base| base["name"] == "Statuts").unwrap();
-    let (_, rows) = tool(&f.app, &f.admin, "base_rows", json!({ "base": base["id"] })).await;
+    let (_, rows) = tool(&f.app, &f.admin, "base_rows", json!({ "base": base["id"], "full": true })).await;
     let fhir: Value = serde_json::from_str(rows["items"][0]["values"]["fhir_json"].as_str().unwrap()).unwrap();
     assert_eq!(fhir["resourceType"], "Condition");
     assert_eq!(fhir["onsetDateTime"], "2026-01-04T23:00:00Z");

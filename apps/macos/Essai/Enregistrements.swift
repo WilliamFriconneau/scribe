@@ -83,6 +83,13 @@ final class Enregistrements: Essai {
         finir.click()
         icône.click()
         icône.menuItems["Ouvrir Loculus Scribe"].click()
+        app.activate()
+        // The status menu can still be closing when its item is hit.
+        if !texte("Réunion du").waitForExistence(timeout: 10) {
+            app.activate()
+            icône.click()
+            icône.menuItems["Ouvrir Loculus Scribe"].click()
+        }
         attendre(texte("Réunion du"))
     }
 

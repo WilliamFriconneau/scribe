@@ -451,6 +451,9 @@ pub struct Dashboard {
     /// Time of the journal event that wrote it.
     #[serde(default)]
     pub updated_at: i64,
+    /// In the trash: hidden everywhere until restored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trashed: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -806,9 +809,22 @@ impl State {
                 )
                 .map_err(|error| Error::Invalid(format!("base payload: {error}")))?;
                 let key = (event.account.clone(), event.space.clone(), id.clone());
+                // A table moved from another folder keeps its identifier and its rows.
+                if let Some(from) = text("moved_from") {
+                    if let Some(moved) = self.bases.remove(&(event.account.clone(), from, id.clone())) {
+                        let mut base = (*moved).clone();
+                        base.space = event.space.clone();
+                        self.bases.insert(key.clone(), base);
+                    }
+                }
                 match self.bases.get_mut(&key) {
                     // The same base again after a drop brings it back.
-                    Some(base) => base.dropped = None,
+                    Some(base) => {
+                        base.dropped = None;
+                        if event.payload.get("renamed").and_then(Value::as_bool) == Some(true) {
+                            base.name = name;
+                        }
+                    }
                     None => {
                         self.bases.insert(
                             key,
@@ -880,6 +896,10 @@ impl State {
                 match serde_json::from_value::<Dashboard>(event.payload.clone()) {
                     Ok(dashboard) => {
                         self.broken_dashboards.remove(&key(dashboard.id.clone()));
+                        // A dashboard moved from another folder leaves that one.
+                        if let Some(from) = event.payload.get("moved_from").and_then(Value::as_str) {
+                            self.dashboards.remove(&(event.account.clone(), from.to_string(), dashboard.id.clone()));
+                        }
                         self.dashboards.insert(
                             key(dashboard.id.clone()),
                             Dashboard {

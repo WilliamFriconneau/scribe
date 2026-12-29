@@ -81,4 +81,4 @@ To save tokens, responses are short:
 - a long note arrives as an excerpt, with `truncated: true`: `read` gives it whole, `full: true`
   gives them all whole;
 - a write returns the beginning of the text, a created row only its identifier;
-- `base_list` writes the `name:type` columns (`*`: required); `full: true` details them.
+- `base_list` lists tables without their columns; `base` (identifier, prefix or name) gives one table with its `name:type` columns (`*`: required); `full: true` details them.

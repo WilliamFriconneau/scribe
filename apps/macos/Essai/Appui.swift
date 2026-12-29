@@ -23,17 +23,43 @@ class Essai: XCTestCase {
         self.anglais = anglais
         suffixe = (anglais ? "en" : "fr") + (sombre ? "-sombre" : "-clair")
         app = XCUIApplication()
+        if app.state != .notRunning { app.terminate() }
+        // Each trial starts as a first launch, whatever the one before left:
+        // including a window state saved while the window was closed.
+        remettreLApplicationANeuf()
         app.launchArguments = [
             "-AppleLanguages", anglais ? "(en)" : "(fr)",
             "-AppleLocale", anglais ? "en_US" : "fr_FR",
             "-apparence", sombre ? "sombre" : "clair",
             "-serveur-par-defaut", try variable("SCRIBE_BASE"),
+            "-ApplePersistenceIgnoreState", "YES",
         ]
         // The next launches of the same trial keep what this one leaves.
         let habituels = app.launchArguments
         app.launchArguments.append(contentsOf: ["-comme-neuve", "YES"])
         app.launch()
         app.launchArguments = habituels
+        refuserLeMicro()
+    }
+
+    /// The app's saved state and preferences belong to the trials: the last
+    /// one may have closed its window and left a state without one.
+    private func remettreLApplicationANeuf() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let savedState = home.appendingPathComponent(
+            "Library/Saved Application State/dev.scribe.loculus-scribe.savedState",
+            isDirectory: true
+        )
+        try? FileManager.default.removeItem(at: savedState)
+        let defaults = Process()
+        defaults.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+        defaults.arguments = ["delete", "dev.scribe.loculus-scribe"]
+        defaults.standardOutput = FileHandle.nullDevice
+        defaults.standardError = FileHandle.nullDevice
+        do {
+            try defaults.run()
+            defaults.waitUntilExit()
+        } catch {}
     }
 
     /// The sheet for another server, with the trial's address in it; its key
@@ -117,15 +143,33 @@ class Essai: XCTestCase {
         }
     }
 
-    /// macOS 27 may ask for the microphone while the app only reads back its
+    private static let refusDeLaDemande = [
+        "Don’t Allow", "Don't Allow", "Ne pas autoriser", "Refuser",
+    ]
+
+    /// macOS may ask for the microphone while the app only reads back its
     /// own recordings, and the question covers the app. It is refused, never
-    /// granted: the trials use a pretend microphone.
+    /// granted: the trials use a pretend microphone. The question can come
+    /// from the system process, or as an alert of the app itself.
     @discardableResult
     func refuserLeMicro() -> Bool {
-        let refus = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter").buttons["Don’t Allow"]
-        guard refus.waitForExistence(timeout: 2) else { return false }
-        refus.click()
-        return true
+        let système = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
+        let question = système.buttons.matching(
+            NSPredicate(format: "label IN %@ OR title IN %@",
+                        Self.refusDeLaDemande, Self.refusDeLaDemande)
+        ).firstMatch
+        if question.waitForExistence(timeout: 2) {
+            question.click()
+            return true
+        }
+        for libellé in Self.refusDeLaDemande {
+            let dansApplication = app.alerts.buttons[libellé]
+            if dansApplication.exists {
+                dansApplication.click()
+                return true
+            }
+        }
+        return false
     }
 
     func texte(_ morceau: String) -> XCUIElement {
