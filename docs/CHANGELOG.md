@@ -3,6 +3,11 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Unreleased
+
+- Laws and truths: standing instructions kept per folder, inherited down the tree, with general ones that apply everywhere (see `docs/laws-and-truths.md`). Each folder has a Laws tab and a Truths tab in the workspace.
+- `scribe bots bootstrap`: gives every existing folder its bot and reports what it found; it never touches notes or cards.
+
 ## 2.0.0
 
 - Bots: a new module, built with the `bots` feature and switched on with `ARCULA_BOTS`, lets each space have its own bots.
