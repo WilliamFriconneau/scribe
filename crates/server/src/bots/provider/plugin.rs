@@ -125,6 +125,9 @@ pub struct PluginManifest {
     pub limits: ManifestLimits,
     #[serde(default)]
     pub restart: RestartPolicy,
+    /// How the CLI turns its own memory features off (#266).
+    #[serde(default)]
+    pub native_memory: Option<crate::bots::memory_guard::NativeMemory>,
 }
 
 /// Why a manifest was refused.
@@ -623,6 +626,7 @@ async fn launch(config: &Config, request: &SessionRequest) -> Result<Proc, Provi
             None => DEFAULT_PASSTHROUGH.iter().map(|s| s.to_string()).collect(),
         }),
         env: config.manifest.env.clone().into_iter().collect(),
+        native_memory: config.manifest.native_memory.clone(),
     };
     let mut cmd = confinement
         .command(&spec, &config.dir)

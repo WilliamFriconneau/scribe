@@ -3,6 +3,7 @@
 
 use super::helper::HELPER_ARG;
 use super::policy::{PolicyError, SandboxPolicy};
+use crate::bots::memory_guard::{self, MemoryRefusal, NativeMemory};
 use crate::bots::provider::supervisor::{self, ProcessId, ProcessState};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,10 @@ pub enum SandboxError {
     Unavailable(String),
     #[error("cannot start the process: {0}")]
     Spawn(String),
+    #[error("the provider is refused: {0}")]
+    Memory(#[from] MemoryRefusal),
+    #[error("cannot prepare the guarded workspace: {0}")]
+    Guard(String),
 }
 
 /// What to run. Stdio is left to the caller.
@@ -38,6 +43,10 @@ pub struct LaunchSpec {
     pub env_pass: Option<Vec<String>>,
     /// Fixed variables of the manifest (never secrets).
     pub env: BTreeMap<String, String>,
+    /// How the provider turns off its own memory features (#266). `None`
+    /// means the descriptor does not say; see
+    /// [`Launcher::require_native_memory_declaration`].
+    pub native_memory: Option<NativeMemory>,
 }
 
 /// Starts processes under one policy.
@@ -45,6 +54,7 @@ pub struct LaunchSpec {
 pub struct Launcher {
     policy: SandboxPolicy,
     helper: PathBuf,
+    require_declaration: bool,
 }
 
 /// Resolve symbolic links of the paths that exist, so that grants and the
@@ -65,7 +75,16 @@ impl Launcher {
 
     pub fn with_helper(policy: SandboxPolicy, helper: PathBuf) -> Result<Self, SandboxError> {
         policy.validate()?;
-        Ok(Launcher { policy, helper })
+        Ok(Launcher { policy, helper, require_declaration: false })
+    }
+
+    /// Refuse every command whose descriptor does not declare how native
+    /// memory is disabled (#266). Production launchers of real agent CLIs
+    /// switch this on; a descriptor that says memory cannot be disabled is
+    /// refused in every case.
+    pub fn require_native_memory_declaration(mut self) -> Self {
+        self.require_declaration = true;
+        self
     }
 
     pub fn policy(&self) -> &SandboxPolicy {
@@ -102,6 +121,17 @@ impl Launcher {
                     .insert(name.into(), policy.workspace.to_string_lossy().into_owned());
             }
         }
+        if let Some(guard) = &policy.guard {
+            for dir in &guard.writable {
+                let path = policy.workspace.join(dir);
+                std::fs::create_dir_all(&path).map_err(|e| SandboxError::Guard(e.kind().to_string()))?;
+                // A symbolic link must not lead the writable area out of the workspace.
+                if !canonical(&path).starts_with(&policy.workspace) {
+                    return Err(SandboxError::Resolve(path));
+                }
+            }
+            policy.env_set.insert("TMPDIR".into(), policy.workspace.join("tmp").to_string_lossy().into_owned());
+        }
         policy.validate()?;
         Ok(policy)
     }
@@ -109,7 +139,12 @@ impl Launcher {
     /// Build the confined command. The caller sets the stdio, then calls
     /// [`Launcher::spawn`].
     pub fn command(&self, spec: &LaunchSpec) -> Result<Command, SandboxError> {
+        memory_guard::check_declaration(spec.native_memory.as_ref(), self.require_declaration)?;
         let policy = self.resolved(spec)?;
+        let cwd = match &policy.guard {
+            Some(guard) => policy.workspace.join(guard.working_dir()),
+            None => policy.workspace.clone(),
+        };
         let json =
             serde_json::to_string(&policy).map_err(|e| SandboxError::Spawn(e.to_string()))?;
         let mut command = Command::new(&self.helper);
@@ -119,7 +154,7 @@ impl Launcher {
             .arg(json)
             .arg(&spec.program)
             .args(&spec.args)
-            .current_dir(&policy.workspace)
+            .current_dir(&cwd)
             .env_clear()
             .kill_on_drop(true)
             // Own process group, so that the whole tree can be signalled.
