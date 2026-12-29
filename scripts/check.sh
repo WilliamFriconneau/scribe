@@ -27,12 +27,15 @@ fi
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 cargo test --locked
 cargo test --locked --features bots
-cargo build --locked
+# The bots feature is off at run time unless ARCULA_BOTS is set, so the other end-to-end scripts are unaffected.
+cargo build --locked --features bots
 (cd scripts/e2e && npm ci --no-audit --no-fund && npx playwright install ${CI:+--with-deps} chromium ${CI:+webkit})
 node scripts/e2e/dashboards.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/apps.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/charts.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/connect.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
+node scripts/e2e/connection-map.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
+node scripts/e2e/bots-mcp.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/assistants.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/oauth.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/ellipsis.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
@@ -40,6 +43,4 @@ node scripts/e2e/reading.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/spaces.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/search.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/goals.mjs examples/apps/training.app.html
-# The bots workspace needs the `bots` feature: rebuild the same binary with it, then run its end to end.
-cargo build --locked --features bots
 node scripts/e2e/bots-migration.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"

@@ -5,9 +5,9 @@
 // fallback when the network fails. API calls, WebSockets, other pages of the
 // same origin (for example the memory UI) and non-GET requests are never touched.
 
-const CACHE = "scribe-bots-shell-v1";
+const CACHE = "scribe-bots-shell-v2";
 const SHELL = [
-  "./", "index.html", "app.css", "manifest.webmanifest", "icon.svg", "icon-192.png",
+  "./", "index.html", "shell.css", "app.css", "manifest.webmanifest", "icon.svg", "icon-192.png",
   "js/app.js", "js/api.js", "js/chat.js", "js/dom.js", "js/panels.js", "js/terminal.js",
   "js/theme.js", "js/transcript.js", "js/tree.js", "js/widgets.js",
 ].map((p) => new URL(p, self.registration.scope).href);

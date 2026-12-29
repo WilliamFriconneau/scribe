@@ -5,6 +5,7 @@
 //! JSON (the launcher hands it to the confined helper), and it is inherited
 //! down the tree of bots through [`merge`], which can only tighten it.
 
+use super::super::memory_guard::{GuardError, WriteGuard};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -130,6 +131,10 @@ pub struct SandboxPolicy {
     pub env_set: BTreeMap<String, String>,
     pub network: NetworkPolicy,
     pub limits: ResourceLimits,
+    /// Write guard of #266: the workspace becomes read only except a few
+    /// sub-directories. `None` keeps the whole workspace writable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<WriteGuard>,
 }
 
 /// Why a policy was refused.
@@ -145,6 +150,8 @@ pub enum PolicyError {
     BadPorts,
     #[error("limits must be positive")]
     BadLimits,
+    #[error("invalid write guard: {0}")]
+    BadGuard(#[from] GuardError),
 }
 
 /// Why a child policy could not be merged under its parent.
@@ -203,7 +210,15 @@ impl SandboxPolicy {
             env_set,
             network: NetworkPolicy::None,
             limits: ResourceLimits::default(),
+            guard: None,
         }
+    }
+
+    /// Turn on the write guard (#266): the workspace root and the home
+    /// directory are read only, only the guard's sub-directories are writable.
+    pub fn with_write_guard(mut self, guard: WriteGuard) -> Self {
+        self.guard = Some(guard);
+        self
     }
 
     pub fn with_forbidden(mut self, path: impl Into<PathBuf>) -> Self {
@@ -267,6 +282,9 @@ impl SandboxPolicy {
         }
         if !self.limits.all_positive() {
             return Err(PolicyError::BadLimits);
+        }
+        if let Some(guard) = &self.guard {
+            guard.validate()?;
         }
         Ok(())
     }
@@ -357,6 +375,21 @@ pub fn merge(parent: &SandboxPolicy, request: &SandboxPolicy) -> Result<Merged, 
         env_set,
         network,
         limits: parent.limits.min(&request.limits),
+        guard: match (&parent.guard, &request.guard) {
+            (None, requested) => requested.clone(),
+            // A guard is never dropped below a guarded parent.
+            (Some(parent_guard), None) => {
+                clamped.push("write guard kept".into());
+                Some(parent_guard.clone())
+            }
+            (Some(parent_guard), Some(requested)) => {
+                let tightened = parent_guard.tighten(requested);
+                if tightened != *requested {
+                    clamped.push("write guard tightened".into());
+                }
+                Some(tightened)
+            }
+        },
     };
     policy.validate()?;
     Ok(Merged { policy, clamped })
@@ -388,6 +421,11 @@ pub fn is_within(child: &SandboxPolicy, parent: &SandboxPolicy) -> bool {
             .keys()
             .all(|k| parent.env_set.contains_key(k) || parent.env_allow.contains(k))
         && parent.forbidden.is_subset(&child.forbidden)
+        && match (&child.guard, &parent.guard) {
+            (_, None) => true,
+            (None, Some(_)) => false,
+            (Some(c), Some(p)) => c.is_within(p),
+        }
         && network_ok
         && l.cpu_seconds <= p.cpu_seconds
         && l.memory_bytes <= p.memory_bytes

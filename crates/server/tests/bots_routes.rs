@@ -185,6 +185,11 @@ async fn the_home_page_asks_a_visitor_to_sign_in_and_come_back() {
     assert_eq!(reply.header("location"), Some("/mem?next=%2F"));
     let reply = send(&app, "GET", "/?next=%2Fapp%2Fbases", &[]).await;
     assert_eq!(reply.header("location"), Some("/mem?next=%2Fapp%2Fbases"));
+    // Parameters added on the way back (a proxy adds its own) must not lose the way home.
+    for asked in ["/?code=abc&state=xyz", "/?next=%2F%2Fexemple.test", "/?next=https%3A%2F%2Fexemple.test", "/?next=%2F%5Cx", "/?next=%2Fa%0Db"] {
+        let reply = send(&app, "GET", asked, &[]).await;
+        assert_eq!(reply.header("location"), Some("/mem?next=%2F"), "{asked}");
+    }
     let reply = send(&app, "GET", "/", &[("cookie", "arcula_session=forged")]).await;
     assert_eq!(reply.status, 303);
     assert!(!reply.body.contains(r#"<div id="app">"#));
@@ -211,6 +216,8 @@ async fn every_front_end_file_is_served_and_the_mock_is_not() {
     on_disk.sort();
     let mut embedded: Vec<String> = arcula_server::bots::asset_paths().iter().map(|s| s.to_string()).collect();
     embedded.sort();
+    // The shared colour tokens come from the shell directory, shared with the memory pages.
+    embedded.retain(|name| name != "shell.css");
     assert_eq!(embedded, on_disk, "a front-end file is not embedded (or an embedded one is gone)");
 
     for path in &embedded {
@@ -616,4 +623,62 @@ async fn local_mode_needs_to_know_which_account_it_stands_for() {
     let bob = local(&rig, Some("bob"), [127, 0, 0, 1]);
     let tree = send(&bob, "GET", "/api/bots/v1/tree", &headers).await.json();
     assert_eq!(tree["tree"][0]["id"], "secret");
+}
+
+#[tokio::test]
+async fn a_signed_in_person_lands_on_the_workspace_and_next_is_honoured_safely() {
+    let rig = rig();
+    let app = session_router(&rig);
+    let session = format!("arcula_session={}", rig.alice);
+    // `/` is the workspace once signed in.
+    let reply = send(&app, "GET", "/", &[("cookie", session.as_str())]).await;
+    assert_eq!(reply.status, 200);
+    assert!(reply.body.contains(r#"<div id="app">"#));
+    // The sign-in page sends a signed-in person where `next` says, and to `/` by default.
+    for (asked, expected) in [
+        ("/mem", "/"),
+        ("/mem?next=%2F", "/"),
+        ("/mem?next=%2Fmem%2Fapp%2Fbases", "/mem/app/bases"),
+        ("/mem?next=%2Fapp%2Fbases", "/app/bases"),
+        // Not local paths: the default, never the address given.
+        ("/mem?next=%2F%2Fexemple.test", "/"),
+        ("/mem?next=https%3A%2F%2Fexemple.test", "/"),
+        ("/mem?next=%2F%5Cexemple.test", "/"),
+        ("/mem?next=javascript%3Aalert(1)", "/"),
+        ("/mem?next=%2Fa%0D%0ASet-Cookie%3Ax%3D1", "/"),
+        ("/mem?next=%ZZ", "/"),
+    ] {
+        let reply = send(&app, "GET", asked, &[("cookie", session.as_str())]).await;
+        assert_eq!(reply.status, 303, "{asked}");
+        assert_eq!(reply.header("location"), Some(expected), "{asked}");
+    }
+}
+
+#[tokio::test]
+async fn memory_pages_share_the_shell_and_embed_in_the_workspace() {
+    let rig = rig();
+    let app = session_router(&rig);
+    let session = format!("arcula_session={}; arcula_csrf=t", rig.alice);
+    // Opened on its own: the shared Home / Memory switch, the theme control, the shared tokens.
+    let reply = send(&app, "GET", "/mem/app", &[("cookie", session.as_str())]).await;
+    assert_eq!(reply.status, 200);
+    assert!(reply.body.contains(r#"<nav class="switch""#) && reply.body.contains(r#"class="switch-link" href="/""#), "{}", reply.body);
+    assert!(reply.body.contains(r#"class="theme-btn""#) && reply.body.contains("--accent-soft"));
+    assert!(reply.body.contains(r#"<a class="brand" href="/">"#));
+    assert_eq!(reply.header("x-frame-options"), Some("SAMEORIGIN"));
+    assert!(reply.header("content-security-policy").unwrap().contains("frame-ancestors 'self'"));
+    // Inside the workspace (iframe, or ?embed=1): no second top bar, no second navigation.
+    for headers in [vec![("cookie", session.as_str()), ("sec-fetch-dest", "iframe")], vec![("cookie", session.as_str())]] {
+        let path = if headers.len() == 1 { "/mem/app?embed=1" } else { "/mem/app" };
+        let reply = send(&app, "GET", path, &headers).await;
+        assert_eq!(reply.status, 200);
+        assert!(!reply.body.contains(r#"<header class="top">"#) && !reply.body.contains(r#"class="theme-btn""#), "{path}: {}", reply.body);
+        assert!(reply.body.contains(r#"id="contenu""#));
+    }
+    // The workspace may frame same-origin pages and its stylesheet carries the shared tokens.
+    let shell = send(&app, "GET", "/", &[("cookie", session.as_str())]).await;
+    assert!(shell.header("content-security-policy").unwrap().contains("frame-src 'self'"));
+    let css = send(&app, "GET", "/shell.css", &[]).await;
+    assert_eq!(css.status, 200);
+    assert!(css.body.contains("--accent:") && css.body.contains(".switch-link"));
 }

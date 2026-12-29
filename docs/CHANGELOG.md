@@ -7,6 +7,9 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 - Laws and truths: standing instructions kept per folder, inherited down the tree, with general ones that apply everywhere (see `docs/laws-and-truths.md`). Each folder has a Laws tab and a Truths tab in the workspace.
 - `scribe bots bootstrap`: gives every existing folder its bot and reports what it found; it never touches notes or cards.
+- Signing in always honours the page that was asked for (a same-origin path only), and `/` is the workspace once signed in; Home in the memory interface goes there.
+- One workspace: Memory, Files, Tickets and Connections show the selected space in the right pane, with one brand, one Home / Memory switch, one theme button and shared colours.
+- The tasks board has a list view next to the kanban, with a filter by state.
 
 ## 2.0.0
 

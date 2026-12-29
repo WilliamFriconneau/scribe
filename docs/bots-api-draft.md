@@ -474,7 +474,7 @@ step, no CDN, no external request. All paths inside are relative, so they work
 whether the directory is served at `/` or elsewhere. They are embedded in the
 server binary.
 
-- Served at `/`: `index.html`, `app.css`, `manifest.webmanifest`, `sw.js`,
+- Served at `/`: `index.html`, `app.css`, `shell.css`, `manifest.webmanifest`, `sw.js`,
   `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
   `js/*.js`, and `vendor/xterm/*` (loaded only when a terminal is available).
   A test fails if a file of the directory is neither embedded nor `dev/`.
@@ -483,9 +483,17 @@ server binary.
 - `sw.js` must be served from the scope root with a JavaScript content type.
   It only touches its own shell files, never `/api`, WebSockets or `/mem`.
 - `dev/` (mock API and test page) is **not** embedded.
-- The Home / Memory switch is in the header. Home links to `./`, Memory to the
-  value of `<meta name="scribe-mem-url">` (default `/mem`). The memory UI has
-  the matching "Home" link in its navigation when the workspace is on.
+- One workspace. The header carries the brand, the Home / Memory switch, the
+  Connections and Settings entries and the theme button, the same pieces as the
+  memory interface (shared stylesheet `/shell.css`, from
+  `crates/server/assets/shell/shell.css`). The right pane has the tabs Memory,
+  Files, Tickets, Config, Connections and Terminal. Memory, Files, Tickets
+  and Connections show the memory interface's own pages for the selected space in
+  a same-origin frame; a page shown there (`Sec-Fetch-Dest: iframe`, or
+  `?embed=1`) leaves out its own top bar and list of spaces. The selected space
+  and tab are in the hash: `#/s/<space>[/<tab>]`.
+- `/` is the workspace once signed in. Signing in sends the person to the page in
+  `next` when it is a same-origin path, to `/` otherwise.
 
 Try it without the server: serve `crates/server/assets/` over HTTP and open
 `/bots/dev/index.html` (mock API; add `?terminal=1` or `?auth=token` to try

@@ -380,6 +380,17 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     if first.as_ref().is_some_and(|first| first == arcula_server::bots::sandbox::HELPER_ARG) {
         return Ok(arcula_server::bots::sandbox::helper_main(args.collect()));
     }
+    // The scoped memory of a provider session and its relay (#263).
+    #[cfg(feature = "bots")]
+    {
+        use arcula_server::bots::stdio_memory::{memory_stdio_main, relay_main, MEMORY_RELAY_ARG, MEMORY_STDIO_ARG};
+        if first.as_ref().is_some_and(|first| first == MEMORY_STDIO_ARG) {
+            return Ok(memory_stdio_main(args.collect()));
+        }
+        if first.as_ref().is_some_and(|first| first == MEMORY_RELAY_ARG) {
+            return Ok(relay_main(args.collect()));
+        }
+    }
     let cli = Cli::parse();
     run(cli)?;
     Ok(std::process::ExitCode::SUCCESS)
