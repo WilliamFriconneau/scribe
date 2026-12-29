@@ -3501,7 +3501,7 @@ fn active_key(key: &arcula_core::store::KeyInfo, language: Language) -> (String,
 }
 
 /// "22/12/2026" in French, "22 Dec 2026" in English, at Paris time.
-fn date_label(at: i64, language: Language) -> String {
+pub(crate) fn date_label(at: i64, language: Language) -> String {
     let (year, month, day) = crate::civil::civil_from_days(crate::civil::paris_today(at));
     match language {
         Language::French => format!("le {day:02}/{month:02}/{year}"),
@@ -3656,7 +3656,7 @@ pub(crate) fn grant_scopes_label(scopes: &str, language: Language) -> String {
     if parts.is_empty() { "—".to_string() } else { parts.join(", ") }
 }
 
-fn key_access_label(scope: &str, spaces: Option<&str>, workouts: bool, language: Language) -> String {
+pub(crate) fn key_access_label(scope: &str, spaces: Option<&str>, workouts: bool, language: Language) -> String {
     if scope == "admin" {
         return language.text(i18n::KEYS_ADMINISTRATION).to_string();
     }
