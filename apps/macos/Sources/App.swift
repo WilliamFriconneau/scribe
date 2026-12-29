@@ -37,7 +37,7 @@ struct ScribeApp: App {
             Keychain.clear()
             AppSettings.reset()
             UserDefaults.standard.removeObject(forKey: Page.selectedKey)
-            UserDefaults.standard.removeObject(forKey: Pane.chosen)
+            UserDefaults.standard.removeObject(forKey: Pane.chosenKey)
             try? FileManager.default.removeItem(atPath: AppPaths.outbox)
             try? FileManager.default.removeItem(at: AppPaths.recordings)
             Preferences.reset()
