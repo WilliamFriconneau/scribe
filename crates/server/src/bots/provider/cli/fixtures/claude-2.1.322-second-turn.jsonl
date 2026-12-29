@@ -1,0 +1,4 @@
+{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_9"}},"parent_tool_use_id":null}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Again."}},"parent_tool_use_id":null}
+{"type":"assistant","message":{"id":"msg_9","content":[{"type":"text","text":"Again."}],"usage":{"input_tokens":4,"output_tokens":2}},"parent_tool_use_id":null}
+{"type":"result","subtype":"success","is_error":false,"result":"Again.","stop_reason":"end_turn","total_cost_usd":0.03,"session_id":"11111111-2222-3333-4444-555555555555"}
