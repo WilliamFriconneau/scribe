@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Une base de compte ne doit jamais servir de base d'instance.
+//! An account base must never serve as an instance base.
 
 #[test]
 fn account_database_is_refused_as_instance_database() {
@@ -9,7 +9,7 @@ fn account_database_is_refused_as_instance_database() {
     let account_db = account_dir.join("arcula.db");
     let error = arcula_server::refuse_account_database(&account_db).unwrap_err();
     assert!(error.contains("base d'un compte"), "{error}");
-    assert!(!account_dir.join("accounts").exists(), "aucun compte imbriqué créé");
+    assert!(!account_dir.join("accounts").exists(), "no nested account created");
 }
 
 #[test]

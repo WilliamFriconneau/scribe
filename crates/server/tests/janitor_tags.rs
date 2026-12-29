@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Janitor : normalisation en masse des étiquettes synonymes, réversible (données inventées).
+//! Janitor: bulk normalisation of synonym tags, reversible (invented data).
 #[path = "common/scratch.rs"]
 mod scratch;
 use std::net::SocketAddr;
@@ -42,7 +42,7 @@ struct F {
     ids: Vec<String>,
 }
 
-/// a: [load] ; b: [load, charge] ; c: [meeting, x] ; d: [load] mais retirée ; e: [autre]
+/// a: [load] ; b: [load, charge] ; c: [meeting, x] ; d: [load] but retired ; e: [other]
 async fn fixture() -> F {
     let (dir, guard) = scratch::scratch();
     let path = dir.join("arcula.db");
@@ -108,10 +108,10 @@ async fn apply_rewrites_synonym_tags_in_bulk_without_losing_or_touching_other_no
     let report = f.run(json!({ "apply": true })).await;
     assert_eq!(report["tag_synonyms"]["notes"], 3, "{report}");
     assert_eq!(f.tags(0).await, s(&["charge"]));
-    assert_eq!(f.tags(1).await, s(&["charge"]), "pas de doublon d'étiquette");
+    assert_eq!(f.tags(1).await, s(&["charge"]), "no duplicate tag");
     assert_eq!(f.tags(2).await, s(&["reunion", "x"]));
     assert_eq!(f.tags(4).await, s(&["autre"]));
-    assert_eq!(f.active().await, before, "aucune note ajoutée ni retirée");
+    assert_eq!(f.active().await, before, "no note added or removed");
     // The retired note is not rewritten, and a second pass finds nothing to do.
     let again = f.run(json!({ "apply": true })).await;
     assert_eq!(again["tag_synonyms"]["notes"], 0, "{again}");
@@ -121,7 +121,7 @@ async fn apply_rewrites_synonym_tags_in_bulk_without_losing_or_touching_other_no
     let rewrites = store.events().unwrap().iter().filter(|e| e.actor.starts_with("janitor:tag-synonym:")).count();
     assert_eq!(rewrites, 3);
     let review = call(&f.app, &f.key, "janitor_review", json!({})).await.unwrap();
-    assert!(!review.to_string().contains("tag_synonym"), "plus de synonyme à proposer : {review}");
+    assert!(!review.to_string().contains("tag_synonym"), "no more synonym to propose: {review}");
 }
 
 #[tokio::test]
@@ -132,8 +132,8 @@ async fn undo_by_old_tag_or_by_batch_brings_the_old_tags_back() {
     let undone = f.run(json!({ "undo": "load" })).await;
     assert_eq!(undone["undone"], 2, "{undone}");
     assert_eq!(f.tags(0).await, s(&["load"]));
-    assert_eq!(f.tags(1).await, s(&["charge", "load"]), "l'étiquette déjà présente est conservée");
-    assert_eq!(f.tags(2).await, s(&["reunion", "x"]), "l'autre motif reste appliqué");
+    assert_eq!(f.tags(1).await, s(&["charge", "load"]), "the tag already present is kept");
+    assert_eq!(f.tags(2).await, s(&["reunion", "x"]), "the other pattern still applies");
     let rest = f.run(json!({ "undo": batch })).await;
     assert_eq!(rest["undone"], 1, "{rest}");
     assert_eq!(f.tags(2).await, s(&["meeting", "x"]));

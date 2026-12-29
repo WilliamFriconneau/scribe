@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Les plafonds de dépôt d'une page : un fichier de plus de 8 Mo, un corps de requête de
-//! plus de 12 Mo et un fichier `.html` sont refusés proprement, avec un message clair, sans
-//! rien laisser sur le disque ni facturer le compte. Données inventées.
+//! A page's deposit limits: a file over 8 MB, a request body over
+//! 12 MB and a `.html` file are cleanly refused, with a clear message, without
+//! leaving anything on disk or charging the account. Invented data.
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +13,7 @@ use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-/// Les 8 Mo du dépôt, et les 12 Mo du corps, tels que le service les pose.
+/// The 8 MB deposit and 12 MB body limits, as the service sets them.
 const MAX_UPLOAD: usize = 8_000_000;
 const MAX_BODY: usize = 12_000_000;
 
@@ -74,7 +74,7 @@ async fn tool(vault: &Vault, name: &str, args: Value) -> Result<Value, Value> {
     }
 }
 
-/// Le corps d'un dépôt, tel que la page l'envoie : JSON, jeton de page et fichier en base64.
+/// A deposit body, as the page sends it: JSON, page token and base64 file.
 fn deposit_body(name: &str, base64: &str) -> String {
     format!(
         r#"{{"csrf":"c","op":"put_file","args":{{"name":"{name}","mime":"text/plain","base64":"{base64}"}}}}"#
@@ -98,11 +98,11 @@ fn error_of(body: &str) -> String {
     serde_json::from_str::<Value>(body)
         .ok()
         .and_then(|value| value["error"].as_str().map(str::to_string))
-        .unwrap_or_else(|| panic!("pas de message d'erreur : {body}"))
+        .unwrap_or_else(|| panic!("no error message: {body}"))
 }
 
-/// Tout ce que le compte porte sur le disque, octet par octet : un dépôt refusé ne doit
-/// rien y ajouter, ni fichier ni moitié de fichier.
+/// Everything the account has on disk, byte by byte: a refused deposit must
+/// add nothing there, neither a file nor half a file.
 fn snapshot(root: &Path) -> (Vec<PathBuf>, u64) {
     let mut paths = Vec::new();
     let mut bytes = 0;
@@ -134,22 +134,22 @@ async fn a_file_over_eight_megabytes_is_refused_with_a_clear_message_and_leaves_
     let accounts = vault.dir.path().join("accounts");
     let before = snapshot(&accounts);
 
-    // 8 Mo et quatre octets : la limite est dépassée d'un cheveu, le corps reste sous 12 Mo.
+    // 8 MB and four bytes: the limit is exceeded by a hair, the body stays under 12 MB.
     let payload = vec![b'a'; MAX_UPLOAD + 4];
     assert!(b64(&payload).len() > MAX_UPLOAD / 3 * 4 + 4);
     let body = deposit_body("gros.txt", &b64(&payload));
-    assert!(body.len() < MAX_BODY, "le corps de l'essai doit rester sous 12 Mo");
+    assert!(body.len() < MAX_BODY, "the test body must stay under 12 MB");
 
     let (status, text) = post_page(&vault, "/app/files/docs/api", body).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
     let error = error_of(&text);
-    assert!(error.contains("8 Mo"), "message attendu sur la taille : {error}");
-    assert!(error.contains("Rien n'a été déposé"), "message attendu : {error}");
+    assert!(error.contains("8 Mo"), "expected size message: {error}");
+    assert!(error.contains("Rien n'a été déposé"), "expected message: {error}");
 
-    assert_eq!(stored_files(&vault).await, 0, "un fichier refusé ne doit pas apparaître");
+    assert_eq!(stored_files(&vault).await, 0, "a refused file must not appear");
     let after = snapshot(&accounts);
-    assert_eq!(after.0, before.0, "aucun fichier nouveau sur le disque");
-    assert_eq!(after.1, before.1, "aucun octet nouveau, donc rien de facturé au compte");
+    assert_eq!(after.0, before.0, "no new file on disk");
+    assert_eq!(after.1, before.1, "no new byte, so nothing charged to the account");
 }
 
 #[tokio::test]
@@ -158,7 +158,7 @@ async fn a_body_over_twelve_megabytes_is_cut_before_anything_is_written() {
     let accounts = vault.dir.path().join("accounts");
     let before = snapshot(&accounts);
 
-    // Un corps plus gros que le plafond HTTP : refusé avant tout traitement.
+    // A body larger than the HTTP cap: refused before any processing.
     let filler = "a".repeat(MAX_BODY + 100_000);
     let body = deposit_body("enorme.txt", &filler);
     assert!(body.len() > MAX_BODY);
@@ -168,8 +168,8 @@ async fn a_body_over_twelve_megabytes_is_cut_before_anything_is_written() {
 
     assert_eq!(stored_files(&vault).await, 0);
     let after = snapshot(&accounts);
-    assert_eq!(after.0, before.0, "aucun fichier nouveau sur le disque");
-    assert_eq!(after.1, before.1, "aucun octet nouveau, donc rien de facturé au compte");
+    assert_eq!(after.0, before.0, "no new file on disk");
+    assert_eq!(after.1, before.1, "no new byte, so nothing charged to the account");
 }
 
 #[tokio::test]
@@ -186,16 +186,16 @@ async fn an_html_file_is_refused_and_never_becomes_a_page() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
     let error = error_of(&text);
-    assert!(error.contains("pas accepté"), "message attendu sur le genre : {error}");
-    assert!(error.contains("Rien n'a été déposé"), "message attendu : {error}");
+    assert!(error.contains("pas accepté"), "expected message on the kind: {error}");
+    assert!(error.contains("Rien n'a été déposé"), "expected message: {error}");
 
-    assert_eq!(stored_files(&vault).await, 0, "aucune page ne doit être écrite");
+    assert_eq!(stored_files(&vault).await, 0, "no page must be written");
     let after = snapshot(&accounts);
     assert_eq!(after.0, before.0);
     assert_eq!(after.1, before.1);
 
-    // Un fichier accepté passe toujours, dans les mêmes conditions : le plafond ne bloque
-    // pas le cas normal.
+    // An accepted file always passes, under the same conditions: the cap does not block
+    // the normal case.
     let (status, text) = post_page(
         &vault,
         "/app/files/docs/api",

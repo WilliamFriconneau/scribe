@@ -31,7 +31,7 @@ fn file_event(id: &str, name: &str) -> arcula_core::NewEvent {
     }))
 }
 
-async fn arrosage(f: &Fixture, space: &str) -> (String, Vec<String>) {
+async fn watering(f: &Fixture, space: &str) -> (String, Vec<String>) {
     let base = tool(
         f,
         "base_create",
@@ -124,7 +124,7 @@ async fn dashboards_lists_active_readable_manifests_from_files_and_imports_witho
 #[tokio::test]
 async fn a_file_manifest_gives_projected_active_rows_with_the_rights_of_its_space() {
     let f = fixture().await;
-    let (base, ids) = arrosage(&f, "docs").await;
+    let (base, ids) = watering(&f, "docs").await;
     tool(&f, "base_retire", json!({ "row": ids[3], "reason": "Retire du jeu" })).await.unwrap();
     let id = put_manifest(&f, "docs", "plan.dashboard.json", &plan(&base)).await;
     for key in [&f.admin, &f.read] {
@@ -157,7 +157,7 @@ async fn a_file_manifest_gives_projected_active_rows_with_the_rights_of_its_spac
 #[tokio::test]
 async fn the_manifest_and_its_bases_must_share_a_readable_space() {
     let f = fixture().await;
-    let (base, _) = arrosage(&f, "docs").await;
+    let (base, _) = watering(&f, "docs").await;
     let cross = put_manifest(&f, "autre", "croise.dashboard.json", &plan(&base)).await;
     for key in [&f.admin] {
         let error = tool_with(&f.app, key, "dashboard_snapshot", json!({ "id": cross })).await.unwrap_err();

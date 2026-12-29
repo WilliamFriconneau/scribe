@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Un lecteur qui garde un instantané de l'état ne doit pas faire recopier tout l'état à chaque
-//! nouvel événement : seul ce qui change est copié, le reste est partagé (données inventées).
+//! A reader holding a snapshot of the state must not copy the whole state on every
+//! new event: only what changes is copied, the rest is shared (invented data).
 use std::time::{Duration, Instant};
 
 use arcula_core::{Base, EventKind, NewEvent, Note, Store};
@@ -45,7 +45,7 @@ fn a_held_snapshot_makes_the_next_update_share_what_did_not_change() {
     }
     store.append_batch(batch).unwrap();
 
-    // Un lecteur garde l'instantané (c'est ce que fait une requête en cours).
+    // A reader holds the snapshot (that is what an in-flight request does).
     let held = store.state().unwrap();
     let note_key = ("alice".to_string(), "inbox".to_string(), "n000007".to_string());
     let base_key = ("alice".to_string(), "bases".to_string(), "b2".to_string());
@@ -60,7 +60,7 @@ fn a_held_snapshot_makes_the_next_update_share_what_did_not_change() {
         let started = Instant::now();
         let next = store.state().unwrap();
         worst = worst.max(started.elapsed());
-        snapshots.push(next); // chaque lecteur garde le sien
+        snapshots.push(next); // each reader keeps its own
     }
     let last = snapshots.last().unwrap();
     assert!(last.notes.contains_key(&("alice".into(), "inbox".into(), "nouvelle19".into())));
@@ -74,5 +74,5 @@ fn a_held_snapshot_makes_the_next_update_share_what_did_not_change() {
         base_before,
         "une base inchangée doit être partagée avec l'instantané précédent, pas recopiée"
     );
-    assert!(worst < Duration::from_millis(50), "mise à jour de l'état : {worst:?} avec un lecteur qui garde l'ancien");
+    assert!(worst < Duration::from_millis(50), "state update: {worst:?} with a reader holding the old one");
 }

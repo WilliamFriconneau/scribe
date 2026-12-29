@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Pages web des tableaux de bord : formulaire de saisie, tous les types de bloc, bloc inconnu.
-//! Données inventées.
+//! Web pages of dashboards: entry form, all block types, unknown block.
+//! Invented data.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -9,13 +9,13 @@ use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-/// Manifeste réel du tableau « Entraînement — Progrès », gardé une seule fois
-/// dans le dépôt (fixture) et relu par Dev avant toute mise en service.
-const PROGRES_MANIFEST: &str = include_str!("fixtures/entrainement-progres.dashboard.json");
+/// Real manifest of the training progress dashboard, kept once
+/// in the repository (fixture) and reviewed before any release.
+const PROGRESS_MANIFEST: &str = include_str!("fixtures/training-progress.dashboard.json");
 
-/// Manifeste réel du tableau « Entraînement — Signes », gardé une seule fois
-/// dans le dépôt (fixture) et relu par Dev avant toute mise en service.
-const SIGNES_MANIFEST: &str = include_str!("fixtures/entrainement-signes.dashboard.json");
+/// Real manifest of the training signs dashboard, kept once
+/// in the repository (fixture) and reviewed before any release.
+const SIGNS_MANIFEST: &str = include_str!("fixtures/training-signs.dashboard.json");
 
 struct Fixture {
     app: axum::Router,
@@ -126,24 +126,24 @@ async fn the_entry_block_is_a_real_form_that_writes_to_the_base() {
     tool(&f, "base_add", json!({"base": base, "rows": [
         {"values": {"date": "2026-01-02", "seance": "Haut", "exercice": "Tirage", "serie": 1, "charge": 42.5, "reps": 8, "rpe": 7.5, "statut": "fait"}}
     ]})).await;
-    let id = put_manifest(&f, "sport", "entrainement.dashboard.json", &entry_manifest(&base)).await;
+    let id = put_manifest(&f, "sport", "training.dashboard.json", &entry_manifest(&base)).await;
     let (status, html) = get(&f, &format!("/app/dashboard/sport/{id}")).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(!html.contains("&quot;type&quot;") && !html.contains("<pre>"), "plus de JSON brut : {html}");
+    assert!(!html.contains("&quot;type&quot;") && !html.contains("<pre>"), "no more raw JSON: {html}");
     assert!(html.contains("<form class=\"entry-form\"") && html.contains("name=\"csrf\""));
     for (field, kind) in [("date", "date"), ("charge", "number"), ("reps", "number"), ("exercice", "text")] {
-        assert!(html.contains(&format!("name=\"f_{field}\"")), "champ {field}");
-        assert!(html.contains(&format!("id=\"f_{field}\"")) && html.contains(&format!("type=\"{kind}\"")), "type {kind}");
+        assert!(html.contains(&format!("name=\"f_{field}\"")), "field {field}");
+        assert!(html.contains(&format!("id=\"f_{field}\"")) && html.contains(&format!("type=\"{kind}\"")), "field type {kind}");
     }
-    assert!(html.contains("name=\"f_statut\" value=\"fait\""), "valeur par défaut : {html}");
-    assert!(!html.contains("name=\"f_date\" value=\"\""), "la date par défaut est aujourd'hui");
+    assert!(html.contains("name=\"f_statut\" value=\"fait\""), "default value: {html}");
+    assert!(!html.contains("name=\"f_date\" value=\"\""), "the default date is today");
     assert!(html.contains("Reprendre la dernière série"));
     assert!(html.contains("<details open><summary>"), "formulaire ouvert, repliable");
-    // Reprendre : les champs reprennent la dernière série, la date reste celle du jour.
+    // Resume: the fields take the last series, the date remains today's date.
     let (_, again) = get(&f, &format!("/app/dashboard/sport/{id}?reprendre=0")).await;
     assert!(again.contains("name=\"f_charge\" value=\"42.5\"") && again.contains("name=\"f_exercice\" value=\"Tirage\""), "{again}");
     assert!(!again.contains("value=\"2026-01-02\""));
-    // Saisie valide : écrite dans la base, retour visible.
+    // Valid entry: written to the base, result visible.
     let (status, _, location) = post(&f, &format!("/app/dashboard/sport/{id}/saisie"), "csrf=c&card=0&f_date=2026-02-03&f_exercice=Squat&f_serie=2&f_charge=60%2C5&f_reps=5&f_statut=fait&f_remarque=", true).await;
     assert!(status.is_redirection(), "{status}");
     let location = location.unwrap();
@@ -156,8 +156,8 @@ async fn the_entry_block_is_a_real_form_that_writes_to_the_base() {
     let new = items.iter().find(|r| r["values"]["exercice"] == "Squat").unwrap();
     assert_eq!(new["values"]["charge"].as_f64(), Some(60.5));
     assert_eq!(new["values"]["reps"], 5);
-    assert!(new["values"].get("remarque").is_none_or(Value::is_null), "un champ vide n'est pas écrit");
-    // Erreurs : champ obligatoire, valeur invalide, session sans jeton.
+    assert!(new["values"].get("remarque").is_none_or(Value::is_null), "an empty field is not written");
+    // Errors: required field, invalid value, session without token.
     let (status, html, _) = post(&f, &format!("/app/dashboard/sport/{id}/saisie"), "csrf=c&card=0&f_date=2026-02-03&f_exercice=&f_charge=12", true).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(html.contains("banner err") && html.contains("obligatoire") && html.contains("name=\"f_charge\" value=\"12\""), "{html}");
@@ -166,11 +166,11 @@ async fn the_entry_block_is_a_real_form_that_writes_to_the_base() {
     assert!(html.contains("n'est pas valide"), "{html}");
     let (status, _, _) = post(&f, &format!("/app/dashboard/sport/{id}/saisie"), "csrf=c&card=0&f_exercice=Dips", false).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(tool(&f, "base_rows", json!({"base": base})).await["items"].as_array().unwrap().len(), 2, "rien d'écrit sur erreur");
-    // Un bloc qui n'est pas une saisie n'accepte pas d'écriture.
+    assert_eq!(tool(&f, "base_rows", json!({"base": base})).await["items"].as_array().unwrap().len(), 2, "nothing written on error");
+    // A block that is not an entry form accepts no write.
     let (status, _, _) = post(&f, &format!("/app/dashboard/sport/{id}/saisie"), "csrf=c&card=7&f_exercice=Dips", true).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    // La liste des tableaux de bord montre aussi ceux qui sont des fichiers.
+    // The dashboard list also shows those that are files.
     let (_, list) = get(&f, "/app/dashboards").await;
     assert!(list.contains(&format!("/app/dashboard/sport/{id}")) && list.contains("Entraînement"), "{list}");
 }
@@ -198,17 +198,17 @@ async fn every_block_type_is_drawn_and_an_unknown_one_says_so() {
     let id = put_manifest(&f, "sport", "tout.dashboard.json", &manifest).await;
     let (status, html) = get(&f, &format!("/app/dashboard/sport/{id}")).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(!html.contains("<pre>") && !html.contains("&quot;type&quot;"), "jamais de JSON brut : {html}");
+    assert!(!html.contains("<pre>") && !html.contains("&quot;type&quot;"), "never raw JSON: {html}");
     assert!(html.contains("<p class=\"kpi\"><strong>60</strong>"), "kpi : {html}");
-    assert!(html.contains("Répétitions"), "libellé");
+    assert!(html.contains("Répétitions"), "label");
     assert!(html.matches("<svg class=\"chart\"").count() == 2 && html.contains("<polyline") && html.contains("<rect class=\"bar"), "graphiques");
-    assert!(html.contains("<ul class=\"legend\">"), "légende des séries groupées");
-    assert!(html.contains("<table>") && html.contains("Seules les premières lignes"), "tableau tronqué");
+    assert!(html.contains("<ul class=\"legend\">"), "legend of grouped series");
+    assert!(html.contains("<table>") && html.contains("Seules les premières lignes"), "truncated table");
     assert!(html.contains("<ol class=\"timeline\">") && html.contains("15 janv. 2026"));
     assert!(html.contains("<form class=\"entry-form\""));
     assert!(html.contains("Bloc non pris en charge"), "{html}");
-    assert!(html.contains("Ce bloc ne peut pas être affiché"), "un bloc en erreur n'efface pas les autres");
-    // Version 1 : table, timeline, metric ; un type inconnu reste propre.
+    assert!(html.contains("Ce bloc ne peut pas être affiché"), "an error block does not erase the others");
+    // Version 1: table, timeline, metric; an unknown type stays clean.
     let v1 = json!({"version": 1, "title": "Ancien", "cards": [
         {"title": "Table", "kind": "table", "base": base, "columns": ["exercice", "charge"]},
         {"title": "Frise", "kind": "timeline", "base": base, "columns": ["date", "exercice"]},
@@ -220,7 +220,7 @@ async fn every_block_type_is_drawn_and_an_unknown_one_says_so() {
     assert_eq!(status, StatusCode::OK);
     assert!(html.matches("<table>").count() == 2 && html.contains("<ol class=\"timeline\">"), "{html}");
     assert!(html.contains("Bloc non pris en charge") && !html.contains("<pre>") && !html.contains("&quot;"));
-    // Un tableau vide ou sans base lisible ne casse pas la page.
+    // An empty dashboard or one without a readable base does not break the page.
     let empty = json!({"version": 2, "title": "Vide", "cards": [
         {"type": "line", "title": "Rien", "base": base, "x": "date", "y": ["charge"], "filter": {"exercice": "Inconnu"}},
         {"type": "timeline", "title": "Rien non plus", "base": base, "columns": ["date"], "filter": {"exercice": "Inconnu"}}
@@ -233,7 +233,7 @@ async fn every_block_type_is_drawn_and_an_unknown_one_says_so() {
 
 #[tokio::test]
 async fn the_server_and_the_web_page_know_the_same_block_types() {
-    // Inventaire : tout type que le serveur calcule a un rendu web (voir `render_card`).
+    // Inventory: every type the server computes has a web render (see `render_card`).
     assert_eq!(arcula_server::dashboards::KINDS_V2, ["kpi", "line", "bar", "table", "timeline", "entry", "vega", "kanban"]);
     assert_eq!(arcula_server::dashboards::KINDS_V1, ["table", "timeline", "metric"]);
     let f = fixture();
@@ -276,26 +276,26 @@ async fn a_vega_block_ships_its_data_and_libraries_under_the_page_nonce() {
     let (status, html) = get(&f, &format!("/app/dashboard/sport/{id}")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(html.matches("<div class=\"vchart\"></div>").count(), 2, "{html}");
-    assert!(html.contains("<ul class=\"vlegend\">") && html.contains("background:#4f7fe8"), "légende");
-    assert!(html.contains("\"serie\":\"Charge\"") && html.contains("\"valeur\":42.5") && html.contains("\"serie\":\"Reps\""), "format long : {html}");
-    assert!(!html.contains("example.invalid"), "les données viennent toujours du serveur");
-    assert!(!html.contains("</script><b>") && html.contains("<\\/script>"), "le JSON ne sort pas de son bloc");
-    assert!(!html.contains("\"reps\":8,\"remarque\""), "seules les colonnes du bloc partent");
-    assert!(!html.contains("<script src"), "bibliothèques inline, aucune requête externe");
-    assert!(html.contains("vegaEmbed") && html.contains("ast: true"), "rendu sans eval");
-    assert!(html.contains("Ce bloc ne peut pas être affiché"), "un bloc vega sans spec est signalé : {html}");
-    // Chaque script exécutable porte le nonce de la page.
+    assert!(html.contains("<ul class=\"vlegend\">") && html.contains("background:#4f7fe8"), "legend");
+    assert!(html.contains("\"serie\":\"Charge\"") && html.contains("\"valeur\":42.5") && html.contains("\"serie\":\"Reps\""), "long format: {html}");
+    assert!(!html.contains("example.invalid"), "data always comes from the server");
+    assert!(!html.contains("</script><b>") && html.contains("<\\/script>"), "the JSON does not leave its block");
+    assert!(!html.contains("\"reps\":8,\"remarque\""), "only the block columns are sent");
+    assert!(!html.contains("<script src"), "inline libraries, no external request");
+    assert!(html.contains("vegaEmbed") && html.contains("ast: true"), "rendered without eval");
+    assert!(html.contains("Ce bloc ne peut pas être affiché"), "a vega block without spec is reported: {html}");
+    // Every executable script carries the page nonce.
     let executable = html.matches("<script").count() - html.matches("<script type=\"application/json\"").count();
-    assert_eq!(executable, html.matches("<script nonce=").count(), "scripts sans nonce");
+    assert_eq!(executable, html.matches("<script nonce=").count(), "scripts without nonce");
 }
 
 #[tokio::test]
 async fn the_training_progress_manifest_renders_its_vega_cards_with_server_data() {
-    // Le manifeste est la fixture du dépôt ; les id de base du journal prod
-    // (carnet 8f4cf9b0…, suivi 2522b04f…) deviennent ceux des bases de test.
+    // The manifest is the repository fixture; the prod journal base ids
+    // (8f4cf9b0..., 2522b04f...) become those of the test bases.
     let f = fixture();
-    let carnet = training_base(&f).await;
-    let suivi = tool(
+    let notebook = training_base(&f).await;
+    let progress_view = tool(
         &f,
         "base_create",
         json!({"space": "sport", "name": "Suivi groupes", "columns": [
@@ -306,12 +306,12 @@ async fn the_training_progress_manifest_renders_its_vega_cards_with_server_data(
         ]}),
     )
     .await;
-    let suivi = suivi["id"].as_str().unwrap().to_owned();
-    let mut manifest: Value = serde_json::from_str(PROGRES_MANIFEST).unwrap();
+    let progress_view = progress_view["id"].as_str().unwrap().to_owned();
+    let mut manifest: Value = serde_json::from_str(PROGRESS_MANIFEST).unwrap();
     for card in manifest["cards"].as_array_mut().unwrap() {
         if card["type"] == "vega" {
             let id = card["base"].as_str().unwrap();
-            card["base"] = json!(if id.starts_with("2522b04f") { suivi.clone() } else { carnet.clone() });
+            card["base"] = json!(if id.starts_with("2522b04f") { progress_view.clone() } else { notebook.clone() });
         }
     }
     let today = arcula_server::civil::paris_today(arcula_core::now());
@@ -319,7 +319,7 @@ async fn the_training_progress_manifest_renders_its_vega_cards_with_server_data(
     let snapshot_day = arcula_server::civil::days_from_civil(2026, 1, 15);
     let snapshot_at_noon = snapshot_day * 86_400 + 12 * 3600;
     let snapshot_date = |days_ago| arcula_server::civil::format_date(snapshot_day - days_ago);
-    tool(&f, "base_add", json!({"base": carnet, "rows": [
+    tool(&f, "base_add", json!({"base": notebook, "rows": [
         {"values": {"date": snapshot_date(111), "exercice": "WithinWindow", "charge": 50.0, "reps": 5, "statut": "fait"}},
         {"values": {"date": snapshot_date(112), "exercice": "OutsideWindow", "charge": 50.0, "reps": 5, "statut": "fait"}},
         {"values": {"date": day(14), "exercice": "Squat", "charge": 80.0, "reps": 5, "statut": "fait"}},
@@ -328,11 +328,11 @@ async fn the_training_progress_manifest_renders_its_vega_cards_with_server_data(
         {"values": {"date": day(2), "exercice": "Squat", "charge": 85.0, "reps": 5, "statut": "fait"}},
         {"values": {"date": day(1), "exercice": "Squat", "charge": 90.0, "reps": 3, "statut": "plane"}}
     ]})).await;
-    tool(&f, "base_add", json!({"base": suivi, "rows": [
+    tool(&f, "base_add", json!({"base": progress_view, "rows": [
         {"values": {"date": day(7), "groupe": "Quadriceps (priorité)", "series_semaine": 4, "objectif_series": 10}},
         {"values": {"date": day(0), "groupe": "Quadriceps (priorité)", "series_semaine": 7, "objectif_series": 10}}
     ]})).await;
-    let id = put_manifest(&f, "sport", "entrainement-progres.dashboard.json", &manifest).await;
+    let id = put_manifest(&f, "sport", "training-progress.dashboard.json", &manifest).await;
     let auth = arcula_core::KeyAuth::local("alice");
     let dashboard = arcula_server::dashboards::web_snapshot(&f.state, &auth, &id, snapshot_at_noon).unwrap();
     let rows = dashboard.cards[0]["rows"].as_array().unwrap();
@@ -343,28 +343,28 @@ async fn the_training_progress_manifest_renders_its_vega_cards_with_server_data(
     let shown = html.split("<script").next().unwrap_or_default();
     assert!(!shown.contains("non pris en charge"), "{shown}");
     assert_eq!(html.matches("<div class=\"vchart\"></div>").count(), 3, "{html}");
-    assert!(html.contains("vegaEmbed") && html.contains("ast: true"), "rendu sans eval");
-    assert!(html.contains("\"exercice\":\"Squat\""), "les lignes de la base partent dans la spec : {html}");
-    assert!(!html.contains("\"plane\""), "le filtre statut=fait exclut les lignes non faites : {html}");
-    assert!(!html.contains("<script src"), "bibliothèques inline, aucune requête externe");
-    // Les semaines sans séance sont dessinées : une ligne de remplissage par semaine, jamais dans `rows`.
+    assert!(html.contains("vegaEmbed") && html.contains("ast: true"), "rendered without eval");
+    assert!(html.contains("\"exercice\":\"Squat\""), "the base rows go into the spec: {html}");
+    assert!(!html.contains("\"plane\""), "the statut=fait filter excludes undone rows: {html}");
+    assert!(!html.contains("<script src"), "inline libraries, no external request");
+    // Weeks without a session are drawn: one filler row per week, never in `rows`.
     assert_eq!(html.matches("\"_vide\":true").count(), 17, "{html}");
     assert!(html.contains("aucune") && html.contains("séance"), "the label of the empty weeks is in the card");
     assert!(dashboard.cards[1]["rows"].as_array().unwrap().iter().all(|row| row.get("_vide").is_none()));
-    // Les groupes s'affichent sans le suffixe, les barres sont côte à côte (décalage), le texte des axes et de la légende est clair.
+    // Groups are shown without the suffix, bars are side by side (offset), the axis and legend text is clear.
     assert!(html.contains("replace(datum.groupe, ' (priorité)', '')"));
     assert!(html.contains("\"yOffset\"") && !html.contains("\"stack\""));
     assert!(html.contains("\"labelColor\":\"#c4c0b8\"") && html.contains("\"labelColor\":\"#e0e0ec\""));
-    // Chaque script exécutable porte le nonce de la page.
+    // Every executable script carries the page nonce.
     let executable = html.matches("<script").count() - html.matches("<script type=\"application/json\"").count();
-    assert_eq!(executable, html.matches("<script nonce=").count(), "scripts sans nonce");
+    assert_eq!(executable, html.matches("<script nonce=").count(), "scripts without nonce");
 }
 
-async fn signes_bases(f: &Fixture) -> (String, String, String) {
-    // Les trois bases du tableau Signes, mêmes colonnes que les bases prod
-    // (santé b7c174f5…, symptômes 3cbce291…, humeur 7ea6b8dd…).
+async fn signs_bases(f: &Fixture) -> (String, String, String) {
+    // The three bases of the Signs dashboard, same columns as the prod bases
+    // (health b7c174f5..., symptoms 3cbce291..., mood 7ea6b8dd...).
     tool(f, "space_create", json!({"name": "sport"})).await;
-    let sante = tool(
+    let health = tool(
         f,
         "base_create",
         json!({"space": "sport", "name": "Santé quotidienne (priorité)", "columns": [
@@ -375,7 +375,7 @@ async fn signes_bases(f: &Fixture) -> (String, String, String) {
         ]}),
     )
     .await;
-    let symptomes = tool(
+    let symptoms = tool(
         f,
         "base_create",
         json!({"space": "sport", "name": "Symptômes", "columns": [
@@ -385,7 +385,7 @@ async fn signes_bases(f: &Fixture) -> (String, String, String) {
         ]}),
     )
     .await;
-    let humeur = tool(
+    let mood = tool(
         f,
         "base_create",
         json!({"space": "sport", "name": "Humeur (état d'esprit)", "columns": [
@@ -397,57 +397,57 @@ async fn signes_bases(f: &Fixture) -> (String, String, String) {
     )
     .await;
     (
-        sante["id"].as_str().unwrap().to_owned(),
-        symptomes["id"].as_str().unwrap().to_owned(),
-        humeur["id"].as_str().unwrap().to_owned(),
+        health["id"].as_str().unwrap().to_owned(),
+        symptoms["id"].as_str().unwrap().to_owned(),
+        mood["id"].as_str().unwrap().to_owned(),
     )
 }
 
 #[tokio::test]
-async fn the_training_signes_manifest_renders_its_vega_cards_with_server_data() {
-    // La fixture est le manifeste prod ; les id de base du journal prod
-    // (santé b7c174f5…, symptômes 3cbce291…, humeur 7ea6b8dd…) deviennent
-    // ceux des bases de test.
+async fn the_training_signs_manifest_renders_its_vega_cards_with_server_data() {
+    // The fixture is the prod manifest; the prod journal base ids
+    // (health b7c174f5..., symptoms 3cbce291..., mood 7ea6b8dd...) become
+    // those of the test bases.
     let f = fixture();
-    let (sante, symptomes, humeur) = signes_bases(&f).await;
-    let mut manifest: Value = serde_json::from_str(SIGNES_MANIFEST).unwrap();
+    let (health, symptoms, mood) = signs_bases(&f).await;
+    let mut manifest: Value = serde_json::from_str(SIGNS_MANIFEST).unwrap();
     for card in manifest["cards"].as_array_mut().unwrap() {
         let id = card["base"].as_str().unwrap();
         card["base"] = json!(if id.starts_with("b7c174f5") {
-            sante.clone()
+            health.clone()
         } else if id.starts_with("3cbce291") {
-            symptomes.clone()
+            symptoms.clone()
         } else {
-            humeur.clone()
+            mood.clone()
         });
     }
     let today = arcula_server::civil::paris_today(arcula_core::now());
     let days_ago = |days| arcula_server::civil::format_date(today - days);
-    tool(&f, "base_add", json!({"base": sante, "rows": [
+    tool(&f, "base_add", json!({"base": health, "rows": [
         {"values": {"date": days_ago(12), "sommeil_total_h": 6.9, "vfc_ms": 63.8, "fc_repos": 55.0}},
         {"values": {"date": days_ago(8), "sommeil_total_h": 4.5, "vfc_ms": 51.8, "fc_repos": 61.0}},
         {"values": {"date": days_ago(2), "sommeil_total_h": 6.75, "vfc_ms": 76.8, "fc_repos": 69.0}}
     ]})).await;
-    tool(&f, "base_add", json!({"base": symptomes, "rows": [
+    tool(&f, "base_add", json!({"base": symptoms, "rows": [
         {"values": {"date": days_ago(6), "libelle": "Fatigue", "intensite": "modere"}},
         {"values": {"date": days_ago(3), "libelle": "Douleur", "intensite": "leger"}}
     ]})).await;
-    tool(&f, "base_add", json!({"base": humeur, "rows": [
+    tool(&f, "base_add", json!({"base": mood, "rows": [
         {"values": {"date": days_ago(4), "heure": "07:30", "valence_libelle": "Agréable", "emotions": "plaisir"}}
     ]})).await;
-    let id = put_manifest(&f, "sport", "entrainement-signes.dashboard.json", &manifest).await;
+    let id = put_manifest(&f, "sport", "training-signs.dashboard.json", &manifest).await;
     let (status, html) = get(&f, &format!("/app/dashboard/sport/{id}")).await;
     assert_eq!(status, StatusCode::OK);
     let shown = html.split("<script").next().unwrap_or_default();
     assert!(!shown.contains("non pris en charge"), "{shown}");
     assert_eq!(html.matches("<div class=\"vchart\"></div>").count(), 2, "{html}");
-    assert!(html.contains("vegaEmbed") && html.contains("ast: true"), "rendu sans eval");
-    assert!(html.contains("\"sommeil_total_h\":6.75"), "les lignes de la base partent dans la spec : {html}");
-    assert!(html.contains("Fatigue") && html.contains("Agréable"), "les tables symptômes et humeur montrent leurs lignes : {html}");
-    assert!(!html.contains("<script src"), "bibliothèques inline, aucune requête externe");
-    // Chaque script exécutable porte le nonce de la page.
+    assert!(html.contains("vegaEmbed") && html.contains("ast: true"), "rendered without eval");
+    assert!(html.contains("\"sommeil_total_h\":6.75"), "the base rows go into the spec: {html}");
+    assert!(html.contains("Fatigue") && html.contains("Agréable"), "the symptoms and mood tables show their rows: {html}");
+    assert!(!html.contains("<script src"), "inline libraries, no external request");
+    // Every executable script carries the page nonce.
     let executable = html.matches("<script").count() - html.matches("<script type=\"application/json\"").count();
-    assert_eq!(executable, html.matches("<script nonce=").count(), "scripts sans nonce");
+    assert_eq!(executable, html.matches("<script nonce=").count(), "scripts without nonce");
 }
 
 async fn weather_base(f: &Fixture) -> String {
@@ -493,24 +493,24 @@ async fn closed_lists_hidden_values_exclusions_and_folds() {
     let id = put_manifest(&f, "meteo", "meteo.dashboard.json", &weather_manifest(&base)).await;
     let (status, html) = get(&f, &format!("/app/dashboard/meteo/{id}")).await;
     assert_eq!(status, StatusCode::OK);
-    // Listes fermées : un select, et l'étiquette à la place de la valeur stockée.
+    // Closed lists: a select, and the label instead of the stored value.
     assert!(html.contains("<select id=\"f_categorie\" name=\"f_categorie\" required>"), "{html}");
     assert!(html.contains("<option value=\"vent\">Vent fort</option>") && html.contains("<option value=\"fort\">Fort</option>"), "{html}");
-    assert!(html.contains("Vent fort</div>") || html.contains("Vent fort ·") || html.contains("> Vent fort"), "étiquette dans la frise : {html}");
-    // Exclusion : la ligne masquée n'arrive pas jusqu'à la page.
+    assert!(html.contains("Vent fort</div>") || html.contains("Vent fort ·") || html.contains("> Vent fort"), "label in the strip: {html}");
+    // Exclusion: the hidden row does not reach the page.
     assert!(!html.contains("masque") && !html.contains("2026-01-03") && !html.contains("3 janv"), "{html}");
-    // Replis : les deux cartes sont fermées, la saisie prend toute la largeur.
+    // Folds: both cards are closed, the entry form takes full width.
     assert_eq!(html.matches("<details><summary>").count(), 2, "{html}");
     assert!(html.contains("class=\"dcard w12\" id=\"carte-1\""), "{html}");
-    // Les valeurs cachées ne sont pas des champs du formulaire.
+    // Hidden values are not form fields.
     assert!(!html.contains("f_source") && !html.contains("f_id_releve") && !html.contains("f_instant"), "{html}");
-    // Saisie : la valeur hors liste est refusée, rien n'est écrit, la carte reste ouverte.
+    // Entry: a value outside the list is refused, nothing is written, the card stays open.
     let route = format!("/app/dashboard/meteo/{id}/saisie");
     let (status, refused, _) = post(&f, &route, "csrf=c&card=1&f_date=2026-02-03&f_categorie=neige&f_niveau=fort", true).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(refused.contains("Choisissez une valeur de la liste") && refused.contains("<details open><summary>"), "{refused}");
     assert_eq!(tool(&f, "base_rows", json!({"base": base})).await["items"].as_array().unwrap().len(), 2);
-    // Saisie valide : les valeurs fixes et calculées complètent la ligne.
+    // Valid entry: fixed and computed values complete the row.
     let (status, _, location) = post(&f, &route, "csrf=c&card=1&f_date=2026-02-03&f_categorie=pluie&f_niveau=faible", true).await;
     assert!(status.is_redirection(), "{status}");
     assert!(location.unwrap().contains("?ok=1"));
@@ -548,7 +548,7 @@ async fn a_dashboard_with_a_bad_list_fold_or_width_is_refused() {
 }
 
 // ---------------------------------------------------------------------------
-// Le bloc `kanban` : les tâches du coffre, sans base à déclarer
+// The `kanban` block: the vault's tasks, without a base to declare
 // ---------------------------------------------------------------------------
 
 fn kanban_manifest() -> Value {
@@ -578,7 +578,7 @@ async fn the_kanban_block_shows_the_tasks_of_its_vault_without_a_base() {
     tool(&f, "space_create", json!({"name": "ailleurs", "label": "Ailleurs"})).await;
     tool(&f, "card_add", json!({"space": "copeaux", "title": "Raboter la <planche>"})).await;
     let done = tool(&f, "card_add", json!({"space": "voyage", "title": "Vernir le banc"})).await;
-    let done = done["ids"][0].as_str().expect("une carte neuve a un identifiant").to_owned();
+    let done = done["ids"][0].as_str().expect("a new card has an identifier").to_owned();
     tool(&f, "card_move", json!({"id": done, "to": "fait", "result": "Verni"})).await;
     tool(&f, "card_add", json!({"space": "ailleurs", "title": "Une carte d'un autre coffre"})).await;
     let id = put_manifest(&f, "voyage", "voyage.dashboard.json", &kanban_manifest()).await;
@@ -586,26 +586,26 @@ async fn the_kanban_block_shows_the_tasks_of_its_vault_without_a_base() {
     let (status, html) = get(&f, &format!("/app/dashboard/voyage/{id}")).await;
     assert_eq!(status, StatusCode::OK);
     for label in ["À faire", "En cours", "À contrôler", "Fait"] {
-        assert!(html.contains(label), "colonne {label} : {html}");
+        assert!(html.contains(label), "column {label}: {html}");
     }
-    assert!(html.contains("À faire <span class=\"muted\">1</span>"), "compte de la colonne : {html}");
+    assert!(html.contains("À faire <span class=\"muted\">1</span>"), "column count: {html}");
     assert!(html.contains("Vernir le banc") && html.contains("<span class=\"muted\">1</span>"), "{html}");
-    // Une carte d'un dossier du coffre compte : le tableau « Tâches » d'un coffre couvre ses dossiers.
-    assert!(html.contains("Raboter la &lt;planche&gt;"), "la carte du dossier : {html}");
-    // Une carte d'un autre coffre ne doit jamais apparaître.
-    assert!(!html.contains("Une carte d'un autre coffre"), "autre coffre : {html}");
-    // Chaque carte ouvre sa fiche, et le bloc renvoie vers le tableau.
-    assert!(html.contains("/app/dashboard/voyage/taches/carte/"), "lien vers la fiche : {html}");
-    assert!(html.contains("Voir le tableau"), "lien vers le tableau : {html}");
-    assert!(!html.contains("Bloc non pris en charge") && !html.contains("banner err"), "bloc rendu : {html}");
+    // A card in a vault folder counts: a vault's "Tasks" board covers its folders.
+    assert!(html.contains("Raboter la &lt;planche&gt;"), "the folder card: {html}");
+    // A card from another vault must never appear.
+    assert!(!html.contains("Une carte d'un autre coffre"), "other vault: {html}");
+    // Each card opens its file, and the block links back to the board.
+    assert!(html.contains("/app/dashboard/voyage/taches/carte/"), "link to the card sheet: {html}");
+    assert!(html.contains("Voir le tableau"), "link to the board: {html}");
+    assert!(!html.contains("Bloc non pris en charge") && !html.contains("banner err"), "block rendered: {html}");
 
-    // La même page en anglais : les colonnes suivent la langue de la personne.
+    // The same page in English: columns follow the person's language.
     let (status, english) = get_lang(&f, &format!("/app/dashboard/voyage/{id}"), "en").await;
     assert_eq!(status, StatusCode::OK);
     assert!(english.contains("To do") && english.contains("Done"), "{english}");
-    assert!(!english.contains("À faire"), "pas de français dans la page anglaise : {english}");
+    assert!(!english.contains("À faire"), "no French in the English page: {english}");
 
-    // Et le tableau « Tâches » du coffre est toujours là, avec ses deux cartes.
+    // And the vault's "Tasks" board is still there, with its two cards.
     let (status, board) = get(&f, "/app/dashboard/voyage/taches").await;
     assert_eq!(status, StatusCode::OK);
     assert!(board.contains("Raboter la &lt;planche&gt;") && board.contains("Vernir le banc"), "{board}");
@@ -621,6 +621,6 @@ async fn a_kanban_block_refuses_a_width_it_cannot_draw() {
     let id = put_manifest(&f, "voyage", "voyage.dashboard.json", &manifest).await;
     let (status, html) = get(&f, &format!("/app/dashboard/voyage/{id}")).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(html.contains("banner err"), "un bloc refusé le dit, il ne casse pas la page : {html}");
-    assert!(!html.contains("Bloc non pris en charge"), "le type existe : {html}");
+    assert!(html.contains("banner err"), "a refused block says so, it does not break the page: {html}");
+    assert!(!html.contains("Bloc non pris en charge"), "the type exists: {html}");
 }

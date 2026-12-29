@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Cartes de tâches : prise unique, expiration, historique, copies (données inventées).
+//! Task cards: single claim, expiry, history, copies (invented data).
 use std::sync::{Arc, Barrier};
 
 use arcula_core::{CardState, Claim, Moved, NewCard, Store, Writer, CLAIM_SECONDS};
@@ -27,7 +27,7 @@ fn twenty_simultaneous_claims_have_one_winner() {
     let store = Store::open(&path).unwrap();
     for round in 0..10 {
         let id = store.card_add("alice", &card("jardin", "Arroser"), "alice", 1000).unwrap();
-        // Une connexion par agent, ouvertes avant le départ commun.
+        // One connection per agent, opened before the common start.
         let stores: Vec<Store> = (0..20).map(|_| Store::open(&path).unwrap()).collect();
         let barrier = Arc::new(Barrier::new(20));
         let handles: Vec<_> = stores
@@ -57,7 +57,7 @@ fn a_frozen_agent_loses_its_card_and_the_relay_is_kept() {
     let held = store.card("alice", &id, 1).unwrap().unwrap();
     assert_eq!(held.state, CardState::EnCours);
     assert_eq!(held.holder.unwrap().agent, "agent-a");
-    // Même nom sans le jeton : refusé, une seule prise à la fois.
+    // Same name without the token: refused, only one claim at a time.
     assert!(matches!(store.card_claim("alice", &id, "agent-a", 2).unwrap(), Claim::Held(_)));
 
     let late = CLAIM_SECONDS;
@@ -93,7 +93,7 @@ fn activity_extends_a_claim_after_its_first_third() {
     assert_eq!(store.card_touch("alice", "agent-b", CLAIM_SECONDS / 2).unwrap(), 0);
     assert_eq!(store.card_touch("alice", "agent-a", CLAIM_SECONDS / 2).unwrap(), 1);
     assert!(store.card("alice", &id, CLAIM_SECONDS + 1).unwrap().unwrap().holder.is_some());
-    // Une prise expirée ne se réveille pas.
+    // An expired claim does not wake up.
     assert_eq!(store.card_touch("alice", "agent-a", CLAIM_SECONDS * 3).unwrap(), 0);
     assert_eq!(store.card_renew("alice", &id, &held, CLAIM_SECONDS * 3).unwrap(), None);
 }
@@ -145,7 +145,7 @@ fn encrypted_copy_export_and_replacement_keep_the_cards() {
         assert_eq!(copy.card_history("alice", &id).unwrap().len(), 3);
     };
 
-    // Chiffrement de la mémoire, puis retour en clair.
+    // Encrypting memory, then returning to plain text.
     let cipher = dir.path().join("cipher.db");
     store.export_encrypted(&cipher, "0123abcd").unwrap();
     let encrypted = Store::open_with_key(&cipher, "0123abcd").unwrap();
@@ -154,12 +154,12 @@ fn encrypted_copy_export_and_replacement_keep_the_cards() {
     encrypted.export_plain(&plain).unwrap();
     check(&Store::open(&plain).unwrap());
 
-    // Base reconstruite par un import.
+    // Base rebuilt by an import.
     let fresh = Store::open(dir.path().join("fresh.db")).unwrap();
     fresh.copy_cards_from(dir.path().join("arcula.db")).unwrap();
     check(&fresh);
 
-    // Une base d'avant les cartes n'a rien à recopier.
+    // A base from before cards has nothing to copy.
     let older = dir.path().join("older.db");
     rusqlite::Connection::open(&older).unwrap().execute_batch("CREATE TABLE t (x)").unwrap();
     let other = Store::open(dir.path().join("other.db")).unwrap();
@@ -167,8 +167,8 @@ fn encrypted_copy_export_and_replacement_keep_the_cards() {
     assert!(other.cards("alice", None, 3).unwrap().is_empty());
 }
 
-/// Une base d'avant la répétition : la colonne manque, l'ouverture l'ajoute et les cartes
-/// restent lisibles. C'est le cas de la base en service, pas un cas d'école.
+/// A base from before repeats: the column is missing, opening adds it and the cards
+/// stay readable. This is the case of the live base, not a textbook case.
 #[test]
 fn a_database_without_the_repeat_column_gains_it_and_keeps_its_cards() {
     let dir = tempfile::tempdir().unwrap();
@@ -177,7 +177,7 @@ fn a_database_without_the_repeat_column_gains_it_and_keeps_its_cards() {
         let store = Store::open(&path).unwrap();
         store.card_add("alice", &card("jardin", "Arroser"), "alice", 1000).unwrap();
     }
-    // La base telle qu'elle était avant : la colonne retirée à la main.
+    // The base as it was before: the column removed by hand.
     {
         let conn = rusqlite::Connection::open(&path).unwrap();
         conn.execute("ALTER TABLE cards DROP COLUMN repeats", []).unwrap();
@@ -187,7 +187,7 @@ fn a_database_without_the_repeat_column_gains_it_and_keeps_its_cards() {
     assert_eq!(cards.len(), 1);
     assert_eq!(cards[0].title, "Arroser");
     assert!(cards[0].repeats.is_none());
-    // Et une carte qui revient s'écrit maintenant sans erreur.
+    // And a returning card is now written without error.
     let new = NewCard { space: "jardin", title: "Sortir les poubelles", repeats: Some("week"), ..Default::default() };
     let id = store.card_add("alice", &new, "alice", 1000).unwrap();
     assert_eq!(store.card("alice", &id, 1000).unwrap().unwrap().repeats.as_deref(), Some("week"));

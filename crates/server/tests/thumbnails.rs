@@ -91,16 +91,16 @@ async fn thumb(f: &Fixture, id: &str) -> (StatusCode, HeaderMap, Vec<u8>) {
     get(f, &format!("/app/thumb/{id}"), Some(&f.cookie), None).await
 }
 
-/// Ces essais passent par ffmpeg et, pour le PDF, par pdftoppm. Le serveur les appelle avec
-/// un PATH reduit a /usr/bin:/bin (voir `confined`), donc on regarde la, et pas dans le PATH
-/// de la session : un ffmpeg ailleurs ne sert a rien au serveur. Outil absent = essai declare
-/// ignore, au lieu d'un rouge permanent qui finit par cacher les vrais.
-fn sans_outil_image(manquants: &[&str]) -> bool {
-    let absents: Vec<&str> = manquants
+/// These tests go through ffmpeg and, for PDF, pdftoppm. The server calls them with
+/// a reduced PATH of /usr/bin:/bin (see `confined`), so we look there, not in the PATH
+/// of the session: a ffmpeg elsewhere is useless to the server. Missing tool = test declared
+/// ignored, instead of a permanent red that ends up hiding real ones.
+fn without_image_tool(missing: &[&str]) -> bool {
+    let absents: Vec<&str> = missing
         .iter()
         .copied()
-        .filter(|outil| {
-            Command::new(outil)
+        .filter(|tool| {
+            Command::new(tool)
                 .arg("-version")
                 .env_clear()
                 .env("PATH", "/usr/bin:/bin")
@@ -112,7 +112,7 @@ fn sans_outil_image(manquants: &[&str]) -> bool {
         return false;
     }
     eprintln!(
-        "essai ignore : pas d'outil d'image dans /usr/bin:/bin dans cette session ({})",
+        "attempt skipped: no image tool in /usr/bin:/bin in this session ({})",
         absents.join(", ")
     );
     true
@@ -160,7 +160,7 @@ fn is_webp(body: &[u8]) -> bool {
 
 #[tokio::test]
 async fn images_and_pdfs_get_a_thumbnail_on_the_home_page() {
-    if sans_outil_image(&["ffmpeg", "pdftoppm"]) {
+    if without_image_tool(&["ffmpeg", "pdftoppm"]) {
         return;
     }
     let f = fixture().await;
@@ -196,7 +196,7 @@ async fn images_and_pdfs_get_a_thumbnail_on_the_home_page() {
 
 #[tokio::test]
 async fn the_owner_sees_the_recent_files_of_every_space() {
-    if sans_outil_image(&["ffmpeg"]) {
+    if without_image_tool(&["ffmpeg"]) {
         return;
     }
     let f = fixture().await;
@@ -218,7 +218,7 @@ async fn the_owner_sees_the_recent_files_of_every_space() {
 
 #[tokio::test]
 async fn a_retired_or_replaced_file_leaves_the_derived_database() {
-    if sans_outil_image(&["ffmpeg"]) {
+    if without_image_tool(&["ffmpeg"]) {
         return;
     }
     let f = fixture().await;
@@ -243,7 +243,7 @@ async fn a_retired_or_replaced_file_leaves_the_derived_database() {
 
 #[tokio::test]
 async fn a_preview_given_at_deposit_is_the_thumbnail() {
-    if sans_outil_image(&["ffmpeg"]) {
+    if without_image_tool(&["ffmpeg"]) {
         return;
     }
     let f = fixture().await;

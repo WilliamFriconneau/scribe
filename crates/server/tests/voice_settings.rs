@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Réglages de transcription par la page web.
+//! Transcription settings through the web page.
 //!
-//! Le nombre de fils est choisi par le moteur local à son démarrage : la page
-//! ne le propose plus, et l'enregistrer ne touche pas à la valeur stockée.
+//! The thread count is chosen by the local engine at startup: the page
+//! no longer offers it, and saving it does not touch the stored value.
 use axum::body::Body;
 use axum::extract::connect_info::ConnectInfo;
 use axum::http::{Request, StatusCode};
@@ -66,9 +66,9 @@ async fn post(app: &axum::Router, cookie: &str, uri: &str, body: String) -> (Sta
     (status, String::from_utf8_lossy(&bytes).to_string())
 }
 
-/// Un réglage enregistré par la page est relu par la page et par la base.
+/// A setting saved by the page is read back by the page and by the database.
 #[tokio::test]
-async fn reglages_enregistres_puis_relus() {
+async fn settings_are_saved_then_read_back() {
     let f = fixture();
     let (status, _) = post(
         &f.app,
@@ -78,19 +78,19 @@ async fn reglages_enregistres_puis_relus() {
             .to_string(),
     )
     .await;
-    assert!(status.is_redirection(), "enregistrement non redirigé : {status}");
+    assert!(status.is_redirection(), "save not redirected: {status}");
 
     let (status, body) = get(&f.app, &f.cookie, "/voice").await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         body.contains("name=\"language\" value=\"en\""),
-        "la langue enregistrée n'est pas relue"
+        "the saved language is not read back"
     );
     assert!(
         body.contains("name=\"keep_audio\" value=\"1\" checked"),
-        "la case « garder l'audio » n'est pas relue cochée"
+        "the keep audio box is not read back checked"
     );
-    assert!(!body.contains("name=\"threads\""), "réglage sans effet encore proposé");
+    assert!(!body.contains("name=\"threads\""), "setting with no effect still offered");
 
     let store = arcula_core::Store::open(&f.path).unwrap();
     let saved = store.voice_settings("alice").unwrap();
@@ -100,10 +100,10 @@ async fn reglages_enregistres_puis_relus() {
     assert_eq!(saved.vocabulary.as_deref(), Some("Reunion,ordre du jour"));
 }
 
-/// La page crée une clé limitée à la dictée par défaut, dit le droit de chaque
-/// clé dans la langue du navigateur, et le change d'un bouton.
+/// The page creates a key limited to dictation by default, says each key's
+/// right in the browser language, and changes it with a button.
 #[tokio::test]
-async fn droit_des_cles_choisi_affiche_et_change_par_la_page() {
+async fn key_right_is_chosen_shown_and_changed_by_the_page() {
     let f = fixture();
     let (status, body) = post(&f.app, &f.cookie, "/voice/keys/web", "csrf=c&name=clavier&days=".into()).await;
     assert_eq!(status, StatusCode::OK);
@@ -112,13 +112,13 @@ async fn droit_des_cles_choisi_affiche_et_change_par_la_page() {
     assert!(body.contains("peut déposer des notes"), "{body}");
 
     let store = arcula_core::Store::open(&f.path).unwrap();
-    let droits = || {
+    let rights = || {
         let mut keys = store.voice_keys_list("alice").unwrap();
         keys.reverse();
         keys.into_iter().map(|key| (key.id, key.deposit)).collect::<Vec<_>>()
     };
-    let (first, second) = (droits()[0].0, droits()[1].0);
-    assert_eq!(droits(), [(first, false), (second, true)]);
+    let (first, second) = (rights()[0].0, rights()[1].0);
+    assert_eq!(rights(), [(first, false), (second, true)]);
 
     let (_, body) = get(&f.app, &f.cookie, "/voice").await;
     assert!(body.contains("<strong>clavier</strong><div>Dictée seule</div>"), "{body}");
@@ -140,11 +140,11 @@ async fn droit_des_cles_choisi_affiche_et_change_par_la_page() {
         let form = format!("csrf=c&id={id}&deposit={deposit}");
         let (status, _) = post(&f.app, &f.cookie, "/voice/keys/deposit/web", form).await;
         assert!(status.is_redirection());
-        assert_eq!(droits().iter().map(|key| key.1).collect::<Vec<_>>(), expected);
+        assert_eq!(rights().iter().map(|key| key.1).collect::<Vec<_>>(), expected);
     }
-    // Sans session, rien ne change.
+    // Without a session, nothing changes.
     post(&f.app, "arcula_csrf=c", "/voice/keys/deposit/web", format!("csrf=c&id={first}&deposit=")).await;
-    assert!(droits()[0].1);
+    assert!(rights()[0].1);
 }
 
 async fn post_from(app: &axum::Router, cookie: &str, uri: &str, body: String, site: &str) -> StatusCode {
@@ -157,9 +157,9 @@ async fn post_from(app: &axum::Router, cookie: &str, uri: &str, body: String, si
     app.clone().oneshot(request).await.unwrap().status()
 }
 
-/// Les quatre formulaires de dictée refusent une demande forgée et acceptent ceux de la page.
+/// The four dictation forms refuse a forged request and accept the page's.
 #[tokio::test]
-async fn formulaires_de_dictee_proteges_contre_les_demandes_forgees() {
+async fn dictation_forms_are_protected_against_forged_requests() {
     let f = fixture();
     let settings = "engine=remote&remote_base=https://exemple.test";
     let (status, _) = post(&f.app, &f.cookie, "/voice/keys/web", "csrf=c&name=clavier&days=".into()).await;
@@ -173,7 +173,7 @@ async fn formulaires_de_dictee_proteges_contre_les_demandes_forgees() {
         ("/voice/keys/revoke/web", format!("id={id}")),
     ];
     for (uri, body) in &forged {
-        // Sans jeton, avec un faux, puis depuis un sous-domaine voisin avec le bon.
+        // Without a token, with a fake one, then from a sibling subdomain with the right one.
         for form in [body.clone(), format!("csrf=x&{body}")] {
             let (status, _) = post(&f.app, &f.cookie, uri, form).await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
@@ -186,7 +186,7 @@ async fn formulaires_de_dictee_proteges_contre_les_demandes_forgees() {
     assert!(!keys[0].deposit && keys[0].revoked_at.is_none());
     assert_ne!(store.voice_settings("alice").unwrap().engine, "remote");
 
-    // La page porte le jeton dans chacun de ses formulaires de dictée, et ils passent.
+    // The page carries the token in each of its dictation forms, and they pass.
     let (_, page) = get(&f.app, &f.cookie, "/voice").await;
     let forms: Vec<&str> = page.split("<form ").skip(1).filter(|form| form.contains("action=\"/voice/")).collect();
     assert_eq!(forms.len(), 4);

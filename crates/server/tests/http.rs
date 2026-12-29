@@ -438,7 +438,7 @@ async fn password_login_and_recovery_codes() {
     )
     .unwrap();
     assert_eq!(html.matches("<code>").count(), 10);
-    assert!(!html.contains("<pre>"), "les codes ne doivent apparaître qu'une fois");
+    assert!(!html.contains("<pre>"), "codes must appear only once");
     assert!(html.contains("scribe-codes-recuperation"));
 
     let good = app
@@ -572,8 +572,8 @@ async fn app_pages_keep_the_navigation() {
     assert!(text.contains("nav class=\"tabs\""));
 }
 
-// La page Aide suit la langue de la requête, comme le tutoriel /brancher : un lecteur
-// anglophone ne doit pas tomber sur des guides en français.
+// The Help page follows the request language, like the /brancher tutorial: an English
+// speaker must not land on French guides.
 #[tokio::test]
 async fn help_page_speaks_the_language_of_the_request() {
     let store = arcula_core::Store::in_memory().unwrap();
@@ -675,9 +675,9 @@ async fn pages_offer_a_skip_link_and_a_visible_focus_ring() {
     assert!(text.contains(":where(main li > a:first-child, main td > a:first-child) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; }"));
     assert!(text.contains(".daynav a { min-height: 44px; }"));
     assert!(text.contains(".daynav { flex-wrap: nowrap; justify-content: space-between; gap: .5rem; }"));
-    // Le fil d'Ariane d'une note ou d'un espace garde une cible de la taille
-    // d'un doigt : le padding épaissit la zone sans casser l'ellipse du dernier
-    // niveau (23 px mesurés avant, ~36 px après).
+    // The breadcrumb of a note or space keeps a finger-sized
+    // target: padding thickens the zone without breaking the last-level
+    // ellipsis (23 px measured before, ~36 px after).
     assert!(text.contains(".crumbs.trail > a { flex: 0 1 auto; min-width: 1.5rem; overflow: hidden; text-overflow: ellipsis; padding: .45rem 0; }"));
     assert!(text.contains(r#"enterkeyhint="search""#));
     // The current tab is scrolled into view when the menu is wider than the screen.
@@ -1015,7 +1015,7 @@ async fn join_creates_an_account_with_a_password() {
     store.create_account("owner", None).unwrap();
     let token = store.create_invite("owner", 3600).unwrap();
     let app = arcula_server::router_with(store, false);
-    // Comme un navigateur : la page pose son jeton, le formulaire le renvoie.
+    // Like a browser: the page sets its token, the form sends it back.
     let page = app
         .clone()
         .oneshot(Request::get(format!("/join?token={token}")).body(Body::empty()).unwrap())
@@ -1028,7 +1028,7 @@ async fn join_creates_an_account_with_a_password() {
         .iter()
         .filter_map(|value| value.to_str().ok())
         .find_map(|value| value.split(';').next()?.trim().strip_prefix("arcula_csrf="))
-        .expect("la page d'invitation doit poser son jeton")
+        .expect("the invitation page must set its token")
         .to_string();
     let response = app
         .oneshot(
@@ -1951,7 +1951,7 @@ async fn inline_scripts_get_the_csp_nonce() {
     let nonce = csp.split("'nonce-").nth(1).unwrap().split('\'').next().unwrap();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let html = String::from_utf8(bytes.to_vec()).unwrap();
-    assert_eq!(html.matches("<script>").count(), 0, "un script sans nonce");
+    assert_eq!(html.matches("<script>").count(), 0, "a script without nonce");
     assert!(
         html.contains(&format!("<script nonce=\"{nonce}\">")),
         "le script inline doit porter le nonce de la CSP"
@@ -2043,7 +2043,7 @@ async fn csrf_cookie_is_secure_on_a_public_instance() {
     let csrf = cookies
         .iter()
         .find(|cookie| cookie.starts_with("arcula_csrf="))
-        .expect("cookie csrf présent");
+        .expect("csrf cookie present");
     assert!(csrf.contains("Secure"), "{csrf}");
     assert!(csrf.contains("SameSite=Lax"), "{csrf}");
     assert!(csrf.contains("Max-Age="), "{csrf}");
@@ -2066,7 +2066,7 @@ async fn csrf_cookie_is_secure_on_a_public_instance() {
     let csrf = cookies
         .iter()
         .find(|cookie| cookie.starts_with("arcula_csrf="))
-        .expect("cookie csrf présent");
+        .expect("csrf cookie present");
     assert!(!csrf.contains("Secure"), "{csrf}");
 }
 
@@ -2174,7 +2174,7 @@ async fn tool(app: &axum::Router, key: &str, name: &str, args: Value) -> (bool, 
         }),
     )
     .await;
-    let text = reply["result"]["content"][0]["text"].as_str().expect("réponse d'outil");
+    let text = reply["result"]["content"][0]["text"].as_str().expect("tool response");
     (
         reply["result"]["isError"] == json!(true),
         serde_json::from_str(text).unwrap_or(Value::Null),
@@ -2945,7 +2945,7 @@ async fn a_health_key_deposits_vitals_days_only_in_its_space() {
     assert!(!error, "{reply}");
     assert_eq!(reply, json!({ "spaces": ["health"], "default": null, "kinds": ["vitals_day", "symptom", "status_period"] }));
     let (error, _) = tool(&h.app, &key, "health_targets", json!({ "space": "health" })).await;
-    assert!(error, "un argument est refus\u{e9}");
+    assert!(error, "an argument is refused");
     // A day of vitals goes in.
     let one = json!([vitals("2026-01-05", json!(1))]);
     let (error, reply) = tool(&h.app, &key, "health_ingest", json!({ "space": "health", "source": "apple-sante", "records": one })).await;
@@ -2985,7 +2985,7 @@ async fn a_health_key_deposits_vitals_days_only_in_its_space() {
     let label = base.columns.iter().position(|column| column.name == "libelle").unwrap();
     let live: Vec<_> = base.active_rows().zip(base.rows.iter()).filter(|(_, cells)| cells.iter().any(|cell| cell == "etat_d_esprit")).collect();
     assert_eq!(live.len(), 1);
-    assert!(live[0].1[label].is_empty(), "le libelle doit etre efface");
+    assert!(live[0].1[label].is_empty(), "the label must be erased");
     let mut changed = entry.clone();
     changed["data"]["intensity"] = json!("severe");
     let (error, reply) = put(json!([changed])).await;
@@ -3006,7 +3006,7 @@ async fn a_health_key_deposits_vitals_days_only_in_its_space() {
     assert_eq!(reply["error"]["code"], "space_not_allowed");
     for name in ["memory_read", "memory_write", "stats", "base_rows", "health_ingest_notes", "keys_list", "file_get"] {
         let (error, reply) = tool(&h.app, &key, name, json!({ "space": "health", "from_space": "health", "source": "x", "id": "x", "note_id": "x", "body": "x" })).await;
-        assert!(error, "{name} doit être refusé");
+        assert!(error, "{name} must be refused");
         assert_eq!(reply["error"]["code"], "unknown_tool", "{name}");
     }
     // A health key without a space grant does nothing, even on the ingest tool.
@@ -3046,7 +3046,7 @@ async fn a_health_key_deposits_vitals_days_only_in_its_space() {
     let (error, reply) = tool(&h.app, &odd, "health_ingest", json!({ "space": "health", "source": "apple-sante", "records": one })).await;
     assert!(error, "{reply}");
     let (error, _) = tool(&h.app, &key, "health_targets", json!("x")).await;
-    assert!(error, "un argument non objet est refus\u{e9}");
+    assert!(error, "a non-object argument is refused");
     let (_, listed) = call(h.app.clone(), &open, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" })).await;
     let names: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().filter_map(|tool| tool["name"].as_str()).collect();
     assert!(!names.contains(&"health_targets"), "{names:?}");
@@ -3586,8 +3586,8 @@ async fn the_day_read_lists_the_distinct_workouts_of_the_day() {
 }
 
 // ---------------------------------------------------------------------------
-// Durcissements 2026-12-20 : plafond de lignes par base, description réduite
-// de la clé health, et « symptom » documenté pour health_ingest_notes.
+// Hardening 2026-12-20: row cap per base, reduced description
+// of the health key, and `symptom` documented for health_ingest_notes.
 // Every value is fictitious.
 // ---------------------------------------------------------------------------
 
@@ -3616,7 +3616,7 @@ async fn a_health_base_refuses_new_rows_beyond_the_cap() {
         assert!(!error, "{reply}");
         last = reply;
     }
-    eprintln!("20 000 lignes en {:?} (40 appels de 500)", started.elapsed());
+    eprintln!("20,000 rows in {:?} (40 calls of 500)", started.elapsed());
     assert_eq!(last["created"], 500, "{last}");
     assert_eq!(h.rows("Sympt\u{f4}mes").len(), 20_000);
 

@@ -42,7 +42,7 @@ async fn get(app: &axum::Router, path: &str, host: &str, headers: &[(&str, &str)
 }
 
 #[tokio::test]
-async fn la_premiere_adresse_est_celle_qui_s_affiche_et_qui_se_copie() {
+async fn first_address_is_the_one_shown_and_copied() {
     use_both_addresses();
     let (app, _key, cookie, _dir) = fixture();
 
@@ -101,7 +101,7 @@ async fn la_premiere_adresse_est_celle_qui_s_affiche_et_qui_se_copie() {
 }
 
 #[tokio::test]
-async fn les_points_des_assistants_repondent_sur_l_ancienne_adresse_sans_renvoi() {
+async fn assistant_endpoints_answer_on_the_old_address_without_redirect() {
     use_both_addresses();
     let (app, key, _cookie, _dir) = fixture();
     let old = "arcula.exemple.test";

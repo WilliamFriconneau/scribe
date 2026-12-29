@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 /// RFC 7636 appendix B test vector.
-const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const CODE_VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const NATIVE: &str = "fr.exemple.appli:/oauth";
 
@@ -211,7 +211,7 @@ async fn grant(
             ("code", &code),
             ("redirect_uri", redirect),
             ("client_id", client_id),
-            ("code_verifier", VERIFIER),
+            ("code_verifier", CODE_VERIFIER),
         ],
     )
     .await;

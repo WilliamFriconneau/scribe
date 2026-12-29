@@ -12,7 +12,7 @@ use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-async fn suivi(f: &Fixture) -> String {
+async fn tracking(f: &Fixture) -> String {
     let base = tool(
         f,
         "base_create",
@@ -60,9 +60,9 @@ async fn every_base_tool_works_end_to_end() {
     assert_eq!(added[0]["outcome"], "created");
     // The caller has the values: a created row is answered by its id.
     assert!(added[0]["row"].get("values").is_none());
-    let fougere = added[0]["row"]["id"].as_str().unwrap().to_owned();
+    let fern = added[0]["row"]["id"].as_str().unwrap().to_owned();
     let cactus = added[1]["row"]["id"].as_str().unwrap().to_owned();
-    assert_eq!(fougere.len(), 32);
+    assert_eq!(fern.len(), 32);
 
     let listed = tool(&f, "base_list", json!({})).await.unwrap();
     assert_eq!(listed[0]["name"], "Arrosage");
@@ -99,19 +99,19 @@ async fn every_base_tool_works_end_to_end() {
     assert_eq!(by_number["items"][0]["id"], cactus);
 
     // A replacement keeps the at, points to the old row, and leaves the old one in history.
-    let updated = tool(&f, "base_update", json!({ "row": fougere, "values": { "plante": "Fougere", "litres": 0.7 }, "reason": "Mesure corrigee" })).await.unwrap();
-    assert_eq!(updated["replaces"], fougere);
+    let updated = tool(&f, "base_update", json!({ "row": fern, "values": { "plante": "Fougere", "litres": 0.7 }, "reason": "Mesure corrigee" })).await.unwrap();
+    assert_eq!(updated["replaces"], fern);
     assert_eq!(updated["at"], 1000);
     let current = tool(&f, "base_rows", json!({ "base": id, "oldest_first": true })).await.unwrap();
     assert_eq!(current["items"][0]["id"], updated["id"]);
     assert_eq!(current["items"][0]["values"]["litres"], 0.7);
     let old = tool(&f, "base_rows", json!({ "base": id, "status": "superseded" })).await.unwrap();
-    assert_eq!(old["items"][0]["id"], fougere);
+    assert_eq!(old["items"][0]["id"], fern);
     assert_eq!(old["items"][0]["reason"], "Mesure corrigee");
     // A superseded row cannot be replaced or retired again.
-    let again = tool(&f, "base_update", json!({ "row": fougere, "values": { "plante": "X" }, "reason": "r" })).await.unwrap_err();
+    let again = tool(&f, "base_update", json!({ "row": fern, "values": { "plante": "X" }, "reason": "r" })).await.unwrap_err();
     assert_eq!(detail(&again), "Conflict");
-    let again = tool(&f, "base_retire", json!({ "row": fougere, "reason": "r" })).await.unwrap_err();
+    let again = tool(&f, "base_retire", json!({ "row": fern, "reason": "r" })).await.unwrap_err();
     assert_eq!(detail(&again), "Conflict");
 
     assert_eq!(tool(&f, "base_retire", json!({ "row": cactus, "reason": "Saisie par erreur" })).await.unwrap(), json!({}));
@@ -140,7 +140,7 @@ async fn long_row_value_comes_whole_only_with_full() {
 #[tokio::test]
 async fn a_replayed_origin_writes_once_even_inside_a_batch() {
     let f = fixture().await;
-    let base = suivi(&f).await;
+    let base = tracking(&f).await;
     let rows = json!([{ "values": { "plante": "Fougere" }, "origin": ["journal", "entree-1"] }]);
     let first = tool(&f, "base_add", json!({ "base": base, "rows": rows })).await.unwrap();
     let second = tool(&f, "base_add", json!({ "base": base, "rows": rows })).await.unwrap();
@@ -199,7 +199,7 @@ async fn ids_designate_objects_by_prefix_and_ambiguity_lists_candidates() {
 #[tokio::test]
 async fn space_rights_apply_to_every_base_tool() {
     let f = fixture().await;
-    let base = suivi(&f).await;
+    let base = tracking(&f).await;
     let row = tool(&f, "base_add", json!({ "base": base, "rows": [{ "values": { "plante": "Fougere" } }] })).await.unwrap()[0]["row"]["id"]
         .as_str()
         .unwrap()
@@ -252,7 +252,7 @@ async fn space_rights_apply_to_every_base_tool() {
 #[tokio::test]
 async fn validation_errors_carry_the_reference_messages() {
     let f = fixture().await;
-    let base = suivi(&f).await;
+    let base = tracking(&f).await;
     let message = |error: Value| detail(&error).to_owned();
     // Types, required columns, unknown columns, batch position.
     let error = tool(&f, "base_add", json!({ "base": base, "rows": [
@@ -301,7 +301,7 @@ async fn validation_errors_carry_the_reference_messages() {
 #[tokio::test]
 async fn malformed_requests_are_clean_errors() {
     let f = fixture().await;
-    let base = suivi(&f).await;
+    let base = tracking(&f).await;
     let too_many: Vec<Value> = (0..501).map(|_| json!({ "values": { "plante": "x" } })).collect();
     let columns: Vec<Value> = (0..41).map(|i| json!({ "name": format!("c{i}"), "kind": "text" })).collect();
     for (name, args) in [
@@ -356,7 +356,7 @@ async fn malformed_requests_are_clean_errors() {
 #[tokio::test]
 async fn a_dropped_base_is_hidden_not_erased_and_comes_back_with_base_create() {
     let f = fixture().await;
-    let base = suivi(&f).await;
+    let base = tracking(&f).await;
     let added = tool(&f, "base_add", json!({ "base": base, "rows": [
         { "values": { "plante": "Fougere" }, "at": 10 }, { "values": { "plante": "Cactus" }, "at": 20 }
     ]})).await.unwrap();

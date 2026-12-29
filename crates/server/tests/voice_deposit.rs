@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Dépôt de bout en bout : upload par morceaux, file persistante, note de
-//! transcription produite par un moteur distant de test. Preuve que les
-//! réglages du compte changent réellement ce que le moteur reçoit.
+//! End-to-end deposit: chunked upload, persistent queue, transcription
+//! note produced by a test remote engine. Proof that the account
+//! settings really change what the engine receives.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -12,21 +12,21 @@ use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-/// Un faux moteur compatible OpenAI : il renvoie une transcription fixe et
-/// garde ce qu'il a reçu, pour que le test vérifie l'amorce de vocabulaire.
-async fn moteur_factice() -> (u16, Arc<Mutex<Value>>) {
-    let reçu: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
-    let capture = reçu.clone();
+/// A fake OpenAI-compatible engine: it returns a fixed transcription and
+/// keeps what it received, so the test can check the vocabulary prompt.
+async fn fake_engine() -> (u16, Arc<Mutex<Value>>) {
+    let received: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+    let capture = received.clone();
     let app = axum::Router::new().route(
         "/v1/audio/transcriptions",
         axum::routing::post(move |headers: axum::http::HeaderMap, body: axum::body::Bytes| {
             let capture = capture.clone();
             async move {
-                let texte = String::from_utf8_lossy(&body).to_string();
-                let amorce = texte.contains("Vocabulaire");
+                let text = String::from_utf8_lossy(&body).to_string();
+                let has_vocab = text.contains("Vocabulaire");
                 *capture.lock().unwrap() = json!({
-                    "corps_contient_vocabulaire": amorce,
-                    "corps": texte,
+                    "body_has_vocabulary": has_vocab,
+                    "body": text,
                 });
                 Json(json!({
                     "text": "Bonjour la réunion de test",
@@ -38,8 +38,8 @@ async fn moteur_factice() -> (u16, Arc<Mutex<Value>>) {
         }),
     );
     let app = app.layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024));
-    // Le faux moteur tourne dans son propre thread et son propre runtime :
-    // il ne dépend jamais du runtime du test ni d'un appel bloquant.
+    // The fake engine runs in its own thread and its own runtime:
+    // it never depends on the test runtime or a blocking call.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
@@ -53,7 +53,7 @@ async fn moteur_factice() -> (u16, Arc<Mutex<Value>>) {
             axum::serve(listener, app).await.unwrap();
         });
     });
-    (port, reçu)
+    (port, received)
 }
 
 fn instance() -> (tempfile::TempDir, arcula_server::App, axum::Router, String) {
@@ -61,47 +61,47 @@ fn instance() -> (tempfile::TempDir, arcula_server::App, axum::Router, String) {
     let path = dir.path().join("arcula.db");
     let mut store = Store::open(&path).unwrap();
     store.create_account("alice", None).unwrap();
-    let clé = store.create_key("alice", None).unwrap();
+    let key = store.create_key("alice", None).unwrap();
     let app = arcula_server::app_at(store, false, path.clone());
     let router = arcula_server::router_with_app(app.clone())
         .layer(axum::Extension(axum::extract::connect_info::ConnectInfo(
             std::net::SocketAddr::from(([127, 0, 0, 1], 4242)),
         )));
-    (dir, app, router, clé)
+    (dir, app, router, key)
 }
 
-async fn appel(
+async fn call(
     router: &axum::Router,
-    clé: &str,
-    méthode: &str,
-    adresse: &str,
-    corps: Value,
+    key: &str,
+    method: &str,
+    address: &str,
+    body: Value,
 ) -> (axum::http::StatusCode, Value) {
     let builder = axum::http::Request::builder()
-        .method(méthode)
-        .uri(adresse)
-        .header("authorization", format!("Bearer {clé}"));
-    let requête = if corps.is_null() {
+        .method(method)
+        .uri(address)
+        .header("authorization", format!("Bearer {key}"));
+    let request = if body.is_null() {
         builder.body(axum::body::Body::empty()).unwrap()
     } else {
         builder
             .header("content-type", "application/json")
-            .body(axum::body::Body::from(corps.to_string()))
+            .body(axum::body::Body::from(body.to_string()))
             .unwrap()
     };
-    let réponse = router.clone().oneshot(requête).await.unwrap();
-    let statut = réponse.status();
-    let corps = réponse.into_body().collect().await.unwrap().to_bytes();
-    let valeur = if corps.is_empty() {
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let value = if body.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&corps).unwrap_or(Value::String(String::from_utf8_lossy(&corps).to_string()))
+        serde_json::from_slice(&body).unwrap_or(Value::String(String::from_utf8_lossy(&body).to_string()))
     };
-    (statut, valeur)
+    (status, value)
 }
 
-fn wav_fictif(data_len: usize) -> Vec<u8> {
-    // Un wav 16 kHz mono minimal, lisible par ffmpeg : entête + données.
+fn fake_wav(data_len: usize) -> Vec<u8> {
+    // A minimal 16 kHz mono wav, readable by ffmpeg: header + data.
     let data = vec![0u8; data_len];
     let mut wav = Vec::new();
     wav.extend_from_slice(b"RIFF");
@@ -121,13 +121,13 @@ fn wav_fictif(data_len: usize) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn depot_par_morceaux_jusqua_la_note() {
-    let (dir, app, router, clé) = instance();
-    let (port, reçu) = moteur_factice().await;
-    // Réglages du compte : moteur distant de test, langue, vocabulaire.
-    let (statut, réglages) = appel(
+async fn chunked_deposit_through_to_the_note() {
+    let (dir, app, router, key) = instance();
+    let (port, received) = fake_engine().await;
+    // Account settings: test remote engine, language, vocabulary.
+    let (status, settings) = call(
         &router,
-        &clé,
+        &key,
         "POST",
         "/voice/settings",
         json!({
@@ -139,13 +139,13 @@ async fn depot_par_morceaux_jusqua_la_note() {
         }),
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::OK, "{réglages}");
+    assert_eq!(status, axum::http::StatusCode::OK, "{settings}");
 
-    // Dépôt par morceaux : 4 morceaux de 1 Mo.
-    let audio = wav_fictif(4 * 1024 * 1024);
-    let (statut, début) = appel(
+    // Chunked deposit: 4 chunks of 1 MB.
+    let audio = fake_wav(4 * 1024 * 1024);
+    let (status, start) = call(
         &router,
-        &clé,
+        &key,
         "POST",
         "/voice/upload/start",
         json!({
@@ -157,65 +157,65 @@ async fn depot_par_morceaux_jusqua_la_note() {
         }),
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::CREATED, "{début}");
-    let tâche = début["task_id"].as_str().unwrap().to_string();
-    let morceau = début["chunk_size"].as_i64().unwrap() as usize;
+    assert_eq!(status, axum::http::StatusCode::CREATED, "{start}");
+    let task = start["task_id"].as_str().unwrap().to_string();
+    let chunk = start["chunk_size"].as_i64().unwrap() as usize;
 
-    // Un mauvais offset est refusé avec l'offset à reprendre.
-    let (statut, conflit) = appel(
+    // A wrong offset is refused with the offset to resume from.
+    let (status, conflict) = call(
         &router,
-        &clé,
+        &key,
         "PUT",
-        &format!("/voice/upload/{tâche}/999"),
+        &format!("/voice/upload/{task}/999"),
         Value::Null,
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::CONFLICT, "{conflit}");
-    assert_eq!(conflit["error"]["next_offset"], 0);
+    assert_eq!(status, axum::http::StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"]["next_offset"], 0);
 
-    for (i, bout) in audio.chunks(morceau).enumerate() {
-        let requête = axum::http::Request::builder()
+    for (i, part) in audio.chunks(chunk).enumerate() {
+        let request = axum::http::Request::builder()
             .method("PUT")
-            .uri(format!("/voice/upload/{tâche}/{}", i * morceau))
-            .header("authorization", format!("Bearer {clé}"))
-            .body(axum::body::Body::from(bout.to_vec()))
+            .uri(format!("/voice/upload/{task}/{}", i * chunk))
+            .header("authorization", format!("Bearer {key}"))
+            .body(axum::body::Body::from(part.to_vec()))
             .unwrap();
-        let réponse = router.clone().oneshot(requête).await.unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
         assert_eq!(
-            réponse.status(),
+            response.status(),
             axum::http::StatusCode::NO_CONTENT,
-            "morceau {i}"
+            "chunk {i}"
         );
     }
-    let (statut, fin) = appel(
+    let (status, finish) = call(
         &router,
-        &clé,
+        &key,
         "POST",
-        &format!("/voice/upload/{tâche}/finish"),
+        &format!("/voice/upload/{task}/finish"),
         Value::Null,
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::OK, "{fin}");
+    assert_eq!(status, axum::http::StatusCode::OK, "{finish}");
 
-    // Le travailleur prend la tâche et produit la note.
-    assert!(arcula_server::voice::worker_step(&app).unwrap(), "tâche traitée");
-    let (statut, résultat) = appel(&router, &clé, "GET", &format!("/voice/task/{tâche}"), Value::Null).await;
-    assert_eq!(statut, axum::http::StatusCode::OK);
-    assert_eq!(résultat["status"], "done", "statut final : {résultat}");
+    // The worker picks the task and produces the note.
+    assert!(arcula_server::voice::worker_step(&app).unwrap(), "task processed");
+    let (status, result) = call(&router, &key, "GET", &format!("/voice/task/{task}"), Value::Null).await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    assert_eq!(result["status"], "done", "final status: {result}");
 
-    // L'audio est supprimé par défaut.
-    let dossier = dir
+    // Audio is deleted by default.
+    let folder = dir
         .path()
         .join("accounts")
         .join("alice")
         .join("voice")
-        .join(&tâche);
+        .join(&task);
     assert!(
-        !dossier.join("part.bin").exists(),
-        "audio gardé alors que keep_audio est faux"
+        !folder.join("part.bin").exists(),
+        "audio kept while keep_audio is false"
     );
 
-    // La note est dans l'espace choisi, avec titre, horodatage et tags.
+    // The note is in the chosen space, with title, timestamp and tags.
     let note = app
         .store
         .read()
@@ -223,10 +223,10 @@ async fn depot_par_morceaux_jusqua_la_note() {
         .unwrap()
         .note(&"alice".to_string(), &"journal".to_string(), "")
         .is_none();
-    let _ = note; // la recherche ci-dessous est la preuve lisible
-    let (statut, trouvaille) = appel(
+    let _ = note; // the search below is the readable proof
+    let (status, found) = call(
         &router,
-        &clé,
+        &key,
         "POST",
         "/mcp",
         json!({
@@ -237,29 +237,29 @@ async fn depot_par_morceaux_jusqua_la_note() {
         }),
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::OK);
-    let texte = trouvaille.to_string();
-    assert!(texte.contains("Bonjour la réunion de test"), "note introuvable : {texte}");
-    assert!(texte.contains("transcription"), "tags absents : {texte}");
-    assert!(texte.contains("[00:00]"), "horodatage absent : {texte}");
+    assert_eq!(status, axum::http::StatusCode::OK);
+    let text = found.to_string();
+    assert!(text.contains("Bonjour la réunion de test"), "note not found: {text}");
+    assert!(text.contains("transcription"), "tags missing: {text}");
+    assert!(text.contains("[00:00]"), "timestamp missing: {text}");
 
-    // Le moteur distant a bien reçu l'amorce de vocabulaire du compte.
-    let capture = reçu.lock().unwrap().clone();
+    // The remote engine did receive the account's vocabulary prompt.
+    let capture = received.lock().unwrap().clone();
     assert_eq!(
-        capture["corps_contient_vocabulaire"], true,
-        "vocabulaire non transmis au moteur : {capture}"
+        capture["body_has_vocabulary"], true,
+        "vocabulary not sent to the engine: {capture}"
     );
 }
 
-/// Compatibilité OpenAI : /v1/models, et refus sans clé comme le relais.
+/// OpenAI compatibility: /v1/models, and refusal without a key like the relay.
 #[tokio::test]
-async fn compatibilite_openai() {
-    let (_dir, _app, router, clé) = instance();
-    let (statut, modèles) = appel(&router, &clé, "GET", "/v1/models", Value::Null).await;
-    assert_eq!(statut, axum::http::StatusCode::OK);
-    assert_eq!(modèles["data"][0]["id"], "whisper-large-v3-turbo");
+async fn openai_compatibility() {
+    let (_dir, _app, router, key) = instance();
+    let (status, models) = call(&router, &key, "GET", "/v1/models", Value::Null).await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    assert_eq!(models["data"][0]["id"], "whisper-large-v3-turbo");
 
-    let réponse = router
+    let response = router
         .clone()
         .oneshot(
             axum::http::Request::builder()
@@ -270,18 +270,18 @@ async fn compatibilite_openai() {
         )
         .await
         .unwrap();
-    assert_eq!(réponse.status(), axum::http::StatusCode::UNAUTHORIZED);
+    assert_eq!(response.status(), axum::http::StatusCode::UNAUTHORIZED);
 }
 
-/// La dictée `/v1` suit les réglages du compte (moteur, langue, vocabulaire),
-/// et la requête garde le dernier mot sur la langue.
+/// `/v1` dictation follows the account settings (engine, language, vocabulary),
+/// and the request has the final say on language.
 #[tokio::test]
-async fn la_dictee_suit_les_reglages_du_compte() {
-    let (port, reçu) = moteur_factice().await;
-    let (_dir, _app, router, clé) = instance();
-    let (statut, corps) = appel(
+async fn dictation_follows_the_account_settings() {
+    let (port, received) = fake_engine().await;
+    let (_dir, _app, router, key) = instance();
+    let (status, body) = call(
         &router,
-        &clé,
+        &key,
         "POST",
         "/voice/settings",
         json!({
@@ -292,156 +292,156 @@ async fn la_dictee_suit_les_reglages_du_compte() {
         }),
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::OK, "{corps}");
+    assert_eq!(status, axum::http::StatusCode::OK, "{body}");
 
-    for (demandée, attendue) in [(None, "en"), (Some("de"), "de")] {
+    for (requested, expected) in [(None, "en"), (Some("de"), "de")] {
         let mut multipart = Vec::new();
-        if let Some(langue) = demandée {
+        if let Some(language) = requested {
             multipart.extend_from_slice(
-                format!("--frontiere\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{langue}\r\n")
+                format!("--frontier\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{language}\r\n")
                     .as_bytes(),
             );
         }
         multipart.extend_from_slice(
-            b"--frontiere\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n",
+            b"--frontier\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n",
         );
-        multipart.extend_from_slice(&wav_fictif(3200));
-        multipart.extend_from_slice(b"\r\n--frontiere--\r\n");
-        *reçu.lock().unwrap() = Value::Null;
-        let requête = axum::http::Request::builder()
+        multipart.extend_from_slice(&fake_wav(3200));
+        multipart.extend_from_slice(b"\r\n--frontier--\r\n");
+        *received.lock().unwrap() = Value::Null;
+        let request = axum::http::Request::builder()
             .method("POST")
             .uri("/v1/audio/transcriptions")
-            .header("authorization", format!("Bearer {clé}"))
-            .header("content-type", "multipart/form-data; boundary=frontiere")
+            .header("authorization", format!("Bearer {key}"))
+            .header("content-type", "multipart/form-data; boundary=frontier")
             .body(axum::body::Body::from(multipart))
             .unwrap();
-        let réponse = router.clone().oneshot(requête).await.unwrap();
-        assert_eq!(réponse.status(), axum::http::StatusCode::OK);
-        let vu = reçu.lock().unwrap().clone();
-        let envoyé = vu["corps"].as_str().expect("le moteur du compte est appelé");
-        assert!(envoyé.contains(&format!("name=\"language\"\r\n\r\n{attendue}\r\n")), "langue {attendue}");
-        assert!(envoyé.contains("mots techniques"), "vocabulaire du compte");
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let seen = received.lock().unwrap().clone();
+        let sent = seen["body"].as_str().expect("the account engine is called");
+        assert!(sent.contains(&format!("name=\"language\"\r\n\r\n{expected}\r\n")), "language {expected}");
+        assert!(sent.contains("mots techniques"), "account vocabulary");
     }
 }
 
-/// Le dépôt refuse un fichier de plus de 2 Go et une tâche d'un autre compte.
+/// Deposit refuses a file over 2 GB and a task of another account.
 #[tokio::test]
-async fn depot_refuse_les_abus() {
-    let (_dir, _app, router, clé) = instance();
-    let (statut, _) = appel(
+async fn deposit_refuses_abuse() {
+    let (_dir, _app, router, key) = instance();
+    let (status, _) = call(
         &router,
-        &clé,
+        &key,
         "POST",
         "/voice/upload/start",
         json!({ "size_bytes": 3_000_000_000i64 }),
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(status, axum::http::StatusCode::PAYLOAD_TOO_LARGE);
 
-    let (_statut, début) = appel(
+    let (_status, start) = call(
         &router,
-        &clé,
+        &key,
         "POST",
         "/voice/upload/start",
         json!({ "size_bytes": 100, "title": "x" }),
     )
     .await;
-    let tâche = début["task_id"].as_str().unwrap().to_string();
+    let task = start["task_id"].as_str().unwrap().to_string();
 
-    // Un compte différent ne voit pas la tâche.
-    let autre = {
+    // A different account does not see the task.
+    let other = {
         let store = _app.store.lock().unwrap_or_else(|e| e.into_inner());
         store.create_account("bob", None).unwrap();
         store.create_key("bob", None).unwrap()
     };
-    let (statut, _) = appel(
+    let (status, _) = call(
         &router,
-        &autre,
+        &other,
         "GET",
-        &format!("/voice/task/{tâche}"),
+        &format!("/voice/task/{task}"),
         Value::Null,
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::FORBIDDEN);
+    assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
 }
 
-/// Dépose un audio, le fait transcrire, et rend l'état final de la tâche.
-async fn deposer(router: &axum::Router, clé: &str, titre: &str) -> String {
-    let audio = wav_fictif(64 * 1024);
-    let (statut, début) = appel(
+/// Deposits audio, has it transcribed, and returns the task's final state.
+async fn deposit_audio(router: &axum::Router, key: &str, title: &str) -> String {
+    let audio = fake_wav(64 * 1024);
+    let (status, start) = call(
         router,
-        clé,
+        key,
         "POST",
         "/voice/upload/start",
-        json!({ "title": titre, "space": "journal", "size_bytes": audio.len() as i64, "source_name": "reunion.wav", "mime": "audio/wav" }),
+        json!({ "title": title, "space": "journal", "size_bytes": audio.len() as i64, "source_name": "reunion.wav", "mime": "audio/wav" }),
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::CREATED, "{début}");
-    let tâche = début["task_id"].as_str().unwrap().to_string();
-    let requête = axum::http::Request::builder()
+    assert_eq!(status, axum::http::StatusCode::CREATED, "{start}");
+    let task = start["task_id"].as_str().unwrap().to_string();
+    let request = axum::http::Request::builder()
         .method("PUT")
-        .uri(format!("/voice/upload/{tâche}/0"))
-        .header("authorization", format!("Bearer {clé}"))
+        .uri(format!("/voice/upload/{task}/0"))
+        .header("authorization", format!("Bearer {key}"))
         .body(axum::body::Body::from(audio))
         .unwrap();
-    let réponse = router.clone().oneshot(requête).await.unwrap();
-    assert_eq!(réponse.status(), axum::http::StatusCode::NO_CONTENT);
-    let (statut, fin) = appel(router, clé, "POST", &format!("/voice/upload/{tâche}/finish"), Value::Null).await;
-    assert_eq!(statut, axum::http::StatusCode::OK, "{fin}");
-    tâche
+    let response = router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::NO_CONTENT);
+    let (status, finish) = call(router, key, "POST", &format!("/voice/upload/{task}/finish"), Value::Null).await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{finish}");
+    task
 }
 
-async fn moteur_du_compte(router: &axum::Router, clé: &str, port: u16) {
-    let (statut, réglages) = appel(
+async fn account_engine(router: &axum::Router, key: &str, port: u16) {
+    let (status, settings) = call(
         router,
-        clé,
+        key,
         "POST",
         "/voice/settings",
         json!({ "engine": "remote", "remote_base": format!("http://127.0.0.1:{port}"), "remote_key": "secret-moteur" }),
     )
     .await;
-    assert_eq!(statut, axum::http::StatusCode::OK, "{réglages}");
+    assert_eq!(status, axum::http::StatusCode::OK, "{settings}");
 }
 
-/// L'adresse que l'app ouvre : l'espace et la note que la tâche annonce.
-async fn adresse_de_la_note(router: &axum::Router, clé: &str, tâche: &str) -> String {
-    let (statut, résultat) = appel(router, clé, "GET", &format!("/voice/task/{tâche}"), Value::Null).await;
-    assert_eq!(statut, axum::http::StatusCode::OK);
-    assert_eq!(résultat["status"], "done", "{résultat}");
-    format!("/app/note/{}/{}", résultat["space"].as_str().unwrap(), résultat["note_id"].as_str().unwrap())
+/// The address the app opens: the space and note the task announces.
+async fn note_address(router: &axum::Router, key: &str, task: &str) -> String {
+    let (status, result) = call(router, key, "GET", &format!("/voice/task/{task}"), Value::Null).await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    assert_eq!(result["status"], "done", "{result}");
+    format!("/app/note/{}/{}", result["space"].as_str().unwrap(), result["note_id"].as_str().unwrap())
 }
 
-fn session(app: &arcula_server::App, compte: &str) -> String {
+fn session(app: &arcula_server::App, account: &str) -> String {
     let store = app.store.lock().unwrap_or_else(|e| e.into_inner());
-    format!("arcula_session={}; arcula_csrf=c", store.create_session(compte, 3600).unwrap())
+    format!("arcula_session={}; arcula_csrf=c", store.create_session(account, 3600).unwrap())
 }
 
-async fn page(router: &axum::Router, cookie: Option<&str>, adresse: &str) -> (axum::http::StatusCode, String) {
-    let mut requête = axum::http::Request::get(adresse);
+async fn page(router: &axum::Router, cookie: Option<&str>, address: &str) -> (axum::http::StatusCode, String) {
+    let mut request = axum::http::Request::get(address);
     if let Some(cookie) = cookie {
-        requête = requête.header("cookie", cookie);
+        request = request.header("cookie", cookie);
     }
-    let réponse = router.clone().oneshot(requête.body(axum::body::Body::empty()).unwrap()).await.unwrap();
-    let statut = réponse.status();
-    let corps = réponse.into_body().collect().await.unwrap().to_bytes();
-    (statut, String::from_utf8_lossy(&corps).into_owned())
+    let response = router.clone().oneshot(request.body(axum::body::Body::empty()).unwrap()).await.unwrap();
+    let status = response.status();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&body).into_owned())
 }
 
-const PAROLE: &str = "Bonjour la réunion de test";
+const SPEECH: &str = "Bonjour la réunion de test";
 
-/// La note annoncée s'ouvre dans le navigateur de son propriétaire, que sa
-/// mémoire soit neuve ou déjà utilisée ; personne d'autre ne la lit.
+/// The announced note opens in its owner's browser, whether their
+/// memory is new or already used; nobody else reads it.
 #[tokio::test]
-async fn la_note_annoncee_souvre_pour_son_seul_proprietaire() {
-    for déjà_utilisée in [false, true] {
-        let (_dir, app, router, clé) = instance();
-        let (port, _) = moteur_factice().await;
-        moteur_du_compte(&router, &clé, port).await;
+async fn the_announced_note_opens_only_for_its_owner() {
+    for already_used in [false, true] {
+        let (_dir, app, router, key) = instance();
+        let (port, _) = fake_engine().await;
+        account_engine(&router, &key, port).await;
         let alice = session(&app, "alice");
-        if déjà_utilisée {
-            let (statut, réponse) = appel(
+        if already_used {
+            let (status, response) = call(
                 &router,
-                &clé,
+                &key,
                 "POST",
                 "/mcp",
                 json!({
@@ -452,149 +452,149 @@ async fn la_note_annoncee_souvre_pour_son_seul_proprietaire() {
                 }),
             )
             .await;
-            assert_eq!(statut, axum::http::StatusCode::OK);
-            assert_ne!(réponse["result"]["isError"], true, "{réponse}");
+            assert_eq!(status, axum::http::StatusCode::OK);
+            assert_ne!(response["result"]["isError"], true, "{response}");
         }
-        let tâche = deposer(&router, &clé, "Réunion").await;
+        let task = deposit_audio(&router, &key, "Réunion").await;
         assert!(arcula_server::voice::worker_step(&app).unwrap());
-        let adresse = adresse_de_la_note(&router, &clé, &tâche).await;
+        let address = note_address(&router, &key, &task).await;
 
-        let (statut, html) = page(&router, Some(&alice), &adresse).await;
-        assert_eq!(statut, axum::http::StatusCode::OK, "mémoire déjà utilisée : {déjà_utilisée}, {adresse}");
-        assert!(html.contains(PAROLE), "{html}");
+        let (status, html) = page(&router, Some(&alice), &address).await;
+        assert_eq!(status, axum::http::StatusCode::OK, "memory already used: {already_used}, {address}");
+        assert!(html.contains(SPEECH), "{html}");
 
-        // Un autre compte du même serveur ne trouve rien à cette adresse.
+        // Another account on the same server finds nothing at this address.
         app.store.lock().unwrap_or_else(|e| e.into_inner()).create_account("bob", None).unwrap();
         let bob = session(&app, "bob");
-        let (statut, html) = page(&router, Some(&bob), &adresse).await;
-        assert_eq!(statut, axum::http::StatusCode::NOT_FOUND);
-        assert!(!html.contains(PAROLE));
+        let (status, html) = page(&router, Some(&bob), &address).await;
+        assert_eq!(status, axum::http::StatusCode::NOT_FOUND);
+        assert!(!html.contains(SPEECH));
 
-        // Sans session, retour à la connexion.
-        let (statut, html) = page(&router, None, &adresse).await;
-        assert!(statut.is_redirection(), "{statut}");
-        assert!(!html.contains(PAROLE));
+        // Without a session, back to sign-in.
+        let (status, html) = page(&router, None, &address).await;
+        assert!(status.is_redirection(), "{status}");
+        assert!(!html.contains(SPEECH));
 
-        // La note vit dans la mémoire du compte, jamais dans la base commune.
-        let commune = app.store.read().events().unwrap();
-        assert!(!commune.iter().any(|e| e.payload.to_string().contains(PAROLE)));
+        // The note lives in the account memory, never in the shared base.
+        let shared = app.store.read().events().unwrap();
+        assert!(!shared.iter().any(|e| e.payload.to_string().contains(SPEECH)));
     }
 }
 
-/// La note annoncée garde son adresse quand la base est rouverte : l'id sans
-/// note_id propre est celui de l'événement de création (pas un tirage au
-/// hasard à chaque relecture), donc la tâche vocale et la note restent
-/// d'accord après un redémarrage du serveur.
+/// The announced note keeps its address when the base is reopened: the id without
+/// its own note_id is that of the creation event (not a random
+/// draw on each reread), so the voice task and the note stay
+/// consistent after a server restart.
 #[tokio::test]
-async fn la_note_annoncee_survit_a_la_reouverture_de_la_base() {
-    let (dir, app, router, clé) = instance();
-    let (port, _) = moteur_factice().await;
-    moteur_du_compte(&router, &clé, port).await;
+async fn the_announced_note_survives_database_reopening() {
+    let (dir, app, router, key) = instance();
+    let (port, _) = fake_engine().await;
+    account_engine(&router, &key, port).await;
     let alice = session(&app, "alice");
 
-    let tâche = deposer(&router, &clé, "Réunion").await;
-    assert!(arcula_server::voice::worker_step(&app).unwrap(), "tâche traitée");
-    let adresse = adresse_de_la_note(&router, &clé, &tâche).await;
+    let task = deposit_audio(&router, &key, "Réunion").await;
+    assert!(arcula_server::voice::worker_step(&app).unwrap(), "task processed");
+    let address = note_address(&router, &key, &task).await;
 
-    // Avant réouverture : l'adresse annoncée ouvre la note.
-    let (statut, html) = page(&router, Some(&alice), &adresse).await;
-    assert_eq!(statut, axum::http::StatusCode::OK, "{adresse}");
-    assert!(html.contains(PAROLE), "{html}");
+    // Before reopening: the announced address opens the note.
+    let (status, html) = page(&router, Some(&alice), &address).await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{address}");
+    assert!(html.contains(SPEECH), "{html}");
 
-    // Réouverture : le serveur relit toute la base, l'état se reconstruit
-    // événement par événement, et l'adresse annoncée doit rester la bonne.
+    // Reopening: the server rereads the whole base, the state is rebuilt
+    // event by event, and the announced address must stay right.
     let path = dir.path().join("arcula.db");
     let store = Store::open(&path).unwrap();
-    let app_reouverte = arcula_server::app_at(store, false, path);
-    let router_reouvert = arcula_server::router_with_app(app_reouverte.clone())
+    let reopened_app = arcula_server::app_at(store, false, path);
+    let reopened_router = arcula_server::router_with_app(reopened_app.clone())
         .layer(axum::Extension(axum::extract::connect_info::ConnectInfo(
             std::net::SocketAddr::from(([127, 0, 0, 1], 4242)),
         )));
-    let alice_reouverte = session(&app_reouverte, "alice");
-    let (statut, html) = page(&router_reouvert, Some(&alice_reouverte), &adresse).await;
-    assert_eq!(statut, axum::http::StatusCode::OK, "après réouverture : {adresse}");
-    assert!(html.contains(PAROLE), "{html}");
+    let reopened_alice = session(&reopened_app, "alice");
+    let (status, html) = page(&reopened_router, Some(&reopened_alice), &address).await;
+    assert_eq!(status, axum::http::StatusCode::OK, "after reopening: {address}");
+    assert!(html.contains(SPEECH), "{html}");
 }
 
-/// Une mémoire chiffrée encore verrouillée garde son dépôt en file, sans
-/// retarder les autres comptes ni rien écrire en clair ; il part une fois
-/// la mémoire déverrouillée.
+/// An encrypted memory still locked keeps its deposit queued, without
+/// delaying other accounts or writing anything in clear; it starts once
+/// the memory is unlocked.
 #[tokio::test]
-async fn une_memoire_verrouillee_attend_sans_bloquer_la_file() {
+async fn a_locked_memory_waits_without_blocking_the_queue() {
     let (dir, app, router, alice) = instance();
-    let (port, _) = moteur_factice().await;
-    moteur_du_compte(&router, &alice, port).await;
+    let (port, _) = fake_engine().await;
+    account_engine(&router, &alice, port).await;
     let bob = {
         let store = app.store.lock().unwrap_or_else(|e| e.into_inner());
         store.create_account("bob", None).unwrap();
         store.create_key("bob", None).unwrap()
     };
-    moteur_du_compte(&router, &bob, port).await;
+    account_engine(&router, &bob, port).await;
 
-    // La mémoire d'alice est chiffrée, sa clé n'est pas chargée.
-    let compte = dir.path().join("accounts").join("alice");
-    let (trousseau, clé_base) =
+    // Alice's memory is encrypted, her key is not loaded.
+    let account = dir.path().join("accounts").join("alice");
+    let (keyring, base_key) =
         arcula_server::keyring::Keyring::create("phrase de passe fictive", "recuperation-fictive").unwrap();
-    app.memory("alice").unwrap().export_encrypted(compte.join("chiffree.db"), &clé_base).unwrap();
-    std::fs::rename(compte.join("chiffree.db"), compte.join("arcula.db")).unwrap();
-    for reste in ["arcula.db-wal", "arcula.db-shm"] {
-        let _ = std::fs::remove_file(compte.join(reste));
+    app.memory("alice").unwrap().export_encrypted(account.join("chiffree.db"), &base_key).unwrap();
+    std::fs::rename(account.join("chiffree.db"), account.join("arcula.db")).unwrap();
+    for leftover in ["arcula.db-wal", "arcula.db-shm"] {
+        let _ = std::fs::remove_file(account.join(leftover));
     }
-    trousseau.save(&compte).unwrap();
+    keyring.save(&account).unwrap();
     assert!(app.memory("alice").is_none());
 
-    let verrouillée = deposer(&router, &alice, "Réunion").await;
-    let suivante = deposer(&router, &bob, "Réunion").await;
-    assert!(arcula_server::voice::worker_step(&app).unwrap(), "le dépôt de bob passe");
-    adresse_de_la_note(&router, &bob, &suivante).await;
-    assert!(!arcula_server::voice::worker_step(&app).unwrap(), "rien d'autre à faire");
-    let (_, attente) = appel(&router, &alice, "GET", &format!("/voice/task/{verrouillée}"), Value::Null).await;
-    assert_eq!(attente["status"], "queued", "{attente}");
+    let locked_task = deposit_audio(&router, &alice, "Réunion").await;
+    let next_task = deposit_audio(&router, &bob, "Réunion").await;
+    assert!(arcula_server::voice::worker_step(&app).unwrap(), "bob's deposit goes through");
+    note_address(&router, &bob, &next_task).await;
+    assert!(!arcula_server::voice::worker_step(&app).unwrap(), "nothing else to do");
+    let (_, queued) = call(&router, &alice, "GET", &format!("/voice/task/{locked_task}"), Value::Null).await;
+    assert_eq!(queued["status"], "queued", "{queued}");
 
-    app.unlock_keys.lock().unwrap().insert("alice".into(), clé_base);
+    app.unlock_keys.lock().unwrap().insert("alice".into(), base_key);
     assert!(arcula_server::voice::worker_step(&app).unwrap());
-    let adresse = adresse_de_la_note(&router, &alice, &verrouillée).await;
-    let (statut, html) = page(&router, Some(&session(&app, "alice")), &adresse).await;
-    assert_eq!(statut, axum::http::StatusCode::OK);
-    assert!(html.contains(PAROLE));
+    let address = note_address(&router, &alice, &locked_task).await;
+    let (status, html) = page(&router, Some(&session(&app, "alice")), &address).await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    assert!(html.contains(SPEECH));
 }
 
-/// Une tâche restée « en cours » à l'arrêt du serveur repart au démarrage.
+/// A task left "running" when the server stops restarts on startup.
 #[tokio::test]
-async fn une_tache_interrompue_repart_au_demarrage() {
-    let (_dir, app, router, clé) = instance();
-    let (port, _) = moteur_factice().await;
-    moteur_du_compte(&router, &clé, port).await;
-    let tâche = deposer(&router, &clé, "Réunion").await;
-    app.store.lock().unwrap().voice_task_set_status(&tâche, "running", None, None).unwrap();
+async fn an_interrupted_task_restarts_on_startup() {
+    let (_dir, app, router, key) = instance();
+    let (port, _) = fake_engine().await;
+    account_engine(&router, &key, port).await;
+    let task = deposit_audio(&router, &key, "Réunion").await;
+    app.store.lock().unwrap().voice_task_set_status(&task, "running", None, None).unwrap();
 
     arcula_server::voice::spawn_worker(app.clone());
 
-    let mut statut = Value::Null;
+    let mut status = Value::Null;
     for _ in 0..100 {
-        let (_, résultat) = appel(&router, &clé, "GET", &format!("/voice/task/{tâche}"), Value::Null).await;
-        statut = résultat["status"].clone();
-        if statut == "done" {
+        let (_, result) = call(&router, &key, "GET", &format!("/voice/task/{task}"), Value::Null).await;
+        status = result["status"].clone();
+        if status == "done" {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert_eq!(statut, "done");
+    assert_eq!(status, "done");
 }
 
-/// Annuler pendant que le moteur transcrit : la tâche reste annulée, sans note.
+/// Cancel while the engine transcribes: the task stays cancelled, without a note.
 #[tokio::test]
-async fn une_annulation_pendant_la_transcription_tient() {
-    let (_dir, app, router, clé) = instance();
-    let cible: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-    let (cible_moteur, app_moteur) = (cible.clone(), app.clone());
-    let moteur = axum::Router::new()
+async fn a_cancellation_during_transcription_holds() {
+    let (_dir, app, router, key) = instance();
+    let target: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let (engine_target, engine_app) = (target.clone(), app.clone());
+    let engine = axum::Router::new()
         .route(
             "/v1/audio/transcriptions",
             axum::routing::post(move || {
-                let (cible, app) = (cible_moteur.clone(), app_moteur.clone());
+                let (target, app) = (engine_target.clone(), engine_app.clone());
                 async move {
-                    let id = cible.lock().unwrap().clone().unwrap();
+                    let id = target.lock().unwrap().clone().unwrap();
                     app.store.lock().unwrap().voice_task_set_status(&id, "cancelled", None, None).unwrap();
                     Json(json!({ "text": "Bonjour", "segments": [{ "start": 0.0, "end": 1.0, "text": "Bonjour" }] }))
                 }
@@ -608,31 +608,31 @@ async fn une_annulation_pendant_la_transcription_tient() {
         runtime.block_on(async move {
             listener.set_nonblocking(true).unwrap();
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-            axum::serve(listener, moteur).await.unwrap();
+            axum::serve(listener, engine).await.unwrap();
         });
     });
-    moteur_du_compte(&router, &clé, port).await;
-    let tâche = deposer(&router, &clé, "Réunion").await;
-    *cible.lock().unwrap() = Some(tâche.clone());
+    account_engine(&router, &key, port).await;
+    let task = deposit_audio(&router, &key, "Réunion").await;
+    *target.lock().unwrap() = Some(task.clone());
 
     assert!(arcula_server::voice::worker_step(&app).unwrap());
-    let (_, résultat) = appel(&router, &clé, "GET", &format!("/voice/task/{tâche}"), Value::Null).await;
-    assert_eq!(résultat["status"], "cancelled", "{résultat}");
-    assert!(résultat["note_id"].is_null(), "{résultat}");
+    let (_, result) = call(&router, &key, "GET", &format!("/voice/task/{task}"), Value::Null).await;
+    assert_eq!(result["status"], "cancelled", "{result}");
+    assert!(result["note_id"].is_null(), "{result}");
 }
 
-/// Annuler efface l'audio reçu, sauf si le compte a choisi de le garder.
+/// Cancel erases the received audio, unless the account chose to keep it.
 #[tokio::test]
-async fn annuler_efface_l_audio_sauf_choix_du_compte() {
-    for garder in [false, true] {
-        let (_dir, app, router, clé) = instance();
-        let (statut, réglages) = appel(&router, &clé, "POST", "/voice/settings", json!({ "keep_audio": garder })).await;
-        assert_eq!(statut, axum::http::StatusCode::OK, "{réglages}");
-        let tâche = deposer(&router, &clé, "Réunion").await;
-        let audio = app.accounts_dir.join("alice").join("voice").join(&tâche).join("part.bin");
+async fn cancel_erases_audio_unless_the_account_chose_to_keep_it() {
+    for keep in [false, true] {
+        let (_dir, app, router, key) = instance();
+        let (status, settings) = call(&router, &key, "POST", "/voice/settings", json!({ "keep_audio": keep })).await;
+        assert_eq!(status, axum::http::StatusCode::OK, "{settings}");
+        let task = deposit_audio(&router, &key, "Réunion").await;
+        let audio = app.accounts_dir.join("alice").join("voice").join(&task).join("part.bin");
         assert!(audio.exists());
-        let (statut, résultat) = appel(&router, &clé, "POST", &format!("/voice/task/{tâche}/cancel"), Value::Null).await;
-        assert_eq!(statut, axum::http::StatusCode::OK, "{résultat}");
-        assert_eq!(audio.exists(), garder, "keep_audio = {garder}");
+        let (status, result) = call(&router, &key, "POST", &format!("/voice/task/{task}/cancel"), Value::Null).await;
+        assert_eq!(status, axum::http::StatusCode::OK, "{result}");
+        assert_eq!(audio.exists(), keep, "keep_audio = {keep}");
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! `/mcp` vérifie l'identité avant de lire le corps.
+//! `/mcp` checks identity before reading the body.
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -21,7 +21,7 @@ async fn an_unknown_caller_is_refused_without_waiting_for_its_body() {
     });
     for authorization in ["", "Authorization: Bearer inconnu\r\n"] {
         let mut stream = TcpStream::connect(address).await.unwrap();
-        // Un corps annoncé mais jamais envoyé : seule une réponse sans lecture peut sortir.
+        // A body announced but never sent: only a response without reading can come out.
         let head = format!(
             "POST /mcp HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\n\
              {authorization}Content-Length: 1000000\r\n\r\n"
@@ -30,7 +30,7 @@ async fn an_unknown_caller_is_refused_without_waiting_for_its_body() {
         let mut status = [0_u8; 12];
         tokio::time::timeout(Duration::from_secs(5), stream.read_exact(&mut status))
             .await
-            .expect("le serveur attend le corps avant de vérifier l'identité")
+            .expect("the server waits for the body before checking identity")
             .unwrap();
         assert_eq!(&status, b"HTTP/1.1 401");
     }
