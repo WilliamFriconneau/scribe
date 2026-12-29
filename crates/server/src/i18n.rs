@@ -105,6 +105,11 @@ impl Language {
 pub(crate) struct Label(&'static str, &'static str);
 
 pub(crate) const MEMORY: Label = Label("Mémoire", "Memory");
+pub(crate) const SHELL_SECTIONS: Label = Label("Sections de Scribe", "Scribe sections");
+pub(crate) const THEME_AUTO: Label = Label("Auto", "Auto");
+pub(crate) const THEME_LIGHT: Label = Label("Clair", "Light");
+pub(crate) const THEME_DARK: Label = Label("Sombre", "Dark");
+pub(crate) const THEME_ARIA: Label = Label("Thème : {theme}. Activer pour changer.", "Theme: {theme}. Activate to change.");
 pub(crate) const HOME_WORKSPACE: Label = Label("Accueil", "Home");
 pub(crate) const JOURNAL: Label = Label("Journal", "Journal");
 pub(crate) const DAILY_NOTE: Label = Label("Note du jour", "Daily note");
@@ -1188,6 +1193,10 @@ pub(crate) const TASKS_COL_PRIORITY: Label = Label("Priorité", "Priority");
 pub(crate) const TASKS_COL_UPDATED: Label = Label("Mise à jour", "Updated");
 pub(crate) const TASKS_ONE: Label = Label("Tâche", "Task");
 pub(crate) const TASKS_ADD: Label = Label("Ajouter", "Add");
+pub(crate) const TASKS_VIEW: Label = Label("Affichage", "View");
+pub(crate) const TASKS_KANBAN: Label = Label("Kanban", "Kanban");
+pub(crate) const TASKS_LIST: Label = Label("Liste", "List");
+pub(crate) const TASKS_STATE_FILTER: Label = Label("État", "State");
 pub(crate) const TASKS_ALL: Label = Label("Tout", "All");
 pub(crate) const TASKS_NO_FOLDER: Label = Label("Sans dossier", "No folder");
 pub(crate) const TASKS_ADDED: Label = Label("Tâche ajoutée", "Task added");

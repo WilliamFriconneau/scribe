@@ -26,6 +26,10 @@ use axum::Router;
 
 use crate::App;
 
+/// Colour tokens and navigation pieces shared by the memory pages and the bots
+/// workspace (served to the latter as `/shell.css`).
+pub const SHELL_TOKENS: &str = include_str!("../assets/shell/shell.css");
+
 /// Where the memory interface is served.
 pub const PREFIX: &str = "/mem";
 
@@ -113,6 +117,14 @@ pub async fn redirect_old_pages(request: Request, next: Next) -> Response {
 #[derive(Clone, Copy)]
 pub struct HomeLink;
 
+/// True when the page is shown inside the workspace (an iframe of the same
+/// site, or `?embed=1`): it then leaves out its own top bar and navigation.
+/// Browsers keep `Sec-Fetch-Dest: iframe` through links, forms and redirects.
+pub fn is_embedded(request: &Request) -> bool {
+    request.headers().get("sec-fetch-dest").and_then(|value| value.to_str().ok()) == Some("iframe")
+        || request.uri().query().is_some_and(|query| query.split('&').any(|pair| pair == "embed=1"))
+}
+
 /// Point the links of generated navigation at [`PREFIX`], and add the link to
 /// the workspace when it is on. Only page links are touched.
 pub fn decorate_nav(html: &str, home: Option<&str>) -> String {
@@ -138,7 +150,7 @@ pub fn decorate_nav(html: &str, home: Option<&str>) -> String {
     }
     out.push_str(rest);
     match home {
-        Some(link) => match out.find("class=\"tabs\"").and_then(|at| out[at..].find('>').map(|end| at + end + 1)) {
+        Some(link) => match out.find("<nav class=\"tabs\"") {
             Some(at) => {
                 out.insert_str(at, link);
                 out
@@ -190,8 +202,8 @@ mod tests {
         assert!(out.contains(r#"action="/logout""#));
         assert!(out.contains(r#"href="/">E"#));
         let nav = r#"<nav class="tabs" aria-label="m"><a href="/app">M</a></nav>"#;
-        let with_home = decorate_nav(nav, Some(r#"<a href="/">Home</a>"#));
-        assert!(with_home.starts_with(r#"<nav class="tabs" aria-label="m"><a href="/">Home</a><a href="/mem/app">"#), "{with_home}");
+        let with_home = decorate_nav(nav, Some(r#"<nav class="switch"></nav>"#));
+        assert!(with_home.starts_with(r#"<nav class="switch"></nav><nav class="tabs" aria-label="m"><a href="/mem/app">"#), "{with_home}");
     }
 
     #[test]

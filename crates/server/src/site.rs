@@ -60,6 +60,8 @@ pub struct OnboardingForm {
 #[derive(Deserialize)]
 pub struct LoginForm {
     pub key: String,
+    #[serde(default)]
+    pub next: String,
 }
 
 pub(crate) fn escape(value: &str) -> String {
@@ -444,9 +446,7 @@ pub(crate) fn localized_page(language: Language, title: &str, body: &str, nav: b
 
 const SHELL_CSS: &str = r#"
   /* Geist (SIL OFL 1.1, license in crates/server/assets/geist-OFL.txt), hosted locally. */
-  @font-face { font-family: "Geist"; src: url("/font/geist.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
-  :root { color-scheme: light dark; --md-primary:#50418a; --md-on-primary:#ffffff; --md-primary-container:#e8ddff; --md-on-primary-container:#22144b; --md-secondary-container:#ebe4f4; --md-surface:#fdf8ff; --md-surface-low:#f7f3fa; --md-surface-container:#efebf4; --md-on-surface:#211e28; --md-on-variant:#504b5a; --md-outline:#7a7383; --md-outline-variant:#cdc3d5; --bg:var(--md-surface); --surface:var(--md-surface-low); --ink:var(--md-on-surface); --muted:var(--md-on-variant); --line:var(--md-outline-variant); --line-strong:var(--md-outline); --soft:var(--md-surface-container); --accent:var(--md-primary); --hl:rgba(80,65,138,.08); --hl-ink:var(--md-primary); --btn-ink:var(--md-on-primary); --ok:#1a7f37; --ok-soft:rgba(26,127,55,.12); --bad:#ba1a1a; --bad-soft:rgba(186,26,26,.10); --warn:#b54708; --coral:#7d5260; --coral-soft:#ffd8e4; --blue:#3e6a9f; --blue-soft:rgba(62,106,159,.12); --green:#2e7d4f; --green-soft:rgba(46,125,79,.12); --purple:#50418a; --purple-soft:#e8ddff; --grad-a:#50418a; --grad-b:#7d5260; --halo-1:transparent; --halo-2:transparent; --radius:16px; --shadow:0 1px 2px rgba(33,30,40,.10), 0 1px 3px 1px rgba(33,30,40,.06); --glass:rgba(253,248,255,.9); }
-  @media (prefers-color-scheme: dark) { :root { --md-primary:#d3bfff; --md-on-primary:#38265f; --md-primary-container:#44346f; --md-on-primary-container:#eee3ff; --md-secondary-container:#383042; --md-surface:#15121b; --md-surface-low:#211e28; --md-surface-container:#2b2634; --md-on-surface:#eee8f5; --md-on-variant:#cdc3d5; --md-outline:#968ea0; --md-outline-variant:#4a4452; --ok:#7fd99a; --ok-soft:rgba(127,217,154,.14); --bad:#ffb4ab; --bad-soft:rgba(255,180,171,.12); --warn:#f1cd7c; --coral:#efb8c8; --coral-soft:rgba(239,184,200,.16); --blue:#a4c8f5; --blue-soft:rgba(164,200,245,.14); --green:#7fd99a; --green-soft:rgba(127,217,154,.14); --purple:#d3bfff; --purple-soft:rgba(211,191,255,.16); --grad-a:#d3bfff; --grad-b:#efb8c8; --hl:rgba(211,191,255,.14); --shadow:none; --glass:rgba(21,18,27,.9); } }
+  /*@@TOKENS@@*/
   * { box-sizing: border-box; }
   body:has(.page-app) header { display: none; }
   main:has(.page-app) { max-width: 76rem; padding: .4rem .5rem .5rem; }
@@ -488,7 +488,8 @@ const SHELL_CSS: &str = r#"
   button.secondary, .btn.quiet, .who .quiet { background: transparent; color: var(--md-primary); border: 1px solid var(--md-outline); font-weight: 500; box-shadow: none; }
   button.secondary:hover, .btn.quiet:hover { background: var(--soft); filter: none; }
   button.danger, .btn.danger { background: var(--bad); color: #fff; box-shadow: none; }
-  @media (prefers-color-scheme: dark) { button.danger, .btn.danger { color: #2b0f0c; } }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.danger, :root:not([data-theme="light"]) .btn.danger { color: #2b0f0c; } }
+  :root[data-theme="dark"] button.danger, :root[data-theme="dark"] .btn.danger { color: #2b0f0c; }
   td button, td .btn, .btn.small, button.small { margin-top: 0; min-height: 36px; padding: .3rem .9rem; font-size: .9em; }
   code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
   code { background: var(--soft); border-radius: 6px; padding: .1em .35em; overflow-wrap: anywhere; }
@@ -757,11 +758,16 @@ const SHELL_CSS: &str = r#"
     --journal-on-variant: #504b5a; --journal-chip: #ebe4f4;
   }
   @media (prefers-color-scheme: dark) {
-    .note-fab, .note-feed {
+    :root:not([data-theme="light"]) .note-fab, :root:not([data-theme="light"]) .note-feed {
       --journal-primary: #d3bfff; --journal-primary-container: #44346f; --journal-on-primary-container: #eee3ff;
       --journal-container-low: #211e28; --journal-container: #2b2634; --journal-on-surface: #eee8f5;
       --journal-on-variant: #cdc3d5; --journal-chip: #383042;
     }
+  }
+  :root[data-theme="dark"] .note-fab, :root[data-theme="dark"] .note-feed {
+    --journal-primary: #d3bfff; --journal-primary-container: #44346f; --journal-on-primary-container: #eee3ff;
+    --journal-container-low: #211e28; --journal-container: #2b2634; --journal-on-surface: #eee8f5;
+    --journal-on-variant: #cdc3d5; --journal-chip: #383042;
   }
   .top .note-fab {
     margin: 0; padding: 0 .7rem; min-width: 44px; min-height: 44px; flex: none; border: 0; border-radius: 14px;
@@ -1001,7 +1007,10 @@ const SHELL_CSS: &str = r#"
   .khead { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
   .khead h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .kadd { margin-left: auto; }
-  .kfolders .chip { min-height: 44px; }
+  .kfolders .chip, .kstates .chip { min-height: 44px; }
+  .kstates a.chip[aria-current=true] { background: var(--hl); color: var(--hl-ink); }
+  .kview { margin: 0 0 .75rem; }
+  ul.klist { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
   .kfolders a.chip[aria-current=true] { background: var(--hl); color: var(--hl-ink); }
   .kadd > summary { display: flex; align-items: center; justify-content: center; list-style: none; width: max-content; min-height: 44px; margin: 0; }
   .kadd > summary::-webkit-details-marker { display: none; }
@@ -1178,6 +1187,7 @@ fn shell(title: &str, body: &str, nav: bool, language: Language) -> Html<String>
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <style>@@CSS@@</style>
+<script>try{var t=localStorage.getItem("scribe.theme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}</script>
 </head>
 <body>@@TABS@@<main id="contenu" tabindex="-1"><!--arcula-side-open-->@@BODY@@<!--arcula-side-close--></main><script>
 document.addEventListener("click", function (event) {
@@ -1205,6 +1215,24 @@ document.querySelectorAll("form").forEach(function (form) {
   input.type = "hidden"; input.name = "csrf"; input.value = decodeURIComponent(match[1]);
   form.appendChild(input);
 });
+(function () {
+  var button = document.querySelector("[data-theme-toggle]");
+  if (!button) { return; }
+  var order = ["system", "light", "dark"], key = "scribe.theme", mode = "system";
+  try { var saved = localStorage.getItem(key); if (order.indexOf(saved) > 0) { mode = saved; } } catch (e) {}
+  function paint() {
+    var label = { system: button.getAttribute("data-auto"), light: button.getAttribute("data-light"), dark: button.getAttribute("data-dark") }[mode];
+    button.textContent = label;
+    button.setAttribute("aria-label", button.getAttribute("data-aria").replace("{theme}", label));
+  }
+  button.addEventListener("click", function () {
+    mode = order[(order.indexOf(mode) + 1) % order.length];
+    if (mode === "system") { document.documentElement.removeAttribute("data-theme"); } else { document.documentElement.setAttribute("data-theme", mode); }
+    try { if (mode === "system") { localStorage.removeItem(key); } else { localStorage.setItem(key, mode); } } catch (e) {}
+    paint();
+  });
+  paint();
+})();
 (function () {
   var nav = document.querySelector("nav.tabs");
   var current = nav && nav.querySelector("[aria-current=page]");
@@ -1254,7 +1282,7 @@ document.querySelectorAll("[data-secret-toggle]").forEach(function (button) {
         TEMPLATE
             .replace("@@LANG@@", language.code())
             .replace("@@TITLE@@", &escape(title))
-            .replace("@@CSS@@", SHELL_CSS)
+            .replace("@@CSS@@", &SHELL_CSS.replace("/*@@TOKENS@@*/", crate::mem::SHELL_TOKENS))
             .replace("@@TABS@@", tabs)
             .replace("@@BODY@@", body),
     )
@@ -1280,13 +1308,22 @@ pub async fn not_found(State(app): State<App>, headers: HeaderMap) -> Response {
         .into_response()
 }
 
+/// Where a sign-in lands: the page that was asked for when it is a valid local
+/// path, otherwise the home of the instance (the bots workspace when it is on,
+/// the memory otherwise). One rule for every way of signing in.
+pub(crate) fn landing(app: &App, requested: Option<&str>) -> String {
+    requested
+        .and_then(crate::loculus::valid_next)
+        .unwrap_or_else(|| if app.workspace { "/" } else { "/app" }.to_string())
+}
+
 pub async fn index(
     State(app): State<App>,
     peer: Peer,
     headers: HeaderMap,
     axum::extract::RawQuery(query): axum::extract::RawQuery,
 ) -> Response {
-    let next = crate::loculus::next_from_query(query.as_deref());
+    let next = landing(&app, crate::loculus::requested_next(query.as_deref()).as_deref());
     if current_account(&app, &headers).is_some() {
         return Redirect::to(&next).into_response();
     }
@@ -1508,6 +1545,8 @@ pub struct PasswordLoginForm {
     pub password: String,
     #[serde(default)]
     pub code: String,
+    #[serde(default)]
+    pub next: String,
 }
 
 /// Value of the double-submit CSRF cookie, put into forms rendered by the
@@ -1667,7 +1706,7 @@ pub async fn login(
         }
     };
     clear_failures(&app, &account);
-    let response = Redirect::to("/app").into_response();
+    let response = Redirect::to(&landing(&app, Some(&form.next))).into_response();
     attach_session(&app, response, &token)
 }
 
@@ -1819,8 +1858,8 @@ pub async fn login_key(
         };
         (token, has_password)
     };
-    let next = if has_password { "/app" } else { "/set-password" };
-    let response = Redirect::to(next).into_response();
+    let next = if has_password { landing(&app, Some(&form.next)) } else { "/set-password".to_string() };
+    let response = Redirect::to(&next).into_response();
     attach_session(&app, response, &token)
 }
 
@@ -5660,6 +5699,8 @@ pub struct PasskeyFinish {
     pub csrf: String,
     pub ceremony: String,
     pub credential: serde_json::Value,
+    #[serde(default)]
+    pub next: String,
 }
 
 pub async fn passkey_register_start(State(app): State<App>, headers: HeaderMap) -> Response {
@@ -5858,7 +5899,8 @@ pub async fn passkey_login_finish(
                     return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "Session impossible." }))).into_response();
                 }
             };
-            let response = Json(json!({ "ok": true, "redirect": "/app" })).into_response();
+            let redirect = landing(&app, Some(&form.next));
+            let response = Json(json!({ "ok": true, "redirect": redirect })).into_response();
             return attach_session(&app, response, &token);
         }
     }
@@ -8019,5 +8061,26 @@ mod excerpt_tests {
         assert_eq!(excerpt("short text"), "short text");
         let word = "x".repeat(200);
         assert_eq!(excerpt(&word).chars().count(), 141);
+    }
+}
+
+#[cfg(test)]
+mod landing_tests {
+    use super::*;
+
+    #[test]
+    fn a_sign_in_lands_on_the_asked_page_or_on_the_home_of_the_instance() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = arcula_core::Store::open(&dir.path().join("arcula.db")).unwrap();
+        let mut app = App::with_public(store, false);
+        for (workspace, home) in [(false, "/app"), (true, "/")] {
+            app.workspace = workspace;
+            assert_eq!(landing(&app, None), home);
+            assert_eq!(landing(&app, Some("")), home);
+            assert_eq!(landing(&app, Some("/app/bases?x=1")), "/app/bases?x=1");
+            for bad in ["//exemple.test", "https://exemple.test", "/\\exemple.test", "javascript:alert(1)", "/a\r\nb", "/a b", "app", &format!("/{}", "a".repeat(2100))] {
+                assert_eq!(landing(&app, Some(bad)), home, "{bad:?}");
+            }
+        }
     }
 }
