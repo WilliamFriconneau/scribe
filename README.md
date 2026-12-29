@@ -59,6 +59,8 @@ folder.
 - passkeys (WebAuthn), an Argon2id password, a TOTP code and recovery codes;
 - MCP over HTTP and STDIO, and a CLI.
 
+Scribe Meet, which transcribes meetings and calls, is a separate satellite application: it is not part of this repository.
+
 ## Documentation
 
 - [Full documentation](docs/index.md)

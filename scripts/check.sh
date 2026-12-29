@@ -39,5 +39,3 @@ node scripts/e2e/reading.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/spaces.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/search.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/goals.mjs examples/apps/training.app.html
-# WebKit (Safari's engine) is required in CI; elsewhere, Chromium alone unless requested otherwise.
-MEETINGS_ENGINES="${MEETINGS_ENGINES:-${CI:+webkit,}chromium}" node scripts/e2e/meetings.mjs

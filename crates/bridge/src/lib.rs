@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! The Rust core of the Loculus Scribe macOS app. Swift wraps it; anything
+//! The Rust core of Scribe Meet, a separate satellite application. Swift wraps it; anything
 //! that decides or computes lives here.
 //!
 //! First slice: keep an audio in an offline outbox, then deposit it to a
