@@ -24,7 +24,9 @@ use super::perimeter::{Denial, Route, Tree};
 use super::provider::{
     CancelToken, Event, ProviderError, Session, SessionRequest, StopReason, Turn, UserMessage,
 };
+use super::tickets::{self, Ctx};
 use super::widget;
+use arcula_core::tickets::Actor;
 use crate::App;
 
 /// Deepest chain of delegations from the root turn.
@@ -162,6 +164,8 @@ pub struct Engine {
     message: Option<i64>,
     root: Option<String>,
     agent_seq: u32,
+    /// The ticket the bots of this turn touched last: what a demo widget's `$ticket` means.
+    last_ticket: Option<String>,
 }
 
 /// Why a turn could not start.
@@ -204,6 +208,7 @@ impl Engine {
             message: None,
             root: None,
             agent_seq: 0,
+            last_ticket: None,
         })
     }
 
@@ -334,6 +339,34 @@ impl Engine {
                 return self.finish_quiet("end_turn");
             }
         };
+        let mut accepted = accepted;
+        if kind == "ticket" {
+            // The ticket service decides, as for the routes; the answer is the resolved ticket.
+            let ticket = match stored.get("props").and_then(|p| p.get("ticket_id")) {
+                Some(Value::String(id)) => id.clone(),
+                Some(Value::Number(number)) => number.to_string(),
+                _ => String::new(),
+            };
+            let ctx = Ctx {
+                store: &store,
+                tree: &self.tree,
+                account: &self.account,
+                root: space,
+                actor: Actor::Person(self.account.clone()),
+                run: None,
+            };
+            match tickets::widget_action(&ctx, &ticket, action, &accepted.values) {
+                Ok((resolved, sentence)) => {
+                    accepted.patch = Some(tickets::widget_patch(&resolved));
+                    accepted.result = sentence;
+                }
+                Err(failure) => {
+                    self.audit(space, None, "widget_action_refused", widget_id, json!({ "code": failure.code, "action": clip(action, 40), "kind": kind }));
+                    self.publish_only(echo(false, Some((&failure.message, failure.field.map(str::to_string)))));
+                    return self.finish_quiet("end_turn");
+                }
+            }
+        }
         if accepted.settling {
             let claimed = store
                 .bot_widget_settle(&self.account, space, widget_id, &json!({ "action": clip(action, 40), "kind": kind }), now)
@@ -518,6 +551,9 @@ impl Engine {
             // The demo fixtures name the space of the bot as `$space`: bind it before the check.
             if let Event::Widget { props, .. } = &mut event {
                 bind_space(props, &scope.space);
+                if let Some(ticket) = &self.last_ticket {
+                    bind_ticket(props, ticket);
+                }
             }
             if let Err(denial) = self.tree.check_event(actor, &event) {
                 let subject = match &event {
@@ -544,12 +580,19 @@ impl Engine {
                     self.say(scope, &text);
                 }
                 Event::ToolCall { id, name, input } => {
+                    // A `ticket_*` call is run by the server for this bot, inside its perimeter.
+                    let ticket_call = tickets::is_ticket_tool(&name).then(|| (id.clone(), name.clone(), input.clone()));
                     let input = if input.to_string().len() > MAX_TOOL_INPUT_BYTES { json!({ "truncated": true }) } else { input };
                     let mut frame = json!({ "type": "tool_call", "id": id, "name": clip(&name, 80), "input": input });
                     if let Some(agent) = &scope.agent {
                         frame["agent"] = json!(agent);
                     }
                     self.emit(frame);
+                    if let Some((call, name, input)) = ticket_call {
+                        // The provider cannot have run it: any result it sends for this call is dropped.
+                        hidden.insert(call.clone());
+                        self.ticket_tool(actor, scope, &call, &name, &input);
+                    }
                 }
                 Event::ToolResult { id, content, is_error } => {
                     if hidden.contains(&id) {
@@ -594,7 +637,18 @@ impl Engine {
                         self.emit(json!({ "type": "agent_end", "id": global }));
                     }
                 }
-                Event::Widget { id, kind, props, expires } => {
+                Event::Widget { id, kind, mut props, expires } => {
+                    if kind == "ticket" {
+                        // A ticket widget shows the ticket, not what a provider says about it.
+                        match self.resolve_ticket(actor, scope, &props) {
+                            Ok(resolved) => props = resolved,
+                            Err(reason) => {
+                                self.audit(actor, Some(scope.run), "widget_refused", &kind, json!({ "reason": clip(&reason, 200) }));
+                                self.say(scope, &widget::placeholder(&kind, &reason));
+                                continue;
+                            }
+                        }
+                    }
                     if let Err(reason) = widget::validate(&kind, &props) {
                         self.audit(actor, Some(scope.run), "widget_refused", &kind, json!({ "reason": clip(&reason, 200) }));
                         self.say(scope, &widget::placeholder(&kind, &reason));
@@ -636,6 +690,40 @@ impl Engine {
             self.emit(json!({ "type": "agent_end", "id": global }));
         }
         out
+    }
+
+    /// The props of a ticket widget, read from the ticket inside the perimeter of the bot.
+    fn resolve_ticket(&self, actor: &str, scope: &Scope, props: &Value) -> Result<Value, String> {
+        let id = props.get("ticket_id").and_then(Value::as_str).ok_or("the ticket is not named")?;
+        let store = self.store().ok_or("the memory is busy")?;
+        let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run) };
+        ctx.get(id).map(|detail| tickets::widget_props(&detail.ticket)).map_err(|failure| failure.message)
+    }
+
+    /// Run one typed `ticket_*` call of the bot of `actor` and report the outcome in the transcript.
+    fn ticket_tool(&mut self, actor: &str, scope: &Scope, call: &str, name: &str, input: &Value) {
+        let (content, is_error, last) = match tickets::Tool::parse(name, input) {
+            Err(message) => (message, true, None),
+            Ok(tool) => match self.store() {
+                None => ("The memory is busy or locked.".to_string(), true, None),
+                Some(store) => {
+                    let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run) };
+                    match tool.run(&ctx) {
+                        Ok((value, last)) => (value.to_string(), false, last),
+                        Err(failure) => (failure.body()["error"].to_string(), true, None),
+                    }
+                }
+            },
+        };
+        if last.is_some() {
+            self.last_ticket = last;
+        }
+        self.audit(actor, Some(scope.run), if is_error { "ticket_tool_refused" } else { "ticket_tool" }, &clip(name, 40), json!({ "call": clip(call, 60) }));
+        let mut frame = json!({ "type": "tool_result", "id": call, "content": clip(&content, MAX_TOOL_RESULT_CHARS), "is_error": is_error });
+        if let Some(agent) = &scope.agent {
+            frame["agent"] = json!(agent);
+        }
+        self.emit(frame);
     }
 
     /// The space whose conversation holds the message being built.
@@ -772,6 +860,15 @@ fn bind_space(value: &mut Value, space: &str) {
         Value::Array(items) => items.iter_mut().for_each(|item| bind_space(item, space)),
         Value::Object(map) => map.values_mut().for_each(|item| bind_space(item, space)),
         _ => {}
+    }
+}
+
+/// Replace `$ticket` in the `ticket_id` of a demo widget.
+fn bind_ticket(props: &mut Value, ticket: &str) {
+    if let Some(Value::String(id)) = props.get_mut("ticket_id") {
+        if id == "$ticket" {
+            *id = ticket.to_string();
+        }
     }
 }
 

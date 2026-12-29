@@ -7,8 +7,12 @@
 
 import { h, svg, text, list, uid, safeHref, sr } from "./dom.js";
 
-export const STATE_LABELS = { open: "Open", in_progress: "In progress", done: "Done" };
+export const STATE_LABELS = {
+  open: "Open", in_progress: "In progress", waiting: "Waiting", needs_you: "Needs you", needs_review: "Needs review", done: "Done",
+};
 export const TICKET_STATES = Object.keys(STATE_LABELS);
+/** States a widget can set on its own: the other two need a question or a ticket to wait on (Tickets panel). */
+export const WIDGET_STATES = ["open", "in_progress", "needs_review", "done"];
 export const stateLabel = (s) => STATE_LABELS[s] || text(s, 40);
 
 /** Actions after which a widget is settled (the server also enforces this). */
@@ -167,24 +171,29 @@ const RENDERERS = {
   ticket(props, w) {
     let state = text(props.state, 20) || "open";
     let claimed = props.claimed === true;
-    const comments = list(props.comments).slice(-20);
+    let claimedBy = text(props.claimed_by, 60);
+    // The version the widget last showed: the server refuses a change made from an older one.
+    let version = Number.isInteger(props.version) ? props.version : undefined;
+    const withVersion = (values = {}) => (version === undefined ? values : { ...values, version });
     const badge = h("span", { class: "badge", "data-state": state, text: stateLabel(state) });
-    const meta = h("p", { class: "w-meta" }, `#${text(props.ticket_id, 20)} `, badge, " ", h("span", { class: "claimed", text: claimed ? "Claimed" : "Unclaimed" }));
+    const claimLabel = () => (claimed ? (claimedBy ? `Claimed by ${claimedBy}` : "Claimed") : "Unclaimed");
+    const meta = h("p", { class: "w-meta" }, `#${text(props.ticket_id, 40).slice(0, 8)} `, badge, " ", h("span", { class: "claimed", text: claimLabel() }));
     const log = h("ul", { class: "w-comments", "aria-label": "Comments" });
     const addComment = (c) => log.append(h("li", { text: typeof c === "string" ? text(c, 600) : text(c && c.text, 600) }));
-    comments.forEach(addComment);
+    list(props.comments).slice(-20).forEach(addComment);
 
-    const claim = button(w, "Claim", () => w.act("claim"));
+    const claim = button(w, "Claim", () => w.act("claim", withVersion()));
     if (claimed) claim.disabled = true;
     const selId = uid("ts");
+    const choices = WIDGET_STATES.includes(state) ? WIDGET_STATES : [state, ...WIDGET_STATES];
     const select = w.control(h("select", { id: selId, class: "input" },
-      TICKET_STATES.map((s) => h("option", { value: s, selected: s === state || undefined, text: stateLabel(s) }))));
-    const change = button(w, "Set state", () => w.act("state", { state: select.value }));
+      choices.map((s) => h("option", { value: s, selected: s === state || undefined, text: stateLabel(s) }))));
+    const change = button(w, "Set state", () => w.act("state", withVersion({ state: select.value })));
     const cId = uid("tc");
     const input = w.control(h("input", { id: cId, class: "input", type: "text", maxlength: 600, autocomplete: "off" }));
     const post = button(w, "Add comment", () => {
       const value = input.value.trim();
-      if (value) w.act("comment", { text: value });
+      if (value) w.act("comment", withVersion({ text: value }));
     });
 
     w.body.append(meta, log,
@@ -193,10 +202,19 @@ const RENDERERS = {
       h("div", { class: "w-row" },
         h("label", { class: "sr-only", for: cId, text: "Comment" }), input, post));
 
+    // The server answers with the ticket as it is now: the widget shows that, not what it guessed.
     w.onPatch((patch) => {
-      if (typeof patch.state === "string") { state = patch.state; badge.dataset.state = state; badge.textContent = stateLabel(state); select.value = state; }
-      if (patch.claimed === true) { claimed = true; claim.disabled = true; meta.querySelector(".claimed").textContent = "Claimed"; }
-      if (patch.comment !== undefined) { addComment(patch.comment); input.value = ""; }
+      if (typeof patch.state === "string") {
+        state = patch.state; badge.dataset.state = state; badge.textContent = stateLabel(state);
+        if (![...select.options].some((o) => o.value === state)) select.prepend(h("option", { value: state, text: stateLabel(state) }));
+        select.value = state;
+      }
+      if (typeof patch.claimed === "boolean") { claimed = patch.claimed; claim.disabled = claimed; }
+      if (patch.claimed_by !== undefined) claimedBy = text(patch.claimed_by, 60);
+      meta.querySelector(".claimed").textContent = claimLabel();
+      if (Number.isInteger(patch.version)) version = patch.version;
+      if (Array.isArray(patch.comments)) { log.replaceChildren(); patch.comments.slice(-20).forEach(addComment); input.value = ""; }
+      else if (patch.comment !== undefined) { addComment(patch.comment); input.value = ""; }
     });
   },
 

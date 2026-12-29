@@ -85,10 +85,19 @@
     ]
    },
    {
+    "step": "tool",
+    "id": "t-ticket",
+    "name": "ticket_create",
+    "input": {
+     "title": "Replace the air filter"
+    },
+    "result": "created"
+   },
+   {
     "id": "w-ticket",
     "kind": "ticket",
     "props": {
-     "ticket_id": 1,
+     "ticket_id": "$ticket",
      "title": "Replace the air filter",
      "state": "open",
      "space": "$space",
@@ -465,10 +474,19 @@
     "step": "widget"
    },
    {
+    "step": "tool",
+    "id": "t-ticket",
+    "name": "ticket_create",
+    "input": {
+     "title": "Replace the air filter"
+    },
+    "result": "created"
+   },
+   {
     "id": "w-ticket",
     "kind": "ticket",
     "props": {
-     "ticket_id": 1,
+     "ticket_id": "$ticket",
      "title": "Replace the air filter",
      "state": "open",
      "space": "$space",

@@ -41,6 +41,34 @@ A reader refuses a version it does not know. Unknown extra fields are ignored.
 | `done` | `stop` | Terminal. `stop` is `end_turn`, `cancelled` or `limit`. |
 | `error` | `code`, `message`, `retryable` | Terminal. `code` is `provider`, `unavailable`, `timeout`, `protocol` or `limit`. |
 
+### Ticket tools (#216)
+
+A provider reaches the tickets of its space only through typed `tool_call` events
+whose `name` starts with `ticket_`. There is no other path: the provider holds no
+database handle and no credential. The server runs the call for the bot of the
+space the event comes from, with the same perimeter as the chat, and writes the
+`tool_result` of the transcript itself (a `tool_result` the provider sends for the
+same `id` is dropped). The perimeter is checked before the call is run (any `space`
+in `input`) and again inside the transaction that reads the ticket, so a ticket of
+another subtree answers `not_found`, journals `ticket_denied`, and is never changed.
+
+| `name` | `input` (unknown fields are refused) |
+|---|---|
+| `ticket_list` | `space?`, `include_done?` |
+| `ticket_create` | `title`, `body?`, `space?`, `parent?` |
+| `ticket_get` | `ticket` |
+| `ticket_comment` | `ticket`, `text`, `expected_version?` |
+| `ticket_transition` | `ticket`, `state`, `expected_version`, `question?`, `waiting_on?`, `result?` |
+| `ticket_claim` | `ticket`, `expected_version?` |
+| `ticket_release` | `ticket`, `expected_version?` |
+
+States, versions, the lease and the close guard are those of `docs/bots-api-draft.md`
+(Tickets). The actor of the lease and of the journal is `bot:<space>`. The outcome
+is shown in the transcript; handing it back to the provider in the same turn is not
+part of this protocol yet (it is one-way), so a provider that needs a ticket id
+reads it with a later `ticket_list`. Every call is journaled (`ticket_tool`,
+`ticket_tool_refused`).
+
 Rules, enforced by the turn guard for every provider:
 
 - Exactly one terminal event (`done` or `error`), and it is the last event.

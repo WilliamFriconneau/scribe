@@ -77,6 +77,7 @@ async function request(method, path, body) {
     throw new ApiError(response.status, error.code || `http_${response.status}`, error.message || response.statusText, {
       field: error.field,
       auth: data && data.auth,
+      detail: error,
     });
   }
   return data;
@@ -92,11 +93,18 @@ export const api = {
   },
   tree: () => request("GET", "tree"),
   messages: (id, before) => request("GET", `${space(id)}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
-  tickets: (id) => request("GET", `${space(id)}/tickets`),
+  tickets: (id, includeDone = false) => request("GET", `${space(id)}/tickets${includeDone ? "?include_done=1" : ""}`),
   createTicket: (id, title) => request("POST", `${space(id)}/tickets`, { title }),
-  updateTicket: (id, ticket, patch) => request("PATCH", `${space(id)}/tickets/${encodeURIComponent(ticket)}`, patch),
+  ticket: (id, ticket) => request("GET", `${space(id)}/tickets/${encodeURIComponent(ticket)}`),
   commentTicket: (id, ticket, textValue) =>
     request("POST", `${space(id)}/tickets/${encodeURIComponent(ticket)}/comments`, { text: textValue }),
+  /** Every change of state carries the version it was made from: `body.expected_version`. */
+  transitionTicket: (id, ticket, body) =>
+    request("POST", `${space(id)}/tickets/${encodeURIComponent(ticket)}/transition`, body),
+  claimTicket: (id, ticket, version) =>
+    request("POST", `${space(id)}/tickets/${encodeURIComponent(ticket)}/claim`, version === undefined ? {} : { expected_version: version }),
+  releaseTicket: (id, ticket, version) =>
+    request("POST", `${space(id)}/tickets/${encodeURIComponent(ticket)}/release`, version === undefined ? {} : { expected_version: version }),
   config: (id) => request("GET", `${space(id)}/config`),
   terminal: (id) => request("POST", `${space(id)}/terminal`),
 };

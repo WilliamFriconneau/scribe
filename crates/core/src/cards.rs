@@ -116,6 +116,12 @@ const CARD_TABLES: [&str; 6] = [
     "card_history",
 ];
 
+/// Tables of the bots module that belong to a card and travel with it.
+#[cfg(feature = "bots")]
+const TICKET_TABLES: [&str; 1] = ["ticket_meta"];
+#[cfg(not(feature = "bots"))]
+const TICKET_TABLES: [&str; 0] = [];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum CardState {
     #[serde(rename = "a_faire")]
@@ -279,7 +285,7 @@ fn card_row(row: &Row<'_>) -> rusqlite::Result<Card> {
     })
 }
 
-fn required<'a>(value: &'a str, what: &str, max: usize) -> Result<&'a str> {
+pub(crate) fn required<'a>(value: &'a str, what: &str, max: usize) -> Result<&'a str> {
     let value = value.trim();
     if value.is_empty() {
         return Err(Error::Invalid(format!("{what} is required")));
@@ -290,7 +296,7 @@ fn required<'a>(value: &'a str, what: &str, max: usize) -> Result<&'a str> {
     Ok(value)
 }
 
-fn record(
+pub(crate) fn record(
     tx: &Transaction<'_>,
     account: &str,
     card_id: &str,
@@ -332,6 +338,27 @@ fn refusal(tx: &Transaction<'_>, id: &str, writer: Writer<'_>, now: i64) -> Resu
     })
 }
 
+/// Inserts a card at the end of its space and returns its id. Fields are already checked.
+pub(crate) fn insert_card(
+    tx: &Transaction<'_>,
+    account: &str,
+    space: &str,
+    title: &str,
+    new: &NewCard<'_>,
+    now: i64,
+) -> Result<String> {
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    tx.execute(
+        "INSERT INTO cards
+         (id, account, space, title, body, rank, priority, due, repeats, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5,
+             (SELECT COALESCE(MAX(rank), 0) + 1 FROM cards WHERE account = ?2 AND space = ?3),
+             ?6, ?7, ?9, ?8, ?8)",
+        params![id, account, space, title, new.body, new.priority, new.due, now, new.repeats],
+    )?;
+    Ok(id)
+}
+
 /// A dependency given at creation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dependency {
@@ -356,7 +383,7 @@ fn live_card(tx: &Transaction<'_>, account: &str, id: &str) -> Result<(String, O
 impl Store {
     /// A transaction that immediately takes the write lock: what it reads can no longer
     /// change before it writes, even from another connection.
-    fn card_tx(&self) -> Result<Transaction<'_>> {
+    pub(crate) fn card_tx(&self) -> Result<Transaction<'_>> {
         Ok(Transaction::new_unchecked(self.conn(), TransactionBehavior::Immediate)?)
     }
 
@@ -382,15 +409,7 @@ impl Store {
             if new.body.len() > BODY_MAX {
                 return Err(Error::Invalid(format!("body is too long (max {BODY_MAX} bytes)")));
             }
-            let id = uuid::Uuid::new_v4().simple().to_string();
-            tx.execute(
-                "INSERT INTO cards
-                 (id, account, space, title, body, rank, priority, due, repeats, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5,
-                     (SELECT COALESCE(MAX(rank), 0) + 1 FROM cards WHERE account = ?2 AND space = ?3),
-                     ?6, ?7, ?9, ?8, ?8)",
-                params![id, account, space, title, new.body, new.priority, new.due, now, new.repeats],
-            )?;
+            let id = insert_card(&tx, account, space, title, new, now)?;
             for dep in deps {
                 let on = match dep {
                     Dependency::Earlier(index) => ids
@@ -788,7 +807,7 @@ impl Store {
 
     fn copy_attached_cards(&self) -> Result<()> {
         let tx = self.card_tx()?;
-        for table in CARD_TABLES {
+        for table in CARD_TABLES.into_iter().chain(TICKET_TABLES) {
             // Column names come from the old database: a newer version may have
             // added some at the end. A database from before the cards has no table.
             let columns: Vec<String> = tx

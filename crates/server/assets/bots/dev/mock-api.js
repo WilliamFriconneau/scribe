@@ -15,7 +15,7 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 const fail = (status, code, message, extra = {}) => json(status, { error: { code, message, ...extra }, ...(status === 401 ? { auth: { mode: "token" } } : {}) });
 
 const TREE = [
-  { id: "root", label: "Workspace", has_bot: true, provider: "demo", model: "demo-1", template: "base", tickets_open: 0, children: [
+  { id: "root", label: "Workspace", has_bot: true, provider: "demo", model: "demo-1", template: "base", tickets_open: 1, children: [
     { id: "home", label: "Home", has_bot: true, provider: "demo", model: "demo-1", template: "base", tickets_open: 1, children: [
       { id: "garden", label: "Garden", has_bot: true, provider: "demo", model: "demo-1", template: "base", tickets_open: 1, children: [] },
       { id: "budget", label: "Budget", has_bot: true, provider: "demo", model: "demo-1", template: "sensitive", tickets_open: 0, children: [] }] },
@@ -32,9 +32,87 @@ const find = (nodes, id, trail = []) => {
   return null;
 };
 
-const db = { messages: {}, tickets: { garden: [{ id: 1, title: "Check the widget rendering", state: "open", claimed_by: null, comments: [] }] }, widgets: {}, done: new Set(), seq: 10 };
+// Tickets follow the contract of docs/bots-api-draft.md (#216): ids are text, every change of
+// state carries the version it was made from, a claim is a lease, and a ticket cannot be closed
+// while it has an open child or an unanswered question.
+const db = { messages: {}, tickets: [], widgets: {}, done: new Set(), seq: 10 };
 const messagesOf = (id) => (db.messages[id] ||= []);
-const ticketsOf = (id) => (db.tickets[id] ||= []);
+const NOW = () => Math.floor(Date.now() / 1000);
+const makeTicket = (space, title, parent = null) => {
+  const t = { id: `t${++db.seq}`, space, title, body: "", state: "open", version: 1, claimed_by: null, lease_expires: null, parent,
+    waiting_on: [], question: null, open_children: 0, comments_count: 0, comments: [], created_at: NOW(), updated_at: NOW() };
+  db.tickets.push(t);
+  return t;
+};
+makeTicket("garden", "Check the widget rendering");
+/** The space and the spaces below it (the perimeter of the chat). */
+const subtree = (id) => {
+  const out = [];
+  const walk = (n) => { out.push(n.id); n.children.forEach(walk); };
+  const trail = find(TREE, id);
+  if (trail) walk(trail.at(-1));
+  return out;
+};
+const ticketsOf = (space, done = false) => db.tickets.filter((t) => subtree(space).includes(t.space) && (done || t.state !== "done"));
+const view = (t) => ({ ...t, comments_count: t.comments.length, open_children: db.tickets.filter((c) => c.parent === t.id && c.state !== "done").length,
+  waiting_on: t.waiting_on.map((id) => db.tickets.find((o) => o.id === id)).filter(Boolean).map((o) => ({ id: o.id, title: o.title, state: o.state })) });
+const refusal = (status, code, message, extra = {}) => ({ refused: { status, code, message, extra } });
+const STATES = ["open", "in_progress", "waiting", "needs_you", "needs_review", "done"];
+const stale = (t, v) => (v !== undefined && v !== null && v !== t.version ? refusal(409, "stale_version", "The ticket changed since you read it. Reload it and try again.", { current_version: t.version }) : null);
+const expire = (t) => { if (t.lease_expires && t.lease_expires <= NOW()) { t.claimed_by = null; t.lease_expires = null; if (t.state === "in_progress") { t.state = "open"; t.version++; } } };
+
+/** The one place ticket rules live in the mock: routes and widget actions both call it. */
+function ticketOp(t, op, body = {}) {
+  expire(t);
+  const touch = () => { t.updated_at = NOW(); return { ticket: t }; };
+  if (op === "comment") {
+    const text = String(body.text || "").trim();
+    if (!text || text.length > 600) return refusal(400, "invalid", "A comment has 1 to 600 characters.", { field: "text" });
+    t.comments.push({ author: "alice", text, at: NOW() });
+    if (t.state === "needs_you") { t.state = "open"; t.question = null; t.version++; }
+    return touch();
+  }
+  const bad = stale(t, body.expected_version);
+  if (bad) return bad;
+  if (op === "claim") {
+    if (t.claimed_by && t.claimed_by !== "alice") return refusal(409, "held", `The ticket is held by ${t.claimed_by}.`, { holder: t.claimed_by });
+    if (!["open", "in_progress"].includes(t.state)) return refusal(409, "invalid_transition", `A ticket cannot go from ${t.state} to in_progress.`, { field: "state" });
+    const renewal = t.claimed_by === "alice";
+    t.claimed_by = "alice"; t.lease_expires = NOW() + 1800;
+    if (!renewal) { t.state = "in_progress"; t.version++; }
+    return touch();
+  }
+  if (op === "release") {
+    if (!t.claimed_by) return refusal(409, "not_holder", "The ticket is not claimed.");
+    t.claimed_by = null; t.lease_expires = null;
+    if (t.state === "in_progress") t.state = "open";
+    t.version++;
+    return touch();
+  }
+  if (op === "transition") {
+    const to = body.state;
+    if (!STATES.includes(to)) return refusal(400, "invalid", "Unknown ticket state.", { field: "state" });
+    if (body.expected_version === undefined || body.expected_version === null) return refusal(400, "invalid", "expected_version is required.", { field: "expected_version" });
+    if (to === t.state || (t.state === "done" && to !== "open")) return refusal(409, "invalid_transition", `A ticket cannot go from ${t.state} to ${to}.`, { field: "state" });
+    if (to === "needs_you" && !String(body.question || "").trim()) return refusal(400, "invalid", "question is required.", { field: "question" });
+    if (to === "waiting" && !(body.waiting_on || []).length) return refusal(400, "invalid", "name the ticket this one waits on", { field: "waiting_on" });
+    if (to === "done") {
+      const blockers = [...db.tickets.filter((c) => c.parent === t.id && c.state !== "done").map((c) => ({ kind: "open_child", id: c.id, title: c.title })),
+        ...(t.state === "needs_you" ? [{ kind: "unanswered_question" }] : [])];
+      if (blockers.length) return refusal(409, "close_guard", "The ticket has an open child ticket or an unanswered question.", { blockers });
+    }
+    if (t.state === "in_progress" || to !== "in_progress") { t.claimed_by = null; t.lease_expires = null; }
+    if (to === "in_progress") { t.claimed_by = "alice"; t.lease_expires = NOW() + 1800; }
+    t.state = to; t.version++;
+    t.question = to === "needs_you" ? String(body.question).trim() : null;
+    t.waiting_on = to === "waiting" ? body.waiting_on : [];
+    return touch();
+  }
+  return refusal(400, "invalid", "Unknown operation.");
+}
+const ticketProps = (t) => ({ ticket_id: t.id, title: t.title, state: t.state, space: t.space, claimed: !!t.claimed_by, claimed_by: t.claimed_by, version: t.version, comments: t.comments.slice(-5).map((c) => ({ author: c.author, text: c.text })) });
+const ticketPatch = (t) => { const { ticket_id, title, space, ...rest } = ticketProps(t); return rest; };
+const reply = (r, status = 200) => (r.refused ? fail(r.refused.status, r.refused.code, r.refused.message, r.refused.extra) : json(status, { ticket: view(r.ticket) }));
 
 function authorised(init) {
   if (params.get("auth") !== "token") return true;
@@ -55,22 +133,18 @@ async function route(url, init) {
   const [, space, rest] = [null, decodeURIComponent(m[1]), m[2]];
   if (!find(TREE, space)) return fail(404, "not_found", "Unknown space.");
   if (rest === "messages" && method === "GET") return json(200, { messages: messagesOf(space), next_before: null });
-  if (rest === "tickets" && method === "GET") return json(200, { tickets: ticketsOf(space) });
+  if (rest === "tickets" && method === "GET") return json(200, { tickets: ticketsOf(space, url.searchParams.get("include_done") === "1").map(view) });
   if (rest === "tickets" && method === "POST") {
     const title = (body?.title || "").trim();
-    if (!title) return fail(422, "invalid", "Title is required.", { field: "title" });
-    const t = { id: ++db.seq, title, state: "open", claimed_by: null, comments: [] };
-    ticketsOf(space).push(t);
-    return json(201, { ticket: t });
+    if (!title) return fail(400, "invalid", "Title is required.", { field: "title" });
+    return json(201, { ticket: view(makeTicket(space, title)) });
   }
-  m = rest.match(/^tickets\/(\d+)(\/comments)?$/);
+  m = rest.match(/^tickets\/([^/]+)(?:\/(comments|transition|claim|release))?$/);
   if (m) {
-    const t = ticketsOf(space).find((x) => x.id === Number(m[1]));
+    const t = ticketsOf(space, true).find((x) => x.id === decodeURIComponent(m[1]));
     if (!t) return fail(404, "not_found", "Unknown ticket.");
-    if (m[2]) { t.comments.push({ author: "you", text: body.text }); return json(201, { ticket: t }); }
-    if (body.state) t.state = body.state;
-    if (body.claim) t.claimed_by = "you";
-    return json(200, { ticket: t });
+    if (!m[2]) return method === "GET" ? json(200, { ticket: view(t), journal: [] }) : fail(405, "invalid", "Method not allowed.");
+    return reply(ticketOp(t, m[2] === "comments" ? "comment" : m[2], body || {}), m[2] === "comments" ? 201 : 200);
   }
   if (rest === "config") {
     const trail = find(TREE, space);
@@ -157,7 +231,7 @@ class ChatSocket extends MockSocket {
   }
   #widget(kind) {
     const props = structuredClone(FIXTURES[kind]);
-    if (kind === "ticket") { const t = ticketsOf(this.space)[0] || (ticketsOf(this.space).push({ id: ++db.seq, title: props.title, state: "open", claimed_by: null, comments: [] }), ticketsOf(this.space)[0]); props.ticket_id = t.id; props.space = this.space; }
+    if (kind === "ticket") { const t = makeTicket(this.space, props.title); t.comments.push({ author: "bot", text: "Created from chat.", at: NOW() }); Object.assign(props, ticketProps(t)); }
     const ev = { type: "widget", id: `w-${kind}-${++db.seq}`, kind, props };
     db.widgets[ev.id] = ev;
     return ev;
@@ -185,15 +259,20 @@ class ChatSocket extends MockSocket {
       }
       case "approval:allow": return finish({ result: "Tool ran after your approval. 3 notes read, nothing outside the space." }, "Done, the tool ran.");
       case "approval:deny": return finish({ result: "Denied. The tool did not run." }, "Understood, I will not run it.");
-      case "ticket:claim": { const t = ticketsOf(this.space).find((x) => x.id === w.props.ticket_id); if (t) { t.claimed_by = "you"; t.state = "in_progress"; } return finish({ patch: { claimed: true, state: "in_progress" }, result: "Claimed: the ticket is now in progress." }); }
-      case "ticket:comment": { const t = ticketsOf(this.space).find((x) => x.id === w.props.ticket_id); if (!String(values?.text || "").trim()) return refuse("Comment is empty.", "text"); t?.comments.push({ author: "you", text: values.text }); return finish({ patch: { comment: values.text }, result: "Comment added." }); }
-      case "ticket:state": { const t = ticketsOf(this.space).find((x) => x.id === w.props.ticket_id); if (t) t.state = values.state; return finish({ patch: { state: values.state }, result: `State: ${values.state}.` }); }
+      case "ticket:claim": case "ticket:comment": case "ticket:state": {
+        const t = db.tickets.find((x) => x.id === w.props.ticket_id);
+        if (!t) return refuse("Unknown ticket.");
+        const op = action === "state" ? "transition" : action;
+        const r = ticketOp(t, op, { text: values?.text, state: values?.state, question: values?.question, waiting_on: values?.waiting_on, expected_version: values?.version ?? t.version });
+        if (r.refused) return refuse(r.refused.message, r.refused.extra.field);
+        const result = action === "comment" ? "Comment added." : action === "claim" ? `Claimed: the ticket is now ${t.state}.` : `State: ${t.state}.`;
+        return finish({ patch: ticketPatch(t), result });
+      }
       case "form:submit": {
         if (/bad/i.test(values?.title || "")) return refuse("This title is not allowed.", "title");
         if (!values?.title || values.title.length < 3) return refuse("Title is too short.", "title");
-        const t = { id: ++db.seq, title: values.title, state: "open", claimed_by: null, comments: [] };
-        ticketsOf(this.space).push(t);
-        return finish({ result: `Ticket #${t.id} created.` }, `Created ticket #${t.id}.`);
+        const t = makeTicket(this.space, values.title);
+        return finish({ result: `Ticket ${t.id} created.` }, `Created ticket ${t.id}.`);
       }
       case "note:open": return finish({ result: `Opened a note from ${w.props.space}.` });
       default: return refuse("Unknown action for this component.");

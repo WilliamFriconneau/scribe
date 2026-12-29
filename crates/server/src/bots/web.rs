@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use super::api;
 use super::chat::{self, ChatHub};
+use super::ticket_routes as tickets;
 use super::auth::{authorize, Refusal, Runtime};
 use crate::App;
 
@@ -120,6 +121,12 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/spaces/{id}/messages", get(api::messages))
         .route("/api/bots/v1/spaces/{id}/config", get(api::config))
         .route("/api/bots/v1/spaces/{id}/terminal", post(api::terminal))
+        .route("/api/bots/v1/spaces/{id}/tickets", get(tickets::list).post(tickets::create))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}", get(tickets::get))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/comments", post(tickets::comment))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/transition", post(tickets::transition))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/claim", post(tickets::claim))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/release", post(tickets::release))
         .route("/api/bots/v1/spaces/{id}/chat", get(chat::chat))
         .route("/api/bots/v1/{*rest}", any(api::unknown))
         .layer(middleware::from_fn_with_state(state.clone(), guard));

@@ -2,6 +2,8 @@
 pub mod anomaly;
 #[cfg(feature = "bots")]
 pub mod bots;
+#[cfg(feature = "bots")]
+pub mod tickets;
 pub mod cards;
 pub mod commands;
 pub mod error;
