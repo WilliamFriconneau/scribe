@@ -942,6 +942,8 @@ impl Store {
     fn from_connection(conn: Connection) -> Result<Self> {
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(crate::cards::CARD_SCHEMA)?;
+        #[cfg(feature = "bots")]
+        crate::bots::schema::migrate_up(&conn)?;
         let version: Option<i64> = conn
             .query_row("SELECT version FROM schema_version LIMIT 1", [], |row| {
                 row.get(0)
