@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widget catalogue test</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="../app.css">
+  <style>
+    body { padding: 1rem; }
+    #results li[data-ok="true"]::marker { content: "PASS  "; color: var(--ok); }
+    #results li[data-ok="false"]::marker { content: "FAIL  "; color: var(--danger); }
+    #results { font: 0.8125rem var(--mono); }
+  </style>
+</head>
+<body>
+  <!-- Dev only. Run by scripts/bots-ui-check.mjs, or open it over http and read the list. -->
+  <h1>Widget catalogue against the mock API</h1>
+  <p id="summary" role="status">Running…</p>
+  <ul id="results"></ul>
+  <div id="stage" class="messages" style="max-width: 46rem"></div>
+  <script type="module" src="widgets-test.js"></script>
+</body>
+</html>
