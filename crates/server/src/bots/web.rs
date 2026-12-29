@@ -18,6 +18,8 @@ use std::sync::Arc;
 use super::api;
 use super::laws_routes as laws;
 use super::chat::{self, ChatHub};
+use super::provider_config::ProvidersRuntime;
+use super::provider_routes as providers;
 use super::ticket_routes as tickets;
 use super::auth::{authorize, Refusal, Runtime};
 use crate::App;
@@ -31,6 +33,7 @@ pub struct BotsState {
     pub app: App,
     pub runtime: Arc<Runtime>,
     pub chat: Arc<ChatHub>,
+    pub providers: Arc<ProvidersRuntime>,
 }
 
 /// Marks the responses that carry the workspace shell, so that the security
@@ -109,7 +112,8 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         None => ChatHub::demo(),
     }
     .with_general(&runtime.config.general_space);
-    let state = BotsState { app: app.clone(), runtime: Arc::new(runtime), chat: Arc::new(chat) };
+    let provider_runtime = Arc::new(ProvidersRuntime::new(runtime.providers_config()));
+    let state = BotsState { app: app.clone(), runtime: Arc::new(runtime), chat: Arc::new(chat), providers: provider_runtime };
     let mut router: Router<BotsState> = Router::new().route("/", get(home));
     for asset in ASSETS {
         // The shell and its files hold no data: they are the same for everyone, and the
@@ -144,6 +148,12 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/spaces/{id}/laws/import", post(laws::import))
         .route("/api/bots/v1/spaces/{id}/laws/promote", post(laws::promote))
         .route("/api/bots/v1/spaces/{id}/chat", get(chat::chat))
+        .route("/api/bots/v1/providers", get(providers::list).post(providers::create))
+        .route(
+            "/api/bots/v1/providers/{id}",
+            get(providers::get).patch(providers::update).delete(providers::delete),
+        )
+        .route("/api/bots/v1/providers/{id}/test", post(providers::test))
         .route("/api/bots/v1/{*rest}", any(api::unknown));
     // The registry of MCP servers (#265, #270) has its own routes; they sit behind the same guard.
     let api = super::mcp::routes::mount(api).layer(middleware::from_fn_with_state(state.clone(), guard));
