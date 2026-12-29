@@ -166,10 +166,10 @@ impl Queue {
     ) -> Result<i64, QueueError> {
         let stats = self.stats();
         if stats.pending_bytes as u64 + body.len() as u64 > self.max_bytes {
-            return Err(QueueError::Full("la file d'attente a atteint sa taille maximale".into()));
+            return Err(QueueError::Full("the queue has reached its maximum size".into()));
         }
         if stats.pending > 0 && stats.oldest_pending_age_s as u64 > self.max_age.as_secs() {
-            return Err(QueueError::Full("la plus ancienne ecriture en attente depasse l'age maximal".into()));
+            return Err(QueueError::Full("the oldest queued write exceeds the maximum age".into()));
         }
         use std::io::Write;
         let path = self.body_path(id);
@@ -476,7 +476,7 @@ fn unavailable() -> Response {
         StatusCode::SERVICE_UNAVAILABLE,
         json!({
             "error": "arcula_indisponible",
-            "message": "Scribe est momentanément indisponible (redémarrage ou maintenance). Réessayez dans quelques secondes. Aucune donnée périmée n'est servie.",
+            "message": "Scribe is temporarily unavailable (restart or maintenance). Try again in a few seconds. No stale data is served.",
             "retry_after": 5
         }),
         Some(5),
@@ -488,7 +488,7 @@ fn queue_full(reason: &str) -> Response {
         StatusCode::SERVICE_UNAVAILABLE,
         json!({
             "error": "file_pleine",
-            "message": format!("Scribe est indisponible et l'écriture n'a PAS été enregistrée : {reason}. Réessayez plus tard."),
+            "message": format!("Scribe is unavailable and the write was NOT recorded: {reason}. Try again later."),
             "retry_after": 60
         }),
         Some(60),
@@ -501,7 +501,7 @@ fn queued_http(id: &str) -> Response {
         json!({
             "queued": true,
             "queue_id": id,
-            "message": "Scribe est momentanément indisponible : votre écriture est mise en attente et sera appliquée automatiquement, dans l'ordre, dès son retour. Ne la renvoyez pas."
+            "message": "Scribe is temporarily unavailable: your write is queued and will be applied automatically, in order, as soon as it returns. Do not send it again."
         }),
         None,
     )
@@ -592,7 +592,7 @@ pub async fn handle(State(buffer): State<Arc<Buffer>>, request: Request) -> Resp
     let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else {
         return json_response(
             StatusCode::PAYLOAD_TOO_LARGE,
-            json!({ "error": "corps_trop_gros", "message": "La requête dépasse la taille acceptée." }),
+            json!({ "error": "corps_trop_gros", "message": "The request exceeds the accepted size." }),
             None,
         );
     };
@@ -667,7 +667,7 @@ async fn health(buffer: &Arc<Buffer>) -> Response {
         Err(_) => json_response(
             StatusCode::SERVICE_UNAVAILABLE,
             json!({ "status": "indisponible", "service": "arcula", "buffer": stats,
-                    "message": "Scribe ne répond pas ; les écritures sont mises en attente." }),
+                    "message": "Scribe is not responding; writes are queued." }),
             Some(5),
         ),
     }

@@ -71,7 +71,7 @@ impl OpenLine {
         if !body.is_empty() && !body.ends_with("\n\n") {
             body.push('\n');
         }
-        body.push_str(&format!("Repris de {source}, ligne {}, section « {} ».", self.number, self.section));
+        body.push_str(&format!("Taken from {source}, line {}, section \"{}\".", self.number, self.section));
         body
     }
 }
@@ -282,15 +282,15 @@ mod tests {
     fn an_overlong_line_gives_a_cut_title_and_the_whole_text_in_the_body() {
         // The real to-do file has lines of several thousand characters: a card
         // accepts only 300 bytes of title, and nothing from the line must be lost.
-        let longue = format!("Décision du 24/12 : {}", "un motif de plus, ".repeat(60));
-        let markdown = format!("## En cours\n- [ ] {longue}\n");
+        let long_text = format!("Décision du 24/12 : {}", "un motif de plus, ".repeat(60));
+        let markdown = format!("## En cours\n- [ ] {long_text}\n");
         let lines = open_lines(&markdown);
         let title = lines[0].title();
         assert!(title.len() <= TITLE_MAX, "intitulé trop long : {} octets", title.len());
         assert!(title.ends_with('…'), "{title}");
         assert!(title.starts_with("Décision du 24/12 : un motif de plus"), "{title}");
         let body = lines[0].body("f.md");
-        assert!(body.starts_with(longue.trim_end()), "le texte entier reste dans le corps");
+        assert!(body.starts_with(long_text.trim_end()), "le texte entier reste dans le corps");
         assert!(body.contains("Repris de f.md, ligne 2"), "{body}");
     }
 
