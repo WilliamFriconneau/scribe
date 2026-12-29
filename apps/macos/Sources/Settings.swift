@@ -52,7 +52,7 @@ private struct LocalTranscription: View {
                 Toggle("Garder l’audio après la transcription", isOn: $keep)
                 LabeledContent("Transcription sur ce Mac") { ModelStateView() }
             } footer: {
-                if model.status != .ready {
+                if model.state != .ready {
                     Text("Pour transcrire sur ce Mac, Scribe télécharge une fois son modèle de reconnaissance de la parole : \(Model.size), depuis Hugging Face. Vos audios restent sur ce Mac.")
                 }
             }
@@ -95,11 +95,11 @@ private struct OnScreenKeeper: NSViewRepresentable {
             NotificationCenter.default.removeObserver(self)
             guard let window else { return }
             NotificationCenter.default.addObserver(
-                self, selector: #selector(moveUp), name: NSWindow.didResizeNotification, object: window)
-            moveUp()
+                self, selector: #selector(keepOnScreen), name: NSWindow.didResizeNotification, object: window)
+            keepOnScreen()
         }
 
-        @objc private func moveUp() {
+        @objc private func keepOnScreen() {
             // After the resize in hand, not inside it.
             DispatchQueue.main.async { [weak self] in
                 guard let window = self?.window, let available = window.screen?.visibleFrame else { return }
