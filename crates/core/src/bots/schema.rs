@@ -17,7 +17,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::error::Result;
 
 /// Version written by [`migrate_up`].
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 const UP: &str = r#"
 CREATE TABLE IF NOT EXISTS bots_schema_version (version INTEGER NOT NULL);
@@ -74,6 +74,21 @@ CREATE TABLE IF NOT EXISTS bot_settings (
     PRIMARY KEY (account, space),
     FOREIGN KEY (account, space) REFERENCES bots (account, space) ON DELETE RESTRICT
 );
+CREATE TABLE IF NOT EXISTS bot_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    space TEXT NOT NULL,
+    run_id INTEGER REFERENCES bot_runs (id) ON DELETE RESTRICT,
+    kind TEXT NOT NULL CHECK (length(kind) > 0),
+    subject TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(detail)),
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (account, space) REFERENCES bots (account, space) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS bot_audit_by_bot ON bot_audit (account, space, id);
+-- A settling widget action is recorded once: the unique index makes a replay fail atomically.
+CREATE UNIQUE INDEX IF NOT EXISTS bot_audit_widget_settled
+    ON bot_audit (account, space, subject) WHERE kind = 'widget_settled';
 CREATE VIRTUAL TABLE IF NOT EXISTS bot_messages_fts USING fts5(
     content,
     content = 'bot_messages',
@@ -99,6 +114,7 @@ DROP TRIGGER IF EXISTS bot_messages_fts_update;
 DROP TRIGGER IF EXISTS bot_messages_fts_delete;
 DROP TRIGGER IF EXISTS bot_messages_fts_insert;
 DROP TABLE IF EXISTS bot_messages_fts;
+DROP TABLE IF EXISTS bot_audit;
 DROP TABLE IF EXISTS bot_settings;
 DROP TABLE IF EXISTS bot_messages;
 DROP TABLE IF EXISTS bot_runs;
@@ -118,11 +134,18 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
         let version: Option<i64> = conn
             .query_row("SELECT version FROM bots_schema_version LIMIT 1", [], |row| row.get(0))
             .optional()?;
-        if version.is_none() {
-            conn.execute(
-                "INSERT INTO bots_schema_version (version) VALUES (?1)",
-                params![SCHEMA_VERSION],
-            )?;
+        match version {
+            None => {
+                conn.execute(
+                    "INSERT INTO bots_schema_version (version) VALUES (?1)",
+                    params![SCHEMA_VERSION],
+                )?;
+            }
+            // Version 2 only adds a table (`bot_audit`), created above.
+            Some(found) if found < SCHEMA_VERSION => {
+                conn.execute("UPDATE bots_schema_version SET version = ?1", params![SCHEMA_VERSION])?;
+            }
+            Some(_) => {}
         }
         Ok(())
     })();
