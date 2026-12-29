@@ -8,58 +8,58 @@ import AuthenticationServices
 
 /// What lets the app in, as the core gave it: kept whole, only the address
 /// and what is said to the server are read.
-struct Accès {
-    let texte: String
-    let serveur: String
-    let porteur: String
+struct Access {
+    let text: String
+    let server: String
+    let bearer: String
     /// A key, not a sign-in by the browser.
-    let parClé: Bool
+    let byKey: Bool
 
-    init?(texte: String) {
-        struct Lu: Decodable {
+    init?(text: String) {
+        struct StoredAccess: Decodable {
             let server: String
             let bearer: String
             let refresh: String?
         }
-        guard let lu = try? JSONDecoder().decode(Lu.self, from: Data(texte.utf8)) else { return nil }
-        self.texte = texte
-        serveur = lu.server
-        porteur = lu.bearer
-        parClé = lu.refresh == nil
+        guard let parsed = try? JSONDecoder().decode(StoredAccess.self, from: Data(text.utf8)) else { return nil }
+        self.text = text
+        server = parsed.server
+        bearer = parsed.bearer
+        byKey = parsed.refresh == nil
     }
 
     /// The server as a person names it: without `https://`.
-    var nom: String {
-        guard let url = URL(string: serveur), let hôte = url.host() else { return serveur }
-        return url.port.map { "\(hôte):\($0)" } ?? hôte
+    var name: String {
+        guard let url = URL(string: server), let host = url.host() else { return server }
+        return url.port.map { "\(host):\($0)" } ?? host
     }
 
-    func page(_ chemin: String) -> URL? {
-        URL(string: serveur + chemin)
+    func page(_ path: String) -> URL? {
+        URL(string: server + path)
     }
 }
 
 /// Why it did not work, and what to do about it.
-enum Panne: Equatable {
+enum ConnectionFailure: Equatable {
     case code(String)
-    case trousseau
-    case navigateur
+    case keychain
+    case browser
 
-    func texte(_ serveur: String) -> String {
-        let nom = serveur.replacing(#/^https?:///#, with: "")
+    func text(_ server: String) -> String {
+        let name = server.replacing(#/^https?:///#, with: "")
         switch self {
-        case .trousseau:
+        case .keychain:
             return String(localized: "Le trousseau du Mac n’a pas pu garder la connexion. Déverrouillez-le, puis réessayez.")
-        case .navigateur:
+        case .browser:
             return String(localized: "La page de connexion n’a pas pu s’ouvrir. Vérifiez votre navigateur par défaut, puis réessayez.")
         case .code(let code):
             switch code {
             case "address":
                 return String(localized: "Cette adresse n’est pas valable : elle doit commencer par https://.")
             case "unreachable":
-                return String(localized: "\(nom) ne répond pas. Vérifiez votre connexion à Internet, puis réessayez.")
+                return String(localized: "\(name) ne répond pas. Vérifiez votre connexion à Internet, puis réessayez.")
             case "not_scribe":
-                return String(localized: "\(nom) répond, mais ce n’est pas un serveur Scribe. Vérifiez l’adresse.")
+                return String(localized: "\(name) répond, mais ce n’est pas un serveur Scribe. Vérifiez l’adresse.")
             case "denied":
                 return String(localized: "L’accès a été refusé dans le navigateur. Réessayez et choisissez « Autoriser ».")
             case "no_deposit":
@@ -69,7 +69,7 @@ enum Panne: Equatable {
             case "dictation_only":
                 return String(localized: "Cette clé ne permet que la dictée. Donnez-lui aussi le droit de déposer des notes, ou créez-en une autre.")
             case "server":
-                return String(localized: "\(nom) a un problème. Réessayez dans quelques minutes.")
+                return String(localized: "\(name) a un problème. Réessayez dans quelques minutes.")
             default:
                 return String(localized: "La connexion n’a pas abouti. Réessayez.")
             }
@@ -79,274 +79,274 @@ enum Panne: Equatable {
 
 @MainActor
 final class Session: ObservableObject {
-    /// Where « Se connecter » goes: the service, unless another way is chosen.
-    static let adresseParDéfaut: String = {
+    /// Where signing in goes: the service, unless another way is chosen.
+    static let defaultAddress: String = {
         let service = "https://scribe.loculus.dev"
-        guard let gardé = UserDefaults.standard.string(forKey: "serveur-par-defaut") else { return service }
-        let sansBarre = gardé.hasSuffix("/") ? String(gardé.dropLast()) : gardé
-        return sansBarre == "https://arcula.loculus.dev" ? service : gardé
+        guard let saved = UserDefaults.standard.string(forKey: "serveur-par-defaut") else { return service }
+        let withoutSlash = saved.hasSuffix("/") ? String(saved.dropLast()) : saved
+        return withoutSlash == "https://arcula.loculus.dev" ? service : saved
     }()
-    private static let schéma = "dev.scribe.loculus-scribe"
-    private static let retour = "dev.scribe.loculus-scribe:/connexion"
+    private static let scheme = "dev.scribe.loculus-scribe"
+    private static let callback = "dev.scribe.loculus-scribe:/connexion"
 
     /// What the server said when it was last asked: only an answer makes it
     /// good, never the mere fact of holding an access.
-    enum Liaison: Equatable {
-        case inconnue, vérification, bonne
-        case panne(Panne)
+    enum ConnectionStatus: Equatable {
+        case unknown, checking, good
+        case failure(ConnectionFailure)
     }
 
     /// An address as a person says it: without `https://`.
-    static func nom(_ adresse: String) -> String {
-        adresse.replacing(#/^https?:///#, with: "")
+    static func name(_ address: String) -> String {
+        address.replacing(#/^https?:///#, with: "")
     }
 
-    @Published private(set) var accès: Accès?
+    @Published private(set) var access: Access?
     /// The server ended the access: the person has to sign in again. What
     /// waits stays.
-    @Published private(set) var finie = false
-    @Published private(set) var enCours = false
-    @Published private(set) var liaison = Liaison.inconnue
+    @Published private(set) var ended = false
+    @Published private(set) var inProgress = false
+    @Published private(set) var connectionState = ConnectionStatus.unknown
     /// The account the access is for, once the server said it.
-    @Published private(set) var compte: String?
+    @Published private(set) var account: String?
     /// How many sign-ins came to their end: closing the page is not one.
-    private(set) var arrivées = 0
+    private(set) var completedSignIns = 0
     /// Another server takes the place of the one at hand: what was sent there
     /// is no longer followed.
-    var changement: (() -> Void)?
+    var onServerChange: (() -> Void)?
     /// Which sign-in is under way: the answer to one given up is not kept.
-    private var essai = 0
-    private var navigateur: Navigateur?
-    private var renouvellement: Task<Bool, Never>?
-    private var question = 0
+    private var attempt = 0
+    private var browser: BrowserSession?
+    private var renewal: Task<Bool, Never>?
+    private var attemptCount = 0
 
     init() {
-        accès = Trousseau.lire().map(Self.suivi).flatMap(Accès.init)
+        access = Keychain.read().map(Self.movedAccess).flatMap(Access.init)
         // Everything was set, and the Keychain lost it: say so, do not start over.
-        finie = accès == nil && UserDefaults.standard.bool(forKey: Réglages.faits) && !Réglages.modeDossier
+        ended = access == nil && UserDefaults.standard.bool(forKey: AppSettings.done) && !AppSettings.folderMode
     }
 
     /// The service changed its address: the access goes with it, and nobody
     /// signs in again. It works even when the Keychain does not take it now:
     /// the next launch tries once more.
-    private static func suivi(_ texte: String) -> String {
-        guard let neuf = Cœur.lireIci(Réponse.self, { scribe_access_moved(texte) })?.access else { return texte }
-        _ = Trousseau.mettre(neuf)
-        return neuf
+    private static func movedAccess(_ text: String) -> String {
+        guard let fresh = RustCore.readSync(ResponsePayload.self, { scribe_access_moved(text) })?.access else { return text }
+        _ = Keychain.store(fresh)
+        return fresh
     }
 
     /// Signs in on the server's own page. `nil` when it worked, or when the
     /// person closed the page: that is an answer too.
-    func parNavigateur(_ serveur: String) async -> Panne? {
-        struct Début: Decodable {
+    func byBrowser(_ server: String) async -> ConnectionFailure? {
+        struct StartPayload: Decodable {
             let url: String?
             let pending: String?
             let error: String?
         }
-        let mien = commencer()
-        defer { finir(mien) }
-        let retour = Self.retour
-        guard let début = await Cœur.lire(Début.self, { scribe_sign_in_start(serveur, retour) }) else {
+        let myAttempt = begin()
+        defer { finish(myAttempt) }
+        let callback = Self.callback
+        guard let start = await RustCore.read(StartPayload.self, { scribe_sign_in_start(server, callback) }) else {
             return .code("")
         }
-        guard let page = début.url.flatMap({ URL(string: $0) }), let demande = début.pending else {
-            return .code(début.error ?? "")
+        guard let page = start.url.flatMap({ URL(string: $0) }), let request = start.pending else {
+            return .code(start.error ?? "")
         }
-        guard mien == essai else { return nil }
-        let réponse: URL
+        guard myAttempt == attempt else { return nil }
+        let response: URL
         do {
-            let ouvert = Navigateur()
-            navigateur = ouvert
-            réponse = try await ouvert.ouvrir(page, Self.schéma)
-        } catch let erreur as ASWebAuthenticationSessionError where erreur.code == .canceledLogin {
+            let opened = BrowserSession()
+            browser = opened
+            response = try await opened.open(page, Self.scheme)
+        } catch let err as ASWebAuthenticationSessionError where err.code == .canceledLogin {
             return nil
         } catch {
-            return mien == essai ? .navigateur : nil
+            return myAttempt == attempt ? .browser : nil
         }
-        guard mien == essai else { return nil }
-        let adresse = réponse.absoluteString
-        return garder(await Cœur.lire(Réponse.self) { scribe_sign_in_finish(demande, adresse) }, mien)
+        guard myAttempt == attempt else { return nil }
+        let address = response.absoluteString
+        return keep(await RustCore.read(ResponsePayload.self) { scribe_sign_in_finish(request, address) }, myAttempt)
     }
 
-    func parClé(_ serveur: String, _ clé: String) async -> Panne? {
-        let mien = commencer()
-        defer { finir(mien) }
-        return garder(await Cœur.lire(Réponse.self) { scribe_key_access(serveur, clé) }, mien)
+    func byKey(_ server: String, _ key: String) async -> ConnectionFailure? {
+        let myAttempt = begin()
+        defer { finish(myAttempt) }
+        return keep(await RustCore.read(ResponsePayload.self) { scribe_key_access(server, key) }, myAttempt)
     }
 
     /// The person gives up: whatever still comes back is not kept.
-    func annuler() {
-        essai += 1
-        enCours = false
-        navigateur?.fermer()
-        navigateur = nil
+    func cancel() {
+        attempt += 1
+        inProgress = false
+        browser?.close()
+        browser = nil
     }
 
-    private func commencer() -> Int {
-        essai += 1
-        enCours = true
-        return essai
+    private func begin() -> Int {
+        attempt += 1
+        inProgress = true
+        return attempt
     }
 
-    private func finir(_ mien: Int) {
-        if mien == essai { enCours = false }
+    private func finish(_ myAttempt: Int) {
+        if myAttempt == attempt { inProgress = false }
     }
 
     /// Before anything is sent: an access about to end is renewed. False when
     /// nothing can be sent now; `finie` says whether it is for good.
     /// One at a time: a renewal ends the access before it, so two at once would
     /// sign the person out.
-    func prête(forcer: Bool = false) async -> Bool {
-        let avant = accès?.texte
-        while let autre = renouvellement { _ = await autre.value }
+    func ready(force: Bool = false) async -> Bool {
+        let before = access?.text
+        while let other = renewal { _ = await other.value }
         // The one just waited for brought the new access.
-        if forcer, accès?.texte != avant { return accès != nil && !finie }
-        let tâche = Task {
-            defer { renouvellement = nil }
-            return await renouveler(forcer)
+        if force, access?.text != before { return access != nil && !ended }
+        let task = Task {
+            defer { renewal = nil }
+            return await renew(force)
         }
-        renouvellement = tâche
-        return await tâche.value
+        renewal = task
+        return await task.value
     }
 
-    private func renouveler(_ forcer: Bool) async -> Bool {
-        guard let ancien = accès, !finie else { return false }
-        let texte = ancien.texte
-        guard let réponse = await Cœur.lire(Réponse.self, { scribe_access_renew(texte, forcer ? 1 : 0) }) else {
+    private func renew(_ force: Bool) async -> Bool {
+        guard let old = access, !ended else { return false }
+        let text = old.text
+        guard let response = await RustCore.read(ResponsePayload.self, { scribe_access_renew(text, force ? 1 : 0) }) else {
             return false
         }
         // The person left, or came back, meanwhile: this answer is not theirs.
-        guard accès?.texte == texte else { return false }
-        if réponse.access != nil {
+        guard access?.text == text else { return false }
+        if response.access != nil {
             // The Keychain may refuse: the new access still works until the
             // app closes, and the old one is already over.
-            _ = garder(réponse)
+            _ = keep(response)
             return true
         }
-        if réponse.error == "ended" { finie = true }
-        return réponse.error == nil
+        if response.error == "ended" { ended = true }
+        return response.error == nil
     }
 
     /// Asks the server whether it still lets the app in, and for whom.
-    func vérifier() async {
-        guard accès != nil, !finie else { return }
-        question += 1
-        let mienne = question
-        liaison = .vérification
-        _ = await prête()
-        var lu = await demanderLeCompte()
+    func check() async {
+        guard access != nil, !ended else { return }
+        attemptCount += 1
+        let thisAttempt = attemptCount
+        connectionState = .checking
+        _ = await ready()
+        var parsed = await fetchAccount()
         // Refused in spite of a good date: ask once for a new access.
-        if lu?.error == "key", await prête(forcer: true) { lu = await demanderLeCompte() }
-        guard mienne == question else { return }
-        if let nom = lu?.account {
-            compte = nom
-            liaison = .bonne
+        if parsed?.error == "key", await ready(force: true) { parsed = await fetchAccount() }
+        guard thisAttempt == attemptCount else { return }
+        if let name = parsed?.account {
+            account = name
+            connectionState = .good
         } else {
-            liaison = .panne(.code(lu?.error ?? ""))
+            connectionState = .failure(.code(parsed?.error ?? ""))
         }
     }
 
-    private struct Compte: Decodable {
+    private struct AccountPayload: Decodable {
         let account: String?
         let error: String?
     }
 
-    private func demanderLeCompte() async -> Compte? {
-        guard let texte = accès?.texte else { return nil }
-        return await Cœur.lire(Compte.self) { scribe_account(texte) }
+    private func fetchAccount() async -> AccountPayload? {
+        guard let text = access?.text else { return nil }
+        return await RustCore.read(AccountPayload.self) { scribe_account(text) }
     }
 
-    private func oublierLaRéponse() {
-        question += 1
-        liaison = .inconnue
-        compte = nil
+    private func forgetResponse() {
+        attemptCount += 1
+        connectionState = .unknown
+        account = nil
     }
 
-    func quitter() {
-        guard let texte = accès?.texte else { return }
-        Trousseau.effacer()
-        accès = nil
-        finie = false
-        oublierLaRéponse()
-        Task.detached { scribe_sign_out(texte) }
+    func signOut() {
+        guard let text = access?.text else { return }
+        Keychain.clear()
+        access = nil
+        ended = false
+        forgetResponse()
+        Task.detached { scribe_sign_out(text) }
     }
 
-    private struct Réponse: Decodable {
+    private struct ResponsePayload: Decodable {
         let access: String?
         let error: String?
     }
 
     /// What a sign-in brought, unless it was given up meanwhile.
-    private func garder(_ réponse: Réponse?, _ mien: Int) -> Panne? {
-        guard mien == essai else {
-            if let texte = réponse?.access { Task.detached { scribe_sign_out(texte) } }
+    private func keep(_ response: ResponsePayload?, _ myAttempt: Int) -> ConnectionFailure? {
+        guard myAttempt == attempt else {
+            if let text = response?.access { Task.detached { scribe_sign_out(text) } }
             return nil
         }
-        let ancien = accès
-        let panne = garder(réponse)
+        let old = access
+        let failure = keep(response)
         // Nothing new came: the access at hand stays as it was.
-        guard let neuf = accès, neuf.texte == réponse?.access else { return panne }
-        arrivées += 1
-        oublierLaRéponse()
-        if let ancien, ancien.texte != neuf.texte {
+        guard let fresh = access, fresh.text == response?.access else { return failure }
+        completedSignIns += 1
+        forgetResponse()
+        if let old, old.text != fresh.text {
             // Its own server ends it: nothing is left open behind. A key is
             // the person's, and stays.
-            if !ancien.parClé { Task.detached { scribe_sign_out(ancien.texte) } }
-            if ancien.serveur != neuf.serveur { changement?() }
+            if !old.byKey { Task.detached { scribe_sign_out(old.text) } }
+            if old.server != fresh.server { onServerChange?() }
         }
-        return panne
+        return failure
     }
 
-    private func garder(_ réponse: Réponse?) -> Panne? {
-        guard let texte = réponse?.access, let neuf = Accès(texte: texte) else {
-            return .code(réponse?.error ?? "")
+    private func keep(_ response: ResponsePayload?) -> ConnectionFailure? {
+        guard let text = response?.access, let fresh = Access(text: text) else {
+            return .code(response?.error ?? "")
         }
-        let gardé = Trousseau.mettre(texte)
+        let saved = Keychain.store(text)
         // A first access that the Keychain refuses is not one; a renewed one
         // replaces an access the server just ended.
-        guard gardé || accès != nil else {
-            Task.detached { scribe_sign_out(texte) }
-            return .trousseau
+        guard saved || access != nil else {
+            Task.detached { scribe_sign_out(text) }
+            return .keychain
         }
-        accès = neuf
-        finie = false
-        return gardé ? nil : .trousseau
+        access = fresh
+        ended = false
+        return saved ? nil : .keychain
     }
 }
 
 /// The system's sign-in window. SwiftUI's own way opens it too, but leaves it
 /// there when the person gives up in the app.
 @MainActor
-private final class Navigateur: NSObject, ASWebAuthenticationPresentationContextProviding {
-    private var fenêtre: ASWebAuthenticationSession?
-    private var suite: CheckedContinuation<URL, Error>?
+private final class BrowserSession: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var window: ASWebAuthenticationSession?
+    private var continuation: CheckedContinuation<URL, Error>?
 
-    func ouvrir(_ page: URL, _ schéma: String) async throws -> URL {
-        try await withCheckedThrowingContinuation { suite in
-            self.suite = suite
-            let fenêtre = ASWebAuthenticationSession(url: page, callback: .customScheme(schéma)) { @Sendable url, erreur in
-                Task { @MainActor in self.répondre(url, erreur) }
+    func open(_ page: URL, _ scheme: String) async throws -> URL {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            let window = ASWebAuthenticationSession(url: page, callback: .customScheme(scheme)) { @Sendable url, err in
+                Task { @MainActor in self.answer(url, err) }
             }
-            fenêtre.presentationContextProvider = self
-            self.fenêtre = fenêtre
-            if !fenêtre.start() { répondre(nil, nil) }
+            window.presentationContextProvider = self
+            self.window = window
+            if !window.start() { answer(nil, nil) }
         }
     }
 
-    func fermer() {
-        fenêtre?.cancel()
-        répondre(nil, ASWebAuthenticationSessionError(.canceledLogin))
+    func close() {
+        window?.cancel()
+        answer(nil, ASWebAuthenticationSessionError(.canceledLogin))
     }
 
     /// Once only: the system may answer too after `fermer`.
-    private func répondre(_ url: URL?, _ erreur: Error?) {
+    private func answer(_ url: URL?, _ err: Error?) {
         if let url {
-            suite?.resume(returning: url)
+            continuation?.resume(returning: url)
         } else {
-            suite?.resume(throwing: erreur ?? ASWebAuthenticationSessionError(.presentationContextInvalid))
+            continuation?.resume(throwing: err ?? ASWebAuthenticationSessionError(.presentationContextInvalid))
         }
-        suite = nil
-        fenêtre = nil
+        continuation = nil
+        window = nil
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
@@ -356,45 +356,45 @@ private final class Navigateur: NSObject, ASWebAuthenticationPresentationContext
 
 /// The core's calls that answer a text: off the main thread, read, and given
 /// back.
-enum Cœur {
-    static func lire<T: Decodable>(_ type: T.Type, _ appel: @escaping () -> UnsafeMutablePointer<CChar>?) async -> T? {
-        await withCheckedContinuation { suite in
-            DispatchQueue.global(qos: .userInitiated).async { suite.resume(returning: lireIci(type, appel)) }
+enum RustCore {
+    static func read<T: Decodable>(_ type: T.Type, _ call: @escaping () -> UnsafeMutablePointer<CChar>?) async -> T? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: readSync(type, call)) }
         }
     }
 
-    static func lireIci<T: Decodable>(_ type: T.Type, _ appel: () -> UnsafeMutablePointer<CChar>?) -> T? {
-        guard let texte = appel() else { return nil }
-        defer { scribe_text_free(texte) }
-        return try? JSONDecoder().decode(type, from: Data(String(cString: texte).utf8))
+    static func readSync<T: Decodable>(_ type: T.Type, _ call: () -> UnsafeMutablePointer<CChar>?) -> T? {
+        guard let text = call() else { return nil }
+        defer { scribe_text_free(text) }
+        return try? JSONDecoder().decode(type, from: Data(String(cString: text).utf8))
     }
 }
 
 /// The access, in the Keychain: never in a file. Every status the Keychain
 /// reports is checked: what did not land is not kept.
-enum Trousseau {
-    private static let requête: [String: Any] = [
+enum Keychain {
+    private static let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "Loculus Scribe",
         kSecAttrAccount as String: "connexion",
     ]
 
-    static func mettre(_ accès: String) -> Bool {
-        let valeur = [kSecValueData as String: Data(accès.utf8)]
-        let état = SecItemUpdate(requête as CFDictionary, valeur as CFDictionary)
-        guard état == errSecItemNotFound else { return état == errSecSuccess }
-        return SecItemAdd(requête.merging(valeur) { $1 } as CFDictionary, nil) == errSecSuccess
+    static func store(_ access: String) -> Bool {
+        let value = [kSecValueData as String: Data(access.utf8)]
+        let status = SecItemUpdate(query as CFDictionary, value as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
+        return SecItemAdd(query.merging(value) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 
-    static func lire() -> String? {
-        var résultat: AnyObject?
-        let lecture = requête.merging([kSecReturnData as String: true]) { $1 }
-        guard SecItemCopyMatching(lecture as CFDictionary, &résultat) == errSecSuccess,
-              let données = résultat as? Data else { return nil }
-        return String(data: données, encoding: .utf8)
+    static func read() -> String? {
+        var result: AnyObject?
+        let lookup = query.merging([kSecReturnData as String: true]) { $1 }
+        guard SecItemCopyMatching(lookup as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
-    static func effacer() {
-        SecItemDelete(requête as CFDictionary)
+    static func clear() {
+        SecItemDelete(query as CFDictionary)
     }
 }

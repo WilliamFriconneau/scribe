@@ -39,8 +39,8 @@ jobs:
       - name: The rules that need no screen
         working-directory: apps/macos
         run: |
-          swiftc Sources/Detection.swift Regles/main.swift -o "$RUNNER_TEMP/regles" && "$RUNNER_TEMP/regles"
-          swiftc Sources/Synchro.swift Regles/synchro/main.swift -o "$RUNNER_TEMP/synchro" && "$RUNNER_TEMP/synchro"
+          swiftc Sources/Detection.swift Rules/main.swift -o "$RUNNER_TEMP/rules" && "$RUNNER_TEMP/rules"
+          swiftc Sources/SharedSettings.swift Rules/sync/main.swift -o "$RUNNER_TEMP/sync" && "$RUNNER_TEMP/sync"
       - name: Build the app
         run: sh apps/macos/build-app.sh
       - name: The signature of the app holds
@@ -61,12 +61,12 @@ jobs:
             exit 1
           fi
       - name: First launch to the note, in the app itself
-        run: sh apps/macos/essai.sh
+        run: sh apps/macos/trial.sh
       - name: The screens of that trial
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Ecrans
+          name: Screens
           path: apps/macos/build/captures
           if-no-files-found: ignore
           retention-days: 3

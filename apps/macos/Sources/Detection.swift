@@ -1,147 +1,147 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What counts as a call, and when it starts and ends: rules only, over the
-// apps that hold the microphone. Appels.swift asks macOS which ones do.
+// apps that hold the microphone. Calls.swift asks macOS which ones do.
 
 import Foundation
 
 /// An app one can be called in. All its processes count, the helper that
 /// plays the sound too.
-struct AppDAppel: Equatable, Identifiable {
-    enum Rang: Int { case appel, navigateur, système }
+struct CallApp: Equatable, Identifiable {
+    enum Rank: Int { case call, browser, system }
 
-    let nom: String
-    let préfixes: [String]
-    var rang = Rang.appel
+    let name: String
+    let prefixes: [String]
+    var rank = Rank.call
 
-    var id: String { nom }
+    var id: String { name }
 
-    func est(_ identifiant: String) -> Bool {
-        préfixes.contains { identifiant.lowercased().hasPrefix($0.lowercased()) }
+    func matches(_ identifier: String) -> Bool {
+        prefixes.contains { identifier.lowercased().hasPrefix($0.lowercased()) }
     }
 
-    static let toutes: [AppDAppel] = [
-        .init(nom: "Teams", préfixes: ["com.microsoft.teams"]),
-        .init(nom: "Zoom", préfixes: ["us.zoom"]),
-        .init(nom: "Webex", préfixes: ["com.cisco.webexmeetingsapp", "Cisco-Systems.Spark"]),
-        .init(nom: "Slack", préfixes: ["com.tinyspeck.slackmacgap"]),
-        .init(nom: "WhatsApp", préfixes: ["net.whatsapp.WhatsApp"]),
-        .init(nom: "Signal", préfixes: ["org.whispersystems.signal-desktop"]),
-        .init(nom: "Discord", préfixes: ["com.hnc.Discord"]),
-        .init(nom: "Chrome", préfixes: ["com.google.Chrome"], rang: .navigateur),
-        .init(nom: "Edge", préfixes: ["com.microsoft.edgemac"], rang: .navigateur),
-        .init(nom: "Arc", préfixes: ["company.thebrowser.Browser"], rang: .navigateur),
-        .init(nom: "Firefox", préfixes: ["org.mozilla.firefox"], rang: .navigateur),
-        .init(nom: "Safari", préfixes: ["com.apple.Safari", "com.apple.WebKit"], rang: .navigateur),
+    static let all: [CallApp] = [
+        .init(name: "Teams", prefixes: ["com.microsoft.teams"]),
+        .init(name: "Zoom", prefixes: ["us.zoom"]),
+        .init(name: "Webex", prefixes: ["com.cisco.webexmeetingsapp", "Cisco-Systems.Spark"]),
+        .init(name: "Slack", prefixes: ["com.tinyspeck.slackmacgap"]),
+        .init(name: "WhatsApp", prefixes: ["net.whatsapp.WhatsApp"]),
+        .init(name: "Signal", prefixes: ["org.whispersystems.signal-desktop"]),
+        .init(name: "Discord", prefixes: ["com.hnc.Discord"]),
+        .init(name: "Chrome", prefixes: ["com.google.Chrome"], rank: .browser),
+        .init(name: "Edge", prefixes: ["com.microsoft.edgemac"], rank: .browser),
+        .init(name: "Arc", prefixes: ["company.thebrowser.Browser"], rank: .browser),
+        .init(name: "Firefox", prefixes: ["org.mozilla.firefox"], rank: .browser),
+        .init(name: "Safari", prefixes: ["com.apple.Safari", "com.apple.WebKit"], rank: .browser),
         // The system's own service holds the microphone for FaceTime and for
         // the calls of an iPhone; another app's call goes before it.
         .init(
-            nom: "FaceTime",
-            préfixes: ["com.apple.FaceTime", "com.apple.avconferenced", "com.apple.TelephonyUtilities"],
-            rang: .système
+            name: "FaceTime",
+            prefixes: ["com.apple.FaceTime", "com.apple.avconferenced", "com.apple.TelephonyUtilities"],
+            rank: .system
         ),
     ]
 
-    static func nommée(_ nom: String) -> AppDAppel? {
-        toutes.first { $0.nom == nom }
+    static func named(_ name: String) -> CallApp? {
+        all.first { $0.name == name }
     }
 }
 
 /// Follows one call at a time.
-struct Détection {
-    enum Changement: Equatable { case début(AppDAppel), fin(AppDAppel) }
+struct Detection {
+    enum ServerSwitch: Equatable { case start(CallApp), end(CallApp) }
 
     /// An app lets the microphone go for a moment, when a headset changes:
     /// the call only ends after this.
-    static let répit: TimeInterval = 15
+    static let grace: TimeInterval = 15
 
-    private(set) var appel: AppDAppel?
-    private var silencieuxDepuis: Date?
+    private(set) var call: CallApp?
+    private var silentSince: Date?
     /// Apps whose hold on the microphone is no call any more: they start
     /// nothing until they let it go. A service can keep it for hours.
-    private var écartées: Set<String> = []
+    private var setAside: Set<String> = []
 
     /// `tenants`: the bundle identifiers that hold the microphone now.
-    mutating func tour(_ tenants: [String], ignorées: Set<String> = [], à maintenant: Date = Date()) -> [Changement] {
-        let tenues = AppDAppel.toutes.filter { app in tenants.contains(where: app.est) }
-        écartées.formIntersection(tenues.map(\.nom))
-        let appels = tenues
-            .filter { !écartées.contains($0.nom) && !ignorées.contains($0.nom) }
-            .sorted { $0.rang.rawValue < $1.rang.rawValue }
+    mutating func poll(_ holders: [String], ignoredApps: Set<String> = [], at now: Date = Date()) -> [ServerSwitch] {
+        let held = CallApp.all.filter { app in holders.contains(where: app.matches) }
+        setAside.formIntersection(held.map(\.name))
+        let calls = held
+            .filter { !setAside.contains($0.name) && !ignoredApps.contains($0.name) }
+            .sorted { $0.rank.rawValue < $1.rank.rawValue }
 
-        guard let actuel = appel else {
-            guard let premier = appels.first else { return [] }
-            return commencer(premier)
+        guard let current = call else {
+            guard let first = calls.first else { return [] }
+            return begin(first)
         }
-        if appels.contains(actuel) {
-            silencieuxDepuis = nil
+        if calls.contains(current) {
+            silentSince = nil
             // A real app of calls takes over from the system's service.
-            if actuel.rang == .système, let premier = appels.first, premier.rang != .système {
-                return [.fin(actuel)] + commencer(premier)
+            if current.rank == .system, let first = calls.first, first.rank != .system {
+                return [.end(current)] + begin(first)
             }
             return []
         }
         // Turned off in the settings, or set aside: nothing to wait for.
-        let depuis = silencieuxDepuis ?? maintenant
-        silencieuxDepuis = depuis
-        guard maintenant.timeIntervalSince(depuis) >= Self.répit || ignorées.contains(actuel.nom) else { return [] }
-        appel = nil
-        silencieuxDepuis = nil
-        return [.fin(actuel)] + (appels.first.map { commencer($0) } ?? [])
+        let since = silentSince ?? now
+        silentSince = since
+        guard now.timeIntervalSince(since) >= Self.grace || ignoredApps.contains(current.name) else { return [] }
+        call = nil
+        silentSince = nil
+        return [.end(current)] + (calls.first.map { begin($0) } ?? [])
     }
 
     /// The call is over for the person, even if its app keeps the microphone.
-    mutating func écarter() {
-        if let appel { écartées.insert(appel.nom) }
-        appel = nil
-        silencieuxDepuis = nil
+    mutating func dismiss() {
+        if let call { setAside.insert(call.name) }
+        call = nil
+        silentSince = nil
     }
 
-    private mutating func commencer(_ app: AppDAppel) -> [Changement] {
-        appel = app
-        silencieuxDepuis = nil
-        return [.début(app)]
+    private mutating func begin(_ app: CallApp) -> [ServerSwitch] {
+        call = app
+        silentSince = nil
+        return [.start(app)]
     }
 }
 
 /// The rules of a recording that runs.
-enum RèglesDeRéunion {
+enum MeetingRules {
     /// Both sides silent this long: the meeting is over.
     static let silence: TimeInterval = 3 * 60
     /// The call's side silent this long from the start: its sound may not
     /// come in, and it is said.
-    static let sansAppel: TimeInterval = 30
+    static let noCall: TimeInterval = 30
     /// A recording started by hand joins the call that begins within this.
-    static let rattachement: TimeInterval = 5 * 60
+    static let attachWindow: TimeInterval = 5 * 60
     /// About three hours of both sides, and room to mix them.
-    static let placePourCommencer: Int64 = 3_000_000_000
-    static let placePourContinuer: Int64 = 500_000_000
+    static let startSpace: Int64 = 3_000_000_000
+    static let continueSpace: Int64 = 500_000_000
 
-    static func finie(moi: Date, autres: Date, à maintenant: Date) -> Bool {
-        maintenant.timeIntervalSince(max(moi, autres)) >= silence
+    static func ended(mine: Date, others: Date, at now: Date) -> Bool {
+        now.timeIntervalSince(max(mine, others)) >= silence
     }
 }
 
 /// The files of a recording: one side, and when it starts in milliseconds.
 /// A side has several when a headset came or went.
-struct Morceau: Equatable {
-    enum Côté: String { case moi, appel }
+struct Segment: Equatable {
+    enum Side: String { case mine = "moi", call = "appel" }
 
-    let côté: Côté
-    let décalage: Int
+    let side: Side
+    let offset: Int
 
-    init(côté: Côté, décalage: Int) {
-        self.côté = côté
-        self.décalage = max(0, décalage)
+    init(side: Side, offset: Int) {
+        self.side = side
+        self.offset = max(0, offset)
     }
 
-    init?(_ nom: String) {
-        let parts = nom.split(separator: ".")
+    init?(_ name: String) {
+        let parts = name.split(separator: ".")
         guard parts.count == 2, parts[1] == "caf" else { return nil }
-        let mots = parts[0].split(separator: "-")
-        guard mots.count == 2, let côté = Côté(rawValue: String(mots[0])), let ms = Int(mots[1]), ms >= 0
+        let words = parts[0].split(separator: "-")
+        guard words.count == 2, let side = Side(rawValue: String(words[0])), let ms = Int(words[1]), ms >= 0
         else { return nil }
-        self.init(côté: côté, décalage: ms)
+        self.init(side: side, offset: ms)
     }
 
-    var nom: String { "\(côté.rawValue)-\(décalage).caf" }
+    var name: String { "\(side.rawValue)-\(offset).caf" }
 }
