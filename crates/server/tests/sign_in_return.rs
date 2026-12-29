@@ -8,7 +8,7 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 async fn get(app: &axum::Router, route: &str) -> (u16, String, Option<String>) {
-    let response = app.clone().oneshot(Request::get(route).body(Body::empty()).unwrap()).await.unwrap();
+    let response = app.clone().oneshot(Request::get(arcula_server::mem::memory_path(route)).body(Body::empty()).unwrap()).await.unwrap();
     let status = response.status().as_u16();
     let location = response.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
@@ -44,14 +44,14 @@ async fn the_sign_in_page_carries_a_local_return_address_to_loculus() {
     assert_eq!(location, "/?next=%2Fapps%2Fseance%2F");
 
     // The sign-in page hands that address to the Loculus button.
-    let (status, html, _) = get(&app, &location).await;
+    let (status, html, _) = get(&app, &location.replacen("/?", "/mem?", 1)).await;
     assert_eq!(status, 200);
     assert!(html.contains(r#"href="/auth/loculus/start?next=%2Fapps%2Fseance%2F""#), "{html}");
 
     let english = app
         .clone()
         .oneshot(
-            Request::get(&location)
+            Request::get(location.replacen("/?", "/mem?", 1))
                 .header("accept-language", "en-GB")
                 .body(Body::empty())
                 .unwrap(),
@@ -67,12 +67,12 @@ async fn the_sign_in_page_carries_a_local_return_address_to_loculus() {
 
     // The same for every other page, query string included: the dictation settings, a note, a search.
     for (route, kept) in [
-        ("/voice", "%2Fvoice"),
-        ("/account", "%2Faccount"),
-        ("/app/search?q=velo", "%2Fapp%2Fsearch%3Fq%3Dvelo"),
+        ("/voice", "%2Fmem%2Fvoice"),
+        ("/account", "%2Fmem%2Faccount"),
+        ("/app/search?q=velo", "%2Fmem%2Fapp%2Fsearch%3Fq%3Dvelo"),
     ] {
         let (status, _, location) = get(&app, route).await;
-        assert_eq!((status, location.as_deref()), (303, Some(format!("/?next={kept}").as_str())), "{route}");
+        assert_eq!((status, location.as_deref()), (303, Some(format!("/mem?next={kept}").as_str())), "{route}");
         let (_, html, _) = get(&app, &location.unwrap()).await;
         assert!(html.contains(&format!(r#"href="/auth/loculus/start?next={kept}""#)), "{route}");
     }
@@ -86,7 +86,7 @@ async fn the_sign_in_page_carries_a_local_return_address_to_loculus() {
     assert!(!sent.headers().get("location").is_some_and(|to| to.to_str().unwrap().contains("next=")));
 
     // Without it, or with anything but a local path, the button keeps the default.
-    for route in ["/", "/?next=%2F%2Fexemple.test", "/?next=https%3A%2F%2Fexemple.test", "/?next=%2F%5Cx", "/?next=javascript%3Aalert(1)"] {
+    for route in ["/mem", "/mem?next=%2F%2Fexemple.test", "/mem?next=https%3A%2F%2Fexemple.test", "/mem?next=%2F%5Cx", "/mem?next=javascript%3Aalert(1)"] {
         let (_, html, _) = get(&app, route).await;
         assert!(html.contains(r#"href="/auth/loculus/start?next=%2Fapp""#), "{route}");
         assert!(!html.contains("exemple.test%22") && !html.contains("next=https"), "{route}");

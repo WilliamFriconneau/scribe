@@ -34,7 +34,7 @@ fn fixture() -> (axum::Router, String, String, tempfile::TempDir) {
 }
 
 async fn get(app: &axum::Router, path: &str, host: &str, headers: &[(&str, &str)]) -> (StatusCode, axum::http::HeaderMap, String) {
-    let mut builder = Request::get(path).header("host", host);
+    let mut builder = Request::get(arcula_server::mem::memory_path(path)).header("host", host);
     for (name, value) in headers {
         builder = builder.header(*name, *value);
     }
@@ -49,7 +49,7 @@ async fn first_address_is_the_one_shown_and_copied() {
     // A human page opened on the old address goes to the same page, query included.
     let (status, headers, _) = get(&app, "/brancher?x=1", "arcula.exemple.test", &[]).await;
     assert_eq!(status, StatusCode::FOUND);
-    assert_eq!(headers.get("location").unwrap(), &format!("{PRIMARY}/brancher?x=1"));
+    assert_eq!(headers.get("location").unwrap(), &format!("{PRIMARY}/mem/brancher?x=1"));
     let (status, headers, _) = get(&app, "/?next=%2Fapp", "arcula.exemple.test", &[]).await;
     assert_eq!(status, StatusCode::FOUND);
     assert_eq!(headers.get("location").unwrap(), &format!("{PRIMARY}/?next=%2Fapp"));
@@ -138,7 +138,7 @@ async fn assistant_endpoints_answer_on_the_old_address_without_redirect() {
 
     // Deposits and keys: audio task list, transcription models, OAuth registration.
     let tasks = app.clone().oneshot(
-        Request::get("/voice/tasks")
+        Request::get(arcula_server::mem::memory_path("/voice/tasks"))
             .header("host", old)
             .header("authorization", format!("Bearer {key}"))
             .body(Body::empty())
@@ -148,7 +148,7 @@ async fn assistant_endpoints_answer_on_the_old_address_without_redirect() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(headers.get("location").is_none());
     let models = app.clone().oneshot(
-        Request::get("/v1/models")
+        Request::get(arcula_server::mem::memory_path("/v1/models"))
             .header("host", old)
             .header("authorization", format!("Bearer {key}"))
             .body(Body::empty())

@@ -31,7 +31,7 @@ async fn get(f: &Fixture, route: &str) -> (StatusCode, String) {
     let response = f
         .app
         .clone()
-        .oneshot(Request::get(route).header("cookie", &f.cookie).body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path(route)).header("cookie", &f.cookie).body(Body::empty()).unwrap())
         .await
         .unwrap();
     let status = response.status();

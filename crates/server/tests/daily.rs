@@ -264,7 +264,7 @@ async fn appending_twice_keeps_one_page_and_the_web_page_needs_a_session() {
     assert_eq!(f.notes("docs").await.len(), 2);
     let journal = f.admin("list", json!({ "space": "journal" })).await.unwrap();
     assert_eq!(journal["items"].as_array().unwrap().len(), 1);
-    let response = f.app.clone().oneshot(Request::get("/journal").body(Body::empty()).unwrap()).await.unwrap();
+    let response = f.app.clone().oneshot(Request::get(arcula_server::mem::memory_path("/journal")).body(Body::empty()).unwrap()).await.unwrap();
     assert!(response.status().is_redirection());
     // Without the CSRF field the page is not saved.
     let response = f
@@ -318,7 +318,7 @@ async fn the_web_save_summary_agrees_with_each_count() {
             assert_eq!(response.status(), axum::http::StatusCode::SEE_OTHER);
             let location = response.headers()["location"].to_str().unwrap();
             let response = f.app.clone().oneshot(
-                Request::get(location)
+                Request::get(arcula_server::mem::memory_path(location))
                     .header("cookie", &cookie)
                     .header("accept-language", language)
                     .body(Body::empty())
@@ -343,7 +343,7 @@ async fn the_web_page_escapes_the_text_and_shows_the_routing() {
     let response = f
         .app
         .clone()
-        .oneshot(Request::get(format!("/journal?date={DAY}&saved=%3Cb%3Ex")).header("cookie", cookie).body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path(format!("/journal?date={DAY}&saved=%3Cb%3Ex"))).header("cookie", cookie).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), axum::http::StatusCode::OK);
@@ -442,7 +442,7 @@ async fn the_web_page_shows_each_entry_as_a_short_summary_with_time_and_writer()
     let get = |cookie: String| {
         let app = f.app.clone();
         async move {
-            let response = app.oneshot(Request::get(format!("/journal?date={DAY}")).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
+            let response = app.oneshot(Request::get(arcula_server::mem::memory_path(format!("/journal?date={DAY}"))).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
             String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
         }
     };

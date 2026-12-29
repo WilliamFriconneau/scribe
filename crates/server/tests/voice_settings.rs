@@ -37,7 +37,7 @@ async fn get(app: &axum::Router, cookie: &str, uri: &str) -> (StatusCode, String
     let response = app
         .clone()
         .oneshot(
-            Request::get(uri)
+            Request::get(arcula_server::mem::memory_path(uri))
                 .header("cookie", cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -125,7 +125,7 @@ async fn key_right_is_chosen_shown_and_changed_by_the_page() {
     assert!(body.contains("<strong>ordinateur</strong><div>Dictée et dépôt de notes</div>"), "{body}");
     assert!(body.contains("Permettre le dépôt de notes") && body.contains("Limiter à la dictée"));
     let response = f.app.clone().oneshot(
-        Request::get("/voice")
+        Request::get(arcula_server::mem::memory_path("/voice"))
             .header("cookie", &f.cookie)
             .header("accept-language", "en")
             .body(Body::empty())

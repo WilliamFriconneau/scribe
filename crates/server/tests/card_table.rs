@@ -114,7 +114,7 @@ async fn each_vault_with_cards_has_a_read_only_task_table() {
 
     // On the web: in Tables, read-only, with export and the link to the board.
     let get = |route: String, language: &'static str| {
-        let request = Request::get(route).header("cookie", &cookie).header("accept-language", language).body(Body::empty()).unwrap();
+        let request = Request::get(arcula_server::mem::memory_path(route)).header("cookie", &cookie).header("accept-language", language).body(Body::empty()).unwrap();
         let app = app.clone();
         async move { send(&app, request).await }
     };

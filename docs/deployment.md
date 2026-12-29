@@ -57,7 +57,8 @@ first error:
    atomic `mv`, `systemctl restart arcula`, `/healthz` locally then
    publicly, version and service checked. A `trap` arms rollback.
 6. **Data and page checks**: identical event count before
-   and after, pages `/app`, `/app?lang=fr` and `/app?lang=en` return 200.
+   and after, pages `/mem/app`, `/mem/app?lang=fr` and `/mem/app?lang=en` return 200 (the previous
+   paths `/app...` answer a permanent redirect to them).
 7. **Stability**: five `/healthz` checks two seconds apart.
 
 ## Rollback

@@ -5,7 +5,7 @@
 // behind a hosted origin or on a local port. Authentication is either the
 // cookie session (sent automatically, same origin) or a bearer token.
 
-const BASE = new URL("api/v1/", document.baseURI);
+const BASE = new URL("api/bots/v1/", document.baseURI);
 const TOKEN_KEY = "scribe.bots.token";
 
 let bearer = null;

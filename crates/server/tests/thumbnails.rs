@@ -69,7 +69,7 @@ async fn put(f: &Fixture, space: &str, name: &str, content: &[u8], extra: Value)
 }
 
 async fn get(f: &Fixture, uri: &str, cookie: Option<&str>, tag: Option<&str>) -> (StatusCode, HeaderMap, Vec<u8>) {
-    let mut request = Request::get(uri);
+    let mut request = Request::get(arcula_server::mem::memory_path(uri));
     if let Some(cookie) = cookie {
         request = request.header("cookie", cookie);
     }

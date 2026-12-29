@@ -289,7 +289,9 @@ fn side_nav(path: &str, admin: bool, linked: bool, language: Language) -> Option
 
 /// Replaces the menu markers with those of the signed-in person (or with nothing).
 pub async fn nav_middleware(State(app): State<App>, request: Request, next: Next) -> Response {
-    let path = request.uri().path().to_string();
+    // The pages are served under `/mem`; the navigation knows them by their short path.
+    let path = crate::mem::logical_path(request.uri().path()).to_string();
+    let home = request.extensions().get::<crate::mem::HomeLink>().is_some();
     let headers: HeaderMap = request.headers().clone();
     let query = if path == "/app/search" {
         axum::extract::Query::<HashMap<String, String>>::try_from_uri(request.uri())
@@ -341,6 +343,11 @@ pub async fn nav_middleware(State(app): State<App>, request: Request, next: Next
         None => (String::new(), None),
     };
     let (open, close) = side.unwrap_or_default();
+    let home_link = home.then(|| {
+        format!(r#"<a class="home-link" href="/">{}</a>"#, language.text(i18n::HOME_WORKSPACE))
+    });
+    let menu = crate::mem::decorate_nav(&menu, home_link.as_deref());
+    let open = crate::mem::decorate_nav(&open, None);
     parts.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(
         parts,

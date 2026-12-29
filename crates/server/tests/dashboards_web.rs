@@ -47,7 +47,7 @@ async fn send(f: &Fixture, request: Request<Body>) -> (StatusCode, String, Optio
 }
 
 async fn get(f: &Fixture, route: &str) -> (StatusCode, String) {
-    let (status, html, _) = send(f, Request::get(route).header("cookie", &f.cookie).body(Body::empty()).unwrap()).await;
+    let (status, html, _) = send(f, Request::get(arcula_server::mem::memory_path(route)).header("cookie", &f.cookie).body(Body::empty()).unwrap()).await;
     (status, html)
 }
 
@@ -560,7 +560,7 @@ fn kanban_manifest() -> Value {
 async fn get_lang(f: &Fixture, route: &str, language: &str) -> (StatusCode, String) {
     let (status, html, _) = send(
         f,
-        Request::get(route)
+        Request::get(arcula_server::mem::memory_path(route))
             .header("cookie", &f.cookie)
             .header("accept-language", language)
             .body(Body::empty())

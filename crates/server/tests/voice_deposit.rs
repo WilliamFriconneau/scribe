@@ -417,7 +417,7 @@ fn session(app: &arcula_server::App, account: &str) -> String {
 }
 
 async fn page(router: &axum::Router, cookie: Option<&str>, address: &str) -> (axum::http::StatusCode, String) {
-    let mut request = axum::http::Request::get(address);
+    let mut request = axum::http::Request::get(arcula_server::mem::memory_path(address));
     if let Some(cookie) = cookie {
         request = request.header("cookie", cookie);
     }

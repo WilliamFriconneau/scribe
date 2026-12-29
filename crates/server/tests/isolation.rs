@@ -38,7 +38,7 @@ async fn ok(app: &axum::Router, key: &str, name: &str, args: Value) -> Value {
 }
 
 async fn page(app: &axum::Router, cookie: &str, path: &str) -> (StatusCode, String) {
-    let request = Request::get(path)
+    let request = Request::get(arcula_server::mem::memory_path(path))
         .header("cookie", cookie)
         .header("accept-language", "fr-FR")
         .body(Body::empty())

@@ -12,8 +12,11 @@
 //! (`web`, `api`; contract in `docs/bots-api-draft.md`). The provider interface and the
 //! other parts are added by later tickets listed in #236.
 
+mod api;
 mod auth;
 mod config;
+mod web;
 
 pub use auth::{authorize, Authenticator, Identity, Intent, LocalTokenAuth, Refusal, Runtime, SessionAuth};
 pub use config::BotsConfig;
+pub use web::{asset_paths, router, Shell, API_BASE, SHELL_CSP};

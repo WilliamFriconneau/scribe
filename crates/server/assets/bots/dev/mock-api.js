@@ -15,12 +15,12 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 const fail = (status, code, message, extra = {}) => json(status, { error: { code, message, ...extra }, ...(status === 401 ? { auth: { mode: "token" } } : {}) });
 
 const TREE = [
-  { id: "root", label: "Workspace", provider: "demo", template: "base", tickets_open: 0, children: [
-    { id: "home", label: "Home", provider: "demo", template: "base", tickets_open: 1, children: [
-      { id: "garden", label: "Garden", provider: "demo", template: "base", tickets_open: 1, children: [] },
-      { id: "budget", label: "Budget", provider: "demo", template: "sensitive", tickets_open: 0, children: [] }] },
-    { id: "projects", label: "Projects", provider: "demo", template: "base", tickets_open: 0, children: [
-      { id: "alpha", label: "Alpha", provider: "demo", template: "dev", tickets_open: 0, children: [] }] }] },
+  { id: "root", label: "Workspace", has_bot: true, provider: "demo", model: "demo-1", template: "base", tickets_open: 0, children: [
+    { id: "home", label: "Home", has_bot: true, provider: "demo", model: "demo-1", template: "base", tickets_open: 1, children: [
+      { id: "garden", label: "Garden", has_bot: true, provider: "demo", model: "demo-1", template: "base", tickets_open: 1, children: [] },
+      { id: "budget", label: "Budget", has_bot: true, provider: "demo", model: "demo-1", template: "sensitive", tickets_open: 0, children: [] }] },
+    { id: "projects", label: "Projects", has_bot: true, provider: "demo", model: "demo-1", template: "base", tickets_open: 0, children: [
+      { id: "alpha", label: "Alpha", has_bot: true, provider: "demo", model: "demo-1", template: "dev", tickets_open: 0, children: [] }] }] },
 ];
 const find = (nodes, id, trail = []) => {
   for (const n of nodes) {
@@ -44,11 +44,11 @@ function authorised(init) {
 
 async function route(url, init) {
   const method = (init?.method || "GET").toUpperCase();
-  const path = url.pathname.slice(url.pathname.indexOf("/api/v1/") + 8);
+  const path = url.pathname.slice(url.pathname.indexOf("/api/bots/v1/") + 13);
   const body = init?.body ? JSON.parse(init.body) : null;
   await delay(15);
   if (!authorised(init)) return fail(401, "unauthenticated", "Sign in required.");
-  if (path === "session") return json(200, { user: { id: "local", name: "Local user" }, mode: "local", csrf: "dev-csrf", capabilities: { terminal: true } });
+  if (path === "session") return json(200, { user: { id: "local", name: "Local user" }, mode: params.get("auth") === "token" ? "token" : "session", csrf: "dev-csrf", capabilities: { terminal: true } });
   if (path === "tree") return json(200, { tree: TREE });
   let m = path.match(/^spaces\/([^/]+)\/(.*)$/);
   if (!m) return fail(404, "not_found", "Unknown route.");
@@ -74,7 +74,7 @@ async function route(url, init) {
   }
   if (rest === "config") {
     const trail = find(TREE, space);
-    return json(200, { provider: "demo", model: "demo-1", effort: "medium", template: trail.at(-1).template, repo_url: trail.at(-1).template === "dev" ? "https://example.invalid/alpha.git" : null, key_ref: trail.at(-1).template === "dev" ? "alpha-deploy-key" : null,
+    return json(200, { has_bot: true, inherits: true, context_tokens: null, budget_tokens: null, provider: "demo", model: "demo-1", effort: "medium", template: trail.at(-1).template, repo_url: trail.at(-1).template === "dev" ? "https://example.invalid/alpha.git" : null, key_ref: trail.at(-1).template === "dev" ? "alpha-deploy-key" : null,
       instructions: trail.map((n) => ({ space: n.id, label: n.label, text: n.id === "root" ? "Be concise. Answer in the language of the question." : n.id === space ? `Stay inside ${n.label}.` : "" })) });
   }
   if (rest === "terminal" && method === "POST") {
@@ -224,7 +224,7 @@ export function installMock() {
   const realFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url, location.href);
-    return url.pathname.includes("/api/v1/") ? route(url, init) : realFetch(input, init);
+    return url.pathname.includes("/api/bots/v1/") ? route(url, init) : realFetch(input, init);
   };
   const RealWebSocket = window.WebSocket;
   window.WebSocket = function (url, protocols) {

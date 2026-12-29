@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 async fn send(app: &axum::Router, route: &str, cookie: Option<&str>, auth: Option<&str>, body: Option<Value>) -> (StatusCode, String, Option<String>) {
-    let mut request = if body.is_some() { Request::post(route) } else { Request::get(route) };
+    let mut request = if body.is_some() { Request::post(route) } else { Request::get(arcula_server::mem::memory_path(route)) };
     if let Some(cookie) = cookie {
         request = request.header("cookie", cookie);
     }
@@ -82,9 +82,9 @@ async fn the_short_address_opens_the_latest_page_and_keeps_the_query() {
     let (_, _, location) = send(&app, "/apps/seance?demo=1&x=a%20b", None, None, None).await;
     assert_eq!(location.as_deref(), Some("/?next=%2Fapps%2Fseance%2F%3Fdemo%3D1%26x%3Da%2520b"));
     // Already signed in: the sign-in page sends straight to a local return address, never elsewhere.
-    let (_, _, location) = send(&app, "/?next=%2Fapps%2Fseance%2F%3Fdemo%3D1", Some(&cookie), None, None).await;
+    let (_, _, location) = send(&app, "/mem?next=%2Fapps%2Fseance%2F%3Fdemo%3D1", Some(&cookie), None, None).await;
     assert_eq!(location.as_deref(), Some("/apps/seance/?demo=1"));
-    for bad in ["/?next=%2F%2Fexemple.test", "/?next=https%3A%2F%2Fexemple.test", "/?next=%2F%5Cexemple.test", "/"] {
+    for bad in ["/mem?next=%2F%2Fexemple.test", "/mem?next=https%3A%2F%2Fexemple.test", "/mem?next=%2F%5Cexemple.test", "/mem"] {
         let (_, _, location) = send(&app, bad, Some(&cookie), None, None).await;
         assert_eq!(location.as_deref(), Some("/app"), "{bad}");
     }

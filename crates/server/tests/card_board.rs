@@ -39,7 +39,7 @@ async fn each_vault_has_its_task_board_with_the_cards_of_its_folders() {
         }
     };
     let get = |route: &'static str| {
-        let request = Request::get(route).header("cookie", &cookie).body(Body::empty()).unwrap();
+        let request = Request::get(arcula_server::mem::memory_path(route)).header("cookie", &cookie).body(Body::empty()).unwrap();
         let app = app.clone();
         async move { send(&app, request).await }
     };
@@ -137,7 +137,7 @@ async fn a_card_opens_to_read_and_write_its_result_and_comments() {
         }
     };
     let get = |route: String| {
-        let request = Request::get(route).header("cookie", &cookie).body(Body::empty()).unwrap();
+        let request = Request::get(arcula_server::mem::memory_path(route)).header("cookie", &cookie).body(Body::empty()).unwrap();
         let app = app.clone();
         async move { send(&app, request).await }
     };
@@ -217,7 +217,7 @@ async fn folder_chips_filter_the_board_and_stay_after_a_gesture() {
         }
     };
     let get = |route: &'static str| {
-        let request = Request::get(route).header("cookie", &cookie).body(Body::empty()).unwrap();
+        let request = Request::get(arcula_server::mem::memory_path(route)).header("cookie", &cookie).body(Body::empty()).unwrap();
         let app = app.clone();
         async move { send(&app, request).await.1 }
     };
@@ -285,7 +285,7 @@ async fn a_weekly_card_done_on_the_board_comes_back_next_week() {
         }
     };
     let get = |route: &'static str| {
-        let request = Request::get(route).header("cookie", &cookie).body(Body::empty()).unwrap();
+        let request = Request::get(arcula_server::mem::memory_path(route)).header("cookie", &cookie).body(Body::empty()).unwrap();
         let app = app.clone();
         async move { send(&app, request).await.1 }
     };

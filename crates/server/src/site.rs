@@ -114,14 +114,14 @@ pub(crate) async fn keep_asked_page(
     let asked = (request.method() == axum::http::Method::GET)
         .then(|| request.uri().path_and_query().map(|p| p.as_str().to_string()))
         .flatten()
-        .filter(|p| !matches!(p.split('?').next(), Some("/")) && !p.starts_with("/auth/"));
+        .filter(|p| !matches!(p.split('?').next(), Some("/") | Some("/mem")) && !p.starts_with("/auth/"));
     let headers = asked.is_some().then(|| request.headers().clone());
     let mut response = next.run(request).await;
     let (Some(asked), Some(headers)) = (asked, headers) else { return response };
     let to_sign_in = response.status() == StatusCode::SEE_OTHER
         && response.headers().get(header::LOCATION).is_some_and(|to| to == "/");
     if to_sign_in && current_account(&app, &headers).is_none() {
-        let target = format!("/?next={}", crate::loculus::encode(&asked));
+        let target = format!("/mem?next={}", crate::loculus::encode(&asked));
         if let Ok(target) = target.parse() {
             response.headers_mut().insert(header::LOCATION, target);
         }

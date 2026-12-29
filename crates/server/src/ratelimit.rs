@@ -123,7 +123,7 @@ impl RateLimiter {
 
 pub async fn middleware(State(limiter): State<Arc<RateLimiter>>, request: Request, next: Next) -> Response {
     let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|info| info.0);
-    let path = request.uri().path().to_string();
+    let path = crate::mem::logical_path(request.uri().path()).to_string();
     let is_post = request.method() == axum::http::Method::POST;
     let client = if path == "/healthz" { None } else { client_ip(request.headers(), peer) };
     if let Some(ip) = client {
