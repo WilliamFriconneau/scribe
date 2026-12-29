@@ -97,11 +97,12 @@ try {
   await tool("space_create", { name: "garden", label: "Garden", parent: "house" });
   await tool("space_create", { name: "projects", label: "Projects" });
 
-  // The menu entry of the workspace leads to the Connections page.
+  // The workspace offers Connections as a side tab (an embedded page) and as a header link.
   await page.goto(url + "/");
   await page.waitForSelector("#nav-connections");
-  await page.click("#nav-connections");
-  await page.waitForURL("**/mem/connexions");
+  await page.click("#tab-connections");
+  await page.waitForSelector('#pane-connections iframe[src*="/connexions"]', { state: "attached" });
+  await page.goto(url + "/mem/connexions");
   assert.equal(await page.locator(".node[data-node^=mcp-]").count(), 0, "no server yet");
 
   // The "+" offers an enabled "Add MCP server" in place of the planned entry.
