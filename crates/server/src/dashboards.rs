@@ -105,7 +105,7 @@ fn entries<'a>(state: &'a State, account: &str) -> Vec<Listed<'a>> {
     }
     let mut seen: HashSet<&str> = HashSet::new();
     for dashboard in state.dashboards.values().filter(|dashboard| dashboard.account == account) {
-        if file_ids.contains(dashboard.id.as_str()) || !seen.insert(&dashboard.id) {
+        if dashboard.trashed || file_ids.contains(dashboard.id.as_str()) || !seen.insert(&dashboard.id) {
             continue;
         }
         found.push(Listed {
@@ -214,6 +214,19 @@ fn load_bytes(app: &App, auth: &KeyAuth, entry: &Listed<'_>) -> Result<Vec<u8>> 
         }
     };
     Ok(bytes)
+}
+
+/// (id, space, readable title, manifest) of the dashboards of the account, out of the trash.
+pub(crate) fn manifests(app: &App, account: &str, state: &State) -> Vec<(String, String, String, Value)> {
+    let auth = KeyAuth::local(account);
+    entries(state, account)
+        .into_iter()
+        .filter_map(|entry| {
+            let bytes = load_bytes(app, &auth, &entry).ok()?;
+            let manifest: Value = serde_json::from_slice(&bytes).ok()?;
+            Some((entry.id.to_owned(), entry.space.to_owned(), web_title(&manifest, &entry), manifest))
+        })
+        .collect()
 }
 
 /// Types of block the server computes: version 1 (`kind`) and version 2 (`type`).
