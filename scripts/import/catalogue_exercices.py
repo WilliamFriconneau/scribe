@@ -243,7 +243,7 @@ def load_bank(prepared, endpoint, key, space):
     if base is None:
         base = call("base_create", {"space": space, "name": prepared["name"], "columns": prepared["columns"]})
     else:
-        base = call("base_list", {"base": base["id"]})[0]
+        base = call("base_list", {"base": base["id"], "full": True})[0]
         if base["columns"] != prepared["columns"]:
             raise ValueError("Une banque de ce nom existe avec d’autres colonnes ; choisissez un nom de reprise distinct")
     for start in range(0, len(prepared["rows"]), 200):

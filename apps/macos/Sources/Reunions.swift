@@ -48,6 +48,7 @@ struct PageRéunions: View {
     @EnvironmentObject private var dossier: Dossier
     @EnvironmentObject private var modèle: Modèle
     @EnvironmentObject private var réunion: Réunion
+    @EnvironmentObject private var synchro: Synchro
     @AppStorage(Préférences.clefProposer) private var proposer = true
     @AppStorage(Préférences.clefAutomatique) private var automatique = false
     @AppStorage(Préférences.clefBarre) private var barre = true
@@ -92,6 +93,7 @@ struct PageRéunions: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: synchro.révision) { ignorées = Préférences.ignorées }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 BandeauRéunion()

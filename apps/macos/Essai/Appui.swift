@@ -159,7 +159,7 @@ class Essai: XCTestCase {
                         Self.refusDeLaDemande, Self.refusDeLaDemande)
         ).firstMatch
         if question.waitForExistence(timeout: 2) {
-            question.click()
+            fermer(question)
             return true
         }
         for libellé in Self.refusDeLaDemande {
@@ -170,6 +170,16 @@ class Essai: XCTestCase {
             }
         }
         return false
+    }
+
+    /// A click on the question fails when the desktop widgets are under it:
+    /// essai.sh closes it, and the click stays for a run without that script.
+    func fermer(_ question: XCUIElement) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("scribe-essai:fermer-la-question", forType: .string)
+        let limite = Date().addingTimeInterval(10)
+        while question.exists, Date() < limite { usleep(500_000) }
+        if question.exists { question.click() }
     }
 
     func texte(_ morceau: String) -> XCUIElement {

@@ -17,6 +17,7 @@ struct ScribeApp: App {
     @StateObject private var réunion = Vie.réunion
     @StateObject private var appels = Vie.appels
     @StateObject private var modèle = Vie.modèle
+    @StateObject private var synchro = Vie.synchro
     @AppStorage(Préférences.clefBarre) private var barre = true
 
     /// Read as the rest of the app reads it: what a launch argument says is a
@@ -40,6 +41,7 @@ struct ScribeApp: App {
             try? FileManager.default.removeItem(atPath: Endroit.outbox)
             try? FileManager.default.removeItem(at: Endroit.enregistrements)
             Préférences.recommencer()
+            Synchro.recommencer()
             // Everything was set, and the access is gone.
             if CommandLine.arguments.contains("-acces-perdu") { Réglages.utiliserServeur() }
             // Signed in before the service changed its address.
@@ -61,6 +63,7 @@ struct ScribeApp: App {
                 .environmentObject(réunion)
                 .environmentObject(appels)
                 .environmentObject(modèle)
+                .environmentObject(synchro)
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: 720, height: 600)
@@ -83,6 +86,7 @@ struct ScribeApp: App {
                 .environmentObject(session)
                 .environmentObject(envoi)
                 .environmentObject(modèle)
+                .environmentObject(synchro)
         }
     }
 }
@@ -97,6 +101,7 @@ enum Vie {
     static let réunion = Réunion()
     static let appels = Appels(réunion: réunion)
     static let modèle = Modèle()
+    static let synchro = Synchro()
 }
 
 /// With its icon in the menu bar, the app stays and notices the calls. Without
@@ -116,6 +121,7 @@ final class Veille: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Vie.appels.surveiller()
         Vie.réunion.reprendre()
+        Vie.synchro.démarrer()
         // Without its window, nothing else would ask for the folder.
         if Réglages.modeDossier { Vie.dossier.rafraîchir() }
     }

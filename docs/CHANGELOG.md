@@ -4,6 +4,10 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## Mac app 0.2.0
+
+- Settings › iCloud: the meeting choices (suggest, record on its own, keep the audio, icon, watched apps) are copied to iCloud Drive and picked up on your other Macs; the latest one wins, “Restore” brings back the previous state, and nothing that protects less is applied without confirmation on that Mac. Neither notes nor sign-in details go into that file.
+
 ## 0.1.94
 
 - Explorer: a project folder shows the render of its cover page; a folder without a render keeps its icon.
