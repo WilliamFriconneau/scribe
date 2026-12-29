@@ -147,11 +147,10 @@ export class ConfigPanel {
     ].filter(([, v]) => v);
     this.root.replaceChildren(
       h("dl", { class: "config" }, rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: text(v, 300) })])),
-      h("h3", { text: "Instructions" }),
-      h("p", { class: "w-note", text: "Inherited from the top of the tree down to this space. Read-only here." }),
-      h("ol", { class: "chain" }, list(c.instructions).map((i) => h("li", {},
-        h("strong", { text: text(i.label ?? i.space, 80) }),
-        h("p", { class: "txt", text: text(i.text, 4000) || "(none)" })))),
+      h("p", { class: "w-note", text: "Laws and truths are edited in their own tabs. The bot reads the effective list of its folder." }),
+      ...(list(c.instructions).some((i) => i.text) ? [h("h3", { text: "Text set on the bot itself" }),
+        h("ol", { class: "chain" }, list(c.instructions).filter((i) => i.text).map((i) => h("li", {},
+          h("strong", { text: text(i.label ?? i.space, 80) }), h("p", { class: "txt", text: text(i.text, 4000) }))))] : []),
       ...(c.key_ref ? [h("p", { class: "w-note", text: "Secrets stay in the key vault; only the reference name is shown." })] : []));
   }
 }

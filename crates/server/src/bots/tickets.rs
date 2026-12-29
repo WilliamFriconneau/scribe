@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use super::perimeter::Tree;
 
 /// Tickets returned by a list.
-pub const LIST_LIMIT: usize = 100;
+pub const LIST_LIMIT: usize = arcula_core::tickets::LIST_MAX;
 
 /// Why a ticket operation failed, in the shape of the API errors.
 #[derive(Clone, Debug)]

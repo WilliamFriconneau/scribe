@@ -22,6 +22,7 @@ mod chat;
 mod config;
 mod demo_script;
 mod engine;
+mod laws_routes;
 mod perimeter;
 pub mod provider;
 pub mod sandbox;

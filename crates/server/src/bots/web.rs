@@ -16,6 +16,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use super::api;
+use super::laws_routes as laws;
 use super::chat::{self, ChatHub};
 use super::ticket_routes as tickets;
 use super::auth::{authorize, Refusal, Runtime};
@@ -72,6 +73,7 @@ const ASSETS: &[Asset] = &[
     asset!("js/app.js", JS),
     asset!("js/chat.js", JS),
     asset!("js/dom.js", JS),
+    asset!("js/laws.js", JS),
     asset!("js/panels.js", JS),
     asset!("js/terminal.js", JS),
     asset!("js/theme.js", JS),
@@ -104,7 +106,8 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
     let chat = match runtime.chat_provider() {
         Some(provider) => ChatHub::with_provider(provider),
         None => ChatHub::demo(),
-    };
+    }
+    .with_general(&runtime.config.general_space);
     let state = BotsState { app: app.clone(), runtime: Arc::new(runtime), chat: Arc::new(chat) };
     let mut router: Router<BotsState> = Router::new().route("/", get(home));
     for asset in ASSETS {
@@ -127,6 +130,18 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/transition", post(tickets::transition))
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/claim", post(tickets::claim))
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/release", post(tickets::release))
+        .route("/api/bots/v1/spaces/{id}/laws", get(laws::read))
+        .route("/api/bots/v1/spaces/{id}/laws/catalogue", get(laws::catalogue))
+        .route("/api/bots/v1/spaces/{id}/laws/items", post(laws::create))
+        .route("/api/bots/v1/spaces/{id}/laws/items/{item}", post(laws::update))
+        .route("/api/bots/v1/spaces/{id}/laws/items/{item}/retire", post(laws::retire))
+        .route("/api/bots/v1/spaces/{id}/laws/order", post(laws::reorder))
+        .route("/api/bots/v1/spaces/{id}/laws/links", post(laws::link))
+        .route("/api/bots/v1/spaces/{id}/laws/links/{link}/remove", post(laws::unlink))
+        .route("/api/bots/v1/spaces/{id}/laws/exceptions", post(laws::except))
+        .route("/api/bots/v1/spaces/{id}/laws/exceptions/{exception}/remove", post(laws::unexcept))
+        .route("/api/bots/v1/spaces/{id}/laws/import", post(laws::import))
+        .route("/api/bots/v1/spaces/{id}/laws/promote", post(laws::promote))
         .route("/api/bots/v1/spaces/{id}/chat", get(chat::chat))
         .route("/api/bots/v1/{*rest}", any(api::unknown))
         .layer(middleware::from_fn_with_state(state.clone(), guard));

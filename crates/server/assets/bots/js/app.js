@@ -4,6 +4,7 @@
 import { api, setToken, ApiError } from "./api.js";
 import { ChatConnection } from "./chat.js";
 import { h, text } from "./dom.js";
+import { LawsPanel } from "./laws.js";
 import { ConfigPanel, TicketsPanel } from "./panels.js";
 import { TerminalPane } from "./terminal.js";
 import { applyTheme, getTheme, nextTheme } from "./theme.js";
@@ -11,7 +12,7 @@ import { Transcript } from "./transcript.js";
 import { Tree } from "./tree.js";
 
 const memUrl = document.querySelector('meta[name="scribe-mem-url"]')?.content || "/mem";
-const TABS = [["chat", "Chat"], ["tickets", "Tickets"], ["config", "Config"], ["terminal", "Terminal"]];
+const TABS = [["chat", "Chat"], ["tickets", "Tickets"], ["laws", "Laws"], ["truths", "Truths"], ["config", "Config"], ["terminal", "Terminal"]];
 const wide = window.matchMedia("(min-width: 69em)");
 
 const state = { space: null, tab: "chat", sideTab: "tickets", chat: null, online: navigator.onLine, link: "connecting", session: null };
@@ -36,11 +37,15 @@ const composer = h("form", { class: "composer" }, input, stopBtn, sendBtn);
 const chatPane = h("section", { class: "pane pane-chat", id: "pane-chat", role: "tabpanel", "aria-labelledby": "tab-chat" }, log, composer);
 
 const ticketsRoot = h("div", {});
+const lawsRoot = h("div", {});
+const truthsRoot = h("div", {});
 const configRoot = h("div", {});
 const termRoot = h("div", { class: "term-root" });
 const paneOf = {
   chat: chatPane,
   tickets: h("section", { class: "pane pane-side", id: "pane-tickets", role: "tabpanel", "aria-labelledby": "tab-tickets" }, ticketsRoot),
+  laws: h("section", { class: "pane pane-side", id: "pane-laws", role: "tabpanel", "aria-labelledby": "tab-laws" }, lawsRoot),
+  truths: h("section", { class: "pane pane-side", id: "pane-truths", role: "tabpanel", "aria-labelledby": "tab-truths" }, truthsRoot),
   config: h("section", { class: "pane pane-side", id: "pane-config", role: "tabpanel", "aria-labelledby": "tab-config" }, configRoot),
   terminal: h("section", { class: "pane pane-side", id: "pane-terminal", role: "tabpanel", "aria-labelledby": "tab-terminal" }, termRoot),
 };
@@ -63,7 +68,7 @@ tablist.addEventListener("keydown", (e) => {
   if (to) { e.preventDefault(); setTab(to); tabEls[to].focus(); }
 });
 
-const workspace = h("div", { class: "workspace" }, tablist, paneOf.chat, paneOf.tickets, paneOf.config, paneOf.terminal);
+const workspace = h("div", { class: "workspace" }, tablist, paneOf.chat, paneOf.tickets, paneOf.laws, paneOf.truths, paneOf.config, paneOf.terminal);
 const main = h("main", { id: "main", class: "main", tabindex: -1 }, h("div", { class: "topbar" }, crumbs, linkStatus), banner, workspace);
 
 const nav = h("nav", { class: "switch", "aria-label": "Scribe sections" },
@@ -99,6 +104,9 @@ const transcript = new Transcript(log, {
 });
 stopBtn.addEventListener("click", () => { state.chat?.send({ type: "cancel" }); });
 const tickets = new TicketsPanel(ticketsRoot, (n) => { ticketBadge.hidden = !n; ticketBadge.textContent = n; ticketBadge.setAttribute("aria-label", `${n} open`); });
+const goTo = (id) => { location.hash = `#/s/${encodeURIComponent(id)}`; };
+const lawsPanel = new LawsPanel(lawsRoot, "law", goTo);
+const truthsPanel = new LawsPanel(truthsRoot, "truth", goTo);
 const config = new ConfigPanel(configRoot);
 const terminal = new TerminalPane(termRoot);
 const tree = new Tree(treeEl, (id) => { location.hash = `#/s/${encodeURIComponent(id)}`; closeDrawer(); });
@@ -129,6 +137,8 @@ function paintTabs() {
   if (state.space) {
     if (eff === "terminal") terminal.start(state.space); // connects only if the server says so
     else terminal.stop();
+    if (eff === "laws" && lawsPanel.space !== state.space) lawsPanel.load(state.space);
+    if (eff === "truths" && truthsPanel.space !== state.space) truthsPanel.load(state.space);
     if (eff === "config" && config.space !== state.space) { config.space = state.space; config.load(state.space); }
   }
 }
@@ -184,6 +194,8 @@ function openSpace(id) {
   transcript.clear();
   transcript.empty("Loading conversation…");
   config.space = null;
+  lawsPanel.space = null;
+  truthsPanel.space = null;
   tickets.load(id);
   paintTabs();
   loadHistory(id);
@@ -276,7 +288,7 @@ async function boot() {
     state.session = await api.session();
     tabEls.terminal.hidden = state.session.capabilities?.terminal === false;
     const data = await api.tree();
-    tree.setData(Array.isArray(data.tree) ? data.tree : []);
+    tree.setData(Array.isArray(data.tree) ? data.tree : [], data.general || null);
     route();
     paintTabs();
   } catch (e) {

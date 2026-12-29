@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use arcula_core::bots::read::{BotRow, SettingsRow};
-use arcula_core::{NoteStatus, State as Memory};
+use arcula_core::State as Memory;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -44,21 +44,7 @@ fn memory(state: &BotsState, identity: &Identity) -> Result<(arcula_core::Store,
 /// account. Like the memory interface, it also lists a space that only has
 /// notes and was never declared.
 pub(super) fn visible(memory: &Memory, account: &str) -> BTreeMap<String, Option<String>> {
-    let mut found: BTreeMap<String, Option<String>> = memory
-        .spaces
-        .iter()
-        .filter(|((owner, name), _)| owner == account && !memory.is_retired(account, name))
-        .map(|((_, name), space)| (name.clone(), space.parent.clone()))
-        .collect();
-    for note in memory.notes.values() {
-        if note.account == account
-            && matches!(note.status, NoteStatus::Active | NoteStatus::Confirmed)
-            && !memory.is_retired(account, &note.space)
-        {
-            found.entry(note.space.clone()).or_insert(None);
-        }
-    }
-    found
+    arcula_core::bots::bootstrap::live_spaces(memory, account)
 }
 
 pub(super) fn label_of(memory: &Memory, account: &str, space: &str) -> String {
@@ -113,6 +99,12 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
         Err(response) => return response,
     };
     let account = identity.account.as_str();
+    // Lazy bootstrap: a folder created since the last call gets its bot now (#226).
+    match store.bots_ensure_missing(&replayed, account, &state.runtime.config.default_provider, arcula_core::now()) {
+        Ok(created) if created > 0 => tracing::info!(created, "bots: created the missing bots"),
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "bots: lazy bootstrap failed"),
+    }
     let (Ok(bots), Ok(settings)) = (store.bots_of(account), store.bot_settings_of(account)) else {
         return unavailable();
     };
@@ -140,7 +132,8 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
             nodes.extend(node(name, account, &replayed, &children, &bots, &settings, &open, &mut seen));
         }
     }
-    Json(json!({ "tree": nodes })).into_response()
+    let general = Some(state.runtime.config.general_space.as_str()).filter(|name| spaces.contains_key(*name));
+    Json(json!({ "tree": nodes, "general": general })).into_response()
 }
 
 #[allow(clippy::too_many_arguments)]

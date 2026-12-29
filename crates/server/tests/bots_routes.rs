@@ -400,7 +400,7 @@ async fn the_tree_lists_the_spaces_of_the_account_with_their_bot() {
     let root = &tree[1];
     assert_eq!(root["label"], "Workspace");
     assert_eq!(root["has_bot"], true);
-    assert_eq!(root["provider"], Value::Null);
+    assert_eq!(root["provider"], "demo", "the lazy bootstrap gives the default provider");
     let home = &root["children"][0];
     assert_eq!(home["id"], "house");
     assert_eq!(root["children"].as_array().unwrap().len(), 1, "the retired space is not listed: {tree}");
@@ -410,7 +410,7 @@ async fn the_tree_lists_the_spaces_of_the_account_with_their_bot() {
         (json!("garden"), json!("demo"), json!("demo-1"), json!(true))
     );
     assert_eq!(garden["children"], json!([]));
-    assert_eq!(tree[0]["has_bot"], false, "a space of notes only has no bot yet");
+    assert_eq!(tree[0]["has_bot"], true, "a space of notes only gets its bot from the lazy bootstrap");
     // Nothing of the other account.
     assert!(!reply.body.contains("secret") && !reply.body.contains("Secret"));
     let bob = get_as(&app, &rig.bob, "/api/bots/v1/tree").await.json();

@@ -208,6 +208,21 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--ac
 .badge[data-state="done"] { background: var(--ok-soft); }
 .badge[data-state="in_progress"] { background: var(--accent-soft); }
 
+/* ---- laws and truths ---- */
+.laws h3 { margin: 1rem 0 0.375rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.law-group { margin: 0.75rem 0; }
+.law-list { list-style: none; margin: 0; padding: 0; }
+.law-item { padding: 0.625rem 0.75rem; margin: 0.5rem 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow-wrap: anywhere; }
+.law-item[data-via="inherited"], .law-item[data-via="linked"] { border-style: dashed; }
+.law-text { margin: 0.25rem 0; white-space: pre-wrap; }
+.law-text.struck { text-decoration: line-through; color: var(--muted); }
+.law-edit, .law-add { display: grid; gap: 0.375rem; margin: 0.5rem 0; }
+.law-link { margin: 0.75rem 0; }
+.legacy-note { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0.5rem 0; background: var(--surface); }
+.legacy-note summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-height: 2.5rem; }
+.legacy-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow: auto; padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.5rem; font: inherit; user-select: text; }
+.source, .folder-link { font-size: 0.875rem; }
+
 /* ---- tree ---- */
 .tree ul { list-style: none; margin: 0; padding: 0; }
 .tree-item {
