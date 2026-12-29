@@ -97,8 +97,8 @@ async fn a_matching_note_without_its_row_is_refused_with_a_helpful_message() {
     assert!(start["regles_administration"]["spaces"]["labo"]["rules"][0]["example_call"]["arguments"]["row"].is_object(), "{start}");
     let (_, access) = tool(&app, &key, "access", json!({})).await;
     assert!(access["regles_administration"]["spaces"]["labo"].is_object());
-    let (_, aide) = tool(&app, &key, "aide", json!({})).await;
-    assert!(aide["regles_administration"]["spaces"]["labo"].is_object());
+    let (_, help) = tool(&app, &key, "aide", json!({})).await;
+    assert!(help["regles_administration"]["spaces"]["labo"].is_object());
 }
 
 #[tokio::test]
@@ -230,11 +230,11 @@ async fn the_daily_page_obeys_the_same_rule() {
 #[tokio::test]
 async fn a_computed_view_follows_its_source_at_every_read() {
     let (app, key) = setup().await;
-    let add = |mesure: &'static str| {
-        json!({ "base": "Journal des mesures", "rows": [{ "values": { "Mesure": mesure, "Valeur": 1 } }] })
+    let add = |measurement: &'static str| {
+        json!({ "base": "Journal des mesures", "rows": [{ "values": { "Mesure": measurement, "Valeur": 1 } }] })
     };
-    for mesure in ["fatigue", "Fatigue", "toux"] {
-        let (err, r) = tool(&app, &key, "base_add", add(mesure)).await;
+    for measurement in ["fatigue", "Fatigue", "toux"] {
+        let (err, r) = tool(&app, &key, "base_add", add(measurement)).await;
         assert!(!err, "{r}");
     }
     let (err, view) = tool(

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Les taches remontent dans les deux outils que lisent deja les autres assistants :
-//! `todo` et `start`. Une carte et une tache y designent la meme chose, dans les deux sens.
+//! Cards show up in the two tools other assistants already read:
+//! `todo` and `start`. A card and a task mean the same thing there, in both directions.
 #[path = "common/scratch.rs"]
 mod scratch;
 use axum::body::Body;
@@ -45,15 +45,15 @@ async fn setup() -> (axum::Router, String) {
 
 async fn ok(app: &axum::Router, key: &str, name: &str, args: Value) -> Value {
     let (err, value) = tool(app, key, name, args).await;
-    assert!(!err, "{name} a echoue : {value}");
+    assert!(!err, "{name} failed: {value}");
     value
 }
 
-/// Les identifiants de taches vus dans la liste de `todo`.
-fn taches_de_todo(value: &Value) -> Vec<String> {
+/// Task identifiers seen in the `todo` list.
+fn todo_tasks(value: &Value) -> Vec<String> {
     let mut ids: Vec<String> = value["todo"]
         .as_array()
-        .expect("todo : une liste")
+        .expect("todo: a list")
         .iter()
         .filter(|item| item["kind"] == "tache")
         .filter_map(|item| item["id"].as_str().map(str::to_string))
@@ -62,10 +62,10 @@ fn taches_de_todo(value: &Value) -> Vec<String> {
     ids
 }
 
-fn taches_de_start(value: &Value) -> Vec<String> {
+fn start_tasks(value: &Value) -> Vec<String> {
     let mut ids: Vec<String> = value["tasks"]
         .as_array()
-        .unwrap_or_else(|| panic!("start : une liste de taches, recu {value}"))
+        .unwrap_or_else(|| panic!("start: a task list, got {value}"))
         .iter()
         .filter_map(|item| item["id"].as_str().map(str::to_string))
         .collect();
@@ -74,10 +74,10 @@ fn taches_de_start(value: &Value) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn une_carte_creee_se_lit_dans_todo_et_dans_start() {
+async fn a_created_card_is_read_in_todo_and_in_start() {
     let (app, key) = setup().await;
     ok(&app, &key, "space_create", json!({ "name": "jardin", "label": "Jardin" })).await;
-    // Une note de todo ordinaire, pour verifier que les deux genres cohabitent.
+    // An ordinary todo note, to check that both kinds coexist.
     ok(
         &app,
         &key,
@@ -98,39 +98,39 @@ async fn une_carte_creee_se_lit_dans_todo_et_dans_start() {
         json!({ "space": "jardin", "title": "Sortir les pots", "due": "2026-12-28" }),
     )
     .await;
-    let carte = added["ids"][0].as_str().unwrap().to_string();
+    let card_id = added["ids"][0].as_str().unwrap().to_string();
 
     let todo = ok(&app, &key, "todo", json!({ "space": "jardin" })).await;
-    let vues = taches_de_todo(&todo);
-    assert_eq!(vues, vec![carte.clone()], "la carte doit se lire dans todo : {todo}");
+    let seen = todo_tasks(&todo);
+    assert_eq!(seen, vec![card_id.clone()], "the card must be read in todo: {todo}");
     let item = todo["todo"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["id"] == carte.as_str())
+        .find(|item| item["id"] == card_id.as_str())
         .unwrap();
     assert_eq!(item["title"], "Sortir les pots", "{item}");
     assert_eq!(item["state"], "a_faire", "{item}");
     assert_eq!(item["due"], "2026-12-28", "{item}");
-    assert_eq!(todo["notes"], 1, "la note de todo reste comptee a part : {todo}");
+    assert_eq!(todo["notes"], 1, "the todo note stays counted separately: {todo}");
     assert_eq!(todo["taches"], 1, "{todo}");
     assert_eq!(todo["count"], 2, "{todo}");
 
     let start = ok(&app, &key, "start", json!({})).await;
     assert_eq!(start["space"], "jardin", "{start}");
-    assert_eq!(taches_de_start(&start), vec![carte], "la meme carte dans start : {start}");
+    assert_eq!(start_tasks(&start), vec![card_id], "the same card in start: {start}");
 }
 
 #[tokio::test]
-async fn un_long_texte_de_todo_vient_entier_seulement_avec_full() {
+async fn a_long_todo_text_comes_whole_only_with_full() {
     let (app, key) = setup().await;
     ok(&app, &key, "space_create", json!({ "name": "jardin", "label": "Jardin" })).await;
-    let corps = format!("# Travaux\n\n{}", "point à faire ".repeat(100));
+    let body = format!("# Travaux\n\n{}", "point à faire ".repeat(100));
     let note = ok(
         &app,
         &key,
         "memory_write",
-        json!({ "space": "jardin", "title": "Travaux", "body": corps, "tags": ["todo"], "pinned": true }),
+        json!({ "space": "jardin", "title": "Travaux", "body": body, "tags": ["todo"], "pinned": true }),
     )
     .await;
     let id = note["note"]["id"].as_str().unwrap().to_string();
@@ -141,73 +141,73 @@ async fn un_long_texte_de_todo_vient_entier_seulement_avec_full() {
     assert_eq!(item["truncated"], true);
     let full = ok(&app, &key, "todo", json!({ "space": "jardin", "full": true })).await;
     let whole = full["todo"].as_array().unwrap().iter().find(|item| item["id"] == id.as_str()).unwrap();
-    assert_eq!(whole["body"], corps);
+    assert_eq!(whole["body"], body);
     assert!(whole.get("truncated").is_none());
 }
 
 #[tokio::test]
-async fn une_carte_cochee_quitte_les_deux_listes_et_revient_si_on_la_rouvre() {
+async fn a_checked_card_leaves_both_lists_and_returns_when_reopened() {
     let (app, key) = setup().await;
     ok(&app, &key, "space_create", json!({ "name": "jardin", "label": "Jardin" })).await;
     let added = ok(&app, &key, "card_add", json!({ "space": "jardin", "title": "Rentrer l'arrosoir" })).await;
-    let carte = added["ids"][0].as_str().unwrap().to_string();
+    let card_id = added["ids"][0].as_str().unwrap().to_string();
 
-    let prise = ok(&app, &key, "card_claim", json!({ "id": carte })).await;
-    let token = prise["token"].clone();
+    let claim = ok(&app, &key, "card_claim", json!({ "id": card_id })).await;
+    let token = claim["token"].clone();
     ok(
         &app,
         &key,
         "card_move",
-        json!({ "id": carte, "to": "fait", "result": "Rentré", "token": token }),
+        json!({ "id": card_id, "to": "fait", "result": "Rentré", "token": token }),
     )
     .await;
 
     let todo = ok(&app, &key, "todo", json!({ "space": "jardin" })).await;
-    assert!(taches_de_todo(&todo).is_empty(), "une carte finie quitte todo : {todo}");
+    assert!(todo_tasks(&todo).is_empty(), "a finished card leaves todo: {todo}");
     assert_eq!(todo["taches"], 0, "{todo}");
     let start = ok(&app, &key, "start", json!({})).await;
-    assert!(taches_de_start(&start).is_empty(), "une carte finie quitte start : {start}");
-    let lu = ok(&app, &key, "card_read", json!({ "id": carte })).await;
-    assert_eq!(lu["state"], "fait", "la carte, elle, garde son etat : {lu}");
+    assert!(start_tasks(&start).is_empty(), "a finished card leaves start: {start}");
+    let read = ok(&app, &key, "card_read", json!({ "id": card_id })).await;
+    assert_eq!(read["state"], "fait", "the card itself keeps its state: {read}");
 
-    ok(&app, &key, "card_move", json!({ "id": carte, "to": "a_faire" })).await;
+    ok(&app, &key, "card_move", json!({ "id": card_id, "to": "a_faire" })).await;
     let todo = ok(&app, &key, "todo", json!({ "space": "jardin" })).await;
-    assert_eq!(taches_de_todo(&todo), vec![carte.clone()], "rouverte, elle revient : {todo}");
+    assert_eq!(todo_tasks(&todo), vec![card_id.clone()], "reopened, it comes back: {todo}");
     let start = ok(&app, &key, "start", json!({})).await;
-    assert_eq!(taches_de_start(&start), vec![carte], "et dans start aussi : {start}");
+    assert_eq!(start_tasks(&start), vec![card_id], "and in start too: {start}");
 }
 
-/// Ce qu'un assistant qui lit déjà `todo` voit changer : des cartes en plus, rien d'autre.
-/// Les compteurs restent cohérents avec la liste, et aucune clé n'apparaît sans être annoncée.
+/// What an assistant already reading `todo` sees change: extra cards, nothing else.
+/// Counts stay consistent with the list, and no key appears without being announced.
 #[tokio::test]
-async fn un_lecteur_ne_voit_que_des_cartes_en_plus() {
+async fn a_reader_sees_only_extra_cards() {
     let (app, key) = setup().await;
     ok(&app, &key, "space_create", json!({ "name": "jardin", "label": "Jardin" })).await;
-    let vide = ok(&app, &key, "todo", json!({ "space": "jardin" })).await;
-    // Les clés d'avant, plus `taches`. Rien d'autre : un ajout, jamais un retrait.
-    let mut cles: Vec<&str> = vide.as_object().unwrap().keys().map(String::as_str).collect();
-    cles.sort_unstable();
-    assert_eq!(cles, ["count", "notes", "space", "taches", "todo"], "{vide}");
-    assert_eq!(vide["count"], 0, "liste vide : {vide}");
-    assert!(vide["todo"].as_array().is_some_and(Vec::is_empty), "{vide}");
+    let empty = ok(&app, &key, "todo", json!({ "space": "jardin" })).await;
+    // The previous keys, plus `taches`. Nothing else: an addition, never a removal.
+    let mut keys: Vec<&str> = empty.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["count", "notes", "space", "taches", "todo"], "{empty}");
+    assert_eq!(empty["count"], 0, "empty list: {empty}");
+    assert!(empty["todo"].as_array().is_some_and(Vec::is_empty), "{empty}");
 
     ok(&app, &key, "card_add", json!({ "space": "jardin", "title": "Tailler la haie" })).await;
     ok(&app, &key, "card_add", json!({ "space": "jardin", "title": "Rentrer les outils" })).await;
-    let plein = ok(&app, &key, "todo", json!({ "space": "jardin" })).await;
-    // L'invariant d'avant tient toujours : le compte est la longueur de la liste.
-    let liste = plein["todo"].as_array().map(Vec::len).unwrap_or(0);
-    assert_eq!(plein["count"].as_u64(), Some(liste as u64), "{plein}");
-    // Et les deux nombres annoncés expliquent le total, sans le contredire.
-    let notes = plein["notes"].as_u64().unwrap_or(0);
-    let taches = plein["taches"].as_u64().unwrap_or(0);
-    assert_eq!(notes + taches, liste as u64, "{plein}");
-    assert_eq!(taches, 2, "{plein}");
-    assert_eq!(notes, 0, "aucune note ici : {plein}");
+    let full_todo = ok(&app, &key, "todo", json!({ "space": "jardin" })).await;
+    // The previous invariant still holds: the count is the list length.
+    let list = full_todo["todo"].as_array().map(Vec::len).unwrap_or(0);
+    assert_eq!(full_todo["count"].as_u64(), Some(list as u64), "{full_todo}");
+    // And the two announced numbers explain the total without contradicting it.
+    let note_count = full_todo["notes"].as_u64().unwrap_or(0);
+    let card_count = full_todo["taches"].as_u64().unwrap_or(0);
+    assert_eq!(note_count + card_count, list as u64, "{full_todo}");
+    assert_eq!(card_count, 2, "{full_todo}");
+    assert_eq!(note_count, 0, "no note here: {full_todo}");
 
-    // `start` gagne `tasks` ; ses autres champs d'avant sont toujours là.
+    // `start` gains `tasks`; its other previous fields are still there.
     let start = ok(&app, &key, "start", json!({})).await;
-    for cle in ["rights", "todo", "instructions", "journal", "for_agent", "tasks", "space"] {
-        assert!(start.get(cle).is_some(), "champ {cle} absent : {start}");
+    for key in ["rights", "todo", "instructions", "journal", "for_agent", "tasks", "space"] {
+        assert!(start.get(key).is_some(), "field {key} missing: {start}");
     }
-    assert_eq!(taches_de_start(&start).len(), 2, "{start}");
+    assert_eq!(start_tasks(&start).len(), 2, "{start}");
 }

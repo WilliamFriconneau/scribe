@@ -227,7 +227,7 @@ async fn admin_key_lists_admin_tools_and_never_a_secret() {
 }
 
 #[tokio::test]
-async fn aide_answers_even_for_a_memory_key() {
+async fn help_answers_even_for_a_memory_key() {
     let (app, _, memory) = router_with_keys().await;
     let answer = call(
         app,

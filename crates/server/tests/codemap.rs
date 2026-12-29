@@ -46,7 +46,7 @@ fn repository(dir: &std::path::Path) -> std::path::PathBuf {
             .arg("-C")
             .arg(&repo)
             // A throwaway repository: the hooks of the machine do not apply to it.
-            .args(["-c", "core.hooksPath=/dev/null", "-c", "user.name=Essai", "-c", "user.email=essai@exemple.invalid", "-c", "commit.gpgsign=false"])
+            .args(["-c", "core.hooksPath=/dev/null", "-c", "user.name=Trial", "-c", "user.email=trial@example.invalid", "-c", "commit.gpgsign=false"])
             .args(args)
             .output()
             .unwrap();
@@ -57,19 +57,19 @@ fn repository(dir: &std::path::Path) -> std::path::PathBuf {
     git(&["init", "-q"]);
     let token = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0");
     for (path, text) in [
-        ("src/lib.rs", "pub fn arroser() { mesurer(); }\n".to_string()),
-        ("src/sonde.rs", "pub fn mesurer() {}\n".to_string()),
-        ("src/jeton.rs", format!("const T: &str = \"{token}\";\n")),
-        ("App.swift", "func ouvrir() {}\n".to_string()),
+        ("src/lib.rs", "pub fn water() { measure(); }\n".to_string()),
+        ("src/probe.rs", "pub fn measure() {}\n".to_string()),
+        ("src/token.rs", format!("const T: &str = \"{token}\";\n")),
+        ("App.swift", "func open() {}\n".to_string()),
         (".env", "SECRET=1\n".to_string()),
-        ("node_modules/x/i.js", "function dependance() {}\n".to_string()),
-        ("notes.txt", "rien\n".to_string()),
+        ("node_modules/x/i.js", "function dependency() {}\n".to_string()),
+        ("notes.txt", "nothing\n".to_string()),
     ] {
         std::fs::write(repo.join(path), text).unwrap();
     }
     git(&["add", "-A", "-f"]);
-    git(&["commit", "-qm", "essai"]);
-    std::fs::write(repo.join("src/brouillon.rs"), "fn jamais_commis() {}\n").unwrap();
+    git(&["commit", "-qm", "trial"]);
+    std::fs::write(repo.join("src/draft.rs"), "fn never_committed() {}\n").unwrap();
     repo
 }
 
@@ -88,32 +88,32 @@ async fn a_copy_of_code_is_read_by_its_owner_only() {
     let request = Request::post("/mcp")
         .header("authorization", format!("Bearer {key}"))
         .header("content-type", "application/json")
-        .body(Body::from(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"space_create","arguments":{"name":"potager","label":"Potager"}}}"#))
+        .body(Body::from(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"space_create","arguments":{"name":"garden","label":"Garden"}}}"#))
         .unwrap();
     assert_eq!(send(&app, request).await.status, StatusCode::OK);
 
-    let copy = arcula_server::codemap::pack(&repository(&dir), "HEAD", "arrosage").unwrap();
+    let copy = arcula_server::codemap::pack(&repository(&dir), "HEAD", "watering").unwrap();
     // Swift is read like the other languages: `App.swift` is kept.
-    assert_eq!(copy.files.keys().collect::<Vec<_>>(), ["App.swift", "src/lib.rs", "src/sonde.rs"]);
+    assert_eq!(copy.files.keys().collect::<Vec<_>>(), ["App.swift", "src/lib.rs", "src/probe.rs"]);
     assert_eq!(copy.skipped.secret, 1, "{:?}", copy.skipped);
 
     // Without any copy the explorer says nothing of the map.
-    assert!(!get(&app, &alice, "/app/explorer/potager").await.body.contains("/carte\""));
-    arcula_server::codemap::add(&dir, "alice", "arrosage", copy.clone()).unwrap();
-    assert!(arcula_server::codemap::add(&dir, "alice", "../sortir", copy).is_err());
-    let folder = get(&app, &alice, "/app/explorer/potager").await;
-    assert!(folder.body.contains("href=\"/app/explorer/potager/carte\""), "{}", folder.body);
+    assert!(!get(&app, &alice, "/app/explorer/garden").await.body.contains("/carte\""));
+    arcula_server::codemap::add(&dir, "alice", "watering", copy.clone()).unwrap();
+    assert!(arcula_server::codemap::add(&dir, "alice", "../escape", copy).is_err());
+    let folder = get(&app, &alice, "/app/explorer/garden").await;
+    assert!(folder.body.contains("href=\"/app/explorer/garden/carte\""), "{}", folder.body);
     assert!(!folder.policy.contains("worker-src") && !folder.policy.contains("wasm"), "{}", folder.policy);
 
-    let page = "/app/explorer/potager/carte";
-    let data = "/app/explorer/potager/carte/donnees";
-    let relier = "/app/explorer/potager/carte/relier";
+    let page = "/app/explorer/garden/carte";
+    let data = "/app/explorer/garden/carte/donnees";
+    let link = "/app/explorer/garden/carte/relier";
     let unlinked = get(&app, &alice, page).await;
     assert!(unlinked.body.contains("Aucun dépôt relié"), "{}", unlinked.body);
     assert_eq!(get(&app, &alice, data).await.status, StatusCode::NOT_FOUND);
-    assert_eq!(post(&app, &alice, relier, "csrf=faux&name=arrosage").await.status, StatusCode::FORBIDDEN);
-    assert_eq!(post(&app, &alice, relier, "csrf=c&name=autre").await.status, StatusCode::NOT_FOUND);
-    assert_eq!(post(&app, &alice, relier, "csrf=c&name=arrosage").await.status, StatusCode::SEE_OTHER);
+    assert_eq!(post(&app, &alice, link, "csrf=wrong&name=watering").await.status, StatusCode::FORBIDDEN);
+    assert_eq!(post(&app, &alice, link, "csrf=c&name=other").await.status, StatusCode::NOT_FOUND);
+    assert_eq!(post(&app, &alice, link, "csrf=c&name=watering").await.status, StatusCode::SEE_OTHER);
 
     let linked = get(&app, &alice, page).await;
     // Nothing is announced as unread any more, Swift included.
@@ -122,8 +122,8 @@ async fn a_copy_of_code_is_read_by_its_owner_only() {
     assert!(linked.policy.contains("frame-ancestors 'none'") && !linked.policy.contains("github"), "{}", linked.policy);
     let read = get(&app, &alice, data).await;
     assert_eq!(read.status, StatusCode::OK);
-    assert!(read.body.contains("mesurer") && read.body.contains("ouvrir") && !read.body.contains("ghp_") &&
-        !read.body.contains("dependance"), "{}", read.body);
+    assert!(read.body.contains("measure") && read.body.contains("open") && !read.body.contains("ghp_") &&
+        !read.body.contains("dependency"), "{}", read.body);
     assert!(read.cache.contains("no-store"), "{}", read.cache);
 
     // Another account, and no session: neither the map, nor the sources, nor the link.
@@ -131,9 +131,9 @@ async fn a_copy_of_code_is_read_by_its_owner_only() {
         for path in [page, data] {
             let answer = get(&app, cookie, path).await;
             assert_ne!(answer.status, StatusCode::OK, "{path}");
-            assert!(!answer.body.contains("mesurer") && !answer.body.contains("cm-app"), "{}", answer.body);
+            assert!(!answer.body.contains("measure") && !answer.body.contains("cm-app"), "{}", answer.body);
         }
-        assert_ne!(post(&app, cookie, relier, "csrf=c&name=arrosage").await.status, StatusCode::OK);
+        assert_ne!(post(&app, cookie, link, "csrf=c&name=watering").await.status, StatusCode::OK);
     }
     // The key of an assistant is not a session: the sources are not in its reach.
     let request = Request::get(data).header("authorization", format!("Bearer {key}")).body(Body::empty()).unwrap();
@@ -149,6 +149,6 @@ async fn a_copy_of_code_is_read_by_its_owner_only() {
     }
     assert_eq!(get(&app, "", &format!("/codemap/{version}/../lib.rs")).await.status, StatusCode::NOT_FOUND);
 
-    assert_eq!(post(&app, &alice, relier, "csrf=c&name=").await.status, StatusCode::SEE_OTHER);
+    assert_eq!(post(&app, &alice, link, "csrf=c&name=").await.status, StatusCode::SEE_OTHER);
     assert_eq!(get(&app, &alice, data).await.status, StatusCode::NOT_FOUND);
 }

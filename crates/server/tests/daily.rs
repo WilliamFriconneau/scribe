@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! La page du jour : routage, idempotence, confidentialité.
+//! The daily page: routing, idempotence, privacy.
 #[path = "common/scratch.rs"]
 mod scratch;
 use std::net::SocketAddr;
@@ -124,7 +124,7 @@ async fn three_blocks_go_to_the_space_and_the_inbox_and_resaving_writes_nothing(
     assert!(texts.contains(&"une idée #vague") && texts.contains(&"sans étiquette"));
     let page = f.admin("daily_read", json!({ "date": DAY })).await.unwrap();
     assert_eq!(page["page_id"], page_id);
-    assert!(page["text"].as_str().unwrap().contains(" ^"), "les repères sont ajoutés");
+    assert!(page["text"].as_str().unwrap().contains(" ^"), "the marks are added");
     let tagged = inbox.iter().find(|n| n["text"] == "une idée #vague").unwrap();
     assert!(tagged["tags"].as_array().unwrap().iter().any(|t| t == "vague"));
     // Each derived note carries its origin and points at the page.
@@ -137,7 +137,7 @@ async fn three_blocks_go_to_the_space_and_the_inbox_and_resaving_writes_nothing(
     let before = f.stamp();
     let status = f.save_text(DAY, again["text"].as_str().unwrap()).await;
     assert_eq!(status, axum::http::StatusCode::SEE_OTHER);
-    assert_eq!(f.stamp(), before, "enregistrer sans changement n'écrit rien");
+    assert_eq!(f.stamp(), before, "saving without change writes nothing");
     assert_eq!(f.notes("docs").await.len(), 1);
     assert_eq!(f.notes("inbox").await.len(), 2);
 
@@ -448,7 +448,7 @@ async fn the_web_page_shows_each_entry_as_a_short_summary_with_time_and_writer()
     };
     let html = get(cookie.clone()).await;
     let entries = &html[html.find("<section class=\"entries\"").unwrap()..html.find("</section>").unwrap()];
-    // The summary is the first clause; the technical text is folded under « Détail ».
+    // The summary is the first clause; the technical text is folded under a details label.
     assert!(entries.contains("<p class=\"entry-sum\">Socle livré</p>"), "{entries}");
     assert!(entries.contains("<details class=\"entry-more\"><summary>Détail</summary>"), "{entries}");
     assert!(entries.contains("Commit 10d1d01"), "{entries}");
@@ -460,7 +460,7 @@ async fn the_web_page_shows_each_entry_as_a_short_summary_with_time_and_writer()
     // The editor is folded when the day has entries.
     assert!(html.contains("<details class=\"fold edit-page\"><summary>Modifier la page</summary>"), "{html}");
 
-    // A block written on the web page is signed « Vous ».
+    // A block written on the web page is signed "You".
     let page = f.admin("daily_read", json!({ "date": DAY })).await.unwrap();
     let text = format!("{}\n\nAjout du jour", page["text"].as_str().unwrap().trim_end());
     f.save_text(DAY, &text).await;
@@ -562,8 +562,8 @@ async fn a_note_replaced_moved_or_retired_by_hand_does_not_come_back() {
     assert_eq!(texts(&f, "docs").await, ["vert"]);
     assert_eq!(texts(&f, "autre").await, ["double #docs #autre"]);
     let id = id_of(&f, "inbox", "jaune").await;
-    let jaune = f.admin("read", json!({ "id": id })).await.unwrap();
-    assert!(jaune["tags"].to_string().contains("garde"), "{jaune}");
+    let yellow = f.admin("read", json!({ "id": id })).await.unwrap();
+    assert!(yellow["tags"].to_string().contains("garde"), "{yellow}");
 
     // A block that really changes still updates its note, where that note is now.
     let page = f.admin("daily_read", json!({ "date": DAY })).await.unwrap();

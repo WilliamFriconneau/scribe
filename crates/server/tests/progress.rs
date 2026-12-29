@@ -73,18 +73,18 @@ async fn progress_is_seen_by_an_account_of_the_project_only() {
     assert_eq!(post(&app, &alice, link, "csrf=c&name=quelquun%2Fchose").await.status, StatusCode::SEE_OTHER);
     let shown = get(&app, &alice, page).await;
     assert!(shown.body.contains("Titre-temoin-du-depot") && shown.body.contains("Lu sur GitHub"));
-    // Les tickets ouverts du dépôt : la section, le titre, et le lien vers le ticket.
+    // Open tickets in the repository: the section, the title, and the link to the ticket.
     assert!(
         shown.body.contains("Tâches ouvertes") && shown.body.contains("Ticket-temoin-ouvert"),
         "la page doit montrer les tickets ouverts"
     );
-    assert!(shown.body.contains("issues/3"), "chaque tâche garde son lien vers le dépôt");
+    assert!(shown.body.contains("issues/3"), "each task keeps its link to the repository");
     assert!(!shown.body.contains("<script src"));
 
-    // Pour la recette : la page telle qu'elle est servie, styles compris, afin d'en faire
-    // une capture sans monter une instance. Rien n'est écrit quand la variable est absente.
-    if let Ok(chemin) = std::env::var("ESSAI_CAPTURE_SUIVI") {
-        std::fs::write(chemin, &shown.body).unwrap();
+    // For visual checks: the page as served, styles included, so a capture can be made
+    // without starting an instance. Nothing is written when the variable is absent.
+    if let Ok(path) = std::env::var("ESSAI_CAPTURE_SUIVI") {
+        std::fs::write(path, &shown.body).unwrap();
     }
 
     let other = get(&app, &bruno, page).await;

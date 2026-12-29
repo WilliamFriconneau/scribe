@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Écrans d'autorisation et pages de clés : nom du service, phrase de connexion
-//! unique dite seulement quand elle est vraie, langue du navigateur suivie.
+//! Authorization screens and key pages: service name, sign-in phrase
+//! unique said only when true, browser language followed.
 //! Binary without the Loculus environment: the single sign-on is not configured here.
 
 use axum::body::Body;

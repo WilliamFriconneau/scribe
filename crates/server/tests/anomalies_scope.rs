@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Une clé restreinte ne lit dans le journal des refus que ses propres lignes.
+//! A restricted key reads only its own lines in the refusal log.
 
 mod common;
 
@@ -21,7 +21,7 @@ async fn a_restricted_key_reads_only_its_own_refusals() {
     assert_eq!(clients(&all), ["lecteur", "autre"]);
     let own = tool_with(&f.app, &f.other, "anomalies", json!({})).await.unwrap();
     assert_eq!(clients(&own), ["autre"]);
-    // La limite porte sur ses lignes à elle, pas sur celles du compte.
+    // The limit applies to its own lines, not to those of the account.
     let latest = tool_with(&f.app, &f.other, "anomalies", json!({ "limit": 1 })).await.unwrap();
     assert_eq!(clients(&latest), ["autre"]);
 }

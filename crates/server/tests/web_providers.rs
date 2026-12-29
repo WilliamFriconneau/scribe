@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Ajout d'un fournisseur d'IA par la page web : base en fichier, serveur de modèles simulé.
+//! Adding an AI provider through the web page: file base, simulated model server.
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 

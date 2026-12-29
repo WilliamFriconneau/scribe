@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! The feed of the memory page opens on « Tout »; « Mes notes » is a choice. Invented data.
+//! The feed of the memory page opens on "All"; "My notes" is a choice. Invented data.
 
 use axum::body::Body;
 use axum::http::Request;
@@ -48,7 +48,7 @@ async fn the_feed_opens_on_all_notes_and_keeps_a_chosen_filter() {
     assert_eq!(current_chip(&page(&app, "/app?vue=tout", &cookie).await), "Tout", "the former address still works");
     assert_eq!(current_chip(&page(&app, "/app?vue=mes-notes", &cookie).await), "Mes notes");
     assert_eq!(current_chip(&page(&app, "/app?vue=agents", &cookie).await), "Agents");
-    // The chips keep their address: « Mes notes » names itself, « Tout » is the bare page.
+    // The chips keep their address: "My notes" names itself, "All" is the bare page.
     let html = page(&app, "/app", &cookie).await;
     assert!(html.contains("href=\"/app?vue=mes-notes#notes-feed\"") && html.contains("href=\"/app#notes-feed\""), "{html}");
 }

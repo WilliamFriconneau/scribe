@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Une requete qui attend le verrou du store ne fige pas l'executeur.
+//! A request waiting for the store lock does not freeze the executor.
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
@@ -10,7 +10,7 @@ use axum::extract::connect_info::ConnectInfo;
 use axum::http::Request;
 use tower::ServiceExt;
 
-/// Un seul fil d'executeur, le verrou tenu ailleurs : un autre travail doit continuer d'avancer.
+/// A single executor thread, the lock held elsewhere: other work must keep moving.
 fn ticks_while_blocked(replayed: bool) -> (usize, u16) {
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
     let dir = tempfile::tempdir().unwrap();

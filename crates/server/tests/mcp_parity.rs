@@ -258,5 +258,5 @@ async fn recall_ranks_relevance_before_pinning() {
         .iter()
         .map(|n| n["fact"]["id"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(ids.first(), Some(&pinned_id), "l'épinglée reste première sans requête: {ids:?}");
+    assert_eq!(ids.first(), Some(&pinned_id), "the pinned note stays first without a query: {ids:?}");
 }

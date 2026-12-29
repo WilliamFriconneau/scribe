@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! « Mes appareils »: the sessions of an account, and closing one for good — no
+//! The devices page: the sessions of an account, and closing one for good, no
 //! password asked, and the closed session stops answering at once.
 
 mod common;
@@ -75,20 +75,20 @@ async fn the_page_shows_the_devices_and_their_last_use() {
     let (status, page) = get(&rig, "/account/devices", &rig.alice, SAFARI_MAC).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     assert!(page.contains("Mes appareils"), "{page}");
-    assert!(page.contains("Mac · Safari"), "l'appareil doit être nommé : {page}");
-    assert!(page.contains("cet appareil"), "sa propre session doit être signalée : {page}");
+    assert!(page.contains("Mac · Safari"), "the device must be named: {page}");
+    assert!(page.contains("cet appareil"), "the current session must be marked: {page}");
     let here = page
         .split("<li>")
         .find(|block| block.contains("cet appareil"))
-        .expect("sa propre session doit être là");
+        .expect("the current session must be there");
     assert!(
         here.contains("dernière activité"),
-        "une visite doit compter comme une utilisation : {here}"
+        "a visit must count as a use: {here}"
     );
-    assert_eq!(ids(&page).len(), 2, "les deux sessions du compte doivent être listées : {page}");
+    assert_eq!(ids(&page).len(), 2, "both account sessions must be listed: {page}");
     assert!(
         page.contains("<h2>Mac · Safari</h2><h3>"),
-        "les sessions doivent être groupées par appareil puis par jour : {page}"
+        "sessions must be grouped by device then by day: {page}"
     );
 }
 
@@ -100,17 +100,17 @@ async fn closing_another_session_takes_effect_at_once_without_a_password() {
         .into_iter()
         .find(|(_, mine)| !mine)
         .map(|(id, _)| id)
-        .expect("la session de l'autre appareil doit être dans la page");
-    // Aucun mot de passe dans le formulaire : seulement l'identifiant et le jeton de page.
+        .expect("the other device's session must be on the page");
+    // No password in the form: only the identifier and the page token.
     let (status, body) = close(&rig, &rig.alice, &target, "c").await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
-    // La session fermée ne répond plus, tout de suite.
+    // The closed session stops answering at once.
     let (status, _) = get(&rig, "/account", &rig.other, SAFARI_MAC).await;
-    assert!(status.is_redirection(), "la session fermée ne doit plus donner accès : {status}");
-    // La sienne tient toujours.
+    assert!(status.is_redirection(), "the closed session must no longer grant access: {status}");
+    // Her own still holds.
     let (status, _) = get(&rig, "/account", &rig.alice, SAFARI_MAC).await;
     assert_eq!(status, StatusCode::OK);
-    // Et elle a disparu de la liste.
+    // And it has disappeared from the list.
     let (_, page) = get(&rig, "/account/devices", &rig.alice, SAFARI_MAC).await;
     assert_eq!(ids(&page).len(), 1, "{page}");
 }
@@ -123,11 +123,11 @@ async fn closing_your_own_session_signs_you_out() {
         .into_iter()
         .find(|(_, mine)| *mine)
         .map(|(id, _)| id)
-        .expect("sa propre session doit être dans la page");
+        .expect("the current session must be on the page");
     let (status, body) = close(&rig, &rig.alice, &mine, "c").await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     let (status, _) = get(&rig, "/account", &rig.alice, SAFARI_MAC).await;
-    assert!(status.is_redirection(), "après avoir fermé sa session, on est déconnecté : {status}");
+    assert!(status.is_redirection(), "after closing one's session, one is signed out: {status}");
 }
 
 #[tokio::test]
@@ -138,7 +138,7 @@ async fn a_close_without_the_page_token_is_refused() {
     let (status, body) = close(&rig, &rig.alice, &target, "").await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     let (status, _) = get(&rig, "/account", &rig.other, SAFARI_MAC).await;
-    assert_eq!(status, StatusCode::OK, "rien ne doit être fermé sans le jeton de la page");
+    assert_eq!(status, StatusCode::OK, "nothing must be closed without the page token");
 }
 
 #[tokio::test]
@@ -152,14 +152,14 @@ async fn another_account_cannot_close_a_session_it_does_not_own() {
     let bob = store.create_session("bob", 3600).unwrap();
     let app = common::router(&path, store);
     let rig = Rig { _dir: dir, app, alice, other: bob.clone() };
-    // Alice essaie de fermer la session de bob, en la nommant par son doigté.
+    // Alice tries to close bob's session, naming it by its fingerprint.
     let bob_id = {
         let request = Request::get("/account/devices").header("cookie", cookie(&rig.other));
         let (_, _, page) = read(rig.app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap()).await;
         ids(&page).into_iter().next().map(|(id, _)| id).unwrap()
     };
     let (status, body) = close(&rig, &rig.alice, &bob_id, "c").await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "une session d'un autre compte ne se ferme pas : {body}");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "another account's session cannot be closed: {body}");
     let (status, _) = get(&rig, "/account", &rig.other, SAFARI_MAC).await;
-    assert_eq!(status, StatusCode::OK, "la session de bob doit tenir");
+    assert_eq!(status, StatusCode::OK, "bob's session must hold");
 }

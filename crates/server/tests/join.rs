@@ -74,8 +74,8 @@ async fn the_page_hands_out_the_token_it_will_accept() {
     let rig = rig();
     let (status, headers, body) = open_page(&rig, &rig.token).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let csrf = csrf_from(&headers).expect("la page doit poser le cookie anti-CSRF");
-    assert!(body.contains(&format!("name=\"csrf\" value=\"{csrf}\"")), "le champ doit porter le même jeton que le cookie : {body}");
+    let csrf = csrf_from(&headers).expect("the page must set the anti-CSRF cookie");
+    assert!(body.contains(&format!("name=\"csrf\" value=\"{csrf}\"")), "the field must carry the same token as the cookie: {body}");
 }
 
 #[tokio::test]
@@ -91,12 +91,12 @@ async fn a_join_without_its_token_is_refused_and_burns_nothing() {
         ("confirm", "motdepasse123"),
     ];
     let (status, _, body) = send_form(&rig, Some(&cookie), &fields, None).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "sans jeton dans le formulaire, la demande doit être refusée : {body}");
-    // Le lien n'a pas été brûlé : la même invitation sert encore, avec son jeton.
+    assert_eq!(status, StatusCode::BAD_REQUEST, "without a token in the form, the request must be refused: {body}");
+    // The link was not burned: the same invitation still works, with its token.
     let mut with_token = fields.to_vec();
     with_token.push(("csrf", csrf.as_str()));
     let (status, _, body) = send_form(&rig, Some(&cookie), &with_token, None).await;
-    assert_eq!(status, StatusCode::SEE_OTHER, "l'invitation valable doit encore marcher : {body}");
+    assert_eq!(status, StatusCode::SEE_OTHER, "the valid invitation must still work: {body}");
 }
 
 #[tokio::test]
@@ -115,7 +115,7 @@ async fn a_valid_invitation_opens_one_account_and_never_twice() {
     let (status, _, body) = send_form(&rig, Some(&cookie), &fields, None).await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     let (status, _, body) = send_form(&rig, Some(&cookie), &fields, None).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "le même lien ne doit pas ouvrir un second compte : {body}");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "the same link must not open a second account: {body}");
 }
 
 #[tokio::test]
@@ -136,8 +136,8 @@ async fn repeated_wrong_links_from_the_same_token_hit_a_limit() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "essai {attempt} : {body}");
     }
     let (status, headers, body) = send_form(&rig, Some(&cookie), &fields, None).await;
-    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "au-delà de cinq essais, le lien doit être freiné : {body}");
-    assert!(headers.get("retry-after").is_some(), "le refus doit dire combien de temps attendre");
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "beyond five tries, the link must be throttled: {body}");
+    assert!(headers.get("retry-after").is_some(), "the refusal must say how long to wait");
 }
 
 #[tokio::test]
@@ -161,5 +161,5 @@ async fn join_from_one_public_client_is_limited() {
             throttled += 1;
         }
     }
-    assert!(throttled > 0, "un client public ne doit pas pouvoir essayer des liens sans limite");
+    assert!(throttled > 0, "a public client must not try links without limit");
 }

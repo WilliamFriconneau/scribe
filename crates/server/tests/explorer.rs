@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! L'explorateur : tout le contenu d'un dossier, en lecture seule. Données inventées.
+//! The explorer: all the content of a folder, read-only. Invented data.
 #[path = "common/scratch.rs"]
 mod scratch;
 use axum::body::Body;
@@ -73,7 +73,7 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     let manifest = r#"{"version":2,"title":"Suivi du potager","cards":[]}"#;
     ok(&app, &key, "file_put", json!({ "space": "chalet", "name": "s1.dashboard.json", "mime": "application/json", "base64": code(manifest) })).await;
 
-    // La racine mène au premier coffre ; l'onglet Fichiers est devenu l'explorateur.
+    // The root leads to the first vault; the Files tab has become the explorer.
     let (status, _) = page(&app, &alice, "/app/explorer").await;
     assert_eq!(status, StatusCode::SEE_OTHER);
     let (status, body) = page(&app, &alice, "/app/explorer/chalet").await;
@@ -89,7 +89,7 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert!(!body.contains("<dehors>"), "{body}");
     assert_eq!(listed.len(), 7, "{listed:?}");
 
-    // Une recherche, une liste triée, un élément montré puis ouvert.
+    // A search, a sorted list, an item shown then opened.
     let (_, found) = page(&app, &alice, "/app/explorer/chalet?q=ZINC&v=liste").await;
     assert_eq!(names(&found), ["zinc.txt"], "{found}");
     assert!(found.contains("class=\"xp-rows\""));
@@ -129,7 +129,7 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     let (_, odd) = page(&app, &alice, "/app/files/chalet?fichier=%22%3E%3Cb").await;
     assert!(!odd.contains("\"><b"), "{odd}");
 
-    // Un autre compte ne voit rien de ce coffre.
+    // Another account sees nothing of this vault.
     let (status, other) = page(&app, &bruno, "/app/explorer/chalet").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(!other.contains("zinc.txt"));
@@ -167,10 +167,10 @@ async fn a_project_folder_shows_the_render_of_its_cover_not_a_folder_icon() {
         let marker = format!("href=\"/app/explorer/{slug}\"");
         body.split(&marker).nth(1).unwrap_or_else(|| panic!("{slug}: {body}")).split("</a>").next().unwrap().to_string()
     };
-    let cellier = tile("cellier");
-    assert!(cellier.contains(&format!("/app/thumb/{model_id}?v=")), "the folder shows the render of its cover: {cellier}");
-    assert!(!cellier.contains("xp-icon"), "not the folder icon: {cellier}");
-    assert!(!cellier.contains(&format!("/app/thumb/{doc_id}?v=")), "a PDF does not come before the render: {cellier}");
+    let pantry = tile("cellier");
+    assert!(pantry.contains(&format!("/app/thumb/{model_id}?v=")), "the folder shows the render of its cover: {pantry}");
+    assert!(!pantry.contains("xp-icon"), "not the folder icon: {pantry}");
+    assert!(!pantry.contains(&format!("/app/thumb/{doc_id}?v=")), "a PDF does not come before the render: {pantry}");
     let empty = tile("brouillons");
     assert!(empty.contains("xp-icon"), "a folder without a render keeps its icon: {empty}");
 }
@@ -231,20 +231,20 @@ async fn an_html_report_opens_alone_without_reaching_scribe_or_the_network() {
     let file = ok(&app, &key, "file_put", json!({ "space": "plans", "name": "Compte rendu du mois.html", "mime": "text/html", "base64": code })).await;
     let id = file["id"].as_str().or_else(|| file["ids"][0].as_str()).unwrap_or_else(|| panic!("{file}")).to_string();
 
-    // Dans le dossier, un rapport se nomme et renvoie à sa page de fichier seul.
+    // In the folder, a report names itself and links to its file-only page.
     let (_, folder) = page(&app, &alice, "/app/explorer/plans").await;
     assert!(folder.contains("Rapport") && folder.contains("Compte rendu du mois.html"), "{folder}");
     let (_, shown) = page(&app, &alice, &format!("/app/explorer/plans?sel=f:{id}")).await;
     assert!(shown.contains("class=\"xp-panel\"") && shown.contains(&format!("href=\"/app/files/plans?fichier={id}\"")), "{shown}");
 
-    // Le fichier s'ouvre seul, dans un cadre isolé : aucun pont vers Scribe.
+    // The file opens alone, in an isolated frame: no bridge to Scribe.
     let (status, body) = page(&app, &alice, &format!("/app/files/plans?fichier={id}")).await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains(&format!("src=\"/app/files/plans/rapport?fichier={id}\"")), "{body}");
     assert!(body.contains("sandbox=\"allow-scripts\"") && body.contains("referrerpolicy=\"no-referrer\""), "{body}");
-    assert!(!body.contains("data-api=") && !body.contains("arcula.call"), "aucun pont : {body}");
+    assert!(!body.contains("data-api=") && !body.contains("arcula.call"), "no bridge: {body}");
 
-    // Le rapport sort tel quel, sous une règle qui ne laisse sortir aucun appel.
+    // The report comes out as is, under a rule that lets no call out.
     let request = Request::get(format!("/app/files/plans/rapport?fichier={id}"))
         .header("cookie", &alice)
         .body(Body::empty())
@@ -253,19 +253,19 @@ async fn an_html_report_opens_alone_without_reaching_scribe_or_the_network() {
     assert_eq!(response.status(), StatusCode::OK);
     let policy = response.headers()["content-security-policy"].to_str().unwrap().to_string();
     assert!(policy.contains("default-src 'none'") && policy.contains("form-action 'none'"), "{policy}");
-    assert!(!policy.contains("connect-src") && !policy.contains("allow-same-origin"), "rien à joindre : {policy}");
+    assert!(!policy.contains("connect-src") && !policy.contains("allow-same-origin"), "nothing to connect: {policy}");
     assert_eq!(response.headers()["content-disposition"], "inline");
     assert_eq!(response.headers()["x-content-type-options"], "nosniff");
     let got = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
-    assert_eq!(got, report, "l'original n'est pas retouché");
+    assert_eq!(got, report, "the original is not modified");
 
-    // Un autre compte ne lit ni le rapport ni sa page.
+    // Another account reads neither the report nor its page.
     let (status, _) = page(&app, &bruno, &format!("/app/files/plans/rapport?fichier={id}")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = page(&app, &bruno, &format!("/app/files/plans?fichier={id}")).await;
     assert_ne!(status, StatusCode::OK);
 
-    // L'original reste téléchargeable, octet pour octet.
+    // The original remains downloadable, byte for byte.
     let (status, download) = page(&app, &alice, &format!("/app/files/plans/telecharger?fichier={id}")).await;
     assert_eq!((status, download.as_str()), (StatusCode::OK, report));
 }
@@ -280,7 +280,7 @@ fn a_report_is_html_under_the_limit_and_never_an_application_page() {
     assert!(!is_report("notes.txt", 100));
 }
 
-/// Renommer une note garde son identifiant et son texte, s'annule, et reste chez son compte.
+/// Renaming a note keeps its identifier and text, can be undone, and stays with its account.
 #[tokio::test]
 async fn a_note_is_renamed_then_the_rename_is_undone() {
     let (dir, guard) = scratch::scratch();
@@ -327,14 +327,14 @@ async fn a_note_is_renamed_then_the_rename_is_undone() {
     let (_, note) = page(&app, &alice, &format!("/app/note/chalet/{id}")).await;
     assert!(note.contains("se ferme en hiver"), "{note}");
 
-    // L'annulation renvoie le titre d'avant, ici vide : le nom retrouve celui tiré du texte.
+    // Undo returns the previous title, empty here: the name goes back to the one derived from the text.
     let undo = renamed.split("class=\"xp-done\"").nth(1).unwrap();
     let previous = undo.split("name=\"titre\" value=\"").nth(1).unwrap().split('"').next().unwrap().replace(' ', "+");
     let (status, _) = send(&app, post(&alice, "c", &previous)).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
     assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
 
-    // L'annulation le dit, sans annoncer un renommage.
+    // Undo says so, without announcing a rename.
     let request = post(&alice, "c", "Cave&annule=1");
     let response = app.clone().oneshot(request).await.unwrap();
     let back = response.headers()["location"].to_str().unwrap().to_string();
@@ -342,7 +342,7 @@ async fn a_note_is_renamed_then_the_rename_is_undone() {
     let (_, restored) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&fait=annule")).await;
     assert!(restored.contains("Ancien nom rétabli.") && !restored.contains("Note renommée."), "{restored}");
 
-    // La liste et le tri choisis restent apres un renommage.
+    // The chosen list and sort remain after a rename.
     let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?v=liste&tri=date&sel=n:{id}")).await;
     assert!(shown.contains("action=\"/app/explorer/chalet/renommer?v=liste&amp;tri=date\""), "{shown}");
     let request = Request::post("/app/explorer/chalet/renommer?v=liste&tri=date")
@@ -405,13 +405,13 @@ async fn a_note_goes_to_the_trash_and_comes_back_intact() {
     assert_eq!(names(&page(&app, &alice, "/app/explorer/chalet").await.1), before);
     let (_, note) = page(&app, &alice, &format!("/app/note/chalet/{id}")).await;
     assert!(note.contains("se ferme en hiver"), "{note}");
-    // Restaurer deux fois ne fait rien de plus.
+    // Restoring twice does nothing more.
     let (status, _) = send(&app, post(&alice, "c", "restaurer")).await;
     assert_eq!(status, StatusCode::CONFLICT);
 }
 
-/// Déplacer une note vers un autre dossier dit qui pourra la lire après,
-/// garde son identifiant et son texte, puis revient par le chemin inverse.
+/// Moving a note to another folder says who will be able to read it afterwards,
+/// keeps its identifier and text, then comes back by the reverse path.
 #[tokio::test]
 async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
     let (dir, guard) = scratch::scratch();
@@ -436,10 +436,10 @@ async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
     let (_, body) = page(&app, &alice, "/app/explorer/chalet").await;
     let id = body.split("sel=n%3A").nth(1).or_else(|| body.split("sel=n:").nth(1)).unwrap().split('"').next().unwrap().to_string();
     let (_, shown) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}")).await;
-    assert!(shown.contains("Déplacer…"), "menu Déplacer absent : {shown}");
+    assert!(shown.contains("Déplacer…"), "missing Move menu: {shown}");
     assert!(shown.contains(r#"<option value="cave">Cave</option>"#), "{shown}");
 
-    // La confirmation nomme les lecteurs d'avant et d'après, sans le dépôt seul.
+    // The confirmation names the readers before and after, without the deposit-only key.
     let (_, confirm) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&aller=cave")).await;
     assert!(confirm.contains("Les lecteurs changent"), "{confirm}");
     assert!(confirm.contains("Aujourd’hui : vous, poste, cle-chalet et Assistant."), "{confirm}");
@@ -452,7 +452,7 @@ async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
     let (_, english) = send(&app, request).await;
     assert!(english.contains("Now: you, poste, cle-chalet and Assistant."), "{english}");
     assert!(english.contains("After the move: you, poste, cle-cave and Assistant."), "{english}");
-    assert!(!confirm.contains("depot-cave"), "une clé de dépôt ne lit pas : {confirm}");
+    assert!(!confirm.contains("depot-cave"), "a deposit key does not read: {confirm}");
     assert!(confirm.contains("Liens et alias inchangés."), "{confirm}");
     assert!(confirm.contains("Déplacer et partager"), "{confirm}");
     assert!(confirm.contains("action=\"/app/explorer/chalet/deplacer\""), "{confirm}");
@@ -463,12 +463,12 @@ async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
     let (_, gone) = page(&app, &alice, &format!("/app/explorer/chalet?sel=n:{id}&aller=inconnu")).await;
     assert!(gone.contains("Ce dossier n’existe plus."), "{gone}");
 
-    let post = |cookie: &str, token: &str, vers: &str, retour: &str, space: &str| {
+    let post = |cookie: &str, token: &str, to: &str, back: &str, space: &str| {
         Request::post(format!("/app/explorer/{space}/deplacer"))
             .header("cookie", cookie)
             .header("accept-language", "fr-FR")
             .header("content-type", "application/x-www-form-urlencoded")
-            .body(Body::from(format!("csrf={token}&id={id}&vers={vers}&retour={retour}")))
+            .body(Body::from(format!("csrf={token}&id={id}&vers={to}&retour={back}")))
             .unwrap()
     };
     let (status, _) = send(&app, post(&alice, "faux", "cave", "", "chalet")).await;
@@ -496,7 +496,7 @@ async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
     let (_, listed) = page(&app, &alice, &format!("/app/explorer/chalet?v=liste&tri=taille&fait=deplace&deplace={id}&vers=cave")).await;
     assert!(listed.contains("action=\"/app/explorer/cave/deplacer?v=liste&amp;tri=taille\""), "the way back loses the view: {listed}");
 
-    // Le chemin inverse remet la note dans son dossier, avec son identifiant.
+    // The reverse path puts the note back in its folder, with its identifier.
     let response = app.clone().oneshot(post(&alice, "c", "chalet", "1", "cave")).await.unwrap();
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     let back = response.headers()["location"].to_str().unwrap().to_string();
@@ -639,11 +639,11 @@ async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
     assert!(body.contains("data-state=\"heavy\"") && body.contains("Fichier trop lourd pour l’aperçu."), "the too-heavy sentence is served: {body}");
     assert!(body.contains("Le fichier semble abîmé ou incomplet."), "the refusal sentence is served: {body}");
     assert!(body.contains("Télécharger") && !body.contains("Pas d’aperçu pour ce type"), "{body}");
-    let telechargement = Request::get(format!("/app/files/bench/telecharger?fichier={id}"))
+    let download = Request::get(format!("/app/files/bench/telecharger?fichier={id}"))
         .header("cookie", &alice)
         .body(Body::empty())
         .unwrap();
-    let response = app.clone().oneshot(telechargement).await.unwrap();
+    let response = app.clone().oneshot(download).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let got = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(got.as_ref(), archive.as_slice(), "the original archive is unchanged");

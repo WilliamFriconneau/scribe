@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Récupération de compte, chemin heureux : on demande une liasse de codes, un code ouvre
-//! l'account une seule fois et demande un nouveau mot de passe, un code trop vieux ne sert
-//! plus, et cinq mauvais codes verrouillent la minute. Compte inventé, données inventées.
+//! Account recovery, happy path: a sheet of codes is requested, one code opens
+//! the account once and asks for a new password, an expired code is not
+//! accepted, and five wrong codes lock for a minute. Invented account, invented data.
 use std::net::SocketAddr;
 
 use axum::body::Body;
@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 struct Vault {
     app: axum::Router,
-    /// La session de la personne, pour imprimer une liasse de codes depuis sa page compte.
+    /// The person's session, to print a sheet of codes from their account page.
     cookie: String,
 }
 
@@ -44,7 +44,7 @@ async fn post_form(vault: &Vault, path: &str, form: &str) -> (StatusCode, String
     send(vault, request).await
 }
 
-/// Un code à usage unique, tel que la page compte l'imprime.
+/// A single-use code, as the account page prints it.
 fn codes(body: &str) -> Vec<String> {
     body.split("<li><code>")
         .skip(1)
@@ -52,12 +52,12 @@ fn codes(body: &str) -> Vec<String> {
         .collect()
 }
 
-/// La liasse de dix codes, imprimée depuis la page compte de la personne connectée.
+/// The sheet of ten codes, printed from the signed-in person's account page.
 async fn burn_codes(vault: &Vault) -> Vec<String> {
     let (status, body) = post_form(vault, "/account/recovery-codes", "csrf=c").await;
     assert_eq!(status, StatusCode::OK, "{status}");
     let codes = codes(&body);
-    assert_eq!(codes.len(), 10, "une liasse compte dix codes : {codes:?}");
+    assert_eq!(codes.len(), 10, "a sheet has ten codes: {codes:?}");
     codes
 }
 
@@ -84,9 +84,9 @@ async fn a_code_serves_once_only_and_the_rest_of_the_batch_still_works() {
 
     let form = format!("csrf=c&account=alice&code={}", codes[0]);
     let (first, _) = post_form(&vault, "/login/recovery", &form).await;
-    assert_eq!(first, StatusCode::SEE_OTHER, "le premier usage doit ouvrir");
+    assert_eq!(first, StatusCode::SEE_OTHER, "the first use must open");
 
-    // Deuxième usage du même code : refusé, avec le message des mauvais codes.
+    // Second use of the same code: refused, with the wrong-code message.
     let (again, body) = post_form(&vault, "/login/recovery", &form).await;
     assert_eq!(again, StatusCode::BAD_REQUEST, "{again} {body}");
     assert!(
@@ -94,14 +94,14 @@ async fn a_code_serves_once_only_and_the_rest_of_the_batch_still_works() {
         "message attendu : {body}"
     );
 
-    // Le reste de la liasse sert encore : un code consommé ne brûle pas les autres.
+    // The rest of the sheet still works: a consumed code does not burn the others.
     let (next, _) = post_form(
         &vault,
         "/login/recovery",
         &format!("csrf=c&account=alice&code={}", codes[1]),
     )
     .await;
-    assert_eq!(next, StatusCode::SEE_OTHER, "le second code doit encore ouvrir");
+    assert_eq!(next, StatusCode::SEE_OTHER, "the second code must still open");
 }
 
 #[tokio::test]
@@ -110,7 +110,7 @@ async fn a_code_older_than_its_lifetime_is_refused_like_a_wrong_one() {
     let path = dir.path().join("arcula.db");
     let store = arcula_core::Store::open(&path).unwrap();
     store.create_account("alice", None).unwrap();
-    // La durée de vie se règle : un an par défaut, une seconde ici pour ne pas attendre un an.
+    // Lifetime is configurable: one year by default, one second here to avoid waiting a year.
     store.set_setting("recovery_code_ttl", "1").unwrap();
     let session = store.create_session("alice", 3600).unwrap();
     let app = arcula_server::router_at(store, false, path)
@@ -126,7 +126,7 @@ async fn a_code_older_than_its_lifetime_is_refused_like_a_wrong_one() {
         &format!("csrf=c&account=alice&code={}", codes[0]),
     )
     .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "un code expiré n'ouvre plus rien : {status}");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "an expired code opens nothing more: {status}");
     assert!(
         body.contains("Identifiant ou code de récupération incorrect"),
         "un code expiré se refuse comme un mauvais code : {body}"
@@ -143,7 +143,7 @@ async fn five_wrong_codes_lock_the_account_for_a_minute() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "essai {attempt}");
     }
 
-    // Sixième essai, avec un vrai code : la porte est fermée une minute.
+    // Sixth attempt, with a real code: the door is closed for a minute.
     let (status, body) = post_form(
         &vault,
         "/login/recovery",

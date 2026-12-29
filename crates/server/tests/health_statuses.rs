@@ -37,7 +37,7 @@ async fn tool(app: &axum::Router, key: &str, name: &str, args: Value) -> (bool, 
         json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }),
     )
     .await;
-    let text = reply["result"]["content"][0]["text"].as_str().expect("réponse d'outil");
+    let text = reply["result"]["content"][0]["text"].as_str().expect("tool response");
     (reply["result"]["isError"] == json!(true), serde_json::from_str(text).unwrap_or(Value::Null))
 }
 
@@ -313,7 +313,7 @@ async fn bad_records_are_refused_one_by_one_and_nothing_else_is_written() {
 }
 
 #[tokio::test]
-async fn the_health_day_shows_the_statuses_active_that_day() {
+async fn the_health_day_shows_the_active_statuses_that_day() {
     let f = fixture().await;
     f.ingest(&f.health, "app", ID, json!({ "type": "malade", "debut": "2026-01-05T18:00:00Z", "fin": "2026-01-07T08:00:00Z", "modifie_le": "2026-01-07T08:05:00Z" })).await;
     let symptom = json!([{ "kind": "symptom", "id": "s1", "data": { "at": "2026-01-06T08:30:00+01:00", "category": "fievre", "intensity": "leger" } }]);
@@ -349,23 +349,23 @@ async fn the_health_day_shows_the_statuses_active_that_day() {
 async fn the_base_is_added_alone_and_can_be_taken_away() {
     let f = fixture().await;
     let (_, before) = tool(&f.app, &f.admin, "base_create", json!({ "space": "health", "name": "Carnet", "columns": [{ "name": "texte", "kind": "text" }] })).await;
-    let carnet = before["id"].as_str().unwrap().to_owned();
-    let (error, _) = tool(&f.app, &f.admin, "base_add", json!({ "base": carnet, "rows": [{ "values": { "texte": "avant" } }] })).await;
+    let notebook = before["id"].as_str().unwrap().to_owned();
+    let (error, _) = tool(&f.app, &f.admin, "base_add", json!({ "base": notebook, "rows": [{ "values": { "texte": "avant" } }] })).await;
     assert!(!error);
     f.ingest(&f.health, "app", ID, app_data("2026-01-05T08:00:00Z")).await;
     let (_, listed) = tool(&f.app, &f.admin, "base_list", json!({ "space": "health" })).await;
     let names: Vec<&str> = listed.as_array().unwrap().iter().map(|base| base["name"].as_str().unwrap()).collect();
     assert_eq!(names, vec!["Carnet", "Statuts"]);
-    let carnet_rows = listed.as_array().unwrap().iter().find(|base| base["name"] == "Carnet").unwrap()["rows"].clone();
-    assert_eq!(carnet_rows, 1);
+    let notebook_rows = listed.as_array().unwrap().iter().find(|base| base["name"] == "Carnet").unwrap()["rows"].clone();
+    assert_eq!(notebook_rows, 1);
     // Undo: retire each row, then drop the base. The statuses disappear, the other base stays.
-    let statuts = listed.as_array().unwrap().iter().find(|base| base["name"] == "Statuts").unwrap()["id"].clone();
-    let (_, rows) = tool(&f.app, &f.admin, "base_rows", json!({ "base": statuts })).await;
+    let statuses = listed.as_array().unwrap().iter().find(|base| base["name"] == "Statuts").unwrap()["id"].clone();
+    let (_, rows) = tool(&f.app, &f.admin, "base_rows", json!({ "base": statuses })).await;
     for row in rows["items"].as_array().unwrap() {
         let (error, reply) = tool(&f.app, &f.admin, "base_retire", json!({ "row": row["id"], "reason": "retour arrière" })).await;
         assert!(!error, "{reply}");
     }
-    let (error, reply) = tool(&f.app, &f.admin, "base_drop", json!({ "base": statuts, "reason": "retour arrière" })).await;
+    let (error, reply) = tool(&f.app, &f.admin, "base_drop", json!({ "base": statuses, "reason": "retour arrière" })).await;
     assert!(!error, "{reply}");
     let (_, listed) = tool(&f.app, &f.admin, "base_list", json!({ "space": "health" })).await;
     assert_eq!(listed.as_array().unwrap().len(), 1);
@@ -479,7 +479,7 @@ async fn a_mixed_batch_keeps_the_valid_records_and_refuses_the_others() {
 
 /// A base "Statuts" with other columns refuses the call before any record of the batch is written.
 #[tokio::test]
-async fn an_unexpected_statuts_base_refuses_the_whole_batch_before_writing() {
+async fn an_unexpected_statuses_base_refuses_the_whole_batch_before_writing() {
     let f = fixture().await;
     let (error, _) = tool(&f.app, &f.admin, "base_create", json!({ "space": "health", "name": "Statuts", "columns": [{ "name": "texte", "kind": "text" }] })).await;
     assert!(!error);
