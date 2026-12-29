@@ -6,7 +6,7 @@
 //! It takes its time to receive and to transcribe, so that each step can be
 //! seen.
 //!
-//! `cargo run -p bridge --example banc -- <file>` writes the address, the key
+//! `cargo run -p bridge --example trial_server -- <file>` writes the address, the key
 //! and the way to sign in to `<file>`, as shell variables, then serves until it
 //! is stopped.
 

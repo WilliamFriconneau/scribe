@@ -39,8 +39,8 @@ if ! echo "$checksum  $model" | shasum -a 256 -c - >/dev/null 2>&1; then
 fi
 
 cd "$root"
-cargo build --locked -p bridge --example banc
-target/debug/examples/banc "$sandbox/address" >"$sandbox/journal" 2>&1 &
+cargo build --locked -p bridge --example trial_server
+target/debug/examples/trial_server "$sandbox/address" >"$sandbox/journal" 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; rm -rf "$sandbox"' EXIT
 i=0

@@ -29,5 +29,5 @@ arcula-core = { path = "../core" }
 tempfile = { workspace = true }
 
 [[example]]
-name = "entendre"
+name = "transcribe"
 required-features = ["speech"]

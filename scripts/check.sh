@@ -4,15 +4,14 @@
 set -eu
 cd "$(dirname "$0")/.."
 # Refuse non-English tracked file names: non-ASCII or common French words.
-# apps/macos and crates are outside this check (handled separately).
 if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  names="$(git ls-files | grep -vE '^(apps/macos/|crates/)')"
+  names="$(git ls-files)"
   bad="$(printf '%s\n' "$names" | LC_ALL=C grep -E '[^ -~]' || true)"
   if [ -n "$bad" ]; then
     printf 'Non-English file name (non-ASCII):\n%s\n' "$bad" >&2
     exit 1
   fi
-  bad="$(printf '%s\n' "$names" | grep -inE '(^|[/_.-])(accueil|apercu|brancher|calendrier|carnet|cartes|catalogue|classer|compte|connexions|contenu|creation|deploiement|donnees|entrainement|espaces|exercices|fichier|fichiers|graphiques|lecture|lisezmoi|modele|objectifs|paiement|parametres|recherche|reglage|reglages|regles|releve|reunions|sante|sauvegarde|seance|seances|signes|suivi|taches|utilisateur|valeur|voix)([/_.-]|$)' || true)"
+  bad="$(printf '%s\n' "$names" | grep -inE '(^|[/_.-])(accueil|apercu|brancher|calendrier|carnet|cartes|catalogue|classer|compte|connexions|contenu|creation|deploiement|donnees|entendre|entrainement|espaces|exercices|fichier|fichiers|graphiques|lecture|lisezmoi|modele|objectifs|paiement|parametres|parole|recherche|reglage|reglages|regles|releve|reunions|sante|sauvegarde|seance|seances|signes|suivi|taches|utilisateur|valeur|voix)([/_.-]|$)' || true)"
   if [ -n "$bad" ]; then
     printf 'Non-English file name (French word):\n%s\n' "$bad" >&2
     exit 1

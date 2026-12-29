@@ -50,7 +50,7 @@ pub mod service;
 pub mod setup;
 pub mod stats;
 pub mod site;
-mod parole;
+mod mcp_texts;
 mod slim;
 pub mod stdio;
 pub mod tpm;

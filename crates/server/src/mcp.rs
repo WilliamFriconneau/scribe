@@ -170,7 +170,7 @@ pub fn dispatch(app: &App, auth: &KeyAuth, request: &Value) -> Option<Value> {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": { "tools": { "listChanged": false } },
             "serverInfo": { "name": "arcula", "title": "Loculus Scribe", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": crate::parole::instructions()
+            "instructions": crate::mcp_texts::instructions()
         })),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tools_for(auth) })),
@@ -216,7 +216,7 @@ fn rpc_error(id: Value, code: i64, message: &str) -> Response {
 /// Tools visible for this key: admin tools are hidden from a memory key.
 pub fn tools_for(auth: &KeyAuth) -> Vec<Value> {
     let mut tools = tools_unannotated(auth);
-    crate::parole::tools(&mut tools, auth.scope == arcula_core::KeyScope::Health);
+    crate::mcp_texts::tools(&mut tools, auth.scope == arcula_core::KeyScope::Health);
     for tool in &mut tools {
         annotate(tool);
     }

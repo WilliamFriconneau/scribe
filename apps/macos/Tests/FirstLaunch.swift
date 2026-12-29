@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app as anyone meets it: first launch, signing in, one audio followed
 // to its note, the settings, and out again. It talks to a Scribe server that
-// runs on the same machine (crates/bridge/examples/banc.rs); `trial.sh`
+// runs on the same machine (crates/bridge/examples/trial_server.rs); `trial.sh`
 // starts it, then checks that the note is there.
 
 import XCTest

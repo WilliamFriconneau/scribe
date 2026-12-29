@@ -12,10 +12,10 @@ use crate::i18n::Language;
 use crate::site::{escape, external_base, localized_page};
 use crate::App;
 
-const CONSENT: &[u8] = include_bytes!("tutorial/autorisation.png");
-const GRANTS: &[u8] = include_bytes!("tutorial/acces.png");
+const CONSENT: &[u8] = include_bytes!("tutorial/consent.png");
+const GRANTS: &[u8] = include_bytes!("tutorial/access.png");
 
-const ENGLISH_BODY: &str = include_str!("tutorial/brancher.en.html");
+const ENGLISH_BODY: &str = include_str!("tutorial/connect.en.html");
 
 const FRENCH_BODY: &str = r##"<h1>Brancher Scribe à votre IA</h1>
 <p>Quatre étapes : avoir une mémoire, y mettre des données, la relier à votre assistant, garder la main sur ses accès.</p>
