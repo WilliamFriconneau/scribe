@@ -31,6 +31,7 @@ pub mod import;
 mod i18n;
 pub mod markdown;
 pub mod md;
+pub mod mem;
 pub mod keyring;
 pub mod key_spaces;
 pub mod janitor;
@@ -256,6 +257,46 @@ pub fn router_full(
 }
 
 pub fn router_with_app(app: App) -> Router {
+    let (home, home_on) = home_router(&app);
+    assemble(app, home, home_on)
+}
+
+/// Router with an explicit bots runtime (configuration and authentication
+/// mode), used by tests and by embedders that do not read the environment.
+#[cfg(feature = "bots")]
+pub fn router_with_bots(app: App, runtime: bots::Runtime) -> Router {
+    let home_on = runtime.enabled();
+    let home = bots::router(&app, runtime);
+    assemble(app, home, home_on)
+}
+
+/// What answers on `/` and the bots workspace routes: the workspace when the
+/// bots module is compiled in and switched on, otherwise a redirect to `/mem`.
+fn home_router(app: &App) -> (Router<App>, bool) {
+    #[cfg(feature = "bots")]
+    {
+        match bots::Runtime::from_env() {
+            Ok(runtime) => {
+                let on = runtime.enabled();
+                (bots::router(app, runtime), on)
+            }
+            Err(reason) => {
+                // An unusable configuration never opens anything.
+                tracing::error!(%reason, "bots module left off");
+                (mem::root_redirect(), false)
+            }
+        }
+    }
+    #[cfg(not(feature = "bots"))]
+    {
+        let _ = app;
+        (mem::root_redirect(), false)
+    }
+}
+
+/// Endpoints for assistants, applications and sign-in providers. They keep
+/// their paths: nothing moves under `/mem`.
+fn machine_routes() -> Router<App> {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/logo.svg", get(site::logo_svg))
@@ -293,7 +334,14 @@ pub fn router_with_app(app: App) -> Router {
         .route("/authorize/consent", post(oauth::consent))
         .route("/token", post(oauth::token))
         .route("/revoke", post(oauth::revoke))
-        .route("/", get(site::index))
+        .merge(voice::routes())
+}
+
+/// The memory web interface: served under `/mem`, and still routed on its
+/// previous paths so that form posts and page scripts keep working; a GET of
+/// a previous page path is redirected to `/mem` by [`mem::redirect_old_pages`].
+fn memory_pages() -> Router<App> {
+    Router::new()
         .route("/onboarding", post(site::onboarding))
         .route("/login", post(site::login))
         .route("/login/key", get(site::login_key_page).post(site::login_key))
@@ -331,7 +379,6 @@ pub fn router_with_app(app: App) -> Router {
         .route("/voice/keys/web", post(site::voice_key_new_web))
         .route("/voice/keys/revoke/web", post(site::voice_key_revoke_web))
         .route("/voice/keys/deposit/web", post(site::voice_key_deposit_web))
-        .merge(voice::routes())
         .route("/account", get(site::account_page))
         .route("/account/email", post(site::account_email))
         .route("/account/password", post(site::account_password))
@@ -410,8 +457,20 @@ pub fn router_with_app(app: App) -> Router {
         .route("/app/files/{space}/rapport", get(apps::files_report))
         .route("/app/files/{space}/retirer", post(apps::files_remove))
         .route("/app/files/{space}/api", post(apps::files_api).layer(axum::extract::DefaultBodyLimit::max(apps::MAX_BODY)))
+}
+
+fn assemble(app: App, home: Router<App>, home_on: bool) -> Router {
+    let pages = memory_pages();
+    let router = machine_routes()
+        .merge(home)
+        .merge(pages.clone())
+        .nest("/mem", pages.route("/", get(site::index)))
         .fallback(site::not_found)
-        .layer(axum::middleware::from_fn_with_state(app.clone(), ui::nav_middleware))
+        .layer(axum::middleware::from_fn(mem::redirect_old_pages))
+        .layer(axum::middleware::from_fn_with_state(app.clone(), ui::nav_middleware));
+    // The navigation of the memory interface offers a way back to the workspace.
+    let router = if home_on { router.layer(axum::Extension(mem::HomeLink)) } else { router };
+    router
         .layer(axum::middleware::from_fn_with_state(app.clone(), site::keep_asked_page))
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),
@@ -635,6 +694,8 @@ async fn security_headers(request: Request, next: Next) -> Response {
     let isolated = response.extensions().get::<apps::Isolated>().is_some();
     let downloads = response.extensions().get::<apps::Downloads>().is_some();
     let scripts = response.extensions().get::<codemap::Scripts>().copied();
+    #[cfg(feature = "bots")]
+    let shell = response.extensions().get::<bots::Shell>().is_some();
     let headers = response.headers_mut();
     headers.insert(
         header::STRICT_TRANSPORT_SECURITY,
@@ -671,6 +732,13 @@ async fn security_headers(request: Request, next: Next) -> Response {
             )
         };
         if let Ok(value) = header::HeaderValue::from_str(&policy) {
+            headers.insert(header::CONTENT_SECURITY_POLICY, value);
+        }
+    }
+    // The bots workspace loads its own scripts, manifest and worker from this server.
+    #[cfg(feature = "bots")]
+    if shell {
+        if let Ok(value) = header::HeaderValue::from_str(bots::SHELL_CSP) {
             headers.insert(header::CONTENT_SECURITY_POLICY, value);
         }
     }

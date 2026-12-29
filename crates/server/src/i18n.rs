@@ -105,6 +105,7 @@ impl Language {
 pub(crate) struct Label(&'static str, &'static str);
 
 pub(crate) const MEMORY: Label = Label("Mémoire", "Memory");
+pub(crate) const HOME_WORKSPACE: Label = Label("Accueil", "Home");
 pub(crate) const JOURNAL: Label = Label("Journal", "Journal");
 pub(crate) const DAILY_NOTE: Label = Label("Note du jour", "Daily note");
 pub(crate) const TABLES: Label = Label("Tables", "Tables");

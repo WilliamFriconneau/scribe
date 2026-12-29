@@ -52,7 +52,7 @@ async fn import_is_owner_only_and_status_needs_a_session() {
         let request = |cookie: &str| {
             Request::builder()
                 .method(method)
-                .uri(path)
+                .uri(arcula_server::mem::memory_path(path))
                 .header("cookie", cookie)
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from("_csrf=x"))
@@ -61,17 +61,17 @@ async fn import_is_owner_only_and_status_needs_a_session() {
         let (status, _, _) = send(&f.app, request(&f.member_cookie)).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path} member");
     }
-    let (status, _, _) = send(&f.app, Request::get("/import/status").body(Body::empty()).unwrap()).await;
+    let (status, _, _) = send(&f.app, Request::get(arcula_server::mem::memory_path("/import/status")).body(Body::empty()).unwrap()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, _, _) = send(
         &f.app,
-        Request::get("/import/status").header("cookie", &f.member_cookie).body(Body::empty()).unwrap(),
+        Request::get(arcula_server::mem::memory_path("/import/status")).header("cookie", &f.member_cookie).body(Body::empty()).unwrap(),
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, _, _) = send(
         &f.app,
-        Request::get("/import/status").header("cookie", &f.owner_cookie).body(Body::empty()).unwrap(),
+        Request::get(arcula_server::mem::memory_path("/import/status")).header("cookie", &f.owner_cookie).body(Body::empty()).unwrap(),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -80,17 +80,17 @@ async fn import_is_owner_only_and_status_needs_a_session() {
 #[tokio::test]
 async fn get_mcp_is_401_without_token_and_405_with_one() {
     let f = fixture();
-    let (status, headers, _) = send(&f.app, Request::get("/mcp").body(Body::empty()).unwrap()).await;
+    let (status, headers, _) = send(&f.app, Request::get(arcula_server::mem::memory_path("/mcp")).body(Body::empty()).unwrap()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert!(headers.get("www-authenticate").is_some());
     let (status, headers, _) = send(
         &f.app,
-        Request::get("/mcp").header("authorization", format!("Bearer {}", f.key)).body(Body::empty()).unwrap(),
+        Request::get(arcula_server::mem::memory_path("/mcp")).header("authorization", format!("Bearer {}", f.key)).body(Body::empty()).unwrap(),
     )
     .await;
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
     assert_eq!(headers.get("allow").unwrap(), "POST");
-    let (status, _, body) = send(&f.app, Request::get("/mcp/info").body(Body::empty()).unwrap()).await;
+    let (status, _, body) = send(&f.app, Request::get(arcula_server::mem::memory_path("/mcp/info")).body(Body::empty()).unwrap()).await;
     assert_eq!(status, StatusCode::OK);
     assert!(!body.is_empty());
 }
@@ -117,7 +117,7 @@ async fn cors_allows_claude_ai_only_and_never_a_wildcard() {
     }
     let (_, headers, _) = send(
         &f.app,
-        Request::get("/mcp").header("origin", "https://evil.example").body(Body::empty()).unwrap(),
+        Request::get(arcula_server::mem::memory_path("/mcp")).header("origin", "https://evil.example").body(Body::empty()).unwrap(),
     )
     .await;
     assert!(headers.get("access-control-allow-origin").is_none());
@@ -132,10 +132,10 @@ async fn cors_allows_claude_ai_only_and_never_a_wildcard() {
     )
     .await;
     assert!(headers.get("access-control-allow-origin").is_none(), "{status}");
-    let (_, headers, _) = send(&f.app, Request::get("/mcp").header("origin", "https://claude.ai").body(Body::empty()).unwrap()).await;
+    let (_, headers, _) = send(&f.app, Request::get(arcula_server::mem::memory_path("/mcp")).header("origin", "https://claude.ai").body(Body::empty()).unwrap()).await;
     assert_ne!(headers.get("access-control-allow-origin").map(|v| v.to_str().unwrap()), Some("*"));
     // Pages with a session are not opened to any origin.
-    let (_, headers, _) = send(&f.app, Request::get("/app").header("origin", "https://claude.ai").body(Body::empty()).unwrap()).await;
+    let (_, headers, _) = send(&f.app, Request::get(arcula_server::mem::memory_path("/app")).header("origin", "https://claude.ai").body(Body::empty()).unwrap()).await;
     assert!(headers.get("access-control-allow-origin").is_none());
 }
 

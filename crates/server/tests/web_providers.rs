@@ -192,7 +192,7 @@ async fn page_lists_configured_first_and_adds_through_a_dialog_with_protected_ke
     let response = f
         .app
         .clone()
-        .oneshot(Request::get("/providers").header("cookie", &f.owner).body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/providers")).header("cookie", &f.owner).body(Body::empty()).unwrap())
         .await
         .unwrap();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();

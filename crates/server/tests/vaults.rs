@@ -85,7 +85,7 @@ impl Fixture {
         let response = self
             .app
             .clone()
-            .oneshot(Request::get(format!("/journal?date={DAY}")).header("cookie", cookie).body(Body::empty()).unwrap())
+            .oneshot(Request::get(arcula_server::mem::memory_path(format!("/journal?date={DAY}"))).header("cookie", cookie).body(Body::empty()).unwrap())
             .await
             .unwrap();
         String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
@@ -193,7 +193,7 @@ async fn the_janitor_proposes_without_changing_anything() {
 async fn the_logo_is_public_and_the_pages_link_the_icons() {
     let f = fixture().await;
     for (path, kind) in [("/logo.svg", "image/svg+xml"), ("/favicon-32.png", "image/png"), ("/apple-touch-icon.png", "image/png")] {
-        let response = f.app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
+        let response = f.app.clone().oneshot(Request::get(arcula_server::mem::memory_path(path)).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), 200, "{path}");
         assert_eq!(response.headers()["content-type"], kind);
     }

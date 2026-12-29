@@ -39,7 +39,7 @@ async fn get_language(
     cookie: &str,
     language: Option<&str>,
 ) -> (StatusCode, axum::http::HeaderMap, String) {
-    let mut request = Request::get(route).header("cookie", cookie);
+    let mut request = Request::get(arcula_server::mem::memory_path(route)).header("cookie", cookie);
     if let Some(language) = language {
         request = request.header("accept-language", language);
     }
@@ -197,7 +197,7 @@ async fn account_settings_and_setup_follow_the_browser_language() {
         ("/account", f.admin.as_str(), "Identity and password", "Identité et mot de passe"),
         ("/settings", f.admin.as_str(), "Server settings", "Paramètres du serveur"),
         ("/setup", f.admin.as_str(), "Choose where to store your memory.", "Choisissez où vit votre mémoire."),
-        ("/", "", "Connect Scribe to your AI", "Brancher Scribe à votre IA"),
+        ("/mem", "", "Connect Scribe to your AI", "Brancher Scribe à votre IA"),
     ] {
         for (requested, lang, label) in [
             (Some("en-GB"), "en", english),
@@ -212,7 +212,7 @@ async fn account_settings_and_setup_follow_the_browser_language() {
             assert!(headers.get_all("vary").iter().any(|value| {
                 value.to_str().unwrap().split(',').any(|name| name.trim().eq_ignore_ascii_case("accept-language"))
             }));
-            if route == "/" {
+            if route == "/mem" {
                 assert!(!html.contains("<nav"), "the public page has no account navigation");
             }
         }
@@ -223,7 +223,7 @@ async fn account_settings_and_setup_follow_the_browser_language() {
 #[tokio::test]
 async fn pages_only_use_the_current_product_name() {
     let f = fixture();
-    let public = ["/", "/login", "/login/key", "/login/recovery", "/brancher", "/missing-page"];
+    let public = ["/mem", "/login", "/login/key", "/login/recovery", "/brancher", "/missing-page"];
     let private = [
         "/app", "/account", "/settings", "/setup", "/storage", "/connexions", "/providers", "/voice", "/aide",
         "/set-password", "/admin", "/regles", "/users", "/import", "/janitor", "/journal", "/app/bases", "/app/files",
@@ -416,10 +416,10 @@ async fn a_member_never_sees_administration_in_the_menu() {
     let f = fixture();
     let (status, html) = get(&f, "/app", &f.member).await;
     assert_eq!(status, StatusCode::OK);
-    for expected in ["href=\"/app\"", "href=\"/app/dashboards\"", "href=\"/connexions\"", "href=\"/account\""] {
+    for expected in ["href=\"/mem/app\"", "href=\"/mem/app/dashboards\"", "href=\"/mem/connexions\"", "href=\"/mem/account\""] {
         assert!(html.contains(expected), "{expected}");
     }
-    for hidden in ["href=\"/admin\"", "href=\"/settings\"", "href=\"/storage\"", "href=\"/users\"", "href=\"/import\""] {
+    for hidden in ["href=\"/mem/admin\"", "href=\"/mem/settings\"", "href=\"/mem/storage\"", "href=\"/mem/users\"", "href=\"/mem/import\"", "href=\"/admin\""] {
         assert!(!html.contains(hidden), "a member sees {hidden}");
     }
     assert!(!html.contains("Administration"));
@@ -436,7 +436,7 @@ async fn a_member_never_sees_administration_in_the_menu() {
 async fn an_admin_gets_the_administration_section_and_its_sub_menu() {
     let f = fixture();
     let (_, html) = get(&f, "/app", &f.admin).await;
-    assert!(html.contains("href=\"/admin\""));
+    assert!(html.contains("href=\"/mem/admin\""));
     assert!(!html.contains("class=\"side\""), "the left column only appears in settings");
     let (status, html) = get(&f, "/admin", &f.admin).await;
     assert_eq!(status, StatusCode::OK);
@@ -453,7 +453,7 @@ async fn an_admin_gets_the_administration_section_and_its_sub_menu() {
 #[tokio::test]
 async fn the_connections_page_explains_both_ways_in() {
     let f = fixture();
-    let request = Request::get("/connexions").header("cookie", &f.member).header("host", "memoire.example.org");
+    let request = Request::get(arcula_server::mem::memory_path("/connexions")).header("cookie", &f.member).header("host", "memoire.example.org");
     let response = f.app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let html = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
@@ -470,7 +470,7 @@ async fn the_connections_page_explains_both_ways_in() {
     // Claude and ChatGPT cannot call a private address: the page says so instead of sending there.
     let (_, local) = get(&f, "/connexions", &f.member).await;
     assert!(local.contains("Claude se connecte depuis internet et ne peut pas joindre") && !local.contains("claude.ai/customize"));
-    let anonymous = f.app.clone().oneshot(Request::get("/connexions").body(Body::empty()).unwrap()).await.unwrap();
+    let anonymous = f.app.clone().oneshot(Request::get(arcula_server::mem::memory_path("/connexions")).body(Body::empty()).unwrap()).await.unwrap();
     assert!(anonymous.status().is_redirection());
 }
 
@@ -581,7 +581,7 @@ async fn the_header_search_keeps_the_query_and_empty_states_say_what_to_do() {
     assert!(html.contains("Aucune note ne correspond"));
     let (_, home) = get(&f, "/app", &f.admin).await;
     assert!(home.contains("Votre mémoire est vide"));
-    assert!(home.contains("href=\"/connexions\""));
+    assert!(home.contains("href=\"/mem/connexions\""));
 }
 
 #[tokio::test]
@@ -613,13 +613,13 @@ async fn texts_are_plain_and_admin_guides_stay_with_admins() {
     let (_, help) = get(&f, "/aide", &f.member).await;
     assert!(help.contains("Brancher un nouvel appareil"));
     assert!(!help.contains("Restaurer une sauvegarde"), "administration guide visible to a member");
-    assert!(help.contains("href=\"/connexions\""));
+    assert!(help.contains("href=\"/mem/connexions\""));
     let (_, help) = get(&f, "/aide", &f.admin).await;
     assert!(help.contains("Restaurer une sauvegarde"));
     let (_, account) = get(&f, "/account", &f.member).await;
     assert!(!account.contains("OAuth"), "jargon on the Account page");
     assert!(!account.contains("Clés pour vos assistants"), "keys have left the Account page");
-    assert!(account.contains("href=\"/connexions\""), "link to Connexions");
+    assert!(account.contains("href=\"/mem/connexions\""), "link to Connexions");
     let (_, connexions) = get(&f, "/connexions", &f.member).await;
     assert!(connexions.contains("Clés pour vos assistants"));
     assert!(connexions.contains("id=\"applications\"") && connexions.contains("Aucune clé active"));
@@ -632,7 +632,7 @@ async fn texts_are_plain_and_admin_guides_stay_with_admins() {
 #[tokio::test]
 async fn public_pages_have_a_brand_header_and_no_menu() {
     let f = fixture();
-    let (_, home) = get(&f, "/", "").await;
+    let (_, home) = get(&f, "/mem", "").await;
     assert!(home.contains("class=\"brand\""));
     assert!(!home.contains("nav class=\"tabs\""));
 }
@@ -667,7 +667,7 @@ fn account_fixture() -> AccountFixture {
 }
 
 async fn page(f: &AccountFixture, route: &str, cookie: &str) -> (StatusCode, String) {
-    let response = f.app.clone().oneshot(Request::get(route).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
+    let response = f.app.clone().oneshot(Request::get(arcula_server::mem::memory_path(route)).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8_lossy(&bytes).to_string())

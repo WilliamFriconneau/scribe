@@ -59,7 +59,7 @@ try {
   if (await accept.count()) await accept.check();
   await page.click('form[action="/onboarding"] button[type="submit"]');
   await page.waitForLoadState("networkidle");
-  if (new URL(page.url()).pathname === "/setup" || (await page.goto(`${url}/app`), new URL(page.url()).pathname === "/setup")) {
+  if (new URL(page.url()).pathname === "/mem/setup" || (await page.goto(`${url}/app`), new URL(page.url()).pathname === "/mem/setup")) {
     await page.check('form.setup-storage input[value="sqlite"]');
     await page.click('form.setup-storage button[type="submit"]');
     await page.waitForLoadState("networkidle");
@@ -88,7 +88,7 @@ try {
   const failures = [];
   if (before.getsWithToken) failures.push(`a GET form already carries the token before submit (${before.getsWithToken})`);
   if (keys.includes("csrf")) failures.push(`the search address contains csrf: ${after.pathname}${after.search}`);
-  if (after.pathname !== "/app/search") failures.push(`search did not open /app/search (${after.pathname})`);
+  if (after.pathname !== "/mem/app/search") failures.push(`search did not open /mem/app/search (${after.pathname})`);
   if (after.searchParams.get("q") !== "recherche") failures.push(`search lost its word (${after.searchParams.get("q")})`);
   if (before.posts > 0 && before.postsWithToken !== before.posts) {
     failures.push(`${before.posts - before.postsWithToken} form(s) that write without a token`);

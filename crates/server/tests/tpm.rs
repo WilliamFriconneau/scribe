@@ -209,7 +209,7 @@ async fn storage_page_switches_tpm_both_ways() {
     let get = |app: axum::Router, cookie: String| async move {
         let response = app
             .oneshot(
-                Request::get("/storage")
+                Request::get(arcula_server::mem::memory_path("/storage"))
                     .header("cookie", cookie)
                     .body(Body::empty())
                     .unwrap(),
@@ -285,7 +285,7 @@ async fn storage_page_greys_the_option_without_a_tpm() {
     );
     let response = app
         .oneshot(
-            Request::get("/storage")
+            Request::get(arcula_server::mem::memory_path("/storage"))
                 .header("cookie", format!("arcula_session={session}; arcula_csrf=csrf3"))
                 .body(Body::empty())
                 .unwrap(),

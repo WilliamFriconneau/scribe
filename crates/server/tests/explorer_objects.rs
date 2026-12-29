@@ -44,7 +44,7 @@ impl Site {
     }
 
     async fn page(&self, path: &str) -> String {
-        let request = Request::get(path).header("cookie", &self.alice).header("accept-language", "en-US").body(Body::empty()).unwrap();
+        let request = Request::get(arcula_server::mem::memory_path(path)).header("cookie", &self.alice).header("accept-language", "en-US").body(Body::empty()).unwrap();
         send(&self.app, request).await.1
     }
 

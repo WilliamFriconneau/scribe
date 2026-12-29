@@ -5,13 +5,20 @@
 //! does nothing until it is switched on in [`BotsConfig`], so enabling the feature
 //! at build time changes no behavior by itself.
 //!
-//! The module is empty on purpose: it fixes the boundary decided in
-//! `docs/adr/0001-bots-module.md`. Storage lives in `arcula-core`'s `bots` module;
-//! routes, the provider interface and the other parts are added by later tickets
-//! listed in #236.
+//! The module fixes the boundary decided in `docs/adr/0001-bots-module.md`. Storage
+//! lives in `arcula-core`'s `bots` module. This crate holds the configuration, the
+//! authentication of the workspace ([`auth`]: account session or local single-user
+//! token), the routes of the workspace and the read-only half of the versioned API
+//! (`web`, `api`; contract in `docs/bots-api-draft.md`). The provider interface and the
+//! other parts are added by later tickets listed in #236.
 
+mod api;
+mod auth;
 mod config;
 pub mod provider;
 pub mod sandbox;
+mod web;
 
+pub use auth::{authorize, Authenticator, Identity, Intent, LocalTokenAuth, Refusal, Runtime, SessionAuth};
 pub use config::BotsConfig;
+pub use web::{asset_paths, router, Shell, API_BASE, SHELL_CSP};

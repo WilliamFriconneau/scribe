@@ -25,7 +25,7 @@ async fn send(app: &axum::Router, request: Request<Body>) -> Answer {
 }
 
 async fn get(app: &axum::Router, cookie: &str, path: &str) -> Answer {
-    let request = Request::get(path).header("cookie", cookie).header("accept-language", "fr-FR").body(Body::empty()).unwrap();
+    let request = Request::get(arcula_server::mem::memory_path(path)).header("cookie", cookie).header("accept-language", "fr-FR").body(Body::empty()).unwrap();
     send(app, request).await
 }
 

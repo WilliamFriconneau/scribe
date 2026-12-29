@@ -154,7 +154,7 @@ check("note: same-origin path becomes a real link", safe.el.querySelector("a")?.
 const replay = document.createElement("div");
 document.body.append(replay);
 const t2 = new Transcript(replay, { sendWidgetAction: () => false, refreshTickets() {} });
-const history = await fetch(new URL("../api/v1/spaces/garden/messages", import.meta.url)).then((r) => r.json());
+const history = await fetch(new URL("../api/bots/v1/spaces/garden/messages", import.meta.url)).then((r) => r.json());
 for (const m of history.messages) t2.addHistory(m);
 const replayedChoices = replay.querySelector('.widget[data-kind="choices"]');
 check("history: reload restores widgets", !!replayedChoices && replay.querySelectorAll(".widget").length >= KIND_ORDER.length);

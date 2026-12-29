@@ -32,7 +32,7 @@ async fn ok(app: &axum::Router, key: &str, name: &str, args: Value) -> Value {
 }
 
 async fn page(app: &axum::Router, cookie: &str, path: &str) -> (StatusCode, String) {
-    let request = Request::get(path)
+    let request = Request::get(arcula_server::mem::memory_path(path))
         .header("cookie", cookie)
         .header("accept-language", "fr-FR")
         .body(Body::empty())
@@ -78,7 +78,7 @@ async fn a_folder_shows_everything_it_holds_and_nothing_of_others() {
     assert_eq!(status, StatusCode::SEE_OTHER);
     let (status, body) = page(&app, &alice, "/app/explorer/chalet").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("href=\"/app/explorer\""), "{body}");
+    assert!(body.contains("href=\"/mem/app/explorer\""), "{body}");
     assert!(!body.contains("href=\"/app/files\""), "{body}");
     let listed = names(&body);
     assert_eq!(listed[0], "Potager", "folders first: {listed:?}");
@@ -191,7 +191,7 @@ async fn an_stl_part_opens_in_a_viewer_served_by_scribe_and_stays_intact() {
     let file = ok(&app, &key, "file_put", json!({ "space": "bench", "name": "cale.STL", "mime": "model/stl", "base64": code })).await;
     let id = file["id"].as_str().or_else(|| file["ids"][0].as_str()).unwrap_or_else(|| panic!("{file}"));
 
-    let request = Request::get(format!("/app/files/bench?fichier={id}"))
+    let request = Request::get(arcula_server::mem::memory_path(format!("/app/files/bench?fichier={id}")))
         .header("cookie", &alice)
         .header("accept-language", "fr-FR")
         .body(Body::empty())
@@ -245,7 +245,7 @@ async fn an_html_report_opens_alone_without_reaching_scribe_or_the_network() {
     assert!(!body.contains("data-api=") && !body.contains("arcula.call"), "no bridge: {body}");
 
     // The report comes out as is, under a rule that lets no call out.
-    let request = Request::get(format!("/app/files/plans/rapport?fichier={id}"))
+    let request = Request::get(arcula_server::mem::memory_path(format!("/app/files/plans/rapport?fichier={id}")))
         .header("cookie", &alice)
         .body(Body::empty())
         .unwrap();
@@ -444,7 +444,7 @@ async fn a_note_moves_to_another_folder_with_its_readers_then_comes_back() {
     assert!(confirm.contains("Les lecteurs changent"), "{confirm}");
     assert!(confirm.contains("Aujourd’hui : vous, poste, cle-chalet et Assistant."), "{confirm}");
     assert!(confirm.contains("Après le déplacement : vous, poste, cle-cave et Assistant."), "{confirm}");
-    let request = Request::get(format!("/app/explorer/chalet?sel=n:{id}&aller=cave"))
+    let request = Request::get(arcula_server::mem::memory_path(format!("/app/explorer/chalet?sel=n:{id}&aller=cave")))
         .header("cookie", &alice)
         .header("accept-language", "en-US")
         .body(Body::empty())
@@ -622,7 +622,7 @@ async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
     let file = ok(&app, &key, "file_put", json!({ "space": "bench", "name": "pieces.3MF", "mime": "model/3mf", "base64": code })).await;
     let id = file["id"].as_str().or_else(|| file["ids"][0].as_str()).unwrap_or_else(|| panic!("{file}"));
 
-    let request = Request::get(format!("/app/files/bench?fichier={id}"))
+    let request = Request::get(arcula_server::mem::memory_path(format!("/app/files/bench?fichier={id}")))
         .header("cookie", &alice)
         .header("accept-language", "fr-FR")
         .body(Body::empty())
@@ -639,7 +639,7 @@ async fn a_3mf_part_opens_with_colors_and_pieces_and_stays_intact() {
     assert!(body.contains("data-state=\"heavy\"") && body.contains("Fichier trop lourd pour l’aperçu."), "the too-heavy sentence is served: {body}");
     assert!(body.contains("Le fichier semble abîmé ou incomplet."), "the refusal sentence is served: {body}");
     assert!(body.contains("Télécharger") && !body.contains("Pas d’aperçu pour ce type"), "{body}");
-    let download = Request::get(format!("/app/files/bench/telecharger?fichier={id}"))
+    let download = Request::get(arcula_server::mem::memory_path(format!("/app/files/bench/telecharger?fichier={id}")))
         .header("cookie", &alice)
         .body(Body::empty())
         .unwrap();

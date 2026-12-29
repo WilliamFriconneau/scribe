@@ -25,7 +25,7 @@ async fn send(app: &axum::Router, request: Request<Body>) -> Answer {
 }
 
 async fn get(app: &axum::Router, cookie: &str, path: &str) -> Answer {
-    let request = Request::get(path).header("cookie", cookie).header("accept-language", "fr-FR").body(Body::empty()).unwrap();
+    let request = Request::get(arcula_server::mem::memory_path(path)).header("cookie", cookie).header("accept-language", "fr-FR").body(Body::empty()).unwrap();
     send(app, request).await
 }
 
@@ -136,7 +136,7 @@ async fn a_copy_of_code_is_read_by_its_owner_only() {
         assert_ne!(post(&app, cookie, link, "csrf=c&name=watering").await.status, StatusCode::OK);
     }
     // The key of an assistant is not a session: the sources are not in its reach.
-    let request = Request::get(data).header("authorization", format!("Bearer {key}")).body(Body::empty()).unwrap();
+    let request = Request::get(arcula_server::mem::memory_path(data)).header("authorization", format!("Bearer {key}")).body(Body::empty()).unwrap();
     assert_ne!(send(&app, request).await.status, StatusCode::OK);
 
     // The vendored files, from this server, kept by the browser.

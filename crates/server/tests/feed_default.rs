@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 async fn page(app: &axum::Router, route: &str, cookie: &str) -> String {
-    let response = app.clone().oneshot(Request::get(route).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
+    let response = app.clone().oneshot(Request::get(arcula_server::mem::memory_path(route)).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
     String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes()).to_string()
 }
 

@@ -19,7 +19,7 @@ fn app() -> (tempfile::TempDir, axum::Router, String) {
 
 async fn csrf_cookie(app: axum::Router) -> String {
     let response = app
-        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     let cookies: Vec<String> = response
@@ -119,7 +119,7 @@ async fn account_page_offers_a_passkey() {
     let (_dir, app, session) = app();
     let response = app
         .oneshot(
-            Request::get("/account")
+            Request::get(arcula_server::mem::memory_path("/account"))
                 .header("cookie", format!("arcula_session={session}"))
                 .body(Body::empty())
                 .unwrap(),

@@ -1,26 +1,32 @@
 # Bots API (draft)
 
-> **Status: draft.** This is the contract the bots front-end
-> (`crates/server/assets/bots/`) is written against, so that the front-end and
-> the server (#222) can be built independently. Nothing here is implemented by
-> the server yet. Names and shapes may change when #222 is specified; the
-> front-end keeps all HTTP and WebSocket access in `js/api.js` and `js/chat.js`
-> so that a change stays local.
+> **Status: draft, read half implemented.** This is the contract the bots
+> front-end (`crates/server/assets/bots/`) is written against. The server
+> implements the routes marked **implemented** below (#222, read-only half;
+> authentication #220; routes #243). The others (tickets, chat WebSocket,
+> terminal) are still to be built: the sections that describe them are the
+> target. Names and shapes may change when #222 is completed; the front-end
+> keeps all HTTP and WebSocket access in `js/api.js` and `js/chat.js` so that a
+> change stays local.
 
 Related tickets: #222 (API), #220 and #237 (authentication, local profile),
 #241 (widgets), #243 (routes), #223 (front-end).
 
 ## Conventions
 
-- Base path: `api/v1/`, **relative to the page**. The workspace is served at
-  `/` (#243), so the routes are `/api/v1/...` there. The front-end never
+- Base path: `api/bots/v1/`, **relative to the page**. The workspace is served
+  at `/` (#243), so the routes are `/api/bots/v1/...` there. The front-end never
   hard-codes a host, so it works on a hosted origin and on a local port alike.
 - JSON in and out, UTF-8. Space ids are opaque strings, URL-encoded in paths.
 - Errors: HTTP status plus
   `{ "error": { "code": "invalid", "message": "Human readable", "field": "title" } }`
   (`field` is optional). Codes are stable, messages are for people.
-- A `401` also carries `{ "auth": { "mode": "token" | "session", "login_url": "/login" } }`
+- A `401` also carries `{ "auth": { "mode": "token" | "session", "login_url": "/mem?next=%2F" } }`
   so the front-end can show the right sign-in step (see Authentication).
+  `login_url` is present in session mode only.
+- Error codes in use: `unauthenticated` (401), `forbidden_origin`, `csrf`,
+  `not_local` (403), `invalid` (400, with `field`), `not_found` (404),
+  `not_implemented` (501), `unavailable` (503, memory busy or locked).
 - Timestamps are Unix seconds. `expires` fields use the same unit.
 - Lists are paginated with `before` (opaque cursor) and return `next_before`
   (`null` at the end).
@@ -28,66 +34,114 @@ Related tickets: #222 (API), #220 and #237 (authentication, local profile),
 ## Authentication
 
 The server decides how users sign in; the front-end only needs one of two
-credentials and works the same in both modes (#220, #237).
+credentials and works the same in both modes (#220, #237). Both are behind one
+interface (`bots::Authenticator`); every route below, and every WebSocket
+upgrade, goes through it. **There is no anonymous access.**
 
-| Mode | Credential | Typical use |
-|---|---|---|
-| Session | Cookie set by the platform sign-in, sent automatically (same origin). Unsafe methods send `X-CSRF-Token` with the value from `GET session`. | Hosted, OIDC |
-| Token | `Authorization: Bearer <token>` on HTTP. | Local single-user install |
+| Mode | `mode` | Credential | Typical use |
+|---|---|---|---|
+| Account session | `session` | Cookie set by the platform sign-in, sent automatically (same origin). Unsafe methods send `X-CSRF-Token` with the value from `GET session` (the same double-submit token as the rest of the site). | Hosted |
+| Local single-user | `token` | `Authorization: Bearer <token>` on HTTP. | One device, loopback only |
+
+Switches (environment): the module is off unless `ARCULA_BOTS=1`. Then
+`ARCULA_BOTS_AUTH` is `session` (default) or `local`. The local mode needs
+`ARCULA_BOTS_LOCAL_TOKEN` (24 characters or more) and takes the account from
+`ARCULA_BOTS_LOCAL_ACCOUNT` (optional when the instance has exactly one
+account). It **refuses to start** unless every address of `--bind` is a
+loopback address, and on a public instance. While running it answers only a
+peer on the loopback interface, with a loopback `Host` header (against DNS
+rebinding) and no proxy header (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`,
+`CF-Connecting-IP`).
+
+Checks made on every request, in this order:
+
+1. Local mode only: peer, `Host` and proxy headers as above (`403 not_local`).
+2. Origin (`403 forbidden_origin`): `Sec-Fetch-Site`, when sent, must be
+   `same-origin` or `none`; `Origin`, when sent, must name the host the request
+   was sent to (or the first `X-Forwarded-Host`, or an address of
+   `ARCULA_PUBLIC_URL`). With a cookie, an upgrade must carry `Origin`, and an
+   unsafe method must carry `Origin` or `Sec-Fetch-Site: same-origin`.
+3. Credential (`401 unauthenticated`).
+4. Session mode, unsafe methods: `X-CSRF-Token` equal to the CSRF cookie
+   (`403 csrf`).
 
 - A local install can hand the token to the page in the URL fragment
   (`/#token=...`). The front-end moves it to `sessionStorage` and removes it
-  from the address bar. It is never sent in a query string.
+  from the address bar. It is never sent in a query string. The workspace
+  shell itself (`/`, `/js/*`, ...) holds no data and is served without a
+  credential in local mode; in session mode `/` redirects a person who is not
+  signed in to `/mem?next=%2F`.
 - WebSockets cannot set headers. The credential travels either in the cookie
   (session mode) or as a subprotocol: the client offers
   `["scribe.v1", "bearer.<token>"]`; the server must answer with `scribe.v1`.
   The server checks `Origin` on every upgrade.
-- Unauthenticated requests get `401`; a WebSocket upgrade that fails
-  authentication closes with code `4401` (and `4403` for a refused origin or
-  space). The front-end does not retry after these two codes.
-- No anonymous access: every route below requires a credential.
+- A request that fails authentication is refused **before** the upgrade, with
+  an ordinary HTTP `401` or `403`. A browser reports that to a page as a close
+  with code 1006, not as `4401`/`4403`, so a front-end that must not retry
+  after a refusal cannot tell it from a network failure. The close codes
+  `4401` and `4403` are reserved for refusals decided after the upgrade is
+  accepted (an expired credential, a space that is not allowed). Open point
+  for the chat socket (#222): the front-end can call `GET session` after a
+  failed first connection to find out.
+- No anonymous access: every route below requires a credential. Unknown paths
+  under `/api/bots/v1/` answer `401` before `404`.
 
 ## HTTP routes
 
-### `GET session`
+### `GET session` (implemented)
 
 ```json
-{ "user": { "id": "u1", "name": "Ada" }, "mode": "session", "csrf": "opaque",
-  "capabilities": { "terminal": true } }
+{ "user": { "id": "alice", "name": "alice" }, "mode": "session", "csrf": "opaque",
+  "capabilities": { "terminal": false } }
 ```
 
-`capabilities.terminal === false` hides the Terminal tab. Per-space
+`csrf` is the value of the CSRF cookie (set by this response when the browser
+had none), or `null` in token mode. `user.id` and `user.name` are the account
+name. `capabilities.terminal === false` hides the Terminal tab. Per-space
 availability is decided by `POST spaces/{id}/terminal`.
 
-### `GET tree`
+### `GET tree` (implemented)
 
 ```json
-{ "tree": [ { "id": "root", "label": "Workspace", "provider": "demo",
-              "template": "base", "tickets_open": 0, "children": [ ... ] } ] }
+{ "tree": [ { "id": "root", "label": "Workspace", "has_bot": true,
+              "provider": "demo", "model": "demo-1",
+              "template": null, "tickets_open": null, "children": [ ... ] } ] }
 ```
 
-Only spaces the user may see are returned (the perimeter is enforced by the
-server, #207). `template` is `base`, `sensitive` or `dev`; unknown values are
-shown as plain tags.
+Spaces of the signed-in account that are not retired, as the memory interface
+lists them (a space that only has notes is included). A space whose parent is
+retired or unknown becomes a root; siblings are sorted by label. A space of
+another account is never returned. `id` is the space name, `label` its label
+or, without one, its name. `has_bot` is false for a space without a live bot.
+`provider` and `model` come from the bot settings (`null` when not set).
+`template` (`base`, `sensitive`, `dev`; unknown values are shown as plain
+tags) and `tickets_open` are `null` until templates (#219) and native tickets
+(#216) exist; the front-end treats `null` as "base" and 0.
 
-### `GET spaces/{id}/messages?before=<cursor>`
+### `GET spaces/{id}/messages?before=<cursor>&limit=<n>` (implemented)
 
 ```json
 { "messages": [
-    { "id": "m1", "role": "user", "text": "demo", "at": 1735000000 },
-    { "id": "m2", "role": "assistant", "text": "plain text of the reply",
+    { "id": "41", "role": "user", "text": "demo", "at": 1735000000 },
+    { "id": "42", "role": "assistant", "text": "plain text of the reply",
       "events": [ { "type": "delta", "text": "..." }, { "type": "widget", "...": "..." } ],
       "at": 1735000003 } ],
-  "next_before": null }
+  "next_before": "41" }
 ```
 
-Oldest first within the page. An assistant message stores the **same events**
-that were streamed (without `done`), including `widget` and the `widget_action`
-echoes that belong to it, so a reload shows widgets in their settled state.
-`text` is the concatenated `delta` text and is the fallback when `events` is
-missing.
+The first page holds the newest messages; `next_before` is the cursor of the
+next older page, `null` at the end. Within a page messages are oldest first.
+The cursor is opaque to clients (today the decimal id of the oldest message
+of the page). `limit` is 1 to 200, default 50; a bad `before` or `limit` is
+`400 invalid` with `field`. `role` is `user`, `assistant`, `system` or `tool`.
+An assistant message stores the **same events** that were streamed (without
+`done`), including `widget` and the `widget_action` echoes that belong to it,
+so a reload shows widgets in their settled state; `events` is left out when
+empty. `text` is the concatenated `delta` text and is the fallback when
+`events` is missing. A space the account does not have, a retired one and a
+space of another account all answer `404 not_found`.
 
-### Tickets
+### Tickets (not implemented)
 
 | Route | Body | Result |
 |---|---|---|
@@ -104,19 +158,27 @@ Ticket = { "id": 1, "title": "...", "state": "open", "claimed_by": null,
 States are `open`, `in_progress`, `done`. A state the front-end does not know
 is displayed as received.
 
-### `GET spaces/{id}/config` (read only in this version)
+### `GET spaces/{id}/config` (implemented, read only)
 
 ```json
-{ "provider": "demo", "model": "demo-1", "effort": "medium", "template": "dev",
-  "repo_url": "https://example.invalid/repo.git", "key_ref": "deploy-key",
+{ "has_bot": true, "inherits": true,
+  "provider": "demo", "model": "demo-1", "effort": "medium",
+  "context_tokens": 8000, "budget_tokens": null,
+  "template": null, "repo_url": null, "key_ref": null,
   "instructions": [ { "space": "root", "label": "Workspace", "text": "..." } ] }
 ```
 
-`instructions` is the inherited chain from the root to the space. `key_ref` is
-a **reference name only**: secrets are never returned by the API (#215).
-Editing configuration is out of scope for the first front-end.
+Settings of the bot of the space; a field that is not set is `null`.
+`instructions` is the stored chain from the root to the space: it starts at
+the space and goes up through the parents while the bot of the current space
+inherits (`inherits`), then is returned root first. A space without a bot
+yields its own entry with empty text. It is the raw chain, not the prompt of
+the prompt builder (#206). `template`, `repo_url` and `key_ref` are `null`
+until their tickets (#219, #215) exist; `key_ref` will be a **reference name
+only**: secrets are never returned by the API. Editing configuration is out of
+scope for the first front-end.
 
-### `POST spaces/{id}/terminal`
+### `POST spaces/{id}/terminal` (placeholder, #221)
 
 The front-end calls this only when the Terminal tab is opened, and opens a
 WebSocket only if the answer says so.
@@ -132,9 +194,10 @@ single-use and short-lived (#220) and travels as the subprotocol
 `{"t":"o","d":"output"}` from the server, `{"t":"i","d":"input"}` and
 `{"t":"r","cols":80,"rows":24}` from the client.
 
-## Chat WebSocket
+## Chat WebSocket (not implemented)
 
-`GET spaces/{id}/chat` upgrades to a WebSocket (`ws:` or `wss:` following the
+Today `GET spaces/{id}/chat` runs the authentication and origin checks above
+and then answers `501 not_implemented`. The target is: `GET spaces/{id}/chat` upgrades to a WebSocket (`ws:` or `wss:` following the
 page). One socket per open space. All frames are JSON objects with a `type`.
 
 ### Client to server
@@ -215,21 +278,40 @@ Examples of every kind live in `crates/server/assets/bots/dev/fixtures.js`.
 Providers that only emit text can use the `render_widget` tool described in
 #241 to produce these events.
 
-## Front-end files and serving (#243)
+## Routes of the site and serving (#243)
+
+- `/` is the bots workspace when the module is compiled in (`bots` feature)
+  and switched on (`ARCULA_BOTS=1`); otherwise it redirects (`307`) to `/mem`.
+- The memory interface is served under `/mem` (`/mem` is its sign-in and home
+  page). A GET or HEAD of a page at its previous path (`/app`, `/app/...`,
+  `/aide`, `/account`, `/voice`, `/join`, ...) gets a permanent redirect
+  (`308`) to the same path under `/mem`, query string kept. The list lives in
+  `crates/server/src/mem.rs`. Form posts and script calls of those pages keep
+  their paths.
+- Not moved: `/mcp`, `/mcp/info`, `/token`, `/register`, `/revoke`,
+  `/authorize`, `/.well-known/*`, `/healthz`, `/auth/*`, `/login`, `/logout`,
+  `/voice/*` (API) and `/v1/*`, the static files (`/logo.svg`, fonts,
+  `/dash/vendor/*`, `/codemap/*`).
+- Reverse proxies need no change: nothing is host-specific, and `/mem`,
+  `/api/bots/` and `/` all go to the same upstream.
 
 The front-end is plain static files in `crates/server/assets/bots/`: no build
 step, no CDN, no external request. All paths inside are relative, so they work
-whether the directory is served at `/` (the target of #243) or elsewhere.
+whether the directory is served at `/` or elsewhere. They are embedded in the
+server binary.
 
-- Serve at `/`: `index.html`, `app.css`, `manifest.webmanifest`, `sw.js`,
+- Served at `/`: `index.html`, `app.css`, `manifest.webmanifest`, `sw.js`,
   `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
   `js/*.js`, and `vendor/xterm/*` (loaded only when a terminal is available).
+  A test fails if a file of the directory is neither embedded nor `dev/`.
+  The shell has its own Content-Security-Policy (same-origin scripts, no
+  inline script).
 - `sw.js` must be served from the scope root with a JavaScript content type.
   It only touches its own shell files, never `/api`, WebSockets or `/mem`.
-- Do **not** embed `dev/`: it holds the mock API and the test page.
+- `dev/` (mock API and test page) is **not** embedded.
 - The Home / Memory switch is in the header. Home links to `./`, Memory to the
-  value of `<meta name="scribe-mem-url">` (default `/mem`). The memory UI needs
-  the matching switch (not part of this front-end).
+  value of `<meta name="scribe-mem-url">` (default `/mem`). The memory UI has
+  the matching "Home" link in its navigation when the workspace is on.
 
 Try it without the server: serve `crates/server/assets/` over HTTP and open
 `/bots/dev/index.html` (mock API; add `?terminal=1` or `?auth=token` to try

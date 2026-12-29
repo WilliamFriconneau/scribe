@@ -52,7 +52,7 @@ fn csrf_from(headers: &HeaderMap) -> Option<String> {
 }
 
 async fn open_page(rig: &Rig, token: &str) -> (StatusCode, HeaderMap, String) {
-    let request = Request::get(format!("/join?token={token}"));
+    let request = Request::get(arcula_server::mem::memory_path(format!("/join?token={token}")));
     read(rig.app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap()).await
 }
 

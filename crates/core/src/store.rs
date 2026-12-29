@@ -223,7 +223,7 @@ pub enum StorageKind {
 }
 
 pub struct Store {
-    conn: Connection,
+    pub(crate) conn: Connection,
     /// SQLCipher passphrase, kept to open reader connections on the same database.
     key: Option<String>,
 }

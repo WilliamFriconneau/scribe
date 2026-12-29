@@ -29,7 +29,7 @@ fn fixture() -> Fixture {
 
 impl Fixture {
     async fn get(&self, uri: &str) -> (u16, Option<String>, String) {
-        let r = self.app.clone().oneshot(Request::get(uri).header("cookie", &self.cookie).body(Body::empty()).unwrap()).await.unwrap();
+        let r = self.app.clone().oneshot(Request::get(arcula_server::mem::memory_path(uri)).header("cookie", &self.cookie).body(Body::empty()).unwrap()).await.unwrap();
         out(r).await
     }
     async fn post(&self, form: &str) -> (u16, Option<String>, String) {

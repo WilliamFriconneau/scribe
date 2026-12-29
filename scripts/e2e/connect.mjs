@@ -78,7 +78,7 @@ try {
     const page = await context.newPage();
     await page.goto(url + "/");
     const [response] = await Promise.all([
-      page.waitForResponse(`${url}/brancher`),
+      page.waitForResponse(`${url}/mem/brancher`),
       page.click('a[href="/brancher"]'),
     ]);
     assert.equal(response.status(), 200, name);

@@ -9,3 +9,4 @@
 //! the server side (configuration, routes) lives in `arcula-server`'s `bots` module.
 
 pub mod schema;
+pub mod read;

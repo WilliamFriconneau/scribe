@@ -42,7 +42,7 @@ async fn read(response: axum::response::Response) -> (StatusCode, HeaderMap, Str
 }
 
 async fn get(rig: &Rig, path: &str, token: &str, agent: &str) -> (StatusCode, String) {
-    let request = Request::get(path)
+    let request = Request::get(arcula_server::mem::memory_path(path))
         .header("cookie", cookie(token))
         .header("user-agent", agent);
     let (status, _, body) = read(rig.app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap()).await;
@@ -154,7 +154,7 @@ async fn another_account_cannot_close_a_session_it_does_not_own() {
     let rig = Rig { _dir: dir, app, alice, other: bob.clone() };
     // Alice tries to close bob's session, naming it by its fingerprint.
     let bob_id = {
-        let request = Request::get("/account/devices").header("cookie", cookie(&rig.other));
+        let request = Request::get(arcula_server::mem::memory_path("/account/devices")).header("cookie", cookie(&rig.other));
         let (_, _, page) = read(rig.app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap()).await;
         ids(&page).into_iter().next().map(|(id, _)| id).unwrap()
     };
