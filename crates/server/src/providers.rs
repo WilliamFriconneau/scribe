@@ -20,7 +20,7 @@ fn instance_key_checked(path: &Path) -> Result<[u8; 32], String> {
     let uuid = uuid::Uuid::new_v4();
     key[..16].copy_from_slice(uuid.as_bytes());
     key[16..].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
-    std::fs::write(path, key).map_err(|e| format!("écriture de {} impossible : {e}", path.display()))?;
+    std::fs::write(path, key).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -61,7 +61,7 @@ pub fn encrypt_checked(base: &Path, secret: &str) -> Result<String, String> {
     nonce[16..].copy_from_slice(&uuid::Uuid::new_v4().into_bytes()[..8]);
     let encrypted = cipher
         .encrypt(XNonce::from_slice(&nonce), secret.as_bytes())
-        .map_err(|_| "chiffrement impossible".to_string())?;
+        .map_err(|_| "encryption failed".to_string())?;
     let mut out = nonce.to_vec();
     out.extend_from_slice(&encrypted);
     Ok(out.iter().map(|byte| format!("{byte:02x}")).collect())

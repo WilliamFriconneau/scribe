@@ -162,7 +162,7 @@ async fn onboarding_creates_owner_and_session() {
 
     let home = app
         .oneshot(
-            Request::get("/")
+            Request::get("/mem")
                 .header("cookie", cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -173,7 +173,7 @@ async fn onboarding_creates_owner_and_session() {
 
     let anonymous = arcula_server::router(arcula_core::Store::in_memory().unwrap());
     let forbidden = anonymous
-        .oneshot(Request::get("/app").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/app")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(forbidden.status(), StatusCode::SEE_OTHER);
@@ -438,7 +438,7 @@ async fn password_login_and_recovery_codes() {
     )
     .unwrap();
     assert_eq!(html.matches("<code>").count(), 10);
-    assert!(!html.contains("<pre>"), "les codes ne doivent apparaître qu'une fois");
+    assert!(!html.contains("<pre>"), "codes must appear only once");
     assert!(html.contains("scribe-codes-recuperation"));
 
     let good = app
@@ -494,7 +494,7 @@ async fn static_files_are_kept_by_the_browser_and_text_is_compressed() {
     let get = |path: &'static str| {
         let app = app.clone();
         async move {
-            app.oneshot(Request::get(path).header("accept-encoding", "gzip").body(Body::empty()).unwrap()).await.unwrap()
+            app.oneshot(Request::get(arcula_server::mem::memory_path(path)).header("accept-encoding", "gzip").body(Body::empty()).unwrap()).await.unwrap()
         }
     };
     let script = get("/dash/vendor/vega.min.js").await;
@@ -522,7 +522,7 @@ async fn pages_are_not_cached() {
     let response = app
         .clone()
         .oneshot(
-            Request::get("/app")
+            Request::get(arcula_server::mem::memory_path("/app"))
                 .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                 .body(Body::empty())
                 .unwrap(),
@@ -535,14 +535,14 @@ async fn pages_are_not_cached() {
     );
     let missing = app
         .clone()
-        .oneshot(Request::get("/nimportequoi").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/nimportequoi")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(missing.headers().get("cache-control").unwrap(), "no-store");
     // A redirect must not be cacheable either.
     let redirect = app
         .clone()
-        .oneshot(Request::get("/app").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/app")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert!(redirect.status().is_redirection(), "{}", redirect.status());
@@ -560,7 +560,7 @@ async fn app_pages_keep_the_navigation() {
     let app = arcula_server::router_with(store, true);
     let response = app
         .oneshot(
-            Request::get("/aide")
+            Request::get(arcula_server::mem::memory_path("/aide"))
                 .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                 .body(Body::empty())
                 .unwrap(),
@@ -572,8 +572,8 @@ async fn app_pages_keep_the_navigation() {
     assert!(text.contains("nav class=\"tabs\""));
 }
 
-// La page Aide suit la langue de la requête, comme le tutoriel /brancher : un lecteur
-// anglophone ne doit pas tomber sur des guides en français.
+// The Help page follows the request language, like the /brancher tutorial: an English
+// speaker must not land on French guides.
 #[tokio::test]
 async fn help_page_speaks_the_language_of_the_request() {
     let store = arcula_core::Store::in_memory().unwrap();
@@ -600,7 +600,7 @@ async fn help_page_speaks_the_language_of_the_request() {
         let response = app
             .clone()
             .oneshot(
-                Request::get("/aide")
+                Request::get(arcula_server::mem::memory_path("/aide"))
                     .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                     .header("accept-language", accept)
                     .body(Body::empty())
@@ -649,7 +649,7 @@ async fn pages_offer_a_skip_link_and_a_visible_focus_ring() {
     let app = arcula_server::router_with(store, true);
     let response = app
         .oneshot(
-            Request::get("/aide")
+            Request::get(arcula_server::mem::memory_path("/aide"))
                 .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                 .body(Body::empty())
                 .unwrap(),
@@ -675,9 +675,9 @@ async fn pages_offer_a_skip_link_and_a_visible_focus_ring() {
     assert!(text.contains(":where(main li > a:first-child, main td > a:first-child) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; }"));
     assert!(text.contains(".daynav a { min-height: 44px; }"));
     assert!(text.contains(".daynav { flex-wrap: nowrap; justify-content: space-between; gap: .5rem; }"));
-    // Le fil d'Ariane d'une note ou d'un espace garde une cible de la taille
-    // d'un doigt : le padding épaissit la zone sans casser l'ellipse du dernier
-    // niveau (23 px mesurés avant, ~36 px après).
+    // The breadcrumb of a note or space keeps a finger-sized
+    // target: padding thickens the zone without breaking the last-level
+    // ellipsis (23 px measured before, ~36 px after).
     assert!(text.contains(".crumbs.trail > a { flex: 0 1 auto; min-width: 1.5rem; overflow: hidden; text-overflow: ellipsis; padding: .45rem 0; }"));
     assert!(text.contains(r#"enterkeyhint="search""#));
     // The current tab is scrolled into view when the menu is wider than the screen.
@@ -693,7 +693,7 @@ async fn dark_mode_has_its_own_palette() {
     let app = arcula_server::router_with(store, true);
     let response = app
         .oneshot(
-            Request::get("/aide")
+            Request::get(arcula_server::mem::memory_path("/aide"))
                 .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                 .body(Body::empty())
                 .unwrap(),
@@ -742,7 +742,7 @@ async fn counts_use_french_plurals() {
         async move {
             let response = app
                 .oneshot(
-                    Request::get(route)
+                    Request::get(arcula_server::mem::memory_path(route))
                         .header("cookie", cookie)
                         .body(Body::empty())
                         .unwrap(),
@@ -785,7 +785,7 @@ async fn unknown_space_is_a_real_404() {
 
     let get = |url: &'static str| {
         app.clone().oneshot(
-            Request::get(url)
+            Request::get(arcula_server::mem::memory_path(url))
                 .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                 .body(Body::empty())
                 .unwrap(),
@@ -810,7 +810,7 @@ async fn narrow_screens_scroll_a_table_wrapper() {
     let app = arcula_server::router_with(store, false);
     let response = app
         .oneshot(
-            Request::get("/account")
+            Request::get(arcula_server::mem::memory_path("/account"))
                 .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                 .body(Body::empty())
                 .unwrap(),
@@ -838,7 +838,7 @@ async fn long_urls_wrap_and_tables_take_keyboard_focus() {
     let app = arcula_server::router_with(store, false);
     let response = app
         .oneshot(
-            Request::get("/connexions")
+            Request::get(arcula_server::mem::memory_path("/connexions"))
                 .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                 .body(Body::empty())
                 .unwrap(),
@@ -862,7 +862,7 @@ async fn legacy_key_login_page_is_served() {
     store.create_account("alice", None).unwrap();
     let app = arcula_server::router_with(store, false);
     let response = app
-        .oneshot(Request::get("/login/key").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/login/key")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -880,7 +880,7 @@ async fn unlock_redirects_when_the_memory_is_not_encrypted() {
     let app = arcula_server::router_with(store, true);
     let response = app
         .oneshot(
-            Request::get("/unlock")
+            Request::get(arcula_server::mem::memory_path("/unlock"))
                 .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                 .body(Body::empty())
                 .unwrap(),
@@ -898,7 +898,7 @@ async fn sign_in_page_hides_the_app_navigation() {
     let app = arcula_server::router_with(store, false);
     let response = app
         .clone()
-        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     let body = response.into_body().collect().await.unwrap().to_bytes();
@@ -907,7 +907,7 @@ async fn sign_in_page_hides_the_app_navigation() {
     for path in ["/login/key", "/nimportequoi"] {
         let page = app
             .clone()
-            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .oneshot(Request::get(arcula_server::mem::memory_path(path)).body(Body::empty()).unwrap())
             .await
             .unwrap();
         let body = page.into_body().collect().await.unwrap().to_bytes();
@@ -921,7 +921,7 @@ async fn unknown_path_is_a_styled_404() {
     let store = arcula_core::Store::in_memory().unwrap();
     let app = arcula_server::router_with(store, false);
     let response = app
-        .oneshot(Request::get("/nimportequoi").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/nimportequoi")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
@@ -1015,12 +1015,28 @@ async fn join_creates_an_account_with_a_password() {
     store.create_account("owner", None).unwrap();
     let token = store.create_invite("owner", 3600).unwrap();
     let app = arcula_server::router_with(store, false);
+    // Like a browser: the page sets its token, the form sends it back.
+    let page = app
+        .clone()
+        .oneshot(Request::get(arcula_server::mem::memory_path(format!("/join?token={token}"))).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let csrf = page
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|value| value.split(';').next()?.trim().strip_prefix("arcula_csrf="))
+        .expect("the invitation page must set its token")
+        .to_string();
     let response = app
         .oneshot(
             Request::post("/join")
                 .header("content-type", "application/x-www-form-urlencoded")
+                .header("cookie", format!("arcula_csrf={csrf}"))
                 .body(Body::from(format!(
-                    "token={token}&account=alice&password=correct-horse&confirm=correct-horse"
+                    "token={token}&account=alice&password=example-password&confirm=example-password&csrf={csrf}"
                 )))
                 .unwrap(),
         )
@@ -1162,7 +1178,7 @@ async fn an_old_session_gets_a_csrf_cookie_and_can_submit() {
     let page = app
         .clone()
         .oneshot(
-            Request::get("/setup")
+            Request::get(arcula_server::mem::memory_path("/setup"))
                 .header("cookie", format!("arcula_session={session}"))
                 .body(Body::empty())
                 .unwrap(),
@@ -1244,7 +1260,7 @@ async fn sqlcipher_setup_asks_for_four_recovery_characters() {
     let unlock = app
         .clone()
         .oneshot(
-            Request::get("/unlock")
+            Request::get(arcula_server::mem::memory_path("/unlock"))
                 .header("cookie", &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -1305,7 +1321,7 @@ async fn sqlcipher_setup_asks_for_four_recovery_characters() {
     // The storage page reads the account database, not the auth database.
     let storage = app
         .oneshot(
-            Request::get("/storage")
+            Request::get(arcula_server::mem::memory_path("/storage"))
                 .header("cookie", &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -1351,7 +1367,7 @@ async fn missing_dashboard_base_and_note_render_the_shared_error_page() {
         let response = app
             .clone()
             .oneshot(
-                Request::get(route)
+                Request::get(arcula_server::mem::memory_path(route))
                     .header("cookie", &cookie)
                     .header("accept-language", accept)
                     .body(Body::empty())
@@ -1372,7 +1388,7 @@ async fn missing_dashboard_base_and_note_render_the_shared_error_page() {
 
     let response = app
         .oneshot(
-            Request::get("/app/note/example/absent")
+            Request::get(arcula_server::mem::memory_path("/app/note/example/absent"))
                 .header("cookie", &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -1432,7 +1448,7 @@ async fn corrupt_dashboard_does_not_break_the_whole_memory() {
     let app = arcula_server::router_at(store, false, path.clone());
     let get = |url: &str| {
         app.clone().oneshot(
-            Request::get(url)
+            Request::get(arcula_server::mem::memory_path(url))
                 .header("cookie", format!("arcula_session={token}; arcula_csrf=good"))
                 .body(Body::empty())
                 .unwrap(),
@@ -1489,7 +1505,7 @@ async fn account_identity_checks_the_current_password_and_updates() {
     let page = app
         .clone()
         .oneshot(
-            Request::get("/account")
+            Request::get(arcula_server::mem::memory_path("/account"))
                 .header("cookie", &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -1690,12 +1706,12 @@ async fn memory_key_does_not_open_the_web_account() {
         );
         let page = app
             .clone()
-            .oneshot(Request::get(route).body(Body::empty()).unwrap())
+            .oneshot(Request::get(arcula_server::mem::memory_path(route)).body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(page.status(), StatusCode::SEE_OTHER, "route {route}");
         // Sent to the sign-in page, which keeps the address that was asked for.
-        let kept = format!("/?next={}", route.replace('/', "%2F"));
+        let kept = format!("/mem?next={}", arcula_server::mem::memory_path(route).replace('/', "%2F"));
         assert_eq!(page.headers().get("location").unwrap(), kept.as_str(), "route {route}");
     }
 }
@@ -1782,7 +1798,7 @@ async fn setup_keeps_the_current_storage_and_a_saved_link_shows_nothing() {
     let setup = app
         .clone()
         .oneshot(
-            Request::get("/setup")
+            Request::get(arcula_server::mem::memory_path("/setup"))
                 .header("cookie", &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -1816,7 +1832,7 @@ async fn setup_keeps_the_current_storage_and_a_saved_link_shows_nothing() {
     // A crafted link cannot claim a password change.
     let forged = app
         .oneshot(
-            Request::get("/account?saved=password")
+            Request::get(arcula_server::mem::memory_path("/account?saved=password"))
                 .header("cookie", &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -1835,7 +1851,7 @@ fn public_peer(app: axum::Router) -> axum::Router {
 }
 
 async fn issuer_for(app: axum::Router, headers: Vec<(&str, &str)>) -> String {
-    let mut request = Request::get("/.well-known/oauth-authorization-server");
+    let mut request = Request::get(arcula_server::mem::memory_path("/.well-known/oauth-authorization-server"));
     for (name, value) in headers {
         request = request.header(name, value);
     }
@@ -1854,7 +1870,8 @@ async fn security_headers_are_sent_on_every_route() {
     store.create_account("alice", None).unwrap();
     let app = local(arcula_server::router(store));
     let paths = [
-        ("/", StatusCode::OK),
+        ("/", StatusCode::TEMPORARY_REDIRECT),
+        ("/mem", StatusCode::OK),
         ("/aide", StatusCode::OK),
         ("/login/key", StatusCode::OK),
         ("/.well-known/oauth-authorization-server", StatusCode::OK),
@@ -1863,7 +1880,7 @@ async fn security_headers_are_sent_on_every_route() {
     for (path, expected) in paths {
         let response = app
             .clone()
-            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .oneshot(Request::get(arcula_server::mem::memory_path(path)).body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), expected, "{path}");
@@ -1922,7 +1939,7 @@ async fn inline_scripts_get_the_csp_nonce() {
     let store = arcula_core::Store::in_memory().unwrap();
     let app = local(arcula_server::router(store));
     let response = app
-        .oneshot(Request::get("/aide").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/aide")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     let csp = response
@@ -1935,7 +1952,7 @@ async fn inline_scripts_get_the_csp_nonce() {
     let nonce = csp.split("'nonce-").nth(1).unwrap().split('\'').next().unwrap();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let html = String::from_utf8(bytes.to_vec()).unwrap();
-    assert_eq!(html.matches("<script>").count(), 0, "un script sans nonce");
+    assert_eq!(html.matches("<script>").count(), 0, "a script without nonce");
     assert!(
         html.contains(&format!("<script nonce=\"{nonce}\">")),
         "le script inline doit porter le nonce de la CSP"
@@ -1948,14 +1965,14 @@ async fn plain_http_from_a_public_address_is_refused() {
     let app = public_peer(arcula_server::router(store));
     let refused = app
         .clone()
-        .oneshot(Request::get("/healthz").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/healthz")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
     // The same address over an https proxy signal keeps working.
     let served = app
         .oneshot(
-            Request::get("/healthz")
+            Request::get(arcula_server::mem::memory_path("/healthz"))
                 .header(
                     "cf-visitor",
                     r#"{"same_ip":false,"proto":"https","forwarded":"for=203.0.113.7"}"#,
@@ -2015,7 +2032,7 @@ async fn csrf_cookie_is_secure_on_a_public_instance() {
     store.create_account("alice", None).unwrap();
     let app = local(arcula_server::router_with(store, true));
     let response = app
-        .oneshot(Request::get("/aide").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/aide")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     let cookies: Vec<String> = response
@@ -2027,7 +2044,7 @@ async fn csrf_cookie_is_secure_on_a_public_instance() {
     let csrf = cookies
         .iter()
         .find(|cookie| cookie.starts_with("arcula_csrf="))
-        .expect("cookie csrf présent");
+        .expect("csrf cookie present");
     assert!(csrf.contains("Secure"), "{csrf}");
     assert!(csrf.contains("SameSite=Lax"), "{csrf}");
     assert!(csrf.contains("Max-Age="), "{csrf}");
@@ -2038,7 +2055,7 @@ async fn csrf_cookie_is_secure_on_a_public_instance() {
     // Local instance: no Secure flag, so plain-http local use keeps working.
     let app = local(arcula_server::router(arcula_core::Store::in_memory().unwrap()));
     let response = app
-        .oneshot(Request::get("/aide").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/aide")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     let cookies: Vec<String> = response
@@ -2050,7 +2067,7 @@ async fn csrf_cookie_is_secure_on_a_public_instance() {
     let csrf = cookies
         .iter()
         .find(|cookie| cookie.starts_with("arcula_csrf="))
-        .expect("cookie csrf présent");
+        .expect("csrf cookie present");
     assert!(!csrf.contains("Secure"), "{csrf}");
 }
 
@@ -2158,7 +2175,7 @@ async fn tool(app: &axum::Router, key: &str, name: &str, args: Value) -> (bool, 
         }),
     )
     .await;
-    let text = reply["result"]["content"][0]["text"].as_str().expect("réponse d'outil");
+    let text = reply["result"]["content"][0]["text"].as_str().expect("tool response");
     (
         reply["result"]["isError"] == json!(true),
         serde_json::from_str(text).unwrap_or(Value::Null),
@@ -2929,7 +2946,7 @@ async fn a_health_key_deposits_vitals_days_only_in_its_space() {
     assert!(!error, "{reply}");
     assert_eq!(reply, json!({ "spaces": ["health"], "default": null, "kinds": ["vitals_day", "symptom", "status_period"] }));
     let (error, _) = tool(&h.app, &key, "health_targets", json!({ "space": "health" })).await;
-    assert!(error, "un argument est refus\u{e9}");
+    assert!(error, "an argument is refused");
     // A day of vitals goes in.
     let one = json!([vitals("2026-01-05", json!(1))]);
     let (error, reply) = tool(&h.app, &key, "health_ingest", json!({ "space": "health", "source": "apple-sante", "records": one })).await;
@@ -2969,7 +2986,7 @@ async fn a_health_key_deposits_vitals_days_only_in_its_space() {
     let label = base.columns.iter().position(|column| column.name == "libelle").unwrap();
     let live: Vec<_> = base.active_rows().zip(base.rows.iter()).filter(|(_, cells)| cells.iter().any(|cell| cell == "etat_d_esprit")).collect();
     assert_eq!(live.len(), 1);
-    assert!(live[0].1[label].is_empty(), "le libelle doit etre efface");
+    assert!(live[0].1[label].is_empty(), "the label must be erased");
     let mut changed = entry.clone();
     changed["data"]["intensity"] = json!("severe");
     let (error, reply) = put(json!([changed])).await;
@@ -2990,7 +3007,7 @@ async fn a_health_key_deposits_vitals_days_only_in_its_space() {
     assert_eq!(reply["error"]["code"], "space_not_allowed");
     for name in ["memory_read", "memory_write", "stats", "base_rows", "health_ingest_notes", "keys_list", "file_get"] {
         let (error, reply) = tool(&h.app, &key, name, json!({ "space": "health", "from_space": "health", "source": "x", "id": "x", "note_id": "x", "body": "x" })).await;
-        assert!(error, "{name} doit être refusé");
+        assert!(error, "{name} must be refused");
         assert_eq!(reply["error"]["code"], "unknown_tool", "{name}");
     }
     // A health key without a space grant does nothing, even on the ingest tool.
@@ -3030,7 +3047,7 @@ async fn a_health_key_deposits_vitals_days_only_in_its_space() {
     let (error, reply) = tool(&h.app, &odd, "health_ingest", json!({ "space": "health", "source": "apple-sante", "records": one })).await;
     assert!(error, "{reply}");
     let (error, _) = tool(&h.app, &key, "health_targets", json!("x")).await;
-    assert!(error, "un argument non objet est refus\u{e9}");
+    assert!(error, "a non-object argument is refused");
     let (_, listed) = call(h.app.clone(), &open, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" })).await;
     let names: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().filter_map(|tool| tool["name"].as_str()).collect();
     assert!(!names.contains(&"health_targets"), "{names:?}");
@@ -3208,7 +3225,7 @@ async fn pinned_notes_sit_in_their_own_block_and_survive_an_update() {
         let app = app.clone();
         let cookie = cookie.clone();
         async move {
-            let response = app.oneshot(Request::get(route).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
+            let response = app.oneshot(Request::get(arcula_server::mem::memory_path(route)).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
             String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
         }
     };
@@ -3272,7 +3289,7 @@ async fn new_note_form_creates_a_note() {
         async move {
             let response = app
                 .oneshot(
-                    Request::get(route)
+                    Request::get(arcula_server::mem::memory_path(route))
                         .header("cookie", cookie)
                         .body(Body::empty())
                         .unwrap(),
@@ -3286,7 +3303,7 @@ async fn new_note_form_creates_a_note() {
     };
     let (status, home) = page(app.clone(), "/app").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(home.contains(r#"href="/app/new""#) && home.contains("Nouvelle note"), "{home}");
+    assert!(home.contains(r#"href="/mem/app/new""#) && home.contains("Nouvelle note"), "{home}");
     assert!(home.contains("tree-drawer"), "{home}");
     assert!(home.contains("@font-face") && home.contains("/font/geist.woff2"), "{home}");
     assert!(home.contains("stat-lbl"), "{home}");
@@ -3326,7 +3343,7 @@ async fn geist_font_is_served_locally() {
     let store = arcula_core::Store::in_memory().unwrap();
     let app = arcula_server::router_with(store, true);
     let response = app
-        .oneshot(Request::get("/font/geist.woff2").body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path("/font/geist.woff2")).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -3365,7 +3382,7 @@ async fn note_markdown_search_and_trail() {
         let app = app.clone();
         let cookie = cookie.clone();
         async move {
-            let response = app.oneshot(Request::get(route).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
+            let response = app.oneshot(Request::get(arcula_server::mem::memory_path(route)).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
             String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
         }
     };
@@ -3570,8 +3587,8 @@ async fn the_day_read_lists_the_distinct_workouts_of_the_day() {
 }
 
 // ---------------------------------------------------------------------------
-// Durcissements 2026-12-20 : plafond de lignes par base, description réduite
-// de la clé health, et « symptom » documenté pour health_ingest_notes.
+// Hardening 2026-12-20: row cap per base, reduced description
+// of the health key, and `symptom` documented for health_ingest_notes.
 // Every value is fictitious.
 // ---------------------------------------------------------------------------
 
@@ -3600,7 +3617,7 @@ async fn a_health_base_refuses_new_rows_beyond_the_cap() {
         assert!(!error, "{reply}");
         last = reply;
     }
-    eprintln!("20 000 lignes en {:?} (40 appels de 500)", started.elapsed());
+    eprintln!("20,000 rows in {:?} (40 calls of 500)", started.elapsed());
     assert_eq!(last["created"], 500, "{last}");
     assert_eq!(h.rows("Sympt\u{f4}mes").len(), 20_000);
 

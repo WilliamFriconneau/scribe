@@ -97,7 +97,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
         "daily_append" => {
             let text = match args.get("text").and_then(Value::as_str).filter(|t| !t.trim().is_empty()) {
                 Some(text) => text,
-                None => return fail("invalid_argument", "paramètre « text » manquant"),
+                None => return fail("invalid_argument", "missing parameter \"text\""),
             };
             let date = date_arg(args)?;
             save_with_rows(app, auth, &date, Edit::Append(text.to_string()), &crate::rules::specs_of(args))
@@ -124,7 +124,7 @@ fn date_arg(args: &Value) -> Result<String, Fail> {
             if crate::civil::parse_date(text).is_some() {
                 Ok(text.clone())
             } else {
-                fail("invalid_argument", "date : AAAA-MM-JJ, une vraie date")
+                fail("invalid_argument", "date: YYYY-MM-DD, a real date")
             }
         }
         Some(_) => fail("invalid_argument", "date : AAAA-MM-JJ"),
@@ -432,27 +432,27 @@ fn set_alias(app: &App, auth: &KeyAuth, alias: &str, space: Option<&str>) -> Res
     let valid = (2..=32).contains(&alias.len())
         && alias.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
     if !valid {
-        return fail("invalid_argument", "alias : 2 à 32 caractères, minuscules, chiffres, - et _");
+        return fail("invalid_argument", "alias: 2 to 32 characters, lowercase letters, digits, - and _");
     }
     if alias == JOURNAL || alias == INBOX {
-        return fail("invalid_argument", format!("« {alias} » est réservé"));
+        return fail("invalid_argument", format!("\"{alias}\" is reserved"));
     }
     let mut aliases = load_aliases(app, &auth.account);
     match space {
         Some(space) => {
             if space == JOURNAL {
-                return fail("invalid_argument", "un alias ne peut pas viser l'espace journal");
+                return fail("invalid_argument", "an alias cannot point to the journal space");
             }
-            let store = app.memory(&auth.account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+            let store = app.memory(&auth.account).ok_or(("store_unavailable", "store busy".to_string()))?;
             let state = store.state().map_err(|e| ("internal_error", e.to_string()))?;
             if !live_space(&state, &auth.account, space) {
-                return fail("space_not_found", format!("espace « {space} » inconnu ou retiré"));
+                return fail("space_not_found", format!("space \"{space}\" unknown or retired"));
             }
             if live_space(&state, &auth.account, alias) {
-                return fail("invalid_argument", format!("« {alias} » est déjà le nom d'un espace : un alias ne peut pas le masquer"));
+                return fail("invalid_argument", format!("\"{alias}\" is already the name of a space: an alias cannot hide it"));
             }
             if !aliases.contains_key(alias) && aliases.len() >= ALIAS_LIMIT {
-                return fail("invalid_argument", "trop d'alias");
+                return fail("invalid_argument", "too many aliases");
             }
             aliases.insert(alias.to_string(), space.to_string());
         }
@@ -465,7 +465,7 @@ fn set_alias(app: &App, auth: &KeyAuth, alias: &str, space: Option<&str>) -> Res
     let raw = serde_json::to_string(&aliases).map_err(|e| ("internal_error", e.to_string()))?;
     app.store
         .lock()
-        .map_err(|_| ("store_unavailable", "magasin occupé".to_string()))?
+        .map_err(|_| ("store_unavailable", "store busy".to_string()))?
         .set_setting(&format!("daily_aliases:{}", auth.account), &raw)
         .map_err(|e| ("internal_error", e.to_string()))?;
     Ok(json!({ "aliases": aliases }))
@@ -603,7 +603,7 @@ fn analyse(
 ) -> Result<Analysis, Fail> {
     let mut items = parse(text);
     if blocks_of(&items).len() > BLOCK_LIMIT {
-        return fail("invalid_argument", format!("page trop longue : {BLOCK_LIMIT} blocs au plus"));
+        return fail("invalid_argument", format!("page too long: {BLOCK_LIMIT} blocks at most"));
     }
     assign_ids(&mut items, previous);
     let router = Router { state, account, aliases };
@@ -661,10 +661,10 @@ fn hide_unreadable(result: &mut Value, auth: &KeyAuth) {
 /// The page of a date: for the web page and `daily_read`. Needs the read grant on the journal.
 pub fn read(app: &App, auth: &KeyAuth, date: &str) -> Result<Value, Fail> {
     if !auth.allows_space(JOURNAL) {
-        return fail("space_not_allowed", format!("espace « {JOURNAL} »"));
+        return fail("space_not_allowed", format!("space \"{JOURNAL}\""));
     }
     let aliases = load_aliases(app, &auth.account);
-    let store = app.memory(&auth.account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+    let store = app.memory(&auth.account).ok_or(("store_unavailable", "store busy".to_string()))?;
     let state = store.state().map_err(|e| ("internal_error", e.to_string()))?;
     let page = find_page(&state, &auth.account, date);
     let previous = previous_blocks(page);
@@ -707,7 +707,7 @@ pub fn block_origins(app: &App, account: &str, page_id: &str, ids: &[String]) ->
     found
 }
 
-/// The writer named at the start of an entry, as in « Titre (agent, 12/12) : détail ».
+/// The writer named at the start of an entry, as in "Title (agent, 12/12): detail".
 pub fn named_writer(text: &str) -> Option<String> {
     let line = text.lines().find(|l| !l.trim().is_empty())?;
     let open = line.find(" (")?;
@@ -774,7 +774,7 @@ fn ensure_space(state: &State, account: &str, space: &str, now: i64, batch: &mut
         return Ok(());
     }
     if state.is_retired(account, space) {
-        return fail("space_retired", format!("l'espace « {space} » est retiré : le recréer avec space_create"));
+        return fail("space_retired", format!("the space \"{space}\" is retired: recreate it with space_create"));
     }
     done.insert(space.to_string());
     batch.push(NewEvent {
@@ -809,14 +809,14 @@ pub fn save(app: &App, auth: &KeyAuth, date: &str, edit: Edit) -> Result<Value, 
 /// `save` with base rows sent along (write rules of the destination spaces).
 pub fn save_with_rows(app: &App, auth: &KeyAuth, date: &str, edit: Edit, specs: &[Value]) -> Result<Value, Fail> {
     if crate::civil::parse_date(date).is_none() {
-        return fail("invalid_argument", "date : AAAA-MM-JJ, une vraie date");
+        return fail("invalid_argument", "date: YYYY-MM-DD, a real date");
     }
     if !auth.writes_space(JOURNAL) {
-        return fail("space_not_allowed", format!("espace « {JOURNAL} » (écriture)"));
+        return fail("space_not_allowed", format!("space \"{JOURNAL}\" (write)"));
     }
     let account = auth.account.clone();
     let aliases = load_aliases(app, &account);
-    let mut store = app.memory(&account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+    let mut store = app.memory(&account).ok_or(("store_unavailable", "store busy".to_string()))?;
     let internal = |e: arcula_core::Error| ("internal_error", e.to_string());
     let state = store.state().map_err(internal)?;
     let now = arcula_core::now();
@@ -851,7 +851,7 @@ pub fn save_with_rows(app: &App, auth: &KeyAuth, date: &str, edit: Edit, specs: 
         }
     };
     if text.len() > PAGE_LIMIT {
-        return fail("invalid_argument", format!("page trop longue : {PAGE_LIMIT} octets au plus"));
+        return fail("invalid_argument", format!("page too long: {PAGE_LIMIT} bytes at most"));
     }
     let page_id = page.map(|p| p.id.clone()).unwrap_or_else(crate::compat::new_id);
     let previous = previous_blocks(page);
@@ -899,7 +899,7 @@ pub fn save_with_rows(app: &App, auth: &KeyAuth, date: &str, edit: Edit, specs: 
             }
         }
         if !auth.writes_space(&space) {
-            return fail("space_not_allowed", format!("espace « {space} » (écriture)"));
+            return fail("space_not_allowed", format!("space \"{space}\" (write)"));
         }
         ensure_space(&state, &account, &space, now, &mut batch, &mut created_spaces, &actor)?;
         warnings.extend(crate::compat::guard_text(app, &state, auth, &[space.as_str()], &want.text, false)?);
@@ -934,7 +934,7 @@ pub fn save_with_rows(app: &App, auth: &KeyAuth, date: &str, edit: Edit, specs: 
     for (id, note) in &existing {
         if !wanted_keys.contains(&(id.clone(), note.space.clone())) {
             if !auth.writes_space(&note.space) {
-                return fail("space_not_allowed", format!("espace « {} » (écriture)", note.space));
+                return fail("space_not_allowed", format!("space \"{}\" (write)", note.space));
             }
             let payload = NotePayload { note_id: Some(note.id.clone()), ..Default::default() };
             batch.push(note_event(&account, &note.space, EventKind::NoteRetracted, now, &payload, &actor)?);
@@ -960,7 +960,7 @@ pub fn save_with_rows(app: &App, auth: &KeyAuth, date: &str, edit: Edit, specs: 
     }
 
     if consumed.iter().any(|used| !used) {
-        warnings.push(json!({ "code": "row_unused", "message": "A row sent with the call matched no new block that a write rule covers: it was not written." }));
+        warnings.push(json!({ "code": "row_unused", "message": "Row matched no new block covered by a write rule: not written." }));
     }
     let written = !batch.is_empty();
     if written {
@@ -1070,8 +1070,8 @@ pub mod web {
     /// Kept here so the shared shell stylesheet stays untouched.
     const JOURNAL_CSS: &str = r#"
 .day-title { font-size: clamp(1.3rem, 6.2vw, 2rem); }
-.daynav { display: flex; flex-wrap: nowrap; align-items: stretch; margin: .9rem 0 1.25rem; padding: 3px; gap: 3px; background: var(--soft); border-radius: 12px; max-width: 26rem; }
-.daynav a { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-height: 44px; padding: 0 .6rem; border-radius: 9px; background: transparent; color: var(--ink); font-weight: 600; font-size: .92rem; text-decoration: none; white-space: nowrap; }
+.daynav { display: flex; flex-wrap: nowrap; align-items: stretch; margin: .9rem 0 1.25rem; padding: 3px; gap: 3px; background: var(--soft); border-radius: 12px; max-width: min(26rem, 100%); overflow: hidden; }
+.daynav a { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-height: 44px; padding: 0 .45rem; border-radius: 9px; background: transparent; color: var(--ink); font-weight: 600; font-size: min(.92rem, 4.4vw); text-decoration: none; white-space: nowrap; }
 .daynav a:hover { background: var(--surface); color: var(--ink); }
 .daynav a[aria-current="date"] { background: var(--surface); box-shadow: 0 1px 3px rgba(16,24,40,.12); }
 .daynav a span { font-size: 1.2rem; line-height: 1; }
@@ -1347,7 +1347,7 @@ details.fold[open] > summary::after { content: "\2212"; }
         });
         let prev = shift(date, -1).unwrap_or_default();
         let next = shift(date, 1).unwrap_or_default();
-        // Dates courtes pour que les trois liens tiennent sur une ligne de téléphone ; la date complète reste lue par le lecteur d'écran.
+        // Short dates so the three links fit on one phone line; the full date stays read by the screen reader.
         let (prev_short, next_short) = (
             escape(&crate::words::localized_date(&prev, language, true)),
             escape(&crate::words::localized_date(&next, language, true)),
@@ -1512,12 +1512,12 @@ details.fold[open] > summary::after { content: "\2212"; }
                     if let Some(base) = base {
                         let current = read(&app, &auth, &date)?;
                         if current["version"].to_string() != base {
-                            return fail("version_conflict", "la page a changé");
+                            return fail("version_conflict", "the page has changed");
                         }
                     }
                     save(&app, &auth, &date, Edit::Replace(text))
                 })
-                .unwrap_or_else(|| fail("store_unavailable", "écriture en cours sur ce compte, réessayez"))
+                .unwrap_or_else(|| fail("store_unavailable", "write in progress on this account, try again"))
             })
             .await
             .unwrap_or_else(|error| fail("internal_error", error.to_string()))

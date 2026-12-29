@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Routes of the bots workspace: the home page and its static files at the
+//! root of the site, and the versioned API under `/api/bots/v1/`.
+//!
+//! The router is only built when the module is on. When it is off, `/`
+//! redirects to the memory interface and none of these paths exists.
+
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{any, get, post};
+use axum::{Json, Router};
+use serde_json::json;
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use super::api;
+use super::chat::{self, ChatHub};
+use super::ticket_routes as tickets;
+use super::auth::{authorize, Refusal, Runtime};
+use crate::App;
+
+/// Base path of the API. The front-end resolves `api/bots/v1/` against the page.
+pub const API_BASE: &str = "/api/bots/v1";
+
+/// State shared by the bots handlers.
+#[derive(Clone)]
+pub struct BotsState {
+    pub app: App,
+    pub runtime: Arc<Runtime>,
+    pub chat: Arc<ChatHub>,
+}
+
+/// Marks the responses that carry the workspace shell, so that the security
+/// headers allow its own scripts and manifest (and nothing else).
+#[derive(Clone, Copy)]
+pub struct Shell;
+
+/// Content-Security-Policy of the workspace: same-origin files only, no inline script.
+pub const SHELL_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+    img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; \
+    form-action 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'";
+
+struct Asset {
+    path: &'static str,
+    kind: &'static str,
+    bytes: &'static [u8],
+}
+
+macro_rules! asset {
+    ($path:literal, $kind:expr) => {
+        Asset { path: $path, kind: $kind, bytes: include_bytes!(concat!("../../assets/bots/", $path)) }
+    };
+}
+
+const JS: &str = "text/javascript; charset=utf-8";
+const PNG: &str = "image/png";
+
+/// Every file of `assets/bots/` except `dev/` (mock API and test pages).
+/// A test checks that none is missing.
+const ASSETS: &[Asset] = &[
+    asset!("index.html", "text/html; charset=utf-8"),
+    asset!("app.css", "text/css; charset=utf-8"),
+    asset!("manifest.webmanifest", "application/manifest+json"),
+    asset!("sw.js", JS),
+    asset!("icon.svg", "image/svg+xml"),
+    asset!("icon-192.png", PNG),
+    asset!("icon-512.png", PNG),
+    asset!("icon-maskable-512.png", PNG),
+    asset!("js/api.js", JS),
+    asset!("js/app.js", JS),
+    asset!("js/chat.js", JS),
+    asset!("js/dom.js", JS),
+    asset!("js/panels.js", JS),
+    asset!("js/terminal.js", JS),
+    asset!("js/theme.js", JS),
+    asset!("js/transcript.js", JS),
+    asset!("js/tree.js", JS),
+    asset!("js/widgets.js", JS),
+    asset!("vendor/xterm/addon-fit.js", JS),
+    asset!("vendor/xterm/xterm.css", "text/css; charset=utf-8"),
+];
+
+/// Paths of the embedded files, relative to `assets/bots/`.
+pub fn asset_paths() -> Vec<&'static str> {
+    ASSETS.iter().map(|asset| asset.path).collect()
+}
+
+fn shell_response(kind: &'static str, bytes: &'static [u8], cache: &'static str) -> Response {
+    let mut response = Response::new(axum::body::Body::from(bytes));
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    response.extensions_mut().insert(Shell);
+    response
+}
+
+/// Build the routes of the module.
+pub fn router(app: &App, runtime: Runtime) -> Router<App> {
+    if !runtime.enabled() {
+        return crate::mem::root_redirect();
+    }
+    let chat = match runtime.chat_provider() {
+        Some(provider) => ChatHub::with_provider(provider),
+        None => ChatHub::demo(),
+    };
+    let state = BotsState { app: app.clone(), runtime: Arc::new(runtime), chat: Arc::new(chat) };
+    let mut router: Router<BotsState> = Router::new().route("/", get(home));
+    for asset in ASSETS {
+        // The shell and its files hold no data: they are the same for everyone, and the
+        // manifest is fetched by the browser without credentials. Every call that returns
+        // data goes through the guard below.
+        let cache = if asset.path == "index.html" { "no-store" } else { "public, no-cache" };
+        let serve = move || async move { shell_response(asset.kind, asset.bytes, cache) };
+        router = router.route(&format!("/{}", asset.path), get(serve));
+    }
+    let api = Router::new()
+        .route("/api/bots/v1/session", get(api::session))
+        .route("/api/bots/v1/tree", get(api::tree))
+        .route("/api/bots/v1/spaces/{id}/messages", get(api::messages))
+        .route("/api/bots/v1/spaces/{id}/config", get(api::config))
+        .route("/api/bots/v1/spaces/{id}/terminal", post(api::terminal))
+        .route("/api/bots/v1/spaces/{id}/tickets", get(tickets::list).post(tickets::create))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}", get(tickets::get))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/comments", post(tickets::comment))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/transition", post(tickets::transition))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/claim", post(tickets::claim))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/release", post(tickets::release))
+        .route("/api/bots/v1/spaces/{id}/chat", get(chat::chat))
+        .route("/api/bots/v1/{*rest}", any(api::unknown))
+        .layer(middleware::from_fn_with_state(state.clone(), guard));
+    router.merge(api).with_state(state)
+}
+
+/// Home page: the workspace shell. With the account session, a person who is not
+/// signed in is sent to the sign-in page, which comes back here afterwards.
+async fn home(State(state): State<BotsState>, request: Request) -> Response {
+    let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|info| info.0);
+    let headers = request.headers();
+    let auth = state.runtime.auth.as_ref();
+    if let Err(refusal) = auth.admit(peer, headers) {
+        return refuse(&state, refusal);
+    }
+    if auth.ambient() && auth.identify(&state.app, headers).is_none() {
+        let target = match request.uri().query() {
+            Some(query) => format!("/mem?{query}"),
+            None => "/mem?next=%2F".to_string(),
+        };
+        return Redirect::to(&target).into_response();
+    }
+    shell_response(ASSETS[0].kind, ASSETS[0].bytes, "no-store")
+}
+
+/// Runs before every API route, WebSocket upgrades included.
+async fn guard(State(state): State<BotsState>, mut request: Request, next: Next) -> Response {
+    let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|info| info.0);
+    match authorize(&state.runtime, &state.app, peer, request.method(), request.headers()) {
+        Ok(identity) => {
+            request.extensions_mut().insert(identity);
+            next.run(request).await
+        }
+        Err(refusal) => refuse(&state, refusal),
+    }
+}
+
+/// JSON error in the shape of the API contract.
+pub fn error(status: StatusCode, code: &str, message: &str) -> Response {
+    (status, Json(json!({ "error": { "code": code, "message": message } }))).into_response()
+}
+
+fn refuse(state: &BotsState, refusal: Refusal) -> Response {
+    match refusal {
+        Refusal::Unauthenticated => {
+            let mut auth = json!({ "mode": state.runtime.auth.mode() });
+            if let Some(url) = state.runtime.auth.login_url() {
+                auth["login_url"] = json!(url);
+            }
+            let body = json!({ "error": { "code": "unauthenticated", "message": "Sign in required." }, "auth": auth });
+            (StatusCode::UNAUTHORIZED, Json(body)).into_response()
+        }
+        Refusal::ForeignOrigin => error(StatusCode::FORBIDDEN, "forbidden_origin", "This origin is not allowed."),
+        Refusal::Csrf => error(StatusCode::FORBIDDEN, "csrf", "The CSRF token is missing or wrong."),
+        Refusal::NotLocal => error(StatusCode::FORBIDDEN, "not_local", "This install only answers on this device."),
+    }
+}

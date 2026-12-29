@@ -154,7 +154,7 @@ async fn memory_key_neither_lists_nor_calls_admin_tools() {
     assert!(error["message"]
         .as_str()
         .unwrap()
-        .contains("Outil réservé aux clés d'administration"));
+        .contains("Tool reserved for administration keys"));
     assert!(!error["guide"].as_array().unwrap().is_empty());
 }
 
@@ -227,7 +227,7 @@ async fn admin_key_lists_admin_tools_and_never_a_secret() {
 }
 
 #[tokio::test]
-async fn aide_answers_even_for_a_memory_key() {
+async fn help_answers_even_for_a_memory_key() {
     let (app, _, memory) = router_with_keys().await;
     let answer = call(
         app,

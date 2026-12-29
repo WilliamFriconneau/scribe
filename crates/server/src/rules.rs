@@ -212,14 +212,14 @@ pub(crate) fn describe(all: &BTreeMap<String, SpaceRules>, visible: impl Fn(&str
                 "mode": sr.mode,
                 "similar": sr.similar,
                 "rules": sr.rules.iter().map(|rule| describe_rule(space, rule)).collect::<Vec<_>>(),
-                "how": "A note whose tags match a rule needs its row in the same call: remember with row {base, values, origin?}. Values must include the required columns.",
+                "how": "Matching tag needs row in same call: remember with row {base, values, origin?}; values include required columns.",
             }),
         );
     }
     Value::Object(out)
 }
 
-/// "Règles d'administration" as shown by `start`, `aide`, `access` and `regles_lire`: two levels,
+/// "Administration rules" as shown by `start`, `aide`, `access` and `regles_lire`: two levels,
 /// the general rules (every space) and the rules of each space the connection can read.
 pub(crate) fn overview(app: &App, account: &str, visible: impl Fn(&str) -> bool) -> Value {
     let all = load(app, account);
@@ -227,7 +227,7 @@ pub(crate) fn overview(app: &App, account: &str, visible: impl Fn(&str) -> bool)
         "name": "Règles d'administration",
         "general": describe_general(&load_general(app, account)),
         "spaces": describe(&all, visible),
-        "how": "Two levels: the general rules apply to every space; a space can harden them, never weaken them silently. Any agent with write access to a space can change its rules with regles_modifier (a reason is required, the change is dated, attributed and can be undone with regles_annuler); no write may bypass a rule in force.",
+        "how": "Two levels: general rules apply everywhere; space can harden, never silently weaken. Write access can change via regles_modifier (reason required, dated, attributed, undo via regles_annuler); no write bypasses a rule.",
     })
 }
 
@@ -275,7 +275,7 @@ fn store_general(app: &App, account: &str, general: &General) -> Result<(), Fail
 
 fn describe_general(general: &General) -> Value {
     json!({
-        "duplicate": "refuse (a text identical once case, accents, punctuation and spacing are ignored is never written twice, unless force is allowed)",
+        "duplicate": "refuse (identical text ignoring case, accents, punctuation, spacing never written twice unless force allowed)",
         "similar": general.similar,
         "force": general.force,
         "tags": "normalized through the tag registry (aliases replaced, look-alike tags reported)",
@@ -444,12 +444,12 @@ pub(crate) fn admin_html(app: &App, account: &str) -> String {
 fn missing_text(space: &str, sr: &SpaceRules, rule: &Rule) -> String {
     let columns = if rule.required.is_empty() { "see the base columns".to_string() } else { rule.required.join(", ") };
     let enforcement = if sr.refuses() {
-        "The note was NOT written. Repeat the call with the row, as in the example."
+        "Note NOT written. Repeat with row (see example)."
     } else {
-        "The note was written, but its row is missing: add it (base_add with origin [\"note\", <note id>])."
+        "Note written; row missing: add via base_add, origin [\"note\", <note id>]."
     };
     format!(
-        "Write rule \"{}\" of space \"{space}\": a note tagged like {:?} needs its row in base \"{}\" in the same call. Required columns: {columns}. {enforcement} Example: {}. (An agent with write access to this space can change this rule, visibly and with a reason: regles_modifier.)",
+        "Rule \"{}\" space \"{space}\": tags {:?} need row in base \"{}\" same call; columns: {columns}. {enforcement} Example: {}. Change rule: regles_modifier.",
         rule.id,
         rule.triggers,
         rule.base,
@@ -544,7 +544,7 @@ pub(crate) fn plan(
         }
         consumed[index] = true;
         if !auth.writes_space(&base.space) {
-            return fail("space_not_allowed", format!("espace « {} » (écriture)", base.space));
+            return fail("space_not_allowed", format!("space \"{}\" (write)", base.space));
         }
         let values = spec.get("values").and_then(Value::as_object).cloned().unwrap_or_default();
         let values = check_values(&base.columns, &values).map_err(|m| ("invalid_argument", format!("row for base \"{}\": {m}", base.name)))?;
@@ -588,7 +588,7 @@ pub(crate) fn plan(
             if target.is_none() {
                 plan.warnings.push(json!({
                     "code": "write_rule_base_missing",
-                    "message": format!("Write rule \"{}\" names base \"{}\", which does not exist: nothing enforced. Fix the rule with regles_modifier (a reason is required).", rule.id, rule.base),
+                    "message": format!("Rule \"{}\" names missing base \"{}\": nothing enforced. Fix via regles_modifier (reason required).", rule.id, rule.base),
                 }));
                 continue;
             }
@@ -668,19 +668,31 @@ pub(crate) fn debt(state: &State, account: &str, all: &BTreeMap<String, SpaceRul
         "count": total,
         "message": message,
         "items": items,
-        "fix": "For each note, write its row with base_add using origin [\"note\", <note id>] (that links them), or retire the note if it was a mistake.",
+        "fix": "Add each row via base_add, origin [\"note\", <note id>]; or retire the note.",
     })
 }
 
-/// Adds `write_debt` to a response when there is a debt.
-pub(crate) fn attach_debt(app: &App, state: &State, auth: &KeyAuth, space: Option<&str>, value: &mut Value) {
+fn debt_for(app: &App, state: &State, auth: &KeyAuth, space: Option<&str>) -> Value {
     let all = load(app, &auth.account);
     if all.is_empty() {
-        return;
+        return Value::Null;
     }
-    let found = debt(state, &auth.account, &all, |s| (space.is_none() || space == Some(s)) && auth.allows_space(s) && !state.is_retired(&auth.account, s), arcula_core::now());
+    debt(state, &auth.account, &all, |s| (space.is_none() || space == Some(s)) && auth.allows_space(s) && !state.is_retired(&auth.account, s), arcula_core::now())
+}
+
+/// Adds `write_debt` with its full detail (start needs the message and examples).
+pub(crate) fn attach_debt(app: &App, state: &State, auth: &KeyAuth, space: Option<&str>, value: &mut Value) {
+    let found = debt_for(app, state, auth, space);
     if !found.is_null() {
         value["write_debt"] = found;
+    }
+}
+
+/// Adds `write_debt` as its count only (other reads keep the answer light).
+pub(crate) fn attach_debt_count(app: &App, state: &State, auth: &KeyAuth, space: Option<&str>, value: &mut Value) {
+    let found = debt_for(app, state, auth, space);
+    if let Some(count) = found.get("count") {
+        value["write_debt"] = count.clone();
     }
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Public page « Brancher Scribe à votre IA » : readable without signing in.
+//! Public page "Connect Scribe to your AI": readable without signing in.
 //! Third-party steps come from each vendor's documentation, read on the date shown on the page.
 
 use axum::{
@@ -12,10 +12,10 @@ use crate::i18n::Language;
 use crate::site::{escape, external_base, localized_page};
 use crate::App;
 
-const CONSENT: &[u8] = include_bytes!("tutorial/autorisation.png");
-const GRANTS: &[u8] = include_bytes!("tutorial/acces.png");
+const CONSENT: &[u8] = include_bytes!("tutorial/consent.png");
+const GRANTS: &[u8] = include_bytes!("tutorial/access.png");
 
-const ENGLISH_BODY: &str = include_str!("tutorial/brancher.en.html");
+const ENGLISH_BODY: &str = include_str!("tutorial/connect.en.html");
 
 const FRENCH_BODY: &str = r##"<h1>Brancher Scribe à votre IA</h1>
 <p>Quatre étapes : avoir une mémoire, y mettre des données, la relier à votre assistant, garder la main sur ses accès.</p>

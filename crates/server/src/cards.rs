@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Les outils `card_*` : les tâches, pour les agents. Le stockage et la prise unique sont dans
-//! `arcula_core::cards` ; ici, les droits sur les espaces.
+//! The `card_*` tools: tasks, for agents. Storage and single claim are in
+//! `arcula_core::cards`; here, rights on spaces.
 //!
-//! Une carte d'un espace que la clé ne lit pas n'existe pas pour elle. Créer demande de pouvoir
-//! déposer dans l'espace ; tout le reste demande le droit d'écriture.
+//! A card of a space the key does not read does not exist for it. Creating requires being able to
+//! deposit in the space; everything else requires write permission.
 
 use arcula_core::{Card, CardState, Claim, Dependency, KeyAuth, Moved, NewCard, Store, Writer};
 use serde_json::{json, Value};
@@ -60,9 +60,10 @@ pub fn tools() -> Vec<Value> {
     vec![
         tool(
             "card_add",
-            "Create a task (a card) in a space: title, or cards for several at once (all or none). In cards, after lists the positions (from 0) of earlier cards of the same call to finish first; depends_on lists existing card ids.",
+            "Create a task (a card) in a space: title, or cards for several at once (all or none). In cards, after lists the positions (from 0) of earlier cards of the same call to finish first; depends_on lists existing card ids. repeat (day, week, month) creates the next card when this one is done, with its due date moved on.",
             json!({
                 "space": text, "title": text, "body": text, "priority": { "type": "integer" },
+                "repeat": text,
                 "due": { "type": "string", "description": "YYYY-MM-DD" }, "depends_on": deps,
                 "cards": { "type": "array", "items": { "type": "object" }, "description": "{title, body?, priority?, due?, depends_on?, after?}" },
                 "agent": agent
@@ -128,12 +129,12 @@ fn opt<'a>(args: &'a Value, field: &str) -> Option<&'a str> {
 }
 
 fn need<'a>(args: &'a Value, field: &str) -> Result<&'a str, Fail> {
-    opt(args, field).ok_or_else(|| invalid(format!("paramètre « {field} » manquant")))
+    opt(args, field).ok_or_else(|| invalid(format!("missing parameter \"{field}\"")))
 }
 
 fn forbidden(space: &str, write: bool) -> Fail {
-    let suffix = if write { " (écriture)" } else { "" };
-    ("space_not_allowed", format!("espace « {space} »{suffix}"))
+    let suffix = if write { " (write)" } else { "" };
+    ("space_not_allowed", format!("space \"{space}\"{suffix}"))
 }
 
 fn visible(store: &Store, auth: &KeyAuth, id: &str, now: i64) -> Result<Card, Fail> {
@@ -150,12 +151,12 @@ fn due(value: Option<&str>) -> Result<Option<&str>, Fail> {
             && text.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
     };
     match value {
-        Some(text) if !well_formed(text) => Err(invalid("due : attendu AAAA-MM-JJ")),
+        Some(text) if !well_formed(text) => Err(invalid("due: expected YYYY-MM-DD")),
         other => Ok(other),
     }
 }
 
-/// La carte telle que rendue : sans son texte dans les listes.
+/// The card as returned: without its text in lists.
 fn view(store: &Store, account: &str, card: &Card, full: bool) -> Result<Value, Fail> {
     let mut value = serde_json::to_value(card).map_err(|e| ("internal_error", e.to_string()))?;
     if let Some(object) = value.as_object_mut() {
@@ -171,19 +172,49 @@ fn view(store: &Store, account: &str, card: &Card, full: bool) -> Result<Value, 
     Ok(value)
 }
 
+/// Open tasks of a space, in the form other assistants already read
+/// (`todo`, `start`). Same identifier as the card: checking on one side is seen
+/// on the other, and a done card disappears from both lists.
+pub fn open_tasks(store: &Store, auth: &KeyAuth, space: &str, now: i64) -> Vec<Value> {
+    let cards = store.cards(&auth.account, Some(space), now).unwrap_or_default();
+    cards
+        .into_iter()
+        .filter(|card| card.state != CardState::Done && auth.allows_space(&card.space))
+        .map(|card| {
+            let mut value = json!({
+                "id": card.id,
+                "space": card.space,
+                "title": card.title,
+                "state": card.state,
+                "kind": "tache",
+            });
+            if let Some(due) = card.due {
+                value["due"] = json!(due);
+            }
+            if let Some(repeat) = card.repeats {
+                value["repeat"] = json!(repeat);
+            }
+            if card.priority != 0 {
+                value["priority"] = json!(card.priority);
+            }
+            value
+        })
+        .collect()
+}
+
 fn moved(outcome: Moved) -> Result<(), Fail> {
     match outcome {
         Moved::Done => Ok(()),
-        Moved::Held(holder) => Err(("card_held", format!("carte tenue par « {} »", holder.agent))),
+        Moved::Held(holder) => Err(("card_held", format!("card held by \"{}\"", holder.agent))),
         Moved::Lost => Err((
             "prise_perdue",
-            "votre prise n'est plus valable : arrêtez le travail sur cette carte".to_string(),
+            "your claim is no longer valid: stop working on this card".to_string(),
         )),
     }
 }
 
 fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<Value, Fail> {
-    let mut store = app.memory(&auth.account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+    let mut store = app.memory(&auth.account).ok_or(("store_unavailable", "store busy".to_string()))?;
     let account = auth.account.as_str();
     let agent = opt(args, "agent").unwrap_or(&auth.name);
     store.card_touch(account, agent, now).map_err(internal)?;
@@ -198,33 +229,39 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
             if !state.spaces.contains_key(&(account.to_string(), space.to_string()))
                 || state.is_retired(account, space)
             {
-                return Err(("space_not_found", format!("espace « {space} » inconnu ou retiré")));
+                return Err(("space_not_found", format!("space \"{space}\" unknown or retired")));
             }
             let items: Vec<&Value> = match args.get("cards").and_then(Value::as_array) {
                 Some(list) => list.iter().collect(),
                 None => vec![args],
             };
             if items.is_empty() || items.len() > BATCH_MAX {
-                return Err(invalid(format!("cards : de 1 à {BATCH_MAX} cartes")));
+                return Err(invalid(format!("cards: from 1 to {BATCH_MAX} cards")));
             }
             let mut batch = Vec::with_capacity(items.len());
             for item in items {
                 let mut deps = Vec::new();
                 for wanted in item.get("depends_on").and_then(Value::as_array).into_iter().flatten() {
-                    let id = wanted.as_str().ok_or_else(|| invalid("depends_on : des identifiants"))?;
+                    let id = wanted.as_str().ok_or_else(|| invalid("depends_on: identifiers"))?;
                     visible(&store, auth, id, now)?;
                     deps.push(Dependency::Card(id.to_string()));
                 }
                 for wanted in item.get("after").and_then(Value::as_array).into_iter().flatten() {
-                    let index = wanted.as_u64().ok_or_else(|| invalid("after : des positions"))?;
+                    let index = wanted.as_u64().ok_or_else(|| invalid("after: positions"))?;
                     deps.push(Dependency::Earlier(index as usize));
                 }
+                let repeats = match opt(item, "repeat") {
+                    Some(repeat) if crate::card_repeat::valid(repeat) => Some(repeat),
+                    Some(_) => return Err(invalid("repeat : day, week ou month")),
+                    None => None,
+                };
                 let new = NewCard {
                     space,
                     title: need(item, "title")?,
                     body: opt(item, "body").unwrap_or(""),
                     priority: item.get("priority").and_then(Value::as_i64).unwrap_or(0),
                     due: due(opt(item, "due"))?,
+                    repeats,
                 };
                 batch.push((new, deps));
             }
@@ -237,7 +274,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
                 return Err(forbidden(space, false));
             }
             let wanted = opt(args, "state")
-                .map(|text| CardState::parse(text).ok_or_else(|| invalid("state inconnu")))
+                .map(|text| CardState::parse(text).ok_or_else(|| invalid("unknown state")))
                 .transpose()?;
             let mut out = Vec::new();
             for card in store.cards(account, space, now).map_err(internal)? {
@@ -278,10 +315,10 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
                     Claim::Won { token, expires_at, after } => {
                         Ok(json!({ "token": token, "expires_at": expires_at, "after": after }))
                     }
-                    Claim::Held(holder) => Err(("card_held", format!("carte tenue par « {} »", holder.agent))),
-                    Claim::Done => Err(("card_done", "carte déjà faite ; card_move vers a_faire la rouvre".into())),
+                    Claim::Held(holder) => Err(("card_held", format!("card held by \"{}\"", holder.agent))),
+                    Claim::Done => Err(("card_done", "card already done; card_move to a_faire reopens it".into())),
                     Claim::Blocked(reason) => Err(("card_blocked", reason)),
-                    Claim::Waiting(ids) => Err(("card_waiting", format!("à finir d'abord : {}", ids.join(", ")))),
+                    Claim::Waiting(ids) => Err(("card_waiting", format!("finish first: {}", ids.join(", ")))),
                 },
                 "card_renew" => match store.card_renew(account, id, need(args, "token")?, now).map_err(internal)? {
                     Some(expires_at) => Ok(json!({ "expires_at": expires_at })),
@@ -298,14 +335,20 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
                         .ok_or_else(|| invalid("to : a_faire, en_cours, a_controler ou fait"))?;
                     let result = opt(args, "result");
                     let (version, proof) = (opt(args, "version"), opt(args, "proof"));
-                    if to == CardState::Fait && result.is_none() && card.result.is_none() {
-                        return Err(invalid("result : dire ce qui a été fait"));
+                    if to == CardState::Done && result.is_none() && card.result.is_none() {
+                        return Err(invalid("result: say what was done"));
                     }
                     if result.is_some() || version.is_some() || proof.is_some() {
                         moved(store.card_result(account, id, result, version, proof, writer, now).map_err(internal)?)?;
                     }
                     moved(store.card_move(account, id, to, writer, now).map_err(internal)?)?;
-                    Ok(json!({ "id": id, "state": to }))
+                    let mut done = json!({ "id": id, "state": to });
+                    if to == CardState::Done {
+                        if let Some((next, due)) = crate::card_repeat::after_done(&store, account, id, now) {
+                            done["repeats"] = json!({ "id": next, "due": due });
+                        }
+                    }
+                    Ok(done)
                 }
                 "card_block" | "card_unblock" => {
                     let reason = if name == "card_block" { Some(need(args, "reason")?) } else { None };

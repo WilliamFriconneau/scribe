@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The retired journals: where their rows go now.
 //!
-//! One table per data type. The two signs journals ("Journal des signes et symptômes" and
-//! "Journal des signes v2") are replaced by "Symptômes" (a category after the Apple model and a
+//! One table per data type. The two signs journals ("signs and symptoms journal" and
+//! "signs journal v2") are replaced by the Symptoms category (a category after the Apple model and a
 //! four level severity); the training log v1 is replaced by v2. A write that still targets a
 //! retired base is redirected, with a warning, and never lost. The same mapping serves the
 //! migration of the rows already stored (see `health_migrate`).
@@ -81,15 +81,15 @@ impl Retired {
 }
 
 // ---------------------------------------------------------------------------
-// Signs journals to "Symptômes"
+// Signs journals to the Symptoms category
 // ---------------------------------------------------------------------------
 
 /// The key of `extra` that keeps the severity word the migration could not map: the cell of the
 /// severity stays empty (there is no fifth level) and the word of the source is kept here.
 pub(crate) const ORIGINAL_SEVERITY: &str = "severite_origine";
 
-/// The level of a word, by an explicit table: faible and légère are light, modérée is moderate,
-/// importante, élevée, forte and grave are severe, absente is absent. Any other word has no level.
+/// The level of a word, by an explicit table: the light, moderate and severe French words map
+/// to light, moderate, severe; the absent word maps to absent. Any other word has no level.
 pub(crate) fn level_of_word(word: &str) -> Option<&'static str> {
     match crate::rules::norm(word).trim() {
         "absent" | "absente" | "aucun" | "aucune" | "none" | "not_present" => Some("absent"),
@@ -202,11 +202,11 @@ fn text_of(value: &Value) -> String {
     }
 }
 
-/// One row of a signs journal as a row of "Symptômes".
+/// One row of a signs journal as a row of the Symptoms category.
 ///
 /// `id` is used when the row carries no `origine_id`. The date and the hour become the
 /// `instant` (local time, no offset: the journals never had one). Nothing is lost: what has no
-/// column of "Symptômes" goes to `extra`, and the intensity from 0 to 10 stays there.
+/// column of the Symptoms category goes to `extra`, and the intensity from 0 to 10 stays there.
 pub(crate) fn symptom_from_legacy(row: &Row, id: &str, fallback_source: &str, kind: &str) -> Result<Row, String> {
     let date = pick(row, &["date", "jour"]).map(|(_, value)| text_of(value)).unwrap_or_default();
     if chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d").is_err() {
@@ -302,7 +302,7 @@ pub(crate) fn symptom_from_legacy(row: &Row, id: &str, fallback_source: &str, ki
 pub(crate) enum Route {
     /// Not a retired base: write as asked.
     Pass,
-    /// Written to "Symptômes": the events to journal, then the rows to read back (the key and the
+    /// Written to the Symptoms category: the events to journal, then the rows to read back (the key and the
     /// source of each, with `created` or `replayed`) to answer in the usual shape of `base_add`.
     Done { events: Vec<NewEvent>, space: String, rows: Vec<(String, String, &'static str)>, warning: String },
     /// Written to another base, with rows in its own columns.

@@ -138,11 +138,11 @@ fn a_loculus_identity_is_linked_to_one_account_and_one_account_to_one_identity()
     store.bind_identity("sub-1", "alice", Some("alice@example.org")).unwrap();
     assert_eq!(store.identity_account("sub-1").unwrap().as_deref(), Some("alice"));
     assert_eq!(store.account_identity("alice").unwrap().as_deref(), Some("sub-1"));
-    // Un second compte Loculus ne peut pas reprendre la memoire d'alice.
+    // A second Loculus account cannot take over alice's memory.
     assert!(store.bind_identity("sub-2", "alice", None).is_err());
-    // Un compte Loculus deja lie ne peut pas l'etre deux fois.
+    // A Loculus account already linked cannot be linked twice.
     assert!(store.bind_identity("sub-1", "bob", None).is_err());
-    // Bob reste sans identite et n'est pas confondu avec alice.
+    // Bob stays without identity and is not confused with alice.
     assert!(store.account_identity("bob").unwrap().is_none());
     assert!(store.identity_account("sub-2").unwrap().is_none());
 }

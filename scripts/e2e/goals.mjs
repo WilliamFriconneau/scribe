@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const html = readFileSync(process.argv[2], "utf8");
-const block = html.match(/\/\/ <groupe-musculaire>([\s\S]*?)\/\/ <\/groupe-musculaire>/)[1];
+const block = html.match(/\/\/ <muscle-group>([\s\S]*?)\/\/ <\/muscle-group>/)[1];
 const plain = (g) => String(g || "").toLowerCase().replace(/\(.*?\)/g, "").trim();
 const bank = [
   { exercice: "Triceps corde poulie haute", groupe: "Triceps" },
@@ -24,15 +24,15 @@ const cases = {
   "Développé militaire": "Épaules", "Machine inventée": null, "Vélo": null, "": null,
 };
 for (const [name, group] of Object.entries(cases)) assert.equal(f.groupOf(name), group, name);
-// L'objectif « Ischios / fessiers » reconnaît le groupe composé de la banque.
+// The "Ischios / fessiers" goal recognises the compound group from the bank.
 assert.ok(f.groupTokens(f.groupOf("Leg curl assis")).some((p) => f.groupTokens("Ischios / fessiers").includes(p)));
 assert.equal(f.weight("Rowing d'essai", ["biceps"]), 0.5);
 assert.equal(f.weight("Rowing d'essai", ["dos"]), 1);
 assert.equal(f.weight("Hammer curl", ["triceps"]), 0);
-console.log("décompte par muscle : ok (" + Object.keys(cases).length + " cas)");
+console.log("muscle weighting: ok (" + Object.keys(cases).length + " cases)");
 
-// Charge sur 7 jours depuis le carnet.
-const blk = html.match(/\/\/ <charge-activite>([\s\S]*?)\/\/ <\/charge-activite>/)[1];
+// Seven-day load from the log.
+const blk = html.match(/\/\/ <activity-load>([\s\S]*?)\/\/ <\/activity-load>/)[1];
 const c = new Function(blk + "; return {isSet, loadOf, weekLoad};")();
 const act = (date, extra) => ({ date, statut: "fait", exercice: "Activité", ...extra });
 const vals = [
@@ -46,4 +46,4 @@ assert.equal(c.weekLoad([act("2026-12-10", { duree_min: 25 })], "2026-12-03", "2
 assert.equal(c.weekLoad([act("2026-12-10", { charge_srpe: 120 })], "2026-12-03", "2026-12-10").kind, "srpe");
 assert.equal(c.weekLoad([act("2026-12-10", { charge_srpe: 120 }), act("2026-12-09", { charge_trimp: 10 })], "2026-12-03", "2026-12-10").kind, "mixte");
 assert.equal(c.isSet(act("2026-12-10", { charge_trimp: 40 })), false); assert.equal(c.isSet(vals[5]), true);
-console.log("charge sur 7 jours depuis le carnet : ok");
+console.log("seven-day load from the log: ok");

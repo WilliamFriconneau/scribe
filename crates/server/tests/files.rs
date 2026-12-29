@@ -54,7 +54,7 @@ async fn tool_with(app: &axum::Router, key: &str, name: &str, args: Value) -> Re
         .unwrap();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let value: Value = serde_json::from_slice(&bytes).unwrap();
-    let text: Value = serde_json::from_str(value["result"]["content"][0]["text"].as_str().unwrap_or_else(|| panic!("reponse {name}: {value}"))).unwrap();
+    let text: Value = serde_json::from_str(value["result"]["content"][0]["text"].as_str().unwrap_or_else(|| panic!("response {name}: {value}"))).unwrap();
     if value["result"]["isError"] == true {
         Err(text)
     } else {

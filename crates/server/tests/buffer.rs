@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Tampon frontal : aucune ecriture perdue ni doublee quand Scribe est coupe, fige ou
-//! redemarre. Scribe tourne ici dans son propre runtime pour pouvoir etre vraiment tue.
+//! Front buffer: no write lost or duplicated when Scribe is cut, frozen or
+//! restarted. Scribe runs here in its own runtime so it can really be killed.
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,7 +28,7 @@ impl Arcula {
         Arcula { runtime: Some(runtime) }
     }
 
-    /// Coupure franche : le runtime entier tombe, sockets comprises.
+    /// Hard cut: the whole runtime goes down, sockets included.
     fn kill(&mut self) {
         if let Some(runtime) = self.runtime.take() {
             runtime.shutdown_background();
@@ -43,7 +43,7 @@ fn bind_retry(port: u16) -> std::net::TcpListener {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    panic!("port {port} toujours occupe");
+    panic!("port {port} still busy");
 }
 
 impl Drop for Arcula {
@@ -84,7 +84,7 @@ async fn http(addr: &str, method: &str, path: &str, key: Option<&str>, extra: &[
     let text = String::from_utf8_lossy(&raw).to_string();
     let (head, rest) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
     let status = head.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
-    // Corps en transfert chunked : on garde le texte brut, suffisant pour les recherches.
+    // Chunked body: the raw text is kept, enough for searches.
     Reply { status, head: head.to_string(), body: rest.to_string() }
 }
 
@@ -124,7 +124,7 @@ async fn rig(forward_secs: u64) -> Rig {
     tokio::spawn(async move {
         let _ = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await;
     });
-    // Attend que Scribe reponde.
+    // Wait for Scribe to answer.
     for _ in 0..100 {
         if http(&format!("127.0.0.1:{arcula_port}"), "GET", "/healthz", None, &[], b"").await.status == 200 {
             break;
@@ -134,7 +134,7 @@ async fn rig(forward_secs: u64) -> Rig {
     Rig { _dir: dir, path, arcula_port, arcula, buffer, front, key }
 }
 
-/// Titres des notes reellement presentes, tels que les voit un client.
+/// Titles of the notes actually present, as a client sees them.
 async fn titles(front: &str, key: &str) -> Vec<String> {
     let reply = http(
         front,
@@ -187,7 +187,7 @@ async fn wait_drained(buffer: &Buffer, secs: u64) {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("la file ne s'est pas videe : {:?} {:?}", buffer.queue.stats(), buffer.queue.last_error());
+    panic!("the queue did not empty: {:?} {:?}", buffer.queue.stats(), buffer.queue.last_error());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -207,15 +207,15 @@ async fn writes_during_a_cut_are_queued_then_replayed_once_in_order() {
     let mut rig = rig(2).await;
     rig.arcula.kill();
     tokio::time::sleep(Duration::from_millis(200)).await;
-    // Lecture pendant la panne : 503 clair avec Retry-After.
+    // Read during an outage: clear 503 with Retry-After.
     let read = http(&rig.front, "POST", "/mcp", Some(&rig.key), &[], &rpc(1, "memory_search", json!({"query":"tampon"}))).await;
     assert_eq!(read.status, 503, "{}", read.head);
     assert!(read.head.to_ascii_lowercase().contains("retry-after: 5"), "{}", read.head);
     assert!(dechunk(&read.body).contains("arcula_indisponible"));
-    // /healthz dit la verite et montre la file.
+    // /healthz tells the truth and shows the queue.
     let down = http(&rig.front, "GET", "/healthz", None, &[], b"").await;
     assert_eq!(down.status, 503);
-    // Ecritures : mises en attente, reponse claire qui ne fait pas reessayer.
+    // Writes: queued, clear answer that does not make the client retry.
     for i in 0..30 {
         let reply = http(&rig.front, "POST", "/mcp", Some(&rig.key), &[], &rpc(10 + i, "memory_write", json!({"space":"inbox","title":format!("tampon {i:03}"),"body":"x"}))).await;
         assert_eq!(reply.status, 200);
@@ -225,7 +225,7 @@ async fn writes_during_a_cut_are_queued_then_replayed_once_in_order() {
     }
     assert_eq!(rig.buffer.queue.stats().pending, 30);
     assert!(http(&rig.front, "GET", "/healthz", None, &[], b"").await.body.contains("\"pending\":30"));
-    // Retour de Scribe : rejeu automatique.
+    // Scribe is back: automatic replay.
     rig.arcula = Arcula::start(&rig.path, rig.arcula_port);
     wait_drained(&rig.buffer, 30).await;
     let stats = rig.buffer.queue.stats();
@@ -236,8 +236,23 @@ async fn writes_during_a_cut_are_queued_then_replayed_once_in_order() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_anonymous_write_never_keeps_its_body_in_the_buffer() {
+    let mut rig = rig(2).await;
+    // Server up: the refusal comes from Scribe, and nothing waits in the queue.
+    let refused = http(&rig.front, "POST", "/mcp", None, &[], &rpc(1, "memory_write", json!({"space":"inbox","title":"anonyme","body":"x"}))).await;
+    assert_eq!(refused.status, 401, "{}", refused.head);
+    assert_eq!(rig.buffer.queue.stats().pending, 0);
+    // Server cut: a body without token is never read nor queued.
+    rig.arcula.kill();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let down = http(&rig.front, "POST", "/mcp", None, &[], &rpc(2, "memory_write", json!({"space":"inbox","title":"anonyme","body":"x"}))).await;
+    assert_eq!(down.status, 503, "{}", down.head);
+    assert_eq!(rig.buffer.queue.stats().pending, 0, "an anonymous request must not enter the queue");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_frozen_arcula_is_treated_like_a_cut() {
-    // Un serveur qui accepte les connexions et ne repond jamais : un processus fige (SIGSTOP).
+    // A server that accepts connections and never answers: a frozen process (SIGSTOP).
     let mut rig = rig(1).await;
     rig.arcula.kill();
     let frozen = nonblocking(bind_retry(rig.arcula_port));
@@ -250,7 +265,7 @@ async fn a_frozen_arcula_is_treated_like_a_cut() {
     let started = std::time::Instant::now();
     let reply = http(&rig.front, "POST", "/mcp", Some(&rig.key), &[], &rpc(1, "memory_write", json!({"space":"inbox","title":"tampon fige","body":"x"}))).await;
     assert!(dechunk(&reply.body).contains("\"queued\":true"), "{}", reply.body);
-    assert!(started.elapsed() < Duration::from_secs(6), "la reponse doit venir vite : {:?}", started.elapsed());
+    assert!(started.elapsed() < Duration::from_secs(6), "the response must come quickly: {:?}", started.elapsed());
     held.abort();
     tokio::time::sleep(Duration::from_millis(100)).await;
     rig.arcula = Arcula::start(&rig.path, rig.arcula_port);
@@ -261,7 +276,7 @@ async fn a_frozen_arcula_is_treated_like_a_cut() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_restart_in_the_middle_of_a_big_upload_loses_nothing() {
     let mut rig = rig(2).await;
-    // Scribe meurt apres avoir lu le debut du corps : l'ecriture n'a pas ete appliquee.
+    // Scribe dies after reading the start of the body: the write was not applied.
     rig.arcula.kill();
     let dying = nonblocking(bind_retry(rig.arcula_port));
     let dier = tokio::spawn(async move {
@@ -297,10 +312,10 @@ async fn the_queue_survives_a_buffer_restart_and_a_full_queue_refuses_loudly() {
     rig.arcula.kill();
     let reply = http(&rig.front, "POST", "/mcp", Some(&rig.key), &[], &rpc(1, "memory_write", json!({"space":"inbox","title":"tampon survivant","body":"x"}))).await;
     assert!(dechunk(&reply.body).contains("\"queued\":true"));
-    // Nouveau tampon sur le meme dossier : la file est relue depuis le disque.
+    // New buffer on the same folder: the queue is read again from disk.
     let again = arcula_server::buffer::Queue::open(&rig.buffer.cfg.dir, 1024, Duration::from_secs(3600)).unwrap();
     assert_eq!(again.stats().pending, 1);
-    // Plafond atteint : refus explicite, jamais de perte silencieuse.
+    // Cap reached: explicit refusal, never a silent loss.
     let refused = again.enqueue("zzz", "POST", "/mcp", &[], &vec![0u8; 4096]);
     assert!(matches!(refused, Err(arcula_server::buffer::QueueError::Full(_))));
 }

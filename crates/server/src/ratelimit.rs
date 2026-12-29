@@ -63,7 +63,7 @@ pub fn client_ip(headers: &HeaderMap, peer: Option<SocketAddr>) -> Option<IpAddr
 }
 
 fn sensitive(path: &str) -> bool {
-    ["/login", "/authorize", "/token", "/register", "/recover", "/signup", "/invite", "/auth/loculus"]
+    ["/login", "/authorize", "/token", "/register", "/recover", "/signup", "/invite", "/join", "/auth/loculus"]
         .iter()
         .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")))
 }
@@ -123,7 +123,7 @@ impl RateLimiter {
 
 pub async fn middleware(State(limiter): State<Arc<RateLimiter>>, request: Request, next: Next) -> Response {
     let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|info| info.0);
-    let path = request.uri().path().to_string();
+    let path = crate::mem::logical_path(request.uri().path()).to_string();
     let is_post = request.method() == axum::http::Method::POST;
     let client = if path == "/healthz" { None } else { client_ip(request.headers(), peer) };
     if let Some(ip) = client {

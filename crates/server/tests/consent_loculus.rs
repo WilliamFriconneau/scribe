@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! La phrase « connexion unique » n'est dite que si elle est vraie : ici, la
-//! connexion Loculus est configurée, alors l'écran d'autorisation la dit.
+//! The single-connection phrase is said only when true: here, the
+//! Loculus connection is configured, so the authorization screen says it.
 //! Own test binary: the Loculus setting is read once from the environment of
 //! the process. Invented data and an invented identity server.
 

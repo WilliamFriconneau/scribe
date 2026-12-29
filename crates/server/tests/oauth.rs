@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 /// RFC 7636 appendix B test vector.
-const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const CODE_VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const REDIRECT: &str = "http://127.0.0.1:9/callback";
 
@@ -202,7 +202,7 @@ async fn full_flow(app: &axum::Router) -> (String, String, String) {
             ("code", &code),
             ("redirect_uri", REDIRECT),
             ("client_id", &client_id),
-            ("code_verifier", VERIFIER),
+            ("code_verifier", CODE_VERIFIER),
         ],
     )
     .await;
@@ -513,7 +513,7 @@ async fn read_only_scope_cannot_write() {
             ("code", code),
             ("redirect_uri", REDIRECT),
             ("client_id", &client_id),
-            ("code_verifier", VERIFIER),
+            ("code_verifier", CODE_VERIFIER),
         ],
     )
     .await;
@@ -594,7 +594,7 @@ async fn a_native_health_sender_gets_one_space_and_can_revoke() {
 
     let response = post_form(&app, "/token", "", &[
         ("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", redirect),
-        ("client_id", &client_id), ("code_verifier", VERIFIER),
+        ("client_id", &client_id), ("code_verifier", CODE_VERIFIER),
     ]).await;
     let (_, text) = read_body(response).await;
     let tokens: Value = serde_json::from_str(&text).unwrap();

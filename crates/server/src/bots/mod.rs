@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Per-space bots: server side of the bots module.
+//!
+//! Compiled only with the `bots` cargo feature. Even when compiled in, the module
+//! does nothing until it is switched on in [`BotsConfig`], so enabling the feature
+//! at build time changes no behavior by itself.
+//!
+//! The module fixes the boundary decided in `docs/adr/0001-bots-module.md`. Storage
+//! lives in `arcula-core`'s `bots` module. This crate holds the configuration, the
+//! authentication of the workspace ([`auth`]: account session or local single-user
+//! token), the routes of the workspace and the read-only half of the versioned API
+//! (`web`, `api`; contract in `docs/bots-api-draft.md`), the chat WebSocket (`chat`),
+//! the turn engine with delegation (`engine`), the perimeter (`perimeter`), the
+//! widget schemas (`widget`), the demo script (`demo_script`) and the tickets (`tickets`: the
+//! service, the ticket tools and the widget actions; `ticket_routes`: the HTTP routes). The provider
+//! interface is in `provider`. The other parts are added by later tickets listed
+//! in #236.
+
+mod api;
+mod auth;
+mod chat;
+mod config;
+mod demo_script;
+mod engine;
+mod perimeter;
+pub mod provider;
+pub mod sandbox;
+mod ticket_routes;
+mod tickets;
+mod web;
+mod widget;
+
+pub use auth::{authorize, Authenticator, Identity, Intent, LocalTokenAuth, Refusal, Runtime, SessionAuth};
+pub use config::BotsConfig;
+pub use web::{asset_paths, router, Shell, API_BASE, SHELL_CSP};

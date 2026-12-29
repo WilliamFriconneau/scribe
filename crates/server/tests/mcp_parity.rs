@@ -114,7 +114,7 @@ async fn memory_surface_end_to_end() {
     let (_, spaces) = tool(&app, &key, "spaces", json!({})).await;
     assert!(spaces.as_array().unwrap().iter().any(|s| s["name"] == "proj" && s["notes"] == 2));
 
-    // recall: full text, compact mode above ten hits, cursor bound to its search
+    // recall: excerpts even on one hit, compact above ten hits, cursor bound to its search
     for i in 0..12 {
         let (err, _) = tool(&app, &key, "remember", json!({
             "space": "proj", "text": format!("lot de test numero {i} avec le mot clef")
@@ -124,19 +124,25 @@ async fn memory_surface_end_to_end() {
     let (_, first) = tool(&app, &key, "recall", json!({ "query": "lot test" })).await;
     assert_eq!(first["items"].as_array().unwrap().len(), 10, "ten by default");
     assert_eq!(first["total"], 12);
-    assert!(first["items"].as_array().unwrap().iter().all(|n| n["fact"]["text"].is_string() && n.get("snippet").is_none()));
+    assert!(first["items"].as_array().unwrap().iter().all(|n| n["fact"]["excerpt"].is_string() && n["fact"].get("text").is_none()));
     let (_, rest) = tool(&app, &key, "recall", json!({ "query": "lot test", "cursor": first["next_cursor"] })).await;
     assert_eq!(rest["items"].as_array().unwrap().len(), 2);
-    // a long note is an excerpt with the passage that matches, and whole when it is the only hit
+    assert!(rest["items"].as_array().unwrap().iter().all(|n| n["fact"]["excerpt"].is_string() && n["fact"].get("text").is_none()));
+    // every search hit is an excerpt; a long note adds the match and read gives the whole note
     let long = format!("Note longue\n\n{}motrare {}", "blabla ".repeat(150), "suite ".repeat(50));
     for text in [long.as_str(), "Autre motrare courte"] {
         tool(&app, &key, "remember", json!({ "space": "proj", "text": text })).await;
     }
     let (_, two) = tool(&app, &key, "recall", json!({ "query": "motrare" })).await;
     let cut = two.as_array().unwrap().iter().find(|n| n["fact"]["truncated"] == true).unwrap();
-    assert!(cut["snippet"].as_str().unwrap().contains("motrare") && cut["fact"].get("text").is_none());
+    assert!(cut["snippet"].as_str().unwrap().contains("motrare") && cut["snippet"].as_str().unwrap().chars().count() <= 120 && cut["fact"].get("text").is_none());
+    assert!(cut["fact"]["excerpt"].as_str().unwrap().chars().count() <= 120);
     let (_, one) = tool(&app, &key, "recall", json!({ "query": "motrare blabla" })).await;
-    assert_eq!(one[0]["fact"]["text"].as_str().unwrap().trim(), long.trim());
+    assert!(one[0]["fact"]["excerpt"].is_string() && one[0]["fact"].get("text").is_none());
+    let one_id = one[0]["fact"]["id"].as_str().unwrap();
+    let (err, whole) = tool(&app, &key, "read", json!({ "id": one_id })).await;
+    assert!(!err, "{whole}");
+    assert_eq!(whole["text"].as_str().unwrap().trim(), long.trim());
     let (_, compact) = tool(&app, &key, "recall", json!({ "query": "lot test", "limit": 50 })).await;
     let items = compact.as_array().unwrap();
     assert_eq!(items.len(), 12);
@@ -252,5 +258,5 @@ async fn recall_ranks_relevance_before_pinning() {
         .iter()
         .map(|n| n["fact"]["id"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(ids.first(), Some(&pinned_id), "l'épinglée reste première sans requête: {ids:?}");
+    assert_eq!(ids.first(), Some(&pinned_id), "the pinned note stays first without a query: {ids:?}");
 }

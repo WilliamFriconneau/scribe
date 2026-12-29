@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Banc de concurrence : 20 clients HTTP simultanés sur un vrai serveur et une base jetable.
+//! Concurrency bench: 20 simultaneous HTTP clients against a real server and a disposable base.
 //!
-//! Lectures, écritures, idempotence par origine, supersede, retrait, restauration, épingle,
-//! étiquettes et janitor en même temps, sur deux comptes. La graine est affichée au lancement
-//! (`ARCULA_SEED=<graine>` rejoue les mêmes choix d'opérations ; l'entrelacement des fils
-//! reste celui de la machine). `ARCULA_CLIENTS` (20 par défaut, multiple de 20) et
-//! `ARCULA_STEPS` (120 par défaut) règlent la charge.
+//! Reads, writes, idempotence per origin, supersede, retract, restore, pin,
+//! tags and janitor at once, on two accounts. The seed is displayed at startup
+//! (`ARCULA_SEED=<seed>` replays the same operation choices; thread interleaving
+//! remains that of the machine). `ARCULA_CLIENTS` (20 by default, a multiple of 20) and
+//! `ARCULA_STEPS` (120 by default) set the load.
 //!
-//! Invariants vérifiés à la fin, dans le journal de chaque compte :
-//! - chaîne de hachage intacte ;
-//! - aucune note perdue (toute création acquittée est dans le journal) ni dupliquée
-//!   (aucun événement de création sans acquittement, aucun identifiant ni texte en double) ;
-//! - idempotence : une même origine envoyée en même temps par tous les clients donne une
-//!   seule note, un seul `created`, les autres `replayed` ;
-//! - une note a au plus un successeur vivant (pas de fourche ; une version retirée n'en est pas une), tout supersede acquitté existe ;
-//! - le janitor ne retire rien quand tous les textes sont uniques ;
-//! - aucun verrou bloquant : pas de `store_unavailable`, d'erreur interne ni de « locked »,
-//!   et chaque appel répond en moins de 10 s ;
-//! - aucune fuite entre comptes, ni de l'espace privé vers une clé qui ne le lit pas.
+//! Invariants checked at the end, in each account's journal:
+//! - hash chain intact;
+//! - no note lost (every acknowledged creation is in the journal) or duplicated
+//!   (no creation event without acknowledgement, no duplicate identifier or text);
+//! - idempotence: the same origin sent at once by all clients gives one
+//!   note, one `created`, the others `replayed`;
+//! - a note has at most one live successor (no fork; a retracted version is not one), every acknowledged supersede exists;
+//! - the janitor removes nothing when all texts are unique;
+//! - no blocking lock: no `store_unavailable`, internal error or "locked",
+//!   and each call answers in under 10 s;
+//! - no leak between accounts, nor from the private space to a key that does not read it.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use arcula_core::{EventKind, NoteStatus, Store};
@@ -67,7 +67,7 @@ impl Log {
             *slowest = (elapsed, tool.to_string());
         }
         if elapsed > MAX_LATENCY {
-            self.violation(format!("{tool}: {elapsed:?} de réponse (verrou bloquant ?)"));
+            self.violation(format!("{tool}: {elapsed:?} response (blocking lock?)"));
         }
         let mut per_tool = self.per_tool.lock().unwrap();
         let entry = per_tool.entry(tool.to_string()).or_default();
@@ -81,7 +81,7 @@ struct Client<'a> {
     url: String,
     auth: String,
     log: &'a Log,
-    /// Marqueurs qui ne doivent jamais apparaître dans les réponses de cette clé.
+    /// Markers that must never appear in this key's responses.
     forbidden: Vec<&'static str>,
 }
 
@@ -94,8 +94,8 @@ impl<'a> Client<'a> {
         Self { agent, url: format!("{url}/mcp"), auth: format!("Bearer {key}"), log, forbidden }
     }
 
-    /// `Ok(valeur)` ou `Err(code d'erreur de l'outil)`. Toute anomalie de transport ou de
-    /// verrou est consignée comme violation.
+    /// `Ok(value)` or `Err(tool error code)`. Any transport or
+    /// lock anomaly is logged as a violation.
     fn call(&self, tool: &str, args: Value) -> Result<Value, String> {
         let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
             "params":{"name":tool,"arguments":args}})
@@ -112,7 +112,7 @@ impl<'a> Client<'a> {
             Ok(response) => response,
             Err(error) => {
                 self.log.record(tool, elapsed, true);
-                self.log.violation(format!("{tool}: transport ou HTTP : {error}"));
+                self.log.violation(format!("{tool}: transport or HTTP: {error}"));
                 return Err("transport".into());
             }
         };
@@ -120,26 +120,26 @@ impl<'a> Client<'a> {
             Ok(value) => value,
             Err(error) => {
                 self.log.record(tool, elapsed, true);
-                self.log.violation(format!("{tool}: réponse illisible : {error}"));
-                return Err("illisible".into());
+                self.log.violation(format!("{tool}: unreadable response: {error}"));
+                return Err("unreadable".into());
             }
         };
         let text = value["result"]["content"][0]["text"].as_str().unwrap_or("").to_string();
         let lowered = text.to_lowercase();
         if lowered.contains("locked") || lowered.contains("busy") || lowered.contains("occupé") {
-            self.log.violation(format!("{tool}: verrou signalé : {text}"));
+            self.log.violation(format!("{tool}: lock reported: {text}"));
         }
         for marker in &self.forbidden {
             if text.contains(marker) {
-                self.log.violation(format!("{tool}: fuite de « {marker} » : {text}"));
+                self.log.violation(format!("{tool}: leak of \"{marker}\": {text}"));
             }
         }
         let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         if value["result"]["isError"].as_bool() == Some(true) {
-            let code = parsed["error"]["code"].as_str().unwrap_or("inconnu").to_string();
+            let code = parsed["error"]["code"].as_str().unwrap_or("unknown").to_string();
             self.log.record(tool, elapsed, true);
             if BAD_CODES.contains(&code.as_str()) {
-                self.log.violation(format!("{tool}: erreur {code} : {text}"));
+                self.log.violation(format!("{tool}: error {code}: {text}"));
             }
             return Err(code);
         }
@@ -147,13 +147,13 @@ impl<'a> Client<'a> {
         Ok(parsed)
     }
 
-    /// Appel dont une seule famille d'erreurs est normale (concurrence légitime).
+    /// Call where a single error family is normal (legitimate concurrency).
     fn call_allowing(&self, tool: &str, args: Value, allowed: &[&str]) -> Option<Value> {
         match self.call(tool, args) {
             Ok(value) => Some(value),
             Err(code) => {
-                if !allowed.contains(&code.as_str()) && code != "transport" && code != "illisible" {
-                    self.log.violation(format!("{tool}: erreur inattendue {code}"));
+                if !allowed.contains(&code.as_str()) && code != "transport" && code != "unreadable" {
+                    self.log.violation(format!("{tool}: unexpected error {code}"));
                 }
                 None
             }
@@ -163,13 +163,13 @@ impl<'a> Client<'a> {
 
 #[derive(Default)]
 struct Ledger {
-    /// (id, texte) des créations acquittées, supersedes compris.
+    /// (id, text) of acknowledged creations, supersedes included.
     created: Vec<(String, String)>,
-    /// (ancien, nouveau) des supersedes acquittés.
+    /// (old, new) of acknowledged supersedes.
     superseded: Vec<(String, String)>,
-    /// origine -> (id, issue) de chaque réponse.
+    /// origin -> (id, outcome) of each reply.
     origins: BTreeMap<String, Vec<(String, String)>>,
-    /// Tête de la chaîne que tous les éditeurs se disputent.
+    /// Head of the chain that all editors compete for.
     head: Option<String>,
 }
 
@@ -213,7 +213,7 @@ fn worker(account: &Account, client: &Client, role: usize, seed: u64, steps: usi
     let name = account.name;
     let serial = |step: usize, rng: &mut Rng| format!("probe {name} r{role} s{step} {:x}", rng.next());
     if role < 2 {
-        // Idempotence : tous les clients de ce rôle envoient la même origine au même instant.
+        // Idempotence: all clients of this role send the same origin at the same instant.
         for pair in 0..PAIRS {
             account.barriers[pair].wait();
             let origin = format!("{name}-pair{pair}");
@@ -277,7 +277,7 @@ fn worker(account: &Account, client: &Client, role: usize, seed: u64, steps: usi
                 let head = account.ledger.lock().unwrap().head.clone();
                 match (choice, head) {
                     (0..=3, Some(head)) => {
-                        // Course sur la tête commune : un seul supersede peut gagner.
+                        // Race on the common head: only one supersede can win.
                         let text = serial(step, &mut rng);
                         let args = json!({"id":head,"text":text,"reason":"edit"});
                         if let Some(reply) = client.call_allowing("supersede", args, &["note_not_active"]) {
@@ -336,7 +336,7 @@ fn worker(account: &Account, client: &Client, role: usize, seed: u64, steps: usi
                     if let Some(report) = client.call_allowing("janitor_run", json!({"apply":true}), &[]) {
                         if report["applied"].as_u64() != Some(0) {
                             client.log.violation(format!(
-                                "janitor_run a retiré des notes alors que tous les textes sont uniques : {report}"
+                                "janitor_run removed notes although all texts are unique: {report}"
                             ));
                         }
                     }
@@ -363,15 +363,15 @@ fn worker(account: &Account, client: &Client, role: usize, seed: u64, steps: usi
                     }
                     5 => {
                         if let Some(id) = account.pick(&mut rng) {
-                            // Une note de l'espace privé est refusée à la clé lecteur : c'est normal.
+                            // A note in the private space is refused to the reader key: that is normal.
                             client.call_allowing("read", json!({"id":id}), &["not_found", "space_not_allowed", "note_not_found"]);
                         }
                     }
                     6 => {
-                        // Le lecteur n'écrit pas.
+                        // The reader does not write.
                         let args = json!({"space":"shared","text":"probe interdit"});
                         match client.call("remember", args) {
-                            Ok(_) => client.log.violation("la clé lecteur a écrit".into()),
+                            Ok(_) => client.log.violation("the reader key wrote".into()),
                             Err(code) if code == "transport" => {}
                             Err(_) => {}
                         }
@@ -389,13 +389,13 @@ fn verify(account: &Account, dir: &std::path::Path, client: &Client, log: &Log) 
     let name = account.name;
     let store = Store::open(dir.join("accounts").join(name).join("arcula.db")).unwrap();
     let events = store.events().unwrap();
-    let verified = store.verify_chain().unwrap_or_else(|error| panic!("{name}: chaîne de hachage rompue : {error}"));
-    assert_eq!(verified, events.len(), "{name}: chaîne partielle");
+    let verified = store.verify_chain().unwrap_or_else(|error| panic!("{name}: broken hash chain: {error}"));
+    assert_eq!(verified, events.len(), "{name}: partial chain");
 
     let state = store.state().unwrap();
     let ledger = account.ledger.lock().unwrap();
 
-    // Créations : ni perdues, ni dupliquées, ni sans acquittement.
+    // Creations: neither lost, nor duplicated, nor without acknowledgement.
     let mut created_events = Vec::new();
     for event in &events {
         if event.kind == EventKind::NoteCreated {
@@ -406,43 +406,43 @@ fn verify(account: &Account, dir: &std::path::Path, client: &Client, log: &Log) 
         }
     }
     let ids: BTreeSet<&String> = created_events.iter().map(|(id, _)| id).collect();
-    assert_eq!(ids.len(), created_events.len(), "{name}: identifiant de note en double");
+    assert_eq!(ids.len(), created_events.len(), "{name}: duplicate note identifier");
     let bodies: BTreeSet<&String> = created_events.iter().map(|(_, body)| body).collect();
     if bodies.len() != created_events.len() {
         let mut seen = BTreeSet::new();
         let duplicates: Vec<_> = created_events.iter().filter(|(_, body)| !seen.insert(body)).collect();
-        log.violation(format!("{name}: {} note(s) dupliquée(s) : {duplicates:?}", duplicates.len()));
+        log.violation(format!("{name}: {} duplicate note(s): {duplicates:?}", duplicates.len()));
     }
     for (id, text) in &ledger.created {
         if !ids.contains(id) {
-            log.violation(format!("{name}: création acquittée absente du journal : {id} ({text})"));
+            log.violation(format!("{name}: acknowledged creation missing from journal: {id} ({text})"));
         }
     }
     let acknowledged: BTreeSet<&String> = ledger.created.iter().map(|(id, _)| id).collect();
     for (id, body) in &created_events {
         if !acknowledged.contains(id) {
-            log.violation(format!("{name}: création dans le journal sans acquittement : {id} ({body})"));
+            log.violation(format!("{name}: creation in journal without acknowledgement: {id} ({body})"));
         }
     }
 
-    // Idempotence par origine.
+    // Idempotence per origin.
     for (origin, replies) in &ledger.origins {
         let first = &replies[0].0;
         if replies.iter().any(|(id, _)| id != first) {
-            log.violation(format!("{name}: origine {origin} : identifiants différents {replies:?}"));
+            log.violation(format!("{name}: origin {origin}: different identifiers {replies:?}"));
         }
         let created = replies.iter().filter(|(_, outcome)| outcome == "created").count();
         if created != 1 {
-            log.violation(format!("{name}: origine {origin} : {created} « created » au lieu d'un : {replies:?}"));
+            log.violation(format!("{name}: origin {origin}: {created} \"created\" instead of one: {replies:?}"));
         }
         let source = format!("mcp origin queue:{origin}");
         let notes = state.notes.values().filter(|note| note.account == name && note.source.as_deref() == Some(source.as_str())).count();
         if notes != 1 {
-            log.violation(format!("{name}: origine {origin} : {notes} notes dans le journal"));
+            log.violation(format!("{name}: origin {origin}: {notes} notes in the journal"));
         }
     }
 
-    // Chaînes : au plus un successeur, tout supersede acquitté existe.
+    // Chains: at most one successor, every acknowledged supersede exists.
     let mut successors: BTreeMap<&str, usize> = BTreeMap::new();
     for note in state.notes.values().filter(|note| note.account == name) {
         // A retired successor is a rolled-back version, not a fork: only live ones count.
@@ -452,39 +452,39 @@ fn verify(account: &Account, dir: &std::path::Path, client: &Client, log: &Log) 
     }
     for (previous, count) in &successors {
         if *count > 1 {
-            log.violation(format!("{name}: la note {previous} a {count} successeurs (fourche)"));
+            log.violation(format!("{name}: note {previous} has {count} successors (fork)"));
         }
     }
     for (old, new) in &ledger.superseded {
         let found = state.notes.values().find(|note| note.account == name && note.id == *new);
         match found {
             Some(note) if note.replaces.as_deref() == Some(old.as_str()) => {}
-            other => log.violation(format!("{name}: supersede acquitté {old} -> {new} absent ou incohérent : {:?}", other.map(|n| &n.replaces))),
+            other => log.violation(format!("{name}: acknowledged supersede {old} -> {new} missing or inconsistent: {:?}", other.map(|n| &n.replaces))),
         }
     }
 
-    // Les comptes servis par l'outil stats concordent avec le journal.
+    // The accounts served by the stats tool agree with the journal.
     let active = state.notes.values().filter(|note| note.account == name && matches!(note.status, NoteStatus::Active | NoteStatus::Confirmed)).count();
     match client.call("stats", json!({})) {
         Ok(stats) => {
             if stats["active"].as_u64() != Some(active as u64) {
-                log.violation(format!("{name}: stats.active={} mais {active} notes actives dans le journal", stats["active"]));
+                log.violation(format!("{name}: stats.active={} but {active} active notes in the journal", stats["active"]));
             }
         }
-        Err(code) => log.violation(format!("{name}: stats en erreur {code}")),
+        Err(code) => log.violation(format!("{name}: stats error {code}")),
     }
-    eprintln!("{name}: {} événements, {} créations, {active} notes actives, chaîne ok", events.len(), created_events.len());
+    eprintln!("{name}: {} events, {} creations, {active} active notes, chain ok", events.len(), created_events.len());
 }
 
-// Vert depuis le correctif (verrou par compte, transaction immédiate, versions remplacées intouchables).
-// Rejeu d une graine : ARCULA_SEED=<graine> cargo test -p arcula-server --test concurrency -- --nocapture
+// Green since the fix (per-account lock, immediate transaction, replaced versions untouched).
+// Replaying a seed: ARCULA_SEED=<seed> cargo test -p arcula-server --test concurrency -- --nocapture
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn twenty_concurrent_clients_keep_every_invariant() {
     let seed = seed();
     let clients: usize = std::env::var("ARCULA_CLIENTS").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
     let steps: usize = std::env::var("ARCULA_STEPS").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
-    assert!(clients >= 20 && clients % 20 == 0, "ARCULA_CLIENTS doit être un multiple de 20");
-    eprintln!("banc de concurrence seed={seed} clients={clients} steps={steps} (rejeu : ARCULA_SEED={seed})");
+    assert!(clients >= 20 && clients % 20 == 0, "ARCULA_CLIENTS must be a multiple of 20");
+    eprintln!("concurrency bench seed={seed} clients={clients} steps={steps} (replay: ARCULA_SEED={seed})");
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("arcula.db");
@@ -494,7 +494,7 @@ async fn twenty_concurrent_clients_keep_every_invariant() {
         meta.create_account(name, None).unwrap();
         let admin = meta.create_key(name, None).unwrap();
         let reader = meta.create_key_full(name, "lecteur", "memory", None, Some("shared:read")).unwrap().0;
-        // Rôles 0 et 1 : tous leurs clients se retrouvent à chaque rendez-vous.
+        // Roles 0 and 1: all their clients meet at each rendezvous.
         let participants = clients / 20 * 2;
         accounts.push(Account {
             name,
@@ -535,11 +535,11 @@ async fn twenty_concurrent_clients_keep_every_invariant() {
         });
         let elapsed = start.elapsed().as_secs_f64();
         let calls = log.calls.load(Ordering::Relaxed);
-        eprintln!("{calls} appels en {elapsed:.2}s ({:.0} appels/s)", calls as f64 / elapsed);
+        eprintln!("{calls} calls in {elapsed:.2}s ({:.0} calls/s)", calls as f64 / elapsed);
         let slowest = log.slowest.lock().unwrap();
-        eprintln!("appel le plus lent : {} en {:?}", slowest.1, slowest.0);
+        eprintln!("slowest call: {} in {:?}", slowest.1, slowest.0);
         for (tool, (count, failed)) in log.per_tool.lock().unwrap().iter() {
-            eprintln!("  {tool}: {count} appels, {failed} refus ou erreurs");
+            eprintln!("  {tool}: {count} calls, {failed} refusals or errors");
         }
         drop(slowest);
         for account in &accounts {
@@ -548,7 +548,7 @@ async fn twenty_concurrent_clients_keep_every_invariant() {
         }
     });
     let violations = log.violations.lock().unwrap();
-    // Regroupées par famille (texte avant le premier « : » suivi d'un détail), 2 exemples chacune.
+    // Grouped by family (text before the first \": \" followed by a detail), 2 examples each.
     let mut families: BTreeMap<String, Vec<&String>> = BTreeMap::new();
     for violation in violations.iter() {
         let key: String = violation.split(" : ").next().unwrap_or(violation).chars().take(60).collect();
@@ -561,5 +561,5 @@ async fn twenty_concurrent_clients_keep_every_invariant() {
             report.push_str(&format!("      ex. {}\n", item.chars().take(300).collect::<String>()));
         }
     }
-    assert!(violations.is_empty(), "seed={seed} : {} violation(s) :\n{report}", violations.len());
+    assert!(violations.is_empty(), "seed={seed}: {} violation(s):\n{report}", violations.len());
 }

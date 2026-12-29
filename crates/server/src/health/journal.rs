@@ -262,7 +262,7 @@ pub(super) fn run(
     written: &mut Written,
 ) -> Result<(), WriteError> {
     let mut tables: [Option<Table>; 2] = [None, None];
-    // The retired signs journal: its records go to "Symptômes".
+    // The retired signs journal: its records go to the Symptoms category.
     let mut symptoms: Option<Table> = None;
     // What this call already accepted, by journal: a twin inside the same batch is a replay.
     let mut accepted: [HashSet<&str>; 2] = [HashSet::new(), HashSet::new()];
@@ -332,7 +332,7 @@ pub(super) fn run(
     Ok(())
 }
 
-/// A record of the retired signs journal, written to "Symptômes" with a warning.
+/// A record of the retired signs journal, written to the Symptoms category with a warning.
 fn redirect_sign(
     ctx: &Context<'_>,
     index: usize,

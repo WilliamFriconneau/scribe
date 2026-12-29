@@ -88,7 +88,7 @@ pub async fn authorization_server(State(app): State<App>, headers: HeaderMap) ->
 }
 
 fn json_error(status: StatusCode, error: &str, description: &str) -> Response {
-    eprintln!("oauth: refus {} {error} : {description}", status.as_u16());
+    eprintln!("oauth: refused {} {error}: {description}", status.as_u16());
     (
         status,
         Json(json!({ "error": error, "error_description": description })),
@@ -96,8 +96,8 @@ fn json_error(status: StatusCode, error: &str, description: &str) -> Response {
         .into_response()
 }
 
-/// Les messages d'erreur des écrans d'autorisation existent en français et en
-/// anglais ; un message inconnu reste tel quel.
+/// The error messages of the authorization screens exist in French and in
+/// English; an unknown message stays as is.
 fn translate(message: &str, language: Language) -> String {
     if matches!(language, Language::French) {
         return message.to_string();
@@ -145,7 +145,7 @@ fn page_error(language: Language, message: &str) -> Response {
     )
 }
 
-/// Autorite (hote[:port]) d'une adresse de retour, sans l'analyser davantage.
+/// Authority (host[:port]) of a return address, without parsing it further.
 fn redirect_authority(uri: &str) -> Option<&str> {
     let rest = uri.strip_prefix("https://").or_else(|| uri.strip_prefix("http://"))?;
     let end = rest.find(['/', '?']).unwrap_or(rest.len());
@@ -194,8 +194,8 @@ fn private_scheme(uri: &str) -> Option<&str> {
     ok.then_some(scheme)
 }
 
-/// Adresse de retour acceptee : https avec un nom d'hote, ou http uniquement vers la boucle locale
-/// (127.0.0.1, localhost, [::1] exacts). Pas d'identifiants dans l'adresse, pas de fragment.
+/// Accepted return address: https with a host name, or http only toward loopback
+/// (127.0.0.1, localhost, [::1] exact). No credentials in the address, no fragment.
 fn valid_redirect(uri: &str) -> bool {
     if uri.len() > 2000 || uri.contains('#') || uri.chars().any(|c| c.is_whitespace() || c.is_control() || c == '\\') {
         return false;
@@ -254,14 +254,14 @@ pub async fn register(
         return json_error(
             StatusCode::BAD_REQUEST,
             "invalid_redirect_uri",
-            "Un à cinq redirect_uris absolus sont attendus.",
+            "One to five absolute redirect_uris are expected.",
         );
     }
     if let Some(bad) = redirect_uris.iter().find(|uri| !valid_redirect(uri)) {
         return json_error(
             StatusCode::BAD_REQUEST,
             "invalid_redirect_uri",
-            &format!("Adresse de retour refusée : {bad}"),
+            &format!("Redirect address refused: {bad}"),
         );
     }
     let name = body
@@ -309,7 +309,7 @@ pub async fn register(
                 return json_error(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "server_error",
-                    "Enregistrement impossible.",
+                    "Registration failed.",
                 )
             }
         }
@@ -539,7 +539,7 @@ fn hidden_request(request: &Request) -> String {
     ])
 }
 
-/// Adresse a rouvrir apres la connexion Loculus : la meme demande d'autorisation.
+/// Address to reopen after the Loculus sign-in: the same authorization request.
 fn authorize_next(request: &Request) -> String {
     let enc = |v: &str| -> String {
         v.bytes()
@@ -997,10 +997,10 @@ fn issue_pair(
         .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "Base indisponible."))?;
     let access = store
         .oauth_issue_token(client_id, account, scopes, "access", ACCESS_TTL)
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "Jeton impossible."))?;
+        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "Token could not be issued."))?;
     let refresh = store
         .oauth_issue_token(client_id, account, scopes, "refresh", REFRESH_TTL)
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "Jeton impossible."))?;
+        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "Token could not be issued."))?;
     Ok(pair_reply(&access, &refresh, scopes))
 }
 
@@ -1019,7 +1019,7 @@ fn pair_reply(access: &str, refresh: &str, scopes: &str) -> Value {
 }
 
 fn token_unavailable() -> Response {
-    json_error(StatusCode::SERVICE_UNAVAILABLE, "temporarily_unavailable", "Base indisponible, réessayer.")
+    json_error(StatusCode::SERVICE_UNAVAILABLE, "temporarily_unavailable", "Database unavailable, try again.")
 }
 
 /// Token revocation (RFC 7009): the client gives one of its tokens and its whole grant ends.
@@ -1089,7 +1089,7 @@ fn percent_decode(value: &str) -> String {
     String::from_utf8_lossy(&out).to_string()
 }
 
-/// Point d'echange des jetons, avec un journal (jamais de code, verifier, secret ni jeton).
+/// Token exchange endpoint, with a log (never code, verifier, secret nor token).
 pub async fn token(
     State(app): State<App>,
     headers: HeaderMap,
@@ -1141,7 +1141,7 @@ async fn token_inner(
         return json_error(
             StatusCode::UNAUTHORIZED,
             "invalid_client",
-            "Client inconnu.",
+            "Unknown client.",
         );
     }
     if !secret_ok {
@@ -1178,14 +1178,14 @@ async fn token_inner(
                 return json_error(
                     StatusCode::BAD_REQUEST,
                     "invalid_grant",
-                    "Code inconnu, déjà utilisé ou expiré.",
+                    "Unknown, already used or expired code.",
                 );
             };
             if code.client_id != client_id {
                 return json_error(
                     StatusCode::BAD_REQUEST,
                     "invalid_grant",
-                    "Ce code appartient à un autre client.",
+                    "This code belongs to another client.",
                 );
             }
             let redirect_uri = form.get("redirect_uri").cloned().unwrap_or_default();
@@ -1193,7 +1193,7 @@ async fn token_inner(
                 return json_error(
                     StatusCode::BAD_REQUEST,
                     "invalid_grant",
-                    "redirect_uri différent de celui de la demande.",
+                    "redirect_uri differs from the one in the request.",
                 );
             }
             let Some(verifier) = form.get("code_verifier").filter(|value| !value.is_empty()) else {
@@ -1207,7 +1207,7 @@ async fn token_inner(
                 return json_error(
                     StatusCode::BAD_REQUEST,
                     "invalid_grant",
-                    "Vérification PKCE échouée.",
+                    "PKCE verification failed.",
                 );
             }
             match issue_pair(&app, &client_id, &code.account, &code.scopes) {
@@ -1229,7 +1229,7 @@ async fn token_inner(
                 Ok(None) => json_error(
                     StatusCode::BAD_REQUEST,
                     "invalid_grant",
-                    "Jeton de rafraîchissement inconnu ou expiré.",
+                    "Unknown or expired refresh token.",
                 ),
                 // Nothing was consumed: the client may send the same token again. An `invalid_grant`
                 // here would make it drop a valid connection.

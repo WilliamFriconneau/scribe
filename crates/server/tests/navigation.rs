@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Navigation selon le rôle, pages Connexions et Administration, arbre des espaces.
+//! Navigation by role, Connections and Administration pages, space tree.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -39,7 +39,7 @@ async fn get_language(
     cookie: &str,
     language: Option<&str>,
 ) -> (StatusCode, axum::http::HeaderMap, String) {
-    let mut request = Request::get(route).header("cookie", cookie);
+    let mut request = Request::get(arcula_server::mem::memory_path(route)).header("cookie", cookie);
     if let Some(language) = language {
         request = request.header("accept-language", language);
     }
@@ -138,7 +138,7 @@ async fn home_feed_groups_recent_live_notes_by_paris_day() {
         "5 avr. 2026", "Note la plus récente", "00:01", "Même instant, note 1", "Même instant, note 2",
         "4 avr. 2026", "Note sans titre", "23:59", "Note ancienne 010",
     ] {
-        rest = rest.split_once(marker).unwrap_or_else(|| panic!("marqueur absent ou mal placé : {marker}")).1;
+        rest = rest.split_once(marker).unwrap_or_else(|| panic!("marker missing or misplaced: {marker}")).1;
     }
     for hidden in ["Note ancienne 011", "Note hors du compte", "Note retirée"] {
         assert!(!feed.contains(hidden), "{hidden}");
@@ -197,7 +197,7 @@ async fn account_settings_and_setup_follow_the_browser_language() {
         ("/account", f.admin.as_str(), "Identity and password", "Identité et mot de passe"),
         ("/settings", f.admin.as_str(), "Server settings", "Paramètres du serveur"),
         ("/setup", f.admin.as_str(), "Choose where to store your memory.", "Choisissez où vit votre mémoire."),
-        ("/", "", "Connect Scribe to your AI", "Brancher Scribe à votre IA"),
+        ("/mem", "", "Connect Scribe to your AI", "Brancher Scribe à votre IA"),
     ] {
         for (requested, lang, label) in [
             (Some("en-GB"), "en", english),
@@ -212,7 +212,7 @@ async fn account_settings_and_setup_follow_the_browser_language() {
             assert!(headers.get_all("vary").iter().any(|value| {
                 value.to_str().unwrap().split(',').any(|name| name.trim().eq_ignore_ascii_case("accept-language"))
             }));
-            if route == "/" {
+            if route == "/mem" {
                 assert!(!html.contains("<nav"), "the public page has no account navigation");
             }
         }
@@ -223,7 +223,7 @@ async fn account_settings_and_setup_follow_the_browser_language() {
 #[tokio::test]
 async fn pages_only_use_the_current_product_name() {
     let f = fixture();
-    let public = ["/", "/login", "/login/key", "/login/recovery", "/brancher", "/missing-page"];
+    let public = ["/mem", "/login", "/login/key", "/login/recovery", "/brancher", "/missing-page"];
     let private = [
         "/app", "/account", "/settings", "/setup", "/storage", "/connexions", "/providers", "/voice", "/aide",
         "/set-password", "/admin", "/regles", "/users", "/import", "/janitor", "/journal", "/app/bases", "/app/files",
@@ -365,7 +365,7 @@ async fn search_and_journal_follow_the_browser_language() {
     let f = fixture();
     tool(&f, "space_create", json!({"name": "demo", "label": "Carnet fictif"})).await;
     tool(&f, "memory_write", json!({"space": "demo", "title": "Première note"})).await;
-    // La page de recherche suit la langue du navigateur.
+    // The search page follows the browser language.
     for (requested, lang, label) in [
         (Some("en"), "en", "Search"),
         (Some("fr"), "fr", "Recherche"),
@@ -377,7 +377,7 @@ async fn search_and_journal_follow_the_browser_language() {
         assert!(html.contains(label), "{requested:?}");
         assert_eq!(headers["content-language"], lang);
     }
-    // La page du journal suit la langue du navigateur.
+    // The journal page follows the browser language.
     for (requested, lang, label) in [
         (Some("en"), "en", "Journal for"),
         (Some("fr"), "fr", "Journal du"),
@@ -416,14 +416,14 @@ async fn a_member_never_sees_administration_in_the_menu() {
     let f = fixture();
     let (status, html) = get(&f, "/app", &f.member).await;
     assert_eq!(status, StatusCode::OK);
-    for expected in ["href=\"/app\"", "href=\"/app/dashboards\"", "href=\"/connexions\"", "href=\"/account\""] {
+    for expected in ["href=\"/mem/app\"", "href=\"/mem/app/dashboards\"", "href=\"/mem/connexions\"", "href=\"/mem/account\""] {
         assert!(html.contains(expected), "{expected}");
     }
-    for hidden in ["href=\"/admin\"", "href=\"/settings\"", "href=\"/storage\"", "href=\"/users\"", "href=\"/import\""] {
-        assert!(!html.contains(hidden), "un membre voit {hidden}");
+    for hidden in ["href=\"/mem/admin\"", "href=\"/mem/settings\"", "href=\"/mem/storage\"", "href=\"/mem/users\"", "href=\"/mem/import\"", "href=\"/admin\""] {
+        assert!(!html.contains(hidden), "a member sees {hidden}");
     }
     assert!(!html.contains("Administration"));
-    // Les pages réservées répondent par un refus qui dit quoi faire.
+    // Restricted pages answer with a refusal that says what to do.
     for route in ["/admin", "/settings", "/storage", "/users", "/import", "/providers", "/janitor"] {
         let (status, html) = get(&f, route, &f.member).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{route}");
@@ -436,8 +436,8 @@ async fn a_member_never_sees_administration_in_the_menu() {
 async fn an_admin_gets_the_administration_section_and_its_sub_menu() {
     let f = fixture();
     let (_, html) = get(&f, "/app", &f.admin).await;
-    assert!(html.contains("href=\"/admin\""));
-    assert!(!html.contains("class=\"side\""), "la colonne de gauche n'apparaît que dans les réglages");
+    assert!(html.contains("href=\"/mem/admin\""));
+    assert!(!html.contains("class=\"side\""), "the left column only appears in settings");
     let (status, html) = get(&f, "/admin", &f.admin).await;
     assert_eq!(status, StatusCode::OK);
     for page in ["/users", "/import", "/storage", "/providers", "/janitor", "/settings"] {
@@ -453,7 +453,7 @@ async fn an_admin_gets_the_administration_section_and_its_sub_menu() {
 #[tokio::test]
 async fn the_connections_page_explains_both_ways_in() {
     let f = fixture();
-    let request = Request::get("/connexions").header("cookie", &f.member).header("host", "memoire.example.org");
+    let request = Request::get(arcula_server::mem::memory_path("/connexions")).header("cookie", &f.member).header("host", "memoire.example.org");
     let response = f.app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let html = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
@@ -470,7 +470,7 @@ async fn the_connections_page_explains_both_ways_in() {
     // Claude and ChatGPT cannot call a private address: the page says so instead of sending there.
     let (_, local) = get(&f, "/connexions", &f.member).await;
     assert!(local.contains("Claude se connecte depuis internet et ne peut pas joindre") && !local.contains("claude.ai/customize"));
-    let anonymous = f.app.clone().oneshot(Request::get("/connexions").body(Body::empty()).unwrap()).await.unwrap();
+    let anonymous = f.app.clone().oneshot(Request::get(arcula_server::mem::memory_path("/connexions")).body(Body::empty()).unwrap()).await.unwrap();
     assert!(anonymous.status().is_redirection());
 }
 
@@ -531,13 +531,13 @@ async fn the_space_tree_nests_opens_the_current_branch_and_encodes_names() {
     tool(&f, "space_create", json!({"name": "maison", "label": "Foyer"})).await;
     tool(&f, "remember", json!({"space": "pro-clients-a", "text": "Compte rendu\n\nTexte fictif."})).await;
     let (_, home) = get(&f, "/app", &f.admin).await;
-    assert_eq!(main_of(&home).matches("<details").count(), 1, "un seul tiroir, rien ne se plie à l'intérieur");
-    assert!(home.contains("Client A") && home.contains("Clients été"), "libellés affichés");
-    // Toujours déplié : les sous-espaces sont imbriqués, jamais cachés.
+    assert_eq!(main_of(&home).matches("<details").count(), 1, "one single drawer, nothing folds inside");
+    assert!(home.contains("Client A") && home.contains("Clients été"), "displayed labels");
+    // Always expanded: sub-spaces are nested, never hidden.
     assert!(home.contains("<li><a href=\"/app/space/pro\"><span class=\"t\">Travail</span></a>") && home.contains("<ul><li><a href=\"/app/space/pro-clients\">"), "{home}");
     let (status, page) = get(&f, "/app/space/pro-clients-a", &f.admin).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(page.contains("<a href=\"/app/space/pro\" title=\"Travail\">Travail</a>"), "parents visibles");
+    assert!(page.contains("<a href=\"/app/space/pro\" title=\"Travail\">Travail</a>"), "visible parents");
     assert!(page.contains("aria-current=\"page\"><span class=\"t\">Client A</span>"));
     let sep = "<span class=\"sep\" aria-hidden=\"true\">›</span>";
     assert!(
@@ -547,7 +547,7 @@ async fn the_space_tree_nests_opens_the_current_branch_and_encodes_names() {
         "{page}"
     );
     assert!(page.contains("Compte rendu"));
-    // Un espace sans note dit quoi faire.
+    // A space without notes says what to do.
     let (_, empty) = get(&f, "/app/space/maison", &f.admin).await;
     assert!(empty.contains("Aucune note dans cet espace"));
 }
@@ -581,7 +581,7 @@ async fn the_header_search_keeps_the_query_and_empty_states_say_what_to_do() {
     assert!(html.contains("Aucune note ne correspond"));
     let (_, home) = get(&f, "/app", &f.admin).await;
     assert!(home.contains("Votre mémoire est vide"));
-    assert!(home.contains("href=\"/connexions\""));
+    assert!(home.contains("href=\"/mem/connexions\""));
 }
 
 #[tokio::test]
@@ -610,21 +610,21 @@ async fn search_result_counts_follow_the_browser_language() {
 #[tokio::test]
 async fn texts_are_plain_and_admin_guides_stay_with_admins() {
     let f = fixture();
-    let (_, aide) = get(&f, "/aide", &f.member).await;
-    assert!(aide.contains("Brancher un nouvel appareil"));
-    assert!(!aide.contains("Restaurer une sauvegarde"), "guide d'administration visible d'un membre");
-    assert!(aide.contains("href=\"/connexions\""));
-    let (_, aide) = get(&f, "/aide", &f.admin).await;
-    assert!(aide.contains("Restaurer une sauvegarde"));
-    let (_, compte) = get(&f, "/account", &f.member).await;
-    assert!(!compte.contains("OAuth"), "jargon dans la page Compte");
-    assert!(!compte.contains("Clés pour vos assistants"), "les clés ont quitté la page Compte");
-    assert!(compte.contains("href=\"/connexions\""), "renvoi vers Connexions");
+    let (_, help) = get(&f, "/aide", &f.member).await;
+    assert!(help.contains("Brancher un nouvel appareil"));
+    assert!(!help.contains("Restaurer une sauvegarde"), "administration guide visible to a member");
+    assert!(help.contains("href=\"/mem/connexions\""));
+    let (_, help) = get(&f, "/aide", &f.admin).await;
+    assert!(help.contains("Restaurer une sauvegarde"));
+    let (_, account) = get(&f, "/account", &f.member).await;
+    assert!(!account.contains("OAuth"), "jargon on the Account page");
+    assert!(!account.contains("Clés pour vos assistants"), "keys have left the Account page");
+    assert!(account.contains("href=\"/mem/connexions\""), "link to Connexions");
     let (_, connexions) = get(&f, "/connexions", &f.member).await;
     assert!(connexions.contains("Clés pour vos assistants"));
     assert!(connexions.contains("id=\"applications\"") && connexions.contains("Aucune clé active"));
-    let (_, tableaux) = get(&f, "/app/dashboards", &f.member).await;
-    assert!(tableaux.contains("Aucun tableau de bord pour l'instant"));
+    let (_, dashboards) = get(&f, "/app/dashboards", &f.member).await;
+    assert!(dashboards.contains("Aucun tableau de bord pour l'instant"));
     let (_, janitor) = get(&f, "/janitor", &f.admin).await;
     assert!(janitor.contains("<h1>Ménage</h1>") && !janitor.contains("Janitor"));
 }
@@ -632,13 +632,13 @@ async fn texts_are_plain_and_admin_guides_stay_with_admins() {
 #[tokio::test]
 async fn public_pages_have_a_brand_header_and_no_menu() {
     let f = fixture();
-    let (_, home) = get(&f, "/", "").await;
+    let (_, home) = get(&f, "/mem", "").await;
     assert!(home.contains("class=\"brand\""));
     assert!(!home.contains("nav class=\"tabs\""));
 }
 
 // ---------------------------------------------------------------------------
-// Page Compte, clés en clair, dates françaises
+// Account page, clear keys, French dates
 // ---------------------------------------------------------------------------
 
 struct AccountFixture {
@@ -667,7 +667,7 @@ fn account_fixture() -> AccountFixture {
 }
 
 async fn page(f: &AccountFixture, route: &str, cookie: &str) -> (StatusCode, String) {
-    let response = f.app.clone().oneshot(Request::get(route).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
+    let response = f.app.clone().oneshot(Request::get(arcula_server::mem::memory_path(route)).header("cookie", cookie).body(Body::empty()).unwrap()).await.unwrap();
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8_lossy(&bytes).to_string())
@@ -714,17 +714,17 @@ async fn a_loculus_account_sees_no_local_password_or_passkey_block() {
     assert!(linked.contains("Connecté avec votre compte Loculus"));
     assert!(linked.contains("href=\"https://example.test/compte/\""));
     for hidden in ["Changer le mot de passe", "Ajouter une clé d'accès", "Codes de récupération", "Enregistrer l'adresse"] {
-        assert!(!linked.contains(hidden), "un compte Loculus voit « {hidden} »");
+        assert!(!linked.contains(hidden), "a Loculus account sees \"{hidden}\"");
     }
     let (_, linked_connexions) = page(&f, "/connexions", &f.linked).await;
-    assert!(linked_connexions.contains("Clés pour vos assistants"), "les clés restent utiles");
+    assert!(linked_connexions.contains("Clés pour vos assistants"), "keys remain useful");
     let (_, local) = page(&f, "/account", &f.member).await;
     assert!(!local.contains("Connecté avec votre compte Loculus"));
     for shown in ["Changer le mot de passe", "Ajouter une clé d'accès", "Codes de récupération"] {
         assert!(local.contains(shown), "{shown}");
     }
-    assert!(!local.contains("Ils ne chiffrent rien"), "phrase technique retirée");
-    assert!(local.contains("class=\"side\""), "colonne de navigation à gauche");
+    assert!(!local.contains("Ils ne chiffrent rien"), "technical sentence removed");
+    assert!(local.contains("class=\"side\""), "navigation column on the left");
 }
 
 #[tokio::test]
@@ -741,31 +741,31 @@ async fn new_keys_are_chosen_in_plain_words() {
     for expected in ["Toute ma mémoire", "Seulement certains espaces", "Lecture seule", "Lire et écrire", "name=\"space\" value=\"pro-clients\"", "Clé d'administration"] {
         assert!(html.contains(expected), "{expected}");
     }
-    assert!(!html.contains("reunions:read") && !html.contains("Portée"), "jargon retiré du formulaire");
+    assert!(!html.contains("reunions:read") && !html.contains("Portée"), "jargon removed from the form");
     let (_, member) = page(&f, "/connexions", &f.member).await;
-    assert!(!member.contains("Clé d'administration"), "case réservée aux administrateurs");
+    assert!(!member.contains("Clé d'administration"), "administrator-only checkbox");
 
     let keys = || arcula_core::Store::open(&f.path).unwrap().list_keys("alice").unwrap();
-    // Certains espaces, avec leurs sous-espaces.
+    // Some spaces, with their sub-spaces.
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=a&access=some&space=pro&subs=1&rights=rw&expiry=never").await, StatusCode::OK);
     assert_eq!(keys().last().unwrap().spaces.as_deref(), Some("pro,pro-clients,pro-clients-a"));
-    // Sans les sous-espaces, en lecture seule.
+    // Without sub-spaces, read-only.
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=b&access=some&space=pro&rights=ro&expiry=never").await, StatusCode::OK);
     assert_eq!(keys().last().unwrap().spaces.as_deref(), Some("pro:read"));
-    // Toute la mémoire en lecture seule : chaque espace connu, en lecture.
+    // The whole memory read-only: every known space, readable.
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=c&access=all&rights=ro&expiry=never").await, StatusCode::OK);
     assert_eq!(keys().last().unwrap().spaces.as_deref(), Some("foyer:read,pro:read,pro-clients:read,pro-clients-a:read"));
-    // Toute la mémoire, lecture et écriture : aucune limite.
+    // The whole memory, read and write: no limit.
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=d&access=all&rights=rw&expiry=never").await, StatusCode::OK);
     assert_eq!(keys().last().unwrap().spaces, None);
-    // Refus qui disent quoi faire.
+    // Refusals that say what to do.
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=e&access=some&rights=rw&expiry=never").await, StatusCode::BAD_REQUEST);
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=e&access=some&space=inconnu&rights=rw&expiry=never").await, StatusCode::BAD_REQUEST);
     assert_eq!(post(&f, "/account/keys", &f.member, "csrf=c&name=e&access=all&admin=yes&expiry=never").await, StatusCode::BAD_REQUEST);
-    // Clé d'administration par un administrateur.
+    // Administration key by an administrator.
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=f&admin=yes&expiry=never").await, StatusCode::OK);
     assert_eq!(keys().last().unwrap().scope, "admin");
-    // Le tableau parle en clair.
+    // The table speaks plainly.
     let (_, html) = page(&f, "/connexions", &f.admin).await;
     assert!(html.contains("Lecture seule · 1 espace") && html.contains("Administration") && html.contains("Toute la mémoire"));
 }
@@ -774,7 +774,7 @@ async fn new_keys_are_chosen_in_plain_words() {
 async fn key_end_dates_use_the_french_format_and_stay_visible() {
     let f = account_fixture();
     let (_, before) = page(&f, "/connexions", &f.member).await;
-    assert!(!before.contains("class=\"key-end\""), "rien à modifier sans clé");
+    assert!(!before.contains("class=\"key-end\""), "nothing to change without a key");
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=k&access=all&rights=rw&expiry=never").await, StatusCode::OK);
     let (_, html) = page(&f, "/connexions", &f.admin).await;
     let keys = main_of(&html).split_once("class=\"key-end\"").expect("the key can be edited").1.to_owned();
@@ -801,11 +801,11 @@ async fn key_end_dates_use_the_french_format_and_stay_visible() {
     );
     let end = arcula_core::Store::open(&f.path).unwrap().list_keys("alice").unwrap().last().unwrap().expires_at;
     assert!(end.is_some_and(|at| at > 1_900_000_000), "{end:?}");
-    // L'ancien format reste accepté.
+    // The old format is still accepted.
     let status = post(&f, "/account/keys/expiry", &f.admin, &format!("csrf=c&key_id={key_id}&date=2032-01-31")).await;
     assert!(status.is_redirection());
     let (_, html) = page(&f, "/connexions", &f.admin).await;
-    assert!(html.contains("31/01/2032"), "date affichée en français");
+    assert!(html.contains("31/01/2032"), "date shown in French");
 }
 
 #[tokio::test]
@@ -814,19 +814,19 @@ async fn revoked_keys_fold_into_a_history_on_the_connections_page() {
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=active-key&access=all&rights=rw&expiry=never").await, StatusCode::OK);
     assert_eq!(post(&f, "/account/keys", &f.admin, "csrf=c&name=old-key&access=all&rights=rw&expiry=never").await, StatusCode::OK);
     let (_, before) = page(&f, "/connexions", &f.admin).await;
-    assert!(!before.contains("Historique"), "pas d'historique sans clé révoquée");
+    assert!(!before.contains("Historique"), "no history without a revoked key");
     let keys = arcula_core::Store::open(&f.path).unwrap().list_keys("alice").unwrap();
     let old = keys.iter().find(|key| key.name == "old-key").unwrap().key_id.clone();
     let status = post(&f, "/account/keys/revoke", &f.admin, &format!("csrf=c&key_id={old}")).await;
     assert!(status.is_redirection());
     let (_, after) = page(&f, "/connexions", &f.admin).await;
-    let history = after.find("id=\"historique-cles\"").expect("historique présent");
+    let history = after.find("id=\"historique-cles\"").expect("history present");
     assert!(after[history..].contains("old-key") && after[history..].contains("révoquée"));
-    assert!(!after[..history].contains("old-key"), "une clé révoquée ne reste pas dans la liste active");
+    assert!(!after[..history].contains("old-key"), "a revoked key does not stay in the active list");
     assert!(after[..history].contains("active-key"));
     assert!(after.contains("1 clé révoquée ou expirée"));
     let (_, account) = page(&f, "/account", &f.admin).await;
-    assert!(!account.contains("old-key") && !account.contains("active-key"), "plus de clés sur la page Compte");
+    assert!(!account.contains("old-key") && !account.contains("active-key"), "no more keys on the Account page");
 }
 
 #[tokio::test]
@@ -855,9 +855,9 @@ async fn every_space_shows_in_the_tree_even_with_a_parent_cycle_and_deep_chains(
         .unwrap();
     let (_, html) = get(&f, "/app", &f.admin).await;
     for name in std::iter::once("racine".to_string()).chain((0..20).map(|l| format!("niveau-{l}"))).chain(["boucle-a".to_string(), "boucle-b".to_string()]) {
-        assert!(html.contains(&format!("href=\"/app/space/{name}\"")), "{name} absent de l'arbre");
+        assert!(html.contains(&format!("href=\"/app/space/{name}\"")), "{name} missing from the tree");
     }
-    assert_eq!(main_of(&html).matches("<details").count(), 1, "un seul tiroir");
+    assert_eq!(main_of(&html).matches("<details").count(), 1, "one single drawer");
     assert!(!html.contains("▸"));
 }
 
@@ -937,9 +937,9 @@ async fn the_voice_page_writes_french_with_its_accents() {
         "Vocabulaire personnel (mots séparés par des virgules)",
         "Garder l'audio après transcription",
     ] {
-        assert!(html.contains(accentued), "il manque : {accentued}");
+        assert!(html.contains(accentued), "missing: {accentued}");
     }
     for stripped in ["Modele distant", "mots separes par des virgules", "Garder l audio apres"] {
-        assert!(!html.contains(stripped), "le texte sans accents reste : {stripped}");
+        assert!(!html.contains(stripped), "the text without accents remains: {stripped}");
     }
 }

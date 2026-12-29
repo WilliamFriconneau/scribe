@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Janitor sous charge : le verrou du store reste court, le chien de garde reste arme, et un run
-//! interrompu ne reparte pas en boucle (données inventées).
+//! Janitor under load: the store lock stays short, the watchdog stays armed, and an
+//! interrupted run does not restart in a loop (invented data).
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -9,7 +9,7 @@ use arcula_core::{EventKind, KeyAuth, NewEvent, Store};
 use serde_json::json;
 
 fn new_app(name: &str) -> (arcula_server::App, std::path::PathBuf) {
-    // Disque réel (pas de tmpfs) quand il existe : le coût des synchronisations compte ici.
+    // Real disk (not tmpfs) when available: the cost of syncs matters here.
     let base = if std::path::Path::new("/var/tmp").is_dir() { std::path::PathBuf::from("/var/tmp") } else { std::env::temp_dir() };
     let dir = base.join(format!("arcula-jl-{name}-{}", uuid::Uuid::new_v4().simple()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -30,8 +30,8 @@ fn note(i: usize, tags: Vec<String>) -> NewEvent {
     }
 }
 
-/// Ingestion de donnees puis janitor sur un gros volume, chien de garde armé : le verrou du store ne
-/// reste jamais pris longtemps, la sonde réelle réussit pendant tout le run.
+/// Bulk ingestion then janitor on a large volume, watchdog armed: the store lock is
+/// never held for long, the real probe succeeds throughout the run.
 #[test]
 fn a_big_janitor_run_never_holds_the_store_lock_for_long() {
     let (app, dir) = new_app("big");
@@ -39,7 +39,7 @@ fn a_big_janitor_run_never_holds_the_store_lock_for_long() {
         let mut memory = app.memory("alice").unwrap();
         let mut batch = Vec::new();
         for i in 0..8000 {
-            // 7000 sans étiquette (une proposition chacune), 1000 avec la même étiquette (liens).
+            // 7000 without a tag (one proposal each), 1000 with the same tag (links).
             let tags = if i % 8 == 0 { vec!["commune".to_string()] } else { vec![] };
             batch.push(note(i, tags));
         }
@@ -67,18 +67,18 @@ fn a_big_janitor_run_never_holds_the_store_lock_for_long() {
     let total = started.elapsed();
     done.store(true, Ordering::Relaxed);
     let (worst, failures, samples) = prober.join().unwrap();
-    eprintln!("run {total:?}, verrou le plus long {worst:?}, {samples} sondes, {failures} echecs");
-    assert!(result["tags"].as_u64().unwrap() >= 7000, "propositions attendues: {result}");
+    eprintln!("run {total:?}, longest lock {worst:?}, {samples} probes, {failures} failures");
+    assert!(result["tags"].as_u64().unwrap() >= 7000, "expected proposals: {result}");
     assert!(result["links"].as_u64().unwrap() > 0, "{result}");
-    assert_eq!(failures, 0, "la sonde du chien de garde ne doit jamais échouer ({samples} essais)");
-    assert!(worst < Duration::from_millis(1500), "verrou tenu {worst:?} (run total {total:?})");
+    assert_eq!(failures, 0, "the watchdog probe must never fail ({samples} tries)");
+    assert!(worst < Duration::from_millis(1500), "lock held {worst:?} (total run {total:?})");
     let kept = app.store.lock().unwrap().list_proposals("alice").unwrap().len();
     assert_eq!(kept as u64, result["tags"].as_u64().unwrap() + result["links"].as_u64().unwrap() + result["retractions"].as_u64().unwrap());
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// La date du run est écrite AVANT le travail : un run tué en cours ne repart pas au redémarrage.
-/// On observe le réglage pendant que le run tourne encore.
+/// The run date is written BEFORE the work: a run killed mid-way does not restart on boot.
+/// The setting is observed while the run is still going.
 #[test]
 fn the_ingest_run_is_stamped_before_the_work_starts() {
     let (app, dir) = new_app("stamp");
@@ -95,7 +95,7 @@ fn the_ingest_run_is_stamped_before_the_work_starts() {
     let finished = Arc::new(AtomicBool::new(false));
     let (watch_app, watch_finished) = (app.clone(), finished.clone());
     let watcher = std::thread::spawn(move || {
-        // Vrai si la date de run est visible alors que le run n'est pas fini.
+        // True if the run date is visible while the run is not finished.
         loop {
             let done = watch_finished.load(Ordering::SeqCst);
             let stamp = watch_app.store.lock().unwrap().setting("janitor_ingest_run:alice").unwrap();
@@ -110,10 +110,10 @@ fn the_ingest_run_is_stamped_before_the_work_starts() {
     });
     app.janitor_ingest_tick();
     finished.store(true, Ordering::SeqCst);
-    assert!(watcher.join().unwrap(), "la date du run n'etait pas posee avant la fin du travail");
+    assert!(watcher.join().unwrap(), "the run date was not set before the work ended");
     let meta = app.store.lock().unwrap();
     let stamped: i64 = meta.setting("janitor_ingest_run:alice").unwrap().unwrap().parse().unwrap();
-    // Un redémarrage ne relance donc pas le même travail.
+    // A restart therefore does not start the same work again.
     assert!(!arcula_server::janitor::should_run_after_ingest(true, past, stamped, arcula_core::now()));
     drop(meta);
     let _ = std::fs::remove_dir_all(dir);

@@ -1,11 +1,11 @@
-//! Idempotence des ecritures rejouees par le tampon frontal (`arcula-buffer`).
+//! Idempotence of writes replayed by the front buffer (`arcula-buffer`).
 //!
-//! Le tampon ajoute `X-Arcula-Queue-Id` a chaque ecriture qu'il transmet, puis la rejoue avec le
-//! meme identifiant si Scribe n'a pas repondu. Ici, une requete deja appliquee (reponse 2xx
-//! enregistree) n'est jamais executee deux fois : on renvoie la reponse d'origine. L'en-tete n'est
-//! honore que depuis une adresse de bouclage (le tampon) ; ailleurs il est ignore.
-//! Fenetre residuelle assumee : un arret du processus entre la validation de l'ecriture et
-//! l'inscription de l'identifiant (quelques microsecondes).
+//! The buffer adds `X-Arcula-Queue-Id` to each write it forwards, then replays it with the
+//! same identifier if Scribe did not answer. Here, a request already applied (2xx response
+//! recorded) is never executed twice: the original response is returned. The header is
+//! honored only from a loopback address (the buffer); elsewhere it is ignored.
+//! Accepted residual window: a process stop between write validation and
+//! the recording of the identifier (a few microseconds).
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -22,7 +22,7 @@ use crate::App;
 
 pub const HEADER: &str = "x-arcula-queue-id";
 const KEEP_SECONDS: i64 = 30 * 24 * 3600;
-/// Au-dela, la reponse est rendue au client mais son corps n'est pas gardee (statut seul).
+/// Beyond that, the response is returned to the client but its body is not kept (status only).
 const MAX_STORED_BODY: usize = 1024 * 1024;
 const MAX_RESPONSE: usize = 256 * 1024 * 1024;
 
@@ -117,10 +117,11 @@ pub async fn dedupe(State(app): State<App>, request: Request, next: Next) -> Res
         release(&app, &id);
         return stored(status, ctype, body);
     }
-    // L'ecriture va au bout meme si le tampon abandonne la connexion : sinon un rejeu pourrait
-    // la refaire alors qu'elle est deja appliquee.
+    // The write goes through even if the buffer abandons the connection: otherwise a replay could
+    // do it again while it is already applied.
     let key = id.clone();
-    let work = tokio::spawn(async move {
+    // A spawned task is outside the offload layer: apply it again.
+    let work = tokio::spawn(crate::offload::off_executor(async move {
         let response = next.run(request).await;
         let (parts, body) = response.into_parts();
         let bytes = axum::body::to_bytes(body, MAX_RESPONSE).await.ok();
@@ -132,7 +133,7 @@ pub async fn dedupe(State(app): State<App>, request: Request, next: Next) -> Res
             }
         }
         (parts, bytes)
-    });
+    }));
     let outcome = work.await;
     release(&app, &id);
     match outcome {

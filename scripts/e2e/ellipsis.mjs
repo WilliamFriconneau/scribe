@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Bout en bout des titres longs : titres de notes et libellés d'espaces sur une ligne avec
-// points de suspension, compteur aligné à droite, aucun défilement horizontal, police Geist,
-// et création d'une note par le formulaire. Ordinateur et téléphone, données inventées.
+// End to end for long titles: note titles and space labels on one line with
+// an ellipsis, counter aligned to the right, no sideways scrolling, Geist font,
+// and creating a note through the form. Desktop and phone, invented data.
 //
-//   node ellipsis.mjs ../../target/debug/arcula      (SHOTS=dossier garde des captures)
+//   node ellipsis.mjs ../../target/debug/arcula      (SHOTS=folder keeps the screenshots)
 import { spawn, execFileSync } from "node:child_process";
 import { rmSync, mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,7 +40,7 @@ const LONG_LABEL = "Outillage d'exemple (coffre, intégration continue, poste de
 const FIRST_LINE = "Compte rendu d'exemple : réunion du lundi sur le planning, les congés et la suite (semaine 12, 14 h 30)";
 const AUTO_TITLE = [...FIRST_LINE].slice(0, 80).join("");
 
-// Mesures au DOM : chaque titre de note et le libellé long tiennent sur une ligne avec ellipse.
+// DOM measurements: every note title and the long label fit on one line with an ellipsis.
 const measure = (label) => {
   const cs = (el) => getComputedStyle(el);
   const titles = [...document.querySelectorAll("ul.notes .nt")].map((el) => ({
@@ -79,15 +79,15 @@ const measure = (label) => {
 };
 
 const checkTitles = (m, where) => {
-  assert.ok(m.titles.length > 0, `${where} : des titres de notes`);
+  assert.ok(m.titles.length > 0, `${where}: note titles present`);
   for (const t of m.titles) {
-    assert.equal(t.textOverflow, "ellipsis", `${where} : ellipse sur « ${t.text} »`);
-    assert.equal(t.whiteSpace, "nowrap", `${where} : une ligne pour « ${t.text} »`);
-    assert.equal(t.overflow, "hidden", `${where} : débordement caché pour « ${t.text} »`);
-    assert.equal(t.lines, 1, `${where} : « ${t.text} » sur une seule ligne`);
+    assert.equal(t.textOverflow, "ellipsis", `${where}: ellipsis on "${t.text}"`);
+    assert.equal(t.whiteSpace, "nowrap", `${where}: one line for "${t.text}"`);
+    assert.equal(t.overflow, "hidden", `${where}: hidden overflow for "${t.text}"`);
+    assert.equal(t.lines, 1, `${where}: "${t.text}" on a single line`);
   }
-  assert.ok(m.pageScrollWidth <= m.pageClientWidth, `${where} : pas de défilement horizontal (${m.pageScrollWidth} > ${m.pageClientWidth})`);
-  assert.ok(/^"?Geist/.test(m.font), `${where} : police Geist (${m.font})`);
+  assert.ok(m.pageScrollWidth <= m.pageClientWidth, `${where}: no horizontal scrolling (${m.pageScrollWidth} > ${m.pageClientWidth})`);
+  assert.ok(/^"?Geist/.test(m.font), `${where}: Geist font (${m.font})`);
 };
 
 try {
@@ -101,7 +101,7 @@ try {
   if (await accept.count()) await accept.check();
   await page.click('form[action="/onboarding"] button[type="submit"]');
   await page.waitForLoadState("networkidle");
-  if (new URL(page.url()).pathname === "/setup" || (await page.goto(`${url}/app`), new URL(page.url()).pathname === "/setup")) {
+  if (new URL(page.url()).pathname === "/mem/setup" || (await page.goto(`${url}/mem/app`), new URL(page.url()).pathname === "/mem/setup")) {
     await page.check('form.setup-storage input[value="sqlite"]');
     await page.click('form.setup-storage button[type="submit"]');
     await page.waitForLoadState("networkidle");
@@ -114,58 +114,58 @@ try {
   await tool("memory_write", { space: "outillage", title: AUTO_TITLE, body: `${FIRST_LINE}\nDétail inventé.`, tags: ["Projet", "À relire"] });
   const shoot = async (p, name) => { if (shots) await p.screenshot({ path: join(shots, `${name}.png`), scale: "css" }); };
 
-  // Ordinateur : accueil, libellé long dans la barre des espaces.
-  await page.goto(`${url}/app`);
+  // Desktop: home, long label in the spaces bar.
+  await page.goto(`${url}/mem/app`);
   await page.evaluate(() => document.fonts.ready);
   let m = await page.evaluate(measure, LONG_LABEL);
   const edition = page.locator(".note-edition").first();
   const columns = (grid) => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length);
-  assert.equal(await columns(edition), 6); // bureau : six colonnes, motif 4+2, 2+2+2, 3+3
+  assert.equal(await columns(edition), 6); // desktop: six columns, pattern 4+2, 2+2+2, 3+3
   assert.ok((await edition.locator("li").nth(0).boundingBox()).width >
     (await edition.locator("li").nth(1).boundingBox()).width);
   assert.ok(await edition.getByText("Projet", { exact: true }).isVisible());
-  assert.ok(m.geistLoaded, "Geist chargée");
+  assert.ok(m.geistLoaded, "Geist loaded");
   const cut = (await edition.locator(".note-title").first().innerText()).trim();
-  assert.ok(cut.endsWith("…") && FIRST_LINE.startsWith(cut.slice(0, -1)), `titre coupé au mot avec « … » : ${cut}`);
-  assert.ok(m.tree, "libellé long visible dans la barre des espaces");
+  assert.ok(cut.endsWith("…") && FIRST_LINE.startsWith(cut.slice(0, -1)), `title cut at a word with "…": ${cut}`);
+  assert.ok(m.tree, "long label visible in the spaces bar");
   assert.equal(m.tree.textOverflow, "ellipsis");
   assert.equal(m.tree.whiteSpace, "nowrap");
-  assert.ok(m.tree.scrollWidth > m.tree.clientWidth, "le libellé long est bien raccourci");
-  assert.ok(m.tree.sameLine, "compteur sur la même ligne que le libellé");
-  assert.ok(m.tree.countAfterLabel && m.tree.countRightGap <= 2, `compteur aligné à droite (écart ${m.tree.countRightGap})`);
-  await shoot(page, "accueil-ordinateur");
-  console.log("ordinateur", JSON.stringify({ titre: cut, espace: m.tree }));
+  assert.ok(m.tree.scrollWidth > m.tree.clientWidth, "the long label is indeed shortened");
+  assert.ok(m.tree.sameLine, "counter on the same line as the label");
+  assert.ok(m.tree.countAfterLabel && m.tree.countRightGap <= 2, `counter aligned to the right (gap ${m.tree.countRightGap})`);
+  await shoot(page, "home-desktop");
+  console.log("desktop", JSON.stringify({ title: cut, space: m.tree }));
 
-  // Vue d'un espace et recherche : mêmes titres sur une ligne.
-  await page.goto(`${url}/app/space/outillage`);
-  checkTitles(await page.evaluate(measure, LONG_LABEL), "espace ordinateur");
-  await page.goto(`${url}/app/search?q=exemple`);
-  checkTitles(await page.evaluate(measure, LONG_LABEL), "recherche ordinateur");
+  // Space view and search: same titles on one line.
+  await page.goto(`${url}/mem/app/space/outillage`);
+  checkTitles(await page.evaluate(measure, LONG_LABEL), "space desktop");
+  await page.goto(`${url}/mem/app/search?q=exemple`);
+  checkTitles(await page.evaluate(measure, LONG_LABEL), "search desktop");
 
-  // Formulaire « Nouvelle note » sur cette base de test : la note est créée puis affichée.
-  await page.goto(`${url}/app/new`);
+  // "New note" form on this test base: the note is created then displayed.
+  await page.goto(`${url}/mem/app/new`);
   await page.selectOption("select#space", "outillage");
   await page.fill("input#title", "Note créée par le formulaire");
   await page.fill("textarea#body", "Texte inventé.");
   await page.click('form.note-form button[type="submit"]');
-  await page.waitForURL(/\/app\/note\/outillage\//);
+  await page.waitForURL(/\/mem\/app\/note\/outillage\//);
   assert.equal((await page.locator(".mem-main > h1").innerText()).trim(), "Note créée par le formulaire");
 
-  // Téléphone : même session, accueil puis tiroir des espaces ouvert.
+  // Phone: same session, home then open spaces drawer.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await desktop.storageState() });
   const mobile = await phone.newPage();
-  for (const path of ["/app/space/outillage", "/app/search?q=exemple"]) {
+  for (const path of ["/mem/app/space/outillage", "/mem/app/search?q=exemple"]) {
     await mobile.goto(url + path);
-    checkTitles(await mobile.evaluate(measure, LONG_LABEL), `téléphone ${path}`);
+    checkTitles(await mobile.evaluate(measure, LONG_LABEL), `phone ${path}`);
   }
-  for (const path of ["/app/new", (await page.url()).replace(url, "")]) {
+  for (const path of ["/mem/app/new", (await page.url()).replace(url, "")]) {
     await mobile.goto(url + path);
     const width = await mobile.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-    assert.ok(width[0] <= width[1], `téléphone ${path} : pas de défilement horizontal (${width})`);
+    assert.ok(width[0] <= width[1], `phone ${path}: no horizontal scrolling (${width})`);
   }
-  await mobile.goto(`${url}/app`);
+  await mobile.goto(`${url}/mem/app`);
   const feed = mobile.getByRole("region", { name: "Arrivé récemment" });
-  assert.match((await feed.locator(".feed-views a[aria-current]").innerText()).trim(), /^Tout\b/, "le fil s'ouvre sur « Tout »");
+  assert.match((await feed.locator(".feed-views a[aria-current]").innerText()).trim(), /^Tout\b/, "the feed opens on \"Tout\"");
   assert.match(await feed.locator(".note-day time").first().getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}$/);
   const noteLinks = feed.locator("ul.note-edition li > a");
   const hrefs = () => noteLinks.evaluateAll(links => links.map(link => link.getAttribute("href")));
@@ -184,20 +184,20 @@ try {
   assert.ok(geometry.top + geometry.bottom <= 844 * .15, JSON.stringify(geometry));
   assert.ok(geometry.noOverflow && geometry.cardBottom < geometry.navTop, JSON.stringify(geometry));
   const firstLink = await feed.locator("ul.note-edition li > a").first().boundingBox();
-  assert.ok(firstLink.height >= 44 && firstLink.y + firstLink.height <= 844, "première note visible et accessible au toucher");
-  await shoot(mobile, "accueil-telephone");
+  assert.ok(firstLink.height >= 44 && firstLink.y + firstLink.height <= 844, "first note visible and reachable by touch");
+  await shoot(mobile, "home-phone");
 
-  // Un lien ordinaire fonctionne au clavier et place le focus au début de la suite.
+  // An ordinary link works with the keyboard and puts focus at the start of the batch.
   const older = feed.getByRole("link", { name: "Afficher les notes précédentes" });
   await older.scrollIntoViewIfNeeded();
   const nextBox = await older.boundingBox();
-  assert.ok(nextBox.height >= 44, "lien de suite accessible au toucher");
+  assert.ok(nextBox.height >= 44, "batch link reachable by touch");
   await older.focus();
   const batchResponse = mobile.waitForResponse(r => r.url().includes("fragment=1") && r.ok());
   await older.press("Enter");
   assert.doesNotMatch(await (await batchResponse).text(), /<html/);
   await feed.getByRole("status").filter({ hasText: "Notes précédentes affichées." }).waitFor();
-  assert.equal(new URL(mobile.url()).pathname + new URL(mobile.url()).search, "/app");
+  assert.equal(new URL(mobile.url()).pathname + new URL(mobile.url()).search, "/mem/app");
   const allLinks = await hrefs();
   assert.equal(allLinks.length, 19);
   assert.equal(new Set(allLinks).size, allLinks.length);
@@ -211,7 +211,7 @@ try {
   assert.equal(await mobile.evaluate(() => document.activeElement.getAttribute("href")), allLinks[15]);
   assert.equal(await older.count(), 0);
   await mobile.keyboard.press("Enter");
-  await mobile.waitForURL("**/app/note/**");
+  await mobile.waitForURL("**/mem/app/note/**");
   await mobile.goBack();
   assert.ok(new URL(mobile.url()).searchParams.has("before"));
   assert.equal(new URL(mobile.url()).hash, "#" + resumedId);
@@ -220,16 +220,16 @@ try {
 
   const fallback = await browser.newContext({ javaScriptEnabled: false, locale: "fr-FR", storageState: await desktop.storageState() });
   const plain = await fallback.newPage();
-  await plain.goto(url + "/app");
+  await plain.goto(url + "/mem/app");
   await plain.getByRole("link", { name: "Afficher les notes précédentes" }).click();
   assert.equal(await plain.locator(".note-feed ul.note-edition li").count(), 4);
   await plain.getByRole("link", { name: "Revenir au début du fil" }).click();
   assert.equal(await plain.locator(".note-feed ul.note-edition li").count(), 15);
   await fallback.close();
 
-  // Le lien de création reste dans la barre pendant le défilement. Une réponse
-  // tardive du fil laisse le focus là où la personne l'a placé entre-temps.
-  await mobile.goto(url + "/app");
+  // The create link stays in the bar while scrolling. A late response
+  // from the feed leaves focus where the person put it in the meantime.
+  await mobile.goto(url + "/mem/app");
   await older.scrollIntoViewIfNeeded();
   const topFab = mobile.getByRole("link", { name: "Nouvelle note", exact: true });
   assert.ok((await topFab.boundingBox()).y >= 0 && (await topFab.boundingBox()).y < 60);
@@ -249,7 +249,7 @@ try {
   await topFab.focus();
   deliver();
   await feed.getByRole("status").filter({ hasText: "Notes précédentes affichées." }).waitFor();
-  assert.ok(await topFab.evaluate(link => document.activeElement === link), "le chargement ne reprend pas un focus déplacé");
+  assert.ok(await topFab.evaluate(link => document.activeElement === link), "loading does not reclaim a moved focus");
   const last = noteLinks.last();
   await last.focus();
   await mobile.waitForFunction(() => {
@@ -261,27 +261,27 @@ try {
 
   await mobile.locator(".tree-drawer summary").click();
   m = await mobile.evaluate(measure, LONG_LABEL);
-  assert.ok(m.tree && m.tree.sameLine && m.tree.textOverflow === "ellipsis", `téléphone : libellé long sur une ligne (${JSON.stringify(m.tree)})`);
+  assert.ok(m.tree && m.tree.sameLine && m.tree.textOverflow === "ellipsis", `phone: long label on one line (${JSON.stringify(m.tree)})`);
 
-  // Cibles tactiles : recherche, bulle du compte, liens du menu et déconnexion d'au moins 44 px.
-  const cible = await mobile.evaluate(() => {
+  // Touch targets: search, account button, menu links and sign-out at least 44 px.
+  const targets = await mobile.evaluate(() => {
     const r = (sel) => { const el = document.querySelector(sel); return el ? { w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) } : null; };
-    return { find: r(".find input"), bulle: r(".acct > summary") };
+    return { find: r(".find input"), bubble: r(".acct > summary") };
   });
-  assert.ok(cible.find && cible.find.h >= 44, `téléphone : champ de recherche ≥ 44 px (${JSON.stringify(cible.find)})`);
-  assert.ok(cible.bulle && cible.bulle.w >= 44 && cible.bulle.h >= 44, `téléphone : bulle du compte ≥ 44 × 44 px (${JSON.stringify(cible.bulle)})`);
+  assert.ok(targets.find && targets.find.h >= 44, `phone: search field ≥ 44 px (${JSON.stringify(targets.find)})`);
+  assert.ok(targets.bubble && targets.bubble.w >= 44 && targets.bubble.h >= 44, `phone: account button ≥ 44 × 44 px (${JSON.stringify(targets.bubble)})`);
   await mobile.locator(".acct > summary").click();
   const menu = await mobile.evaluate(() => {
-    const liens = [...document.querySelectorAll(".acct-menu a")].map((a) => Math.round(a.getBoundingClientRect().height));
+    const links = [...document.querySelectorAll(".acct-menu a")].map((a) => Math.round(a.getBoundingClientRect().height));
     const out = document.querySelector(".acct-out");
-    return { liens, out: out ? Math.round(out.getBoundingClientRect().height) : null };
+    return { links, out: out ? Math.round(out.getBoundingClientRect().height) : null };
   });
-  assert.ok(menu.liens.length >= 1 && menu.liens.every((h) => h >= 44), `téléphone : liens du menu du compte ≥ 44 px (${menu.liens})`);
-  assert.ok(menu.out >= 44, `téléphone : déconnexion ≥ 44 px (${menu.out})`);
+  assert.ok(menu.links.length >= 1 && menu.links.every((h) => h >= 44), `phone: account menu links ≥ 44 px (${menu.links})`);
+  assert.ok(menu.out >= 44, `phone: sign-out ≥ 44 px (${menu.out})`);
   await mobile.locator(".acct > summary").click();
-  console.log("téléphone", JSON.stringify({ espace: m.tree }));
+  console.log("phone", JSON.stringify({ space: m.tree }));
   await browser.close();
-  console.log("ok : titres longs (notes, espaces), compteur à droite, pas de défilement, Geist, formulaire de note");
+  console.log("ok: long titles (notes, spaces), right-aligned counter, no scrolling, Geist, note form");
 } finally {
   server.kill();
   rmSync(dir, { recursive: true, force: true });

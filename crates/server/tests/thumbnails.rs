@@ -69,7 +69,7 @@ async fn put(f: &Fixture, space: &str, name: &str, content: &[u8], extra: Value)
 }
 
 async fn get(f: &Fixture, uri: &str, cookie: Option<&str>, tag: Option<&str>) -> (StatusCode, HeaderMap, Vec<u8>) {
-    let mut request = Request::get(uri);
+    let mut request = Request::get(arcula_server::mem::memory_path(uri));
     if let Some(cookie) = cookie {
         request = request.header("cookie", cookie);
     }
@@ -89,6 +89,33 @@ async fn home(f: &Fixture) -> String {
 
 async fn thumb(f: &Fixture, id: &str) -> (StatusCode, HeaderMap, Vec<u8>) {
     get(f, &format!("/app/thumb/{id}"), Some(&f.cookie), None).await
+}
+
+/// These tests go through ffmpeg and, for PDF, pdftoppm. The server calls them with
+/// a reduced PATH of /usr/bin:/bin (see `confined`), so we look there, not in the PATH
+/// of the session: a ffmpeg elsewhere is useless to the server. Missing tool = test declared
+/// ignored, instead of a permanent red that ends up hiding real ones.
+fn without_image_tool(missing: &[&str]) -> bool {
+    let absents: Vec<&str> = missing
+        .iter()
+        .copied()
+        .filter(|tool| {
+            Command::new(tool)
+                .arg("-version")
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .output()
+                .is_err()
+        })
+        .collect();
+    if absents.is_empty() {
+        return false;
+    }
+    eprintln!(
+        "attempt skipped: no image tool in /usr/bin:/bin in this session ({})",
+        absents.join(", ")
+    );
+    true
 }
 
 fn picture(colour: &str, size: &str) -> Vec<u8> {
@@ -133,6 +160,9 @@ fn is_webp(body: &[u8]) -> bool {
 
 #[tokio::test]
 async fn images_and_pdfs_get_a_thumbnail_on_the_home_page() {
+    if without_image_tool(&["ffmpeg", "pdftoppm"]) {
+        return;
+    }
     let f = fixture().await;
     let image = put(&f, "cellier", "rendu.png", &picture("red", "1200x800"), json!({})).await;
     let doc = put(&f, "cellier", "plan.pdf", &pdf(), json!({})).await;
@@ -166,6 +196,9 @@ async fn images_and_pdfs_get_a_thumbnail_on_the_home_page() {
 
 #[tokio::test]
 async fn the_owner_sees_the_recent_files_of_every_space() {
+    if without_image_tool(&["ffmpeg"]) {
+        return;
+    }
     let f = fixture().await;
     let png = picture("blue", "64x64");
     let files = [
@@ -185,6 +218,9 @@ async fn the_owner_sees_the_recent_files_of_every_space() {
 
 #[tokio::test]
 async fn a_retired_or_replaced_file_leaves_the_derived_database() {
+    if without_image_tool(&["ffmpeg"]) {
+        return;
+    }
     let f = fixture().await;
     let old = put(&f, "cellier", "rendu.png", &picture("red", "64x64"), json!({})).await;
     assert!(is_webp(&thumb(&f, &old).await.2));
@@ -207,6 +243,9 @@ async fn a_retired_or_replaced_file_leaves_the_derived_database() {
 
 #[tokio::test]
 async fn a_preview_given_at_deposit_is_the_thumbnail() {
+    if without_image_tool(&["ffmpeg"]) {
+        return;
+    }
     let f = fixture().await;
     let preview = b64(&picture("yellow", "640x400"));
     let model = put(&f, "cellier", "piece.glb", b"invented model", json!({ "preview": preview })).await;

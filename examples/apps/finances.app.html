@@ -98,14 +98,14 @@ const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const today=()=>iso(new Date());
 const call=(op,args)=>arcula.call(op,args);
-// Comptes affichés mais hors du total (à renseigner au dépôt de la page).
-const HORS_TOTAL=[];
-// Épargne : jamais additionnée au solde de paie (reconnue au nom du compte ou à sa colonne type/catégorie).
-const EPARGNE=/livret|[ée]pargne|\bpel\b|\bldds?\b|\blep\b|\bpea\b|assurance.?vie/i;
-const isSavings=a=>EPARGNE.test([a.compte,a.type,a.categorie].filter(Boolean).join(' '));
-// Crédit (réserve d'argent, prêt) : une dette, pas un compte courant ; jamais mêlé au solde de paie.
-const CREDIT=/cr[ée]dit|\bpr[êe]t\b/i;
-const isCredit=a=>!isSavings(a)&&CREDIT.test([a.compte,a.type,a.categorie].filter(Boolean).join(' '));
+// Accounts shown but outside the total (to fill in when submitting the page).
+const EXCLUDED_ACCOUNTS=[];
+// Savings: never added to the payday balance (recognized by account name or its type/category column).
+const SAVINGS_PATTERN=/livret|[ée]pargne|\bpel\b|\bldds?\b|\blep\b|\bpea\b|assurance.?vie/i;
+const isSavings=a=>SAVINGS_PATTERN.test([a.compte,a.type,a.categorie].filter(Boolean).join(' '));
+// Credit (savings reserve, loan): a debt, not a current account; never mixed into the payday balance.
+const CREDIT_PATTERN=/cr[ée]dit|\bpr[êe]t\b/i;
+const isCredit=a=>!isSavings(a)&&CREDIT_PATTERN.test([a.compte,a.type,a.categorie].filter(Boolean).join(' '));
 const aside=a=>isSavings(a)||isCredit(a);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const euro=(v,dec=0)=>v==null?'—':new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:dec,minimumFractionDigits:dec}).format(v).replace(/-/g,'−');
@@ -116,7 +116,7 @@ const monthLabel=k=>{const [y,m]=k.split('-');return MONTHS[+m-1]+' '+y};
 const prevMonthKey=k=>{const [y,m]=k.split('-').map(Number);return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,'0')}`};
 const frFull=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d||''));return m?`${m[3]}/${m[2]}/${m[1]}`:String(d||'')};
 const CATS=['Alimentation','Logement','Transport','Soins','Loisirs','Abonnements','Vêtements','Divers'];
-let selMonth=null, B={}, soldes=[], mensuel=[], ops=[], proj=[], obj=[], files=[], scenario=0, goal=null, view='overview', error='', busy=false, sheet=null, csv=null, mapping=null, picked=new Set();
+let selMonth=null, B={}, balanceRows=[], monthlyRows=[], ops=[], projectionRows=[], objectiveRows=[], files=[], scenario=0, goal=null, view='overview', error='', busy=false, sheet=null, csv=null, mapping=null, picked=new Set();
 
 async function all(base){let out=[],cursor;do{const r=await call('rows',{base,limit:200,cursor});out=out.concat(r.items);cursor=r.next_cursor}while(cursor&&out.length<5000);return out}
 const has=(b,...c)=>c.every(n=>b.columns.some(x=>x.name===n));
@@ -125,39 +125,39 @@ const fit=(base,values)=>Object.fromEntries(Object.entries(values).filter(([k,v]
 async function load(){
   const bases=await call('bases');
   const list=Array.isArray(bases)?bases:bases.bases||bases.items||[];
-  B.soldes=list.find(b=>has(b,'compte','solde_eur'));
-  B.mensuel=list.find(b=>has(b,'mois','net_eur'));
-  B.ops=list.find(b=>has(b,'date','libelle','montant_eur'));
-  B.proj=list.find(b=>has(b,'mois','trajectoire_eur'));
-  B.obj=list.find(b=>has(b,'cible','cible_valeur'));
-  B.set=list.find(b=>has(b,'reglage','valeur'));
+  B.balanceRows=list.find(b=>has(b,'compte','solde_eur'));
+  B.monthly=list.find(b=>has(b,'mois','net_eur'));
+  B.operations=list.find(b=>has(b,'date','libelle','montant_eur'));
+  B.projections=list.find(b=>has(b,'mois','trajectoire_eur'));
+  B.objectives=list.find(b=>has(b,'cible','cible_valeur'));
+  B.settings=list.find(b=>has(b,'reglage','valeur'));
   await loadPayday();
-  if(B.soldes) soldes=(await all(B.soldes.id)).map(r=>r.values);
-  if(B.mensuel) mensuel=(await all(B.mensuel.id)).map(r=>r.values);
-  if(B.ops) ops=(await all(B.ops.id)).map(r=>({id:r.id,...r.values}));
-  if(B.proj) proj=(await all(B.proj.id)).map(r=>r.values);
-  if(B.obj) obj=(await all(B.obj.id)).map(r=>r.values);
+  if(B.balanceRows) balanceRows=(await all(B.balanceRows.id)).map(r=>r.values);
+  if(B.monthly) monthlyRows=(await all(B.monthly.id)).map(r=>r.values);
+  if(B.operations) ops=(await all(B.operations.id)).map(r=>({id:r.id,...r.values}));
+  if(B.projections) projectionRows=(await all(B.projections.id)).map(r=>r.values);
+  if(B.objectives) objectiveRows=(await all(B.objectives.id)).map(r=>r.values);
   try{await loadReports()}catch(e){reports=[]}
   render();
 }
 
-/* ---------- chiffres ---------- */
+/* ---------- numbers ---------- */
 function balances(){
   const latest=new Map();
-  for(const s of soldes){
+  for(const s of balanceRows){
     if(s.solde_eur==null||!s.compte) continue;
     const seen=latest.get(s.compte);
     if(!seen||String(s.date||'')>String(seen.date||'')) latest.set(s.compte,s);
   }
   const accounts=[...latest.values()];
-  const counted=accounts.filter(s=>!HORS_TOTAL.includes(s.compte));
+  const counted=accounts.filter(s=>!EXCLUDED_ACCOUNTS.includes(s.compte));
   const total=counted.reduce((a,s)=>a+(+s.solde_eur||0),0);
   const date=accounts.map(s=>s.date||'').sort().pop()||'';
   return {accounts,counted,total,date};
 }
 const monthOps=k=>ops.filter(o=>String(o.date||'').startsWith(k));
 const isExpense=o=>+o.montant_eur<0;
-// Mois affiché : le choix de la personne ; sinon le mois en cours s'il a des opérations, sinon le dernier mois qui en a.
+// Displayed month: the person's choice; otherwise the current month if it has transactions, otherwise the last month that has some.
 function dataMonths(){const cur=monthKey(today());return [...new Set(ops.map(o=>String(o.date||'').slice(0,7)).filter(k=>/^\d{4}-\d{2}$/.test(k)&&k<=cur))].sort().reverse()}
 function shownMonth(){const cur=monthKey(today()),ms=dataMonths();if(selMonth&&(ms.includes(selMonth)||selMonth===cur))return selMonth;return ms.includes(cur)||!ms.length?cur:ms[0]}
 function monthPicker(k){const cur=monthKey(today()),ms=dataMonths();const list=ms.includes(cur)?ms:[cur,...ms];
@@ -173,49 +173,49 @@ function categories(k){
 }
 function monthlySeries(){
   const map=new Map();
-  for(const m of mensuel){
+  for(const m of monthlyRows){
     if(!m.mois||m.net_eur==null) continue;
     const k=String(m.mois).slice(0,7);
-    const cur=map.get(k)||{k,net:0,solde:null};
+    const cur=map.get(k)||{k,net:0,balance:null};
     cur.net+=+m.net_eur||0;
-    if(m.solde_fin_eur!=null) cur.solde=(+m.solde_fin_eur||0)+(cur.solde||0);
+    if(m.solde_fin_eur!=null) cur.balance=(+m.solde_fin_eur||0)+(cur.balance||0);
     map.set(k,cur);
   }
   return [...map.values()].sort((a,b)=>a.k.localeCompare(b.k));
 }
 
-/* ---------- prochaine paie ---------- */
+/* ---------- next payday ---------- */
 const DAY=86400000;
-// Dépenses dites imprévues : tout le reste forme le budget courant.
-const IMPREVU=['Loisirs','Vêtements','Divers'];
+// Expenses called unexpected: everything else forms the current budget.
+const UNEXPECTED_CATEGORIES=['Loisirs','Vêtements','Divers'];
 const HISTORY_DAYS=90, MIN_HISTORY=14;
 const parseIso=s=>{const [y,m,d]=String(s).slice(0,10).split('-').map(Number);return new Date(y,m-1,d,12)};
 const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n,12);
 const frDate=d=>pad(d.getDate())+'/'+pad(d.getMonth()+1);
 const fmtDate=v=>{if(v==null||v==='')return '';const d=typeof v==='number'?new Date(v<1e12?v*1000:v):new Date(v);return isNaN(d)?'':pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()};
 let payday=28, payRow=null, payTimer=null, payError=false, reports=[], reportText=null, reportOpen=false;
-// Jour de paie : une donnée de l'espace, dans la table « Réglages » (colonnes reglage, valeur). La page et les assistants lisent la même ligne.
+// Payday: a space datum, in the "Réglages" table (`reglage`, `valeur` columns). The page and assistants read the same row.
 const PAY_KEY='jour_de_paie';
 async function loadPayday(){
-  if(!B.set) return;
-  payRow=(await all(B.set.id)).find(r=>r.values.reglage===PAY_KEY)||null;
+  if(!B.settings) return;
+  payRow=(await all(B.settings.id)).find(r=>r.values.reglage===PAY_KEY)||null;
   const v=Number(payRow?.values.valeur);
   if(Number.isInteger(v)&&v>=1&&v<=31) payday=v;
 }
 function savePayday(){
   clearTimeout(payTimer);
-  if(!B.set) return;
+  if(!B.settings) return;
   payTimer=setTimeout(async()=>{
     const values={reglage:PAY_KEY,valeur:payday};
     try{
-      // La ligne est relue avant d'écrire : elle a pu changer depuis l'ouverture de la page.
-      const row=(await all(B.set.id)).find(r=>r.values.reglage===PAY_KEY);
-      payRow=row?await call('update',{row:row.id,values}):await call('add',{base:B.set.id,values});
+      // The row is re-read before writing: it may have changed since the page opened.
+      const row=(await all(B.settings.id)).find(r=>r.values.reglage===PAY_KEY);
+      payRow=row?await call('update',{row:row.id,values}):await call('add',{base:B.settings.id,values});
       payError=false;
     }catch(e){payError=true;render()}
   },700);
 }
-// Première date strictement après aujourd'hui qui tombe le jour de paie (dernier jour du mois si le mois est plus court).
+// First date strictly after today that falls on payday (last day of the month if the month is shorter).
 function nextPayday(from){
   for(let off=0;off<3;off++){
     const last=new Date(from.getFullYear(),from.getMonth()+off+1,0).getDate();
@@ -223,7 +223,7 @@ function nextPayday(from){
     if(c>from) return c;
   }
 }
-// Dernier jour de paie échu (aujourd'hui compris) : un relevé antérieur ignore cette paie, donc rien ne peut en être projeté.
+// Last payday due (today included): an earlier statement ignores this payday, so nothing can be projected from it.
 function prevPayday(from){
   for(let off=0;off>-3;off--){
     const last=new Date(from.getFullYear(),from.getMonth()+off+1,0).getDate();
@@ -231,7 +231,7 @@ function prevPayday(from){
     if(c<=from) return c;
   }
 }
-// Dépenses moyennes par jour sur l'historique récent, séparées en courantes (budget) et imprévues.
+// Average expenses per day over recent history, split into current (budget) and unexpected.
 function spendRates(now){
   const start=iso(addDays(now,-HISTORY_DAYS)), end=iso(now);
   const dated=ops.filter(o=>o.date&&String(o.date)>=start&&String(o.date)<=end);
@@ -241,12 +241,12 @@ function spendRates(now){
   let planned=0,unforeseen=0;
   for(const o of dated) if(isExpense(o)){
     const v=Math.abs(+o.montant_eur||0);
-    if(IMPREVU.includes(o.categorie||'Divers')) unforeseen+=v; else planned+=v;
+    if(UNEXPECTED_CATEGORIES.includes(o.categorie||'Divers')) unforeseen+=v; else planned+=v;
   }
   return {planned:planned/span,unforeseen:unforeseen/span,span};
 }
 function forecast(){
-  const accounts=balances().accounts.filter(a=>!aside(a)&&!HORS_TOTAL.includes(a.compte));
+  const accounts=balances().accounts.filter(a=>!aside(a)&&!EXCLUDED_ACCOUNTS.includes(a.compte));
   const sum=l=>l.reduce((t,a)=>t+(+a.solde_eur||0),0);
   const savings=sum(balances().accounts.filter(isSavings)), credit=sum(balances().accounts.filter(isCredit));
   if(!accounts.length) return null;
@@ -259,29 +259,29 @@ function forecast(){
   const rates=spendRates(now), reliable=rates.span>=MIN_HISTORY;
   const plannedRate=rates.planned, probableRate=rates.planned+(reliable?rates.unforeseen:0);
   const points=[];
-  for(let i=0;i<=days;i++) points.push({d:addDays(now,i),prevu:total-plannedRate*i,prob:total-probableRate*i});
+  for(let i=0;i<=days;i++) points.push({d:addDays(now,i),planned:total-plannedRate*i,prob:total-probableRate*i});
   const end=points[days];
-  return {total,savings,credit,asOf,pay,eve,days,rates,reliable,points,prevu:end.prevu,prob:end.prob,spent:plannedRate*days};
+  return {total,savings,credit,asOf,pay,eve,days,rates,reliable,points,planned:end.planned,prob:end.prob,spent:plannedRate*days};
 }
 function forecastChart(f){
   if(f.days<1) return '';
   const W=560,H=190,padL=8,padR=70,padT=18,padB=26;
-  const vals=f.points.flatMap(p=>[p.prevu,p.prob]);
+  const vals=f.points.flatMap(p=>[p.planned,p.prob]);
   const lo=Math.min(...vals),hi=Math.max(...vals),m=Math.max((hi-lo)*0.25,1);
   const min=lo-m,max=hi+m,span=max-min;
   const x=i=>padL+i*(W-padL-padR)/f.days;
   const y=v=>padT+(H-padT-padB)*(1-(v-min)/span);
   const line=key=>f.points.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)} ${y(p[key]).toFixed(1)}`).join(' ');
-  const last=f.points[f.days], close=Math.abs(y(last.prevu)-y(last.prob))<14;
+  const last=f.points[f.days], close=Math.abs(y(last.planned)-y(last.prob))<14;
   const ticks=[0,Math.floor(f.days/2),f.days].filter((v,i,a)=>a.indexOf(v)===i).map((i,k,a)=>`<text x="${x(i)}" y="${H-6}" text-anchor="${i===0?'start':i===f.days?'end':'middle'}">${frDate(f.points[i].d)}</text>`).join('');
   const zero=min<0?`<line x1="${padL}" x2="${W-padR}" y1="${y(0)}" y2="${y(0)}" stroke="var(--bad)" stroke-dasharray="4 4"/><text x="${padL}" y="${y(0)-4}">0 €</text>`:'';
   const prob=f.reliable?`<path fill="none" stroke="var(--warn)" stroke-width="2.5" stroke-dasharray="6 5" vector-effect="non-scaling-stroke" d="${line('prob')}"/><circle cx="${x(f.days)}" cy="${y(last.prob)}" r="4" fill="var(--warn)"/><text x="${x(f.days)+8}" y="${y(last.prob)+(close?14:4)}" style="fill:var(--warn)">${esc(euro(Math.round(last.prob)||0).replace('-','−'))}</text>`:'';
-  return `<svg class="fc" viewBox="0 0 ${W} ${H}" role="img" aria-label="Solde prévu et solde probable, d'aujourd'hui à la veille de la paie"><line x1="${padL}" x2="${W-padR}" y1="${padT}" y2="${padT}" stroke="var(--line)"/><line x1="${padL}" x2="${W-padR}" y1="${H-padB}" y2="${H-padB}" stroke="var(--line)"/>${zero}<path fill="none" stroke="var(--blue)" stroke-width="2.5" vector-effect="non-scaling-stroke" d="${line('prevu')}"/><circle cx="${x(0)}" cy="${y(f.points[0].prevu)}" r="4" fill="var(--blue)"/><circle cx="${x(f.days)}" cy="${y(last.prevu)}" r="4" fill="var(--blue)"/><text x="${x(f.days)+8}" y="${y(last.prevu)+4}" style="fill:var(--blue)">${esc(euro(Math.round(last.prevu)||0).replace('-','−'))}</text>${prob}${ticks}</svg>`;
+  return `<svg class="fc" viewBox="0 0 ${W} ${H}" role="img" aria-label="Solde prévu et solde probable, d'aujourd'hui à la veille de la paie"><line x1="${padL}" x2="${W-padR}" y1="${padT}" y2="${padT}" stroke="var(--line)"/><line x1="${padL}" x2="${W-padR}" y1="${H-padB}" y2="${H-padB}" stroke="var(--line)"/>${zero}<path fill="none" stroke="var(--blue)" stroke-width="2.5" vector-effect="non-scaling-stroke" d="${line('planned')}"/><circle cx="${x(0)}" cy="${y(f.points[0].planned)}" r="4" fill="var(--blue)"/><circle cx="${x(f.days)}" cy="${y(last.planned)}" r="4" fill="var(--blue)"/><text x="${x(f.days)+8}" y="${y(last.planned)+4}" style="fill:var(--blue)">${esc(euro(Math.round(last.planned)||0).replace('-','−'))}</text>${prob}${ticks}</svg>`;
 }
 function payControl(){
-  return `<div class="bar paycfg"><span class="muted">Jour de paie</span><div class="stepper"><button data-act="payminus" aria-label="Jour de paie, un jour plus tôt">−</button><strong aria-live="polite">${payday}</strong><button data-act="payplus" aria-label="Jour de paie, un jour plus tard">+</button></div></div>${payday>28?'<p class="muted">Les mois plus courts, la paie tombe le dernier jour du mois.</p>':''}${!B.set?'<p class="muted">Ce réglage n’est pas gardé : il manque dans l’espace une table « Réglages » (colonnes reglage et valeur).</p>':payError?'<p class="muted" role="alert">Le jour de paie n’a pas pu être enregistré.</p>':''}`;
+  return `<div class="bar paycfg"><span class="muted">Jour de paie</span><div class="stepper"><button data-act="payminus" aria-label="Jour de paie, un jour plus tôt">−</button><strong aria-live="polite">${payday}</strong><button data-act="payplus" aria-label="Jour de paie, un jour plus tard">+</button></div></div>${payday>28?'<p class="muted">Les mois plus courts, la paie tombe le dernier jour du mois.</p>':''}${!B.settings?'<p class="muted">Ce réglage n’est pas gardé : il manque dans l’espace une table « Réglages » (colonnes reglage et valeur).</p>':payError?'<p class="muted" role="alert">Le jour de paie n’a pas pu être enregistré.</p>':''}`;
 }
-function paieCard(){
+function paydayCard(){
   const f=forecast();
   const head='<span class="k">Solde la veille de la prochaine paie</span>';
   if(!f) return `<div class="card paie" id="paie">${head}<p>Ajoute le solde d'un compte courant (hors épargne) pour voir ce qu'il te restera avant la paie.</p>${payControl()}</div>`;
@@ -295,13 +295,13 @@ function paieCard(){
 <p class="muted">Seuls les comptes courants servent à payer le quotidien : l’épargne et le crédit sont laissés de côté.</p>
 ${payControl()}</div>`;
   }
-  const rest=Math.round(f.prevu)||0, r=f.rates;
+  const rest=Math.round(f.planned)||0, r=f.rates;
   const phrase=rest>=0?`Il te restera ${euro(rest)} le ${frDate(f.eve)}.`:`Il te manquera ${euro(-rest)} le ${frDate(f.eve)}.`;
   const wait=f.days+1;
   const hyp=!r.span
     ?'Aucune dépense enregistrée récemment : rien n’est déduit du solde.'
     :f.reliable
-      ?`Hypothèse : ${euro(r.unforeseen,2)} d’imprévus par jour (${IMPREVU.join(', ')}), sur ${r.span} jours.`
+      ?`Hypothèse : ${euro(r.unforeseen,2)} d’imprévus par jour (${UNEXPECTED_CATEGORIES.join(', ')}), sur ${r.span} jours.`
       :`Historique trop court (${r.span} jour${r.span>1?'s':''} d’opérations, ${MIN_HISTORY} nécessaires) : la courbe probable suit la prévue. Budget courant : ${euro(r.planned,2)} par jour.`;
   return `<div class="card paie" id="paie">${head}
 <strong class="amount ${rest<0?'down':''}">${esc(euro(rest).replace('-','−'))}</strong>
@@ -326,33 +326,33 @@ function reportCard(){
   return `<div class="card report"><div class="bar"><div><span class="k muted">Dernier rapport</span><h2>${esc(r.name)}</h2>${when?`<p class="muted">Déposé le ${esc(when)}</p>`:''}</div>${readable(r)?`<button data-act="report" aria-expanded="${reportOpen}">${reportOpen?'Replier':'Lire'}</button>`:''}</div>${reportOpen&&reportText!=null?`<div class="reptext">${esc(reportText.length>4000?reportText.slice(0,4000)+'…':reportText)}</div>`:''}</div>`;
 }
 
-/* ---------- dessins ---------- */
+/* ---------- drawings ---------- */
 function lineChart(points,extra){
   if(points.length<2) return '<p class="muted">Pas encore assez de mois pour dessiner une courbe.</p>';
   const W=560,H=170,padL=8,padR=8,padT=14,padB=26;
-  const all=points.map(p=>p.solde==null?p.net:p.solde).filter(v=>v!=null);
+  const all=points.map(p=>p.balance==null?p.net:p.balance).filter(v=>v!=null);
   const flat=Math.max(...all)===Math.min(...all);const min=flat?Math.min(...all)-1:Math.min(...all),max=flat?Math.max(...all)+1:Math.max(...all),span=(max-min)||1;
   const x=i=>padL+i*(W-padL-padR)/Math.max(1,points.length-1);
   const y=v=>padT+(H-padT-padB)*(1-(v-min)/span);
-  const path=pts=>pts.map((p,i)=>`${i?'L':'M'}${x(p.i??i)} ${y(p.solde==null?p.net:p.solde)}`).join(' ');
-  const dots=points.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.solde==null?p.net:p.solde)}" r="3.2" fill="var(--blue)"><title>${esc(monthLabel(p.k))} : ${esc(euro(p.solde==null?p.net:p.solde))}</title></circle>`).join('');
+  const path=pts=>pts.map((p,i)=>`${i?'L':'M'}${x(p.i??i)} ${y(p.balance==null?p.net:p.balance)}`).join(' ');
+  const dots=points.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.balance==null?p.net:p.balance)}" r="3.2" fill="var(--blue)"><title>${esc(monthLabel(p.k))} : ${esc(euro(p.balance==null?p.net:p.balance))}</title></circle>`).join('');
   const grid=[0,.5,1].map(f=>`<line x1="${padL}" x2="${W-padR}" y1="${padT+(H-padT-padB)*f}" y2="${padT+(H-padT-padB)*f}" stroke="var(--line)"/>`).join('');
   const labels=points.map((p,i)=>i%Math.ceil(points.length/4)===0?`<text x="${x(i)}" y="${H-6}" text-anchor="middle">${esc(monthLabel(p.k).slice(0,3))}</text>`:'').join('');
   const top=flat?`<text x="${padL}" y="${padT-3}">${esc(euro(Math.round(all[0])))} chaque mois</text>`:`<text x="${padL}" y="${padT-3}">${esc(euro(Math.round(max)))}</text><text x="${padL}" y="${H-padB-4}">${esc(euro(Math.round(min)))}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Solde de fin de mois">${grid}<path fill="none" stroke="var(--blue)" stroke-width="2.5" vector-effect="non-scaling-stroke" d="${path(points)}"/>${dots}${labels}${top}${extra||''}</svg>`;
 }
 
-/* ---------- vues ---------- */
+/* ---------- views ---------- */
 function overview(){
   const {accounts,counted,total,date}=balances();
   const k=shownMonth(), prev=prevMonthKey(k);
   const net=monthNet(k), netPrev=monthNet(prev);
   const series=monthlySeries().slice(-12);
   const cats=categories(k), sum=cats.reduce((a,c)=>a+c.total,0);
-  const lastSolde=series.filter(s=>s.solde!=null).slice(-1)[0];
+  const lastBalance=series.filter(s=>s.balance!=null).slice(-1)[0];
   return `${error?`<div class="card err" role="alert">${esc(error)}</div>`:''}
 <h1>Finances</h1>
-${paieCard()}
+${paydayCard()}
 ${reportCard()}
 <div class="hero">
   <div class="tile"><span class="k">Solde total</span><strong>${esc(euro(accounts.length?total:null))}</strong><small>${accounts.length?`${counted.length} compte${counted.length>1?'s':''}${accounts.some(isSavings)||accounts.some(isCredit)?`, ${[accounts.some(isSavings)&&'épargne',accounts.some(isCredit)&&'crédit'].filter(Boolean).join(' et ')} inclus`:''} · relevé du ${esc(date?frDate(parseIso(date)):'—')}`:'aucun solde enregistré'}</small></div>
@@ -360,12 +360,12 @@ ${reportCard()}
   <div class="tile"><span class="k">Dépenses de ${esc(monthLabel(k))}</span><strong>${esc(euro(sum))}</strong><small>${cats.length?`${cats.length} catégorie${cats.length>1?'s':''}`:'à saisir ou à importer'}</small></div>
 </div>
 ${monthPicker(k)}
-${accounts.length?`<div class="card"><h2>Mes comptes</h2><div class="rows">${accounts.map(a=>`<div class="row"><span>${esc(a.compte)}${HORS_TOTAL.includes(a.compte)?'<small>hors total</small>':''}</span><b class="${+a.solde_eur<0?'down':''}">${esc(euro(+a.solde_eur,2))}</b></div>`).join('')}</div></div>`:''}
+${accounts.length?`<div class="card"><h2>Mes comptes</h2><div class="rows">${accounts.map(a=>`<div class="row"><span>${esc(a.compte)}${EXCLUDED_ACCOUNTS.includes(a.compte)?'<small>hors total</small>':''}</span><b class="${+a.solde_eur<0?'down':''}">${esc(euro(+a.solde_eur,2))}</b></div>`).join('')}</div></div>`:''}
 <div class="card"><h2>Solde de fin de mois</h2>${lineChart(series)}</div>
 <div class="card"><h2>Dépenses par catégorie</h2>${cats.length?cats.slice(0,6).map(c=>`<div class="cat"><div class="t"><span>${esc(c.name)}</span><span><b>${esc(euro(c.total,2))}</b> <span class="muted">${sum?Math.round(100*c.total/sum)+' %':''}</span></span></div><div class="bar2"><i style="width:${sum?Math.round(100*c.total/sum):0}%"></i></div></div>`).join(''):'<p class="muted">Aucune dépense dans ce mois. Une dépense saisie ou importée apparaît ici tout de suite.</p>'}</div>
 <div class="card bar"><div><h2>Dernières opérations</h2></div><button class="primary" data-act="add">+ Dépense</button></div>
 <div class="card rows">${ops.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,8).map(o=>`<div class="row"><span>${esc(o.libelle)}<small>${esc(frFull(o.date))} · ${esc(o.categorie||'sans catégorie')}</small></span><b class="${isExpense(o)?'down':'up'}">${esc(euro(+o.montant_eur,2))}</b><button data-act="retire" data-id="${esc(o.id)}" aria-label="Retirer ${esc(o.libelle)}">Retirer</button></div>`).join('')||'<p class="muted">Aucune opération. Ajoute-en une ou importe un relevé.</p>'}</div>
-${lastSolde?`<p class="muted">Dernier solde de fin de mois connu : ${esc(euro(lastSolde.solde))} (${esc(monthLabel(lastSolde.k))}).</p>`:''}`;
+${lastBalance?`<p class="muted">Dernier solde de fin de mois connu : ${esc(euro(lastBalance.balance))} (${esc(monthLabel(lastBalance.k))}).</p>`:''}`;
 }
 
 function spend(){
@@ -382,11 +382,11 @@ ${monthPicker(k)}
 }
 
 function projectionSeries(){
-  return proj.filter(p=>p.mois).map(p=>({k:String(p.mois).slice(0,7),trajectory:p.trajectoire_eur==null?null:+p.trajectoire_eur,cible:p.cible_eur==null?null:+p.cible_eur,objectif:p.objectif||''})).sort((a,b)=>a.k.localeCompare(b.k));
+  return projectionRows.filter(p=>p.mois).map(p=>({k:String(p.mois).slice(0,7),trajectory:p.trajectoire_eur==null?null:+p.trajectoire_eur,target:p.cible_eur==null?null:+p.cible_eur,goal:p.objectif||''})).sort((a,b)=>a.k.localeCompare(b.k));
 }
 function objectiveProgress(){
   const {total}=balances();
-  return obj.filter(o=>o.cible).map(o=>{
+  return objectiveRows.filter(o=>o.cible).map(o=>{
     const target=parseFloat(String(o.cible_valeur).replace(/[^0-9,.-]/g,'').replace(',','.'));
     const current=parseFloat(String(o.etat_observe).replace(/[^0-9,.-]/g,'').replace(',','.'));
     const share=isFinite(target)&&target>0&&isFinite(current)?Math.max(0,Math.min(1,current/target)):null;
@@ -394,14 +394,14 @@ function objectiveProgress(){
   });
 }
 function path(){
-  const names=[...new Set(projectionSeries().map(s=>s.objectif))];
+  const names=[...new Set(projectionSeries().map(s=>s.goal))];
   if(!names.includes(goal)) goal=names[0]??null;
-  const series=projectionSeries().filter(s=>s.objectif===goal);
+  const series=projectionSeries().filter(s=>s.goal===goal);
   const months=new Map();
   for(const s of series) months.set(s.k,s);
   const list=[...months.values()];
   const num=v=>/^\s*-?\d[\d\s\u00a0\u202f]*([.,]\d+)?\s*€?\s*$/.test(String(v??''))?parseNumber(String(v)):null;
-  const cards=obj.filter(o=>o.cible).map(o=>{
+  const cards=objectiveRows.filter(o=>o.cible).map(o=>{
     const target=num(o.cible_valeur), state=num(o.etat_observe);
     const share=target>0&&state!=null?Math.max(0,Math.min(1,state/target)):null;
     const detail=share==null
@@ -418,7 +418,7 @@ function path(){
 <h1>Trajectoire</h1>
 ${names.length>1?`<div class="chips">${names.map((n,i)=>`<button class="chip${n===goal?' on':''}" aria-pressed="${n===goal}" data-act="goal" data-i="${i}">${esc(n||'Sans nom')}</button>`).join('')}</div>`:''}
 <div class="card"><h2>${esc(goal||'Projection du solde')}</h2>${points.length>1?lineChart(points):'<p class="muted">Aucune projection enregistrée pour le moment.</p>'}
-${traj.length?`<p class="muted">Dernier point : ${esc(euro(base))} en ${esc(monthLabel(traj[traj.length-1].k))}${traj[traj.length-1].cible==null?'':`, pour une cible de ${esc(euro(traj[traj.length-1].cible))}`}.</p>`:''}</div>
+${traj.length?`<p class="muted">Dernier point : ${esc(euro(base))} en ${esc(monthLabel(traj[traj.length-1].k))}${traj[traj.length-1].target==null?'':`, pour une cible de ${esc(euro(traj[traj.length-1].target))}`}.</p>`:''}</div>
 <div class="card"><h2>Et si j'épargne autrement</h2>
 <p class="muted">Simulation seulement : rien n'est enregistré.</p>
 <div class="step"><button data-act="scnminus" aria-label="Moins 50 euros par mois">−</button><div><strong>${scenario>0?'+':''}${esc(euro(scenario))}</strong><br><span class="muted">par mois</span></div><button data-act="scnplus" aria-label="Plus 50 euros par mois">+</button></div>
@@ -427,7 +427,7 @@ ${scenarioEnd!=null?`<p>En ${esc(monthLabel(traj[traj.length-1].k))} : <b>${esc(
 <div class="card"><h2>Objectifs</h2><p class="muted">Les codes F1, F2… numérotent tes objectifs ; chacun porte le même code dans la liste ci-dessous.</p>${cards||'<p class="muted">Aucun objectif enregistré.</p>'}</div>`;
 }
 
-/* ---------- saisie rapide ---------- */
+/* ---------- quick entry ---------- */
 function openSheet(){sheet={amount:null,label:'',category:CATS[0],date:today()};paintSheet()}
 function paintSheet(){
   const d=sheet;
@@ -445,7 +445,7 @@ async function saveSheet(){
   if(!isFinite(amount)||amount===0) throw new Error('Entre un montant.');
   if(!label) throw new Error('Entre un libellé.');
   const values={date:$('#date').value||today(),libelle:label,categorie:$('#category').value.trim()||'Divers',montant_eur:-Math.abs(amount)};
-  const out=await call('add',{base:B.ops.id,values:fit(B.ops,values),origin:['app',uid()]});
+  const out=await call('add',{base:B.operations.id,values:fit(B.operations,values),origin:['app',uid()]});
   ops=ops.concat(out.map(r=>({id:r.row?r.row.id:r.id,...(r.row?r.row.values:r.values)})));
   sheet=null;$('#sheetwrap').hidden=true;
 }
@@ -489,7 +489,7 @@ function guess(headers){
   const amount=find(/montant|amount/i), debit=find(/d[ée]bit/i), credit=find(/cr[ée]dit/i);
   return {date:find(/date/i),label:find(/libell|label|desc|motif|intitul/i),amount,debit:amount<0?debit:-1,credit:amount<0?credit:-1};
 }
-// Colonne signée telle quelle ; sinon débit en négatif et crédit en positif.
+// Signed column as is; otherwise debit negative and credit positive.
 function amountOf(cells){
   const {amount,debit,credit}=mapping;
   if(amount>=0) return parseNumber(cells[amount]);
@@ -545,7 +545,7 @@ ${files.length?files.map(f=>`<button class="big" data-act="pick" data-id="${esc(
 <p class="muted">Pour un relevé OFX ou QIF (d’autres formats de fichier bancaire), exporte-le en CSV depuis ta banque.</p></div>`;
 }
 
-/* ---------- rendu ---------- */
+/* ---------- rendering ---------- */
 function render(){
   $('#overview').innerHTML=overview();$('#overview').hidden=view!=='overview';
   $('#spend').innerHTML=spend();$('#spend').hidden=view!=='spend';
@@ -573,7 +573,7 @@ document.addEventListener('click',e=>{
     const r=reports[0];if(!r)return;
     return run(async()=>{reportText=await readFile(r.id);reportOpen=true});
   }
-  if(a==='goal'){goal=[...new Set(projectionSeries().map(s=>s.objectif))][+t.dataset.i];scenario=0;return render()}
+  if(a==='goal'){goal=[...new Set(projectionSeries().map(s=>s.goal))][+t.dataset.i];scenario=0;return render()}
   if(a==='scnplus'||a==='scnminus'){
     scenario+=a==='scnplus'?50:-50;
     return render();
@@ -589,7 +589,7 @@ document.addEventListener('click',e=>{
     if(!rows.length) throw new Error('Aucune ligne cochée.');
     for(const r of rows){
       const values={date:r.date,libelle:r.libelle,categorie:cat,montant_eur:r.montant};
-      const out=await call('add',{base:B.ops.id,values:fit(B.ops,values),origin:['import',uid()]});
+      const out=await call('add',{base:B.operations.id,values:fit(B.operations,values),origin:['import',uid()]});
       ops=ops.concat(out.map(x=>({id:x.row?x.row.id:x.id,...(x.row?x.row.values:x.values)})));
     }
     csv=null;mapping=null;picked=new Set();

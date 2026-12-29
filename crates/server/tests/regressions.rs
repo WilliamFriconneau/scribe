@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Régressions du banc de concurrence : verrous, origine rejouée, fourches de versions.
+//! Regressions from the concurrency bench: locks, replayed origin, version forks.
 #[path = "common/scratch.rs"]
 mod scratch;
 use std::net::SocketAddr;
@@ -68,7 +68,7 @@ async fn concurrent_writes_never_fail_with_a_lock_and_keep_the_chain() {
     }
     let store = arcula_core::Store::open(dir.join("accounts/alice/arcula.db")).unwrap();
     let created = store.events().unwrap().iter().filter(|e| e.kind == arcula_core::EventKind::NoteCreated).count();
-    assert_eq!(created, 200, "aucune écriture acquittée n'est perdue");
+    assert_eq!(created, 200, "no acknowledged write is lost");
     store.verify_chain().unwrap();
 }
 
@@ -107,7 +107,7 @@ async fn twenty_supersedes_of_one_note_leave_a_single_live_successor() {
             Err(error) => assert!(["note_not_active", "note_replaced"].contains(&code(&error)), "{error}"),
         }
     }
-    assert_eq!(won, 1, "un seul supersede gagne");
+    assert_eq!(won, 1, "only one supersede wins");
 }
 
 #[tokio::test]

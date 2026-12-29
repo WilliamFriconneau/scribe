@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Les outils `card_*` : droits sur les espaces, dépendances, prise perdue, retrait d'espace.
+//! The `card_*` tools: rights on spaces, dependencies, lost claim, space removal.
 #[path = "common/scratch.rs"]
 mod scratch;
 use axum::body::Body;
@@ -41,7 +41,7 @@ async fn refused(app: &axum::Router, key: &str, name: &str, args: Value, code: &
     assert!(error && out.to_string().contains(code), "{name}: {out}");
 }
 
-/// Un compte avec les espaces `jardin` et `atelier`, et la base du compte à côté.
+/// An account with the `jardin` and `atelier` spaces, and the account base next to it.
 async fn setup() -> (axum::Router, std::path::PathBuf, String) {
     let (dir, guard) = scratch::scratch();
     let path = dir.join("arcula.db");
@@ -112,4 +112,89 @@ async fn dependencies_claims_and_the_retirement_of_a_space() {
 
     ok(&app, &admin, "card_retire", json!({ "id": second, "reason": "doublon" })).await;
     ok(&app, &admin, "space_retire", json!({ "space": "jardin" })).await;
+}
+
+// ---------------------------------------------------------------------------
+// Tasks that return
+// ---------------------------------------------------------------------------
+
+/// Two relative trial dates: the due date set, and the one a week later.
+fn week_apart(first: i64) -> (String, String) {
+    let today = arcula_server::civil::paris_today(arcula_core::now());
+    (
+        arcula_server::civil::format_date(today + first),
+        arcula_server::civil::format_date(today + first + 7),
+    )
+}
+
+#[tokio::test]
+async fn a_weekly_task_comes_back_with_its_date_moved_on() {
+    let (app, _path, admin) = setup().await;
+    let (due, expected) = week_apart(3);
+    let added = ok(
+        &app,
+        &admin,
+        "card_add",
+        json!({ "space": "jardin", "title": "Arroser les semis", "due": due, "repeat": "week" }),
+    )
+    .await;
+    let id = added["ids"][0].as_str().unwrap().to_string();
+    let done = ok(&app, &admin, "card_move", json!({ "id": id, "to": "fait", "result": "Arrosé" })).await;
+    assert_eq!(done["repeats"]["due"], expected, "the next one is a week away: {done}");
+    let next = done["repeats"]["id"].as_str().unwrap().to_string();
+    assert_ne!(next, id);
+    let read = ok(&app, &admin, "card_read", json!({ "id": next })).await;
+    assert_eq!(read["state"], "a_faire");
+    assert_eq!(read["due"], expected);
+    assert_eq!(read["repeats"], "week");
+    assert_eq!(read["title"], "Arroser les semis");
+    // The vault holds both: the one done and the one returning.
+    let list = ok(&app, &admin, "card_list", json!({ "space": "jardin" })).await;
+    assert_eq!(list["cards"].as_array().map(Vec::len), Some(2), "{list}");
+}
+
+#[tokio::test]
+async fn a_task_without_a_rhythm_comes_back_never() {
+    let (app, _path, admin) = setup().await;
+    let added = ok(&app, &admin, "card_add", json!({ "space": "jardin", "title": "Tailler la haie" })).await;
+    let id = added["ids"][0].as_str().unwrap().to_string();
+    let done = ok(&app, &admin, "card_move", json!({ "id": id, "to": "fait", "result": "Taillée" })).await;
+    assert!(done.get("repeats").is_none(), "nothing must come back: {done}");
+    let list = ok(&app, &admin, "card_list", json!({ "space": "jardin" })).await;
+    assert_eq!(list["cards"].as_array().map(Vec::len), Some(1), "{list}");
+}
+
+#[tokio::test]
+async fn a_rhythm_the_server_does_not_know_is_refused() {
+    let (app, _path, admin) = setup().await;
+    refused(
+        &app,
+        &admin,
+        "card_add",
+        json!({ "space": "jardin", "title": "Chaque heure", "repeat": "hour" }),
+        "repeat",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_monthly_task_comes_back_on_the_same_day_next_month() {
+    let (app, _path, admin) = setup().await;
+    let today = arcula_server::civil::paris_today(arcula_core::now());
+    // The 15th of next month, to avoid depending on the length of the current month.
+    let (year, month, _) = arcula_server::civil::civil_from_days(today);
+    let (year, month) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+    let due = arcula_server::civil::format_date(arcula_server::civil::days_from_civil(year, month, 15));
+    let added = ok(
+        &app,
+        &admin,
+        "card_add",
+        json!({ "space": "atelier", "title": "Ranger l'établi", "due": due, "repeat": "month" }),
+    )
+    .await;
+    let id = added["ids"][0].as_str().unwrap().to_string();
+    let done = ok(&app, &admin, "card_move", json!({ "id": id, "to": "fait", "result": "Rangé" })).await;
+    let (next_year, next_month) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+    let expected = arcula_server::civil::format_date(arcula_server::civil::days_from_civil(next_year, next_month, 15));
+    assert_eq!(done["repeats"]["due"], expected, "{done}");
 }

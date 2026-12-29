@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Pages web des tableaux de bord : chaque bloc calculé par le serveur est dessiné en HTML
-//! (jamais en JSON brut), et le bloc « entry » est un vrai formulaire de saisie.
+//! Web pages of dashboards: each block computed by the server is drawn in HTML
+//! (never raw JSON), and the "entry" block is a real input form.
 
 use std::collections::HashMap;
 
@@ -20,11 +20,18 @@ use crate::App;
 #[derive(serde::Deserialize, Default)]
 pub struct DashQuery {
     ok: Option<String>,
-    reprendre: Option<usize>,
-    /// Carte du tableau « Tâches » qui vient d’être déplacée.
-    carte: Option<String>,
-    ajoutee: Option<String>,
-    dossier: Option<String>,
+    /// Internal field: keeps the query parameter name `reprendre` for existing links.
+    #[serde(rename = "reprendre")]
+    resume: Option<usize>,
+    /// Internal field: keeps the query parameter name `carte`.
+    #[serde(rename = "carte")]
+    card: Option<String>,
+    /// Internal field: keeps the query parameter name `ajoutee`.
+    #[serde(rename = "ajoutee")]
+    added: Option<String>,
+    /// Internal field: keeps the query parameter name `dossier`.
+    #[serde(rename = "dossier")]
+    folder: Option<String>,
 }
 
 fn not_found(headers: &HeaderMap) -> Response {
@@ -44,7 +51,7 @@ fn unavailable() -> Response {
         .into_response()
 }
 
-/// Une valeur lisible : nombres sans zéros inutiles, virgule française, oui/non.
+/// A readable value: numbers without useless zeros, French comma, yes/no.
 pub fn show(value: &Value) -> String {
     match value {
         Value::Null => "—".to_string(),
@@ -146,10 +153,10 @@ fn entry_form(card: &Value, index: usize, space: &str, id: &str, csrf: &str, val
             "number" => format!("<input type=\"number\" step=\"any\" inputmode=\"decimal\" id=\"{f}\" name=\"{f}\" value=\"{v}\"{req}>", f = escape(&field), v = escape(&value)),
             "integer" => format!("<input type=\"number\" step=\"1\" inputmode=\"numeric\" id=\"{f}\" name=\"{f}\" value=\"{v}\"{req}>", f = escape(&field), v = escape(&value)),
             "bool" => {
-                let sel = |want: &str| if value == want || (want == "1" && value == "Oui") || (want == "0" && value == "Non") { " selected" } else { "" };
+                let picked = |want: &str| if value == want || (want == "1" && value == "Oui") || (want == "0" && value == "Non") { " selected" } else { "" };
                 format!(
                     "<select id=\"{f}\" name=\"{f}\"{req}><option value=\"\">—</option><option value=\"1\"{a}>Oui</option><option value=\"0\"{b}>Non</option></select>",
-                    f = escape(&field), a = sel("1"), b = sel("0")
+                    f = escape(&field), a = picked("1"), b = picked("0")
                 )
             }
             _ => format!("<input type=\"text\" id=\"{f}\" name=\"{f}\" value=\"{v}\" maxlength=\"500\"{req}>", f = escape(&field), v = escape(&value)),
@@ -366,7 +373,7 @@ fn chart_html(card: &Value, bars: bool) -> String {
     let mut shown_labels: Vec<usize> = vec![0, cats.len() / 2, cats.len() - 1];
     shown_labels.dedup();
     for i in shown_labels {
-        // Sous le point ; calé au bord seulement quand les points sont trop serrés.
+        // Under the point; aligned to the edge only when points are too close.
         let anchor = if step >= 60.0 { "middle" } else if i == 0 { "start" } else if i == cats.len() - 1 { "end" } else { "middle" };
         let px = fx(i);
         svg.push_str(&format!("<text class=\"axis\" x=\"{px:.1}\" y=\"{}\" text-anchor=\"{anchor}\">{}</text>", h - 8.0, escape(&words::short_date(&cats[i]))));
@@ -488,6 +495,51 @@ fn vega_html(card: &Value) -> String {
     out
 }
 
+/// The `kanban` block: one column per state, with the card count and the title of the
+/// first ones, each opening its sheet. Read only: the Tasks board page remains
+/// the place where one writes and moves.
+fn kanban_html(card: &Value, space: &str, language: Language) -> String {
+    let mut out = String::from("<div class=\"dgrid kanban blk\">");
+    let rows = card["rows"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    for state in crate::card_board::COLUMNS {
+        let key = state.as_str();
+        let label = language.text(crate::card_board::column_label(state));
+        let count = card["counts"][key].as_u64().unwrap_or(0);
+        out.push_str(&format!(
+            "<div class=\"kcol\"><h3>{label} <span class=\"muted\">{count}</span></h3>",
+        ));
+        if count == 0 {
+            out.push_str(&format!("<p class=\"muted\">{}</p></div>", language.text(i18n::TASKS_NONE)));
+            continue;
+        }
+        out.push_str("<ul class=\"klist\">");
+        for row in rows.iter().filter(|row| row["state"].as_str() == Some(key)) {
+            let id = row["id"].as_str().unwrap_or("");
+            let title = escape(row["title"].as_str().unwrap_or(""));
+            let href = format!("/app/dashboard/{}/{}/carte/{}", escape(space), crate::card_board::BOARD_ID, escape(id));
+            out.push_str(&format!("<li><a href=\"{href}\">{title}</a>"));
+            if row["blocked"].is_string() {
+                out.push_str(&format!(" <span class=\"chip warn\">{}</span>", language.text(i18n::TASKS_BLOCKED)));
+            }
+            out.push_str("</li>");
+        }
+        out.push_str("</ul></div>");
+    }
+    out.push_str("</div>");
+    let board = format!("/app/dashboard/{}/{}", escape(space), crate::card_board::BOARD_ID);
+    if card["truncated"].as_bool() == Some(true) {
+        out.push_str(&format!(
+            "<p class=\"muted\">{}</p>",
+            language.text(i18n::TASKS_MORE)
+        ));
+    }
+    out.push_str(&format!(
+        "<p class=\"kmore\"><a href=\"{board}\">{}</a></p>",
+        language.text(i18n::TASKS_BOARD_LINK)
+    ));
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_card(
     card: &Value,
@@ -498,6 +550,7 @@ fn render_card(
     values: &HashMap<String, String>,
     banner: &str,
     fold: Option<bool>,
+    language: Language,
 ) -> String {
     let (head, rest) = heading(card["title"].as_str().filter(|t| !t.trim().is_empty()).unwrap_or("Bloc"));
     let mut title = format!("<h2>{}</h2>", escape(&head));
@@ -521,6 +574,7 @@ fn render_card(
             "table" | "metric" => table_html(card),
             "timeline" => timeline_html(card),
             "vega" => vega_html(card),
+            "kanban" => kanban_html(card, space, language),
             _ => {
                 broken = true;
                 "<p class=\"muted\">Bloc non pris en charge.</p>".to_string()
@@ -648,7 +702,7 @@ pub(crate) fn home(
         ));
     }
     let title = language.text(crate::i18n::DASHBOARDS);
-    // Les tableaux « Tâches » des coffres, d'office, en tête.
+    // The Tasks tables of vaults, built in, first.
     let tasks = app
         .memory(account)
         .and_then(|store| {
@@ -656,7 +710,7 @@ pub(crate) fn home(
             Some(crate::card_board::tiles(&store, &state, account, language))
         })
         .unwrap_or_default();
-    // Un tableau « Tâches » est un tableau de bord : pas de « aucun tableau » à côté de lui.
+    // A Tasks board is a dashboard: no "no dashboard" next to it.
     let empty = if tiles.is_empty() && tasks.is_empty() {
         format!("<p class=\"empty\">{}</p>", language.text(crate::i18n::DASH_EMPTY))
     } else {
@@ -677,7 +731,7 @@ fn render_page(
     id: &str,
     notice: Option<(usize, bool, String)>,
     submitted: Option<(usize, HashMap<String, String>)>,
-    reprendre: Option<usize>,
+    resume: Option<usize>,
     status: StatusCode,
 ) -> Response {
     let auth = arcula_core::KeyAuth::local(account);
@@ -690,6 +744,7 @@ fn render_page(
         return not_found(headers);
     }
     let csrf = csrf_token(headers);
+    let language = Language::negotiate(headers);
     let mut body = format!(
         "<p class=\"crumbs\"><a href=\"/app/dashboards\">Tableaux de bord</a> › {title}</p><h1>{title}</h1><div class=\"dgrid\">",
         title = escape(&title)
@@ -708,7 +763,7 @@ fn render_page(
                 values = sent.clone();
             }
         }
-        if reprendre == Some(index) {
+        if resume == Some(index) {
             if let Some(last) = card["entry"]["last"]["values"].as_object() {
                 let schema = card["schema"].as_array().cloned().unwrap_or_default();
                 for (name, value) in last {
@@ -727,7 +782,7 @@ fn render_page(
             _ if card["type"] == "entry" => Some(forms <= 3 || busy),
             _ => None,
         };
-        body.push_str(&render_card(card, index, space, id, &csrf, &values, &banner, fold));
+        body.push_str(&render_card(card, index, space, id, &csrf, &values, &banner, fold, language));
     }
     body.push_str("</div>");
     if cards.iter().any(|c| c["type"] == "vega" || c["kind"] == "vega") {
@@ -751,7 +806,7 @@ pub async fn dashboard_page(
     };
     if id == crate::card_board::BOARD_ID {
         let Some(store) = app.memory(&account) else { return unavailable() };
-        return crate::card_board::page(&store, &account, &space, &headers, query.carte.as_deref(), query.ajoutee.is_some(), query.dossier.as_deref()).unwrap_or_else(|| not_found(&headers));
+        return crate::card_board::page(&store, &account, &space, &headers, query.card.as_deref(), query.added.is_some(), query.folder.as_deref()).unwrap_or_else(|| not_found(&headers));
     }
     let broken = app
         .memory(&account)
@@ -761,7 +816,7 @@ pub async fn dashboard_page(
         return crate::site::broken_dashboard(&id);
     }
     let notice = query.ok.as_deref().and_then(|n| n.parse::<usize>().ok()).map(|i| (i, true, "Ligne enregistrée.".to_string()));
-    render_page(&app, &account, &headers, &space, &id, notice, None, query.reprendre, StatusCode::OK)
+    render_page(&app, &account, &headers, &space, &id, notice, None, query.resume, StatusCode::OK)
 }
 
 /// Values the form does not show: `fixed` ones as written in the card, `generated`
@@ -871,7 +926,7 @@ pub async fn dashboard_entry(
     match result {
         Ok(_) => Redirect::to(&format!("/app/dashboard/{}/{}?ok={index}#carte-{index}", enc(&space), enc(&id))).into_response(),
         Err(detail) => {
-            eprintln!("arcula: saisie refusée : {detail}");
+            eprintln!("arcula: entry refused: {detail}");
             fail("La ligne n'a pas été enregistrée. Vérifiez les valeurs, puis réessayez.".to_string(), sent)
         }
     }

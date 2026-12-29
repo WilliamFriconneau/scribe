@@ -36,8 +36,8 @@ const MADE_UP: [&str; 8] = [
 ];
 
 /// Whether a line is only a made up phrase: once it and what follows are
-/// taken out, two letters at most are left. « Penser à vérifier les
-/// sous-titres du film » is speech, and stays.
+/// taken out, two letters at most are left. A sentence such as "Remember to check the
+/// film subtitles" is speech, and stays.
 fn made_up(line: &str) -> bool {
     let mut rest = line.to_lowercase();
     let mut found = false;
@@ -50,7 +50,7 @@ fn made_up(line: &str) -> bool {
     found && rest.chars().filter(|c| c.is_alphanumeric()).count() < 3
 }
 
-/// Whether a line only names a sound: « [Musique] », « (rires) », « *toux* ».
+/// Whether a line only names a sound: "[Music]", "(laughter)", "*cough*".
 fn sound(line: &str) -> bool {
     [('[', ']'), ('(', ')'), ('*', '*'), ('♪', '♪')]
         .iter()

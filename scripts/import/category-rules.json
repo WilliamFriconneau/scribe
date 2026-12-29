@@ -1,0 +1,22 @@
+{
+  "_doc": "Generic rules for classifying bank statement labels (case-insensitive regular expressions). Person-specific rules (local shops, names, accounts) go in a separate file outside the repository, passed with --personal-rules. A label takes the first category whose rule matches; \"interne\" comes before everything.",
+  "interne": [
+    "^VIR (LIVRET|EPARGNE|COMPTE)",
+    "^VIR .*EPARGN",
+    "PLAN ASSUR VIE",
+    "ASSURANCE.?VIE",
+    "VIR(?:EMENT)? INTERNE",
+    "^DECOUVERT",
+    "DEBLOCAGE PRET"
+  ],
+  "categories": [
+    ["Alimentation", ["MAGASIN U", "STATION U", "SUPER U", "BIOCOOP", "INTERMARCHE", "PICARD", "LIDL", "LECLERC", "CARREFOUR", "AUCHAN", "BOULANG", "DOMINOS", "RESTAU", "SWILE"]],
+    ["Logement", ["ECH PRET", "\\bHABITAT(?:ION)?\\b", "\\bEDF\\b", "ENGIE", "VEOLIA", "BRICOLAG", "ASSUR"]],
+    ["Transport", ["CARBURANT", "\\bTOTAL\\b", "ESSENCE", "PEAGE", "SNCF", "COFIROUTE", "AUTOROUTE"]],
+    ["Soins", ["PHARM", "^PHCIE", "^PH ", "MEDEC", "MUTUELLE", "VETERI", "DENTIST", "\\bKINE\\b", "OPTIC", "OPTIQ"]],
+    ["Abonnements", ["\\bFREE\\b", "FREEBOX", "\\bORANGE\\b", "BOUYGUES", "\\bSFR\\b", "NETFLIX", "SPOTIFY", "AUDIBLE", "APPLE\\.COM", "F COTIS", "F COMM", "F INT/", "COTISATION", "ABONNEMENT"]],
+    ["Vêtements", ["CHAUSSEA", "KIABI", "\\bZARA\\b", "VETEMENT", "\\bH&M"]],
+    ["Loisirs", ["LEBONCOIN", "AMAZON", "PAYPAL"]]
+  ],
+  "defaut": "Divers"
+}

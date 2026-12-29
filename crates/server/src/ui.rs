@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Navigation du site selon le rôle, colonnes de réglages, arbre des espaces et pages de synthèse
-//! (Connexions, Administration). Le menu est inséré après coup par un intergiciel : les pages posent
-//! des repères, il met le menu qui correspond à la personne connectée.
+//! Site navigation by role, settings columns, space tree and summary pages
+//! (Connections, Administration). The menu is inserted afterward by a middleware: pages place
+//! markers, it puts the menu matching the signed-in person.
 //!
-//! Les icônes sont des tracés SVG simples dessinés pour Scribe (aucune bibliothèque d'icônes).
+//! Icons are simple SVG paths drawn for Scribe (no icon library).
 
 use std::collections::{HashMap, HashSet};
 
@@ -24,7 +24,7 @@ const SIDE_CLOSE: &str = "<!--arcula-side-close-->";
 #[derive(Clone, Copy)]
 pub(crate) struct NoteCreationAvailable;
 
-/// Pages d'administration : adresse, nom, icône, ce qu'elles permettent.
+/// Administration pages: address, name, icon, what they allow.
 pub const ADMIN_PAGES: [(&str, &str, &str, &str); 7] = [
     ("/users", "Utilisateurs", "users", "Inviter des proches et suivre les invitations."),
     ("/import", "Import", "download", "Reprendre une mémoire depuis un export."),
@@ -35,7 +35,7 @@ pub const ADMIN_PAGES: [(&str, &str, &str, &str); 7] = [
     ("/settings", "Paramètres", "sliders", "Adresse du serveur, fenêtre d'installation, service."),
 ];
 
-/// Icône SVG en ligne (24 × 24, trait). Inconnue : chaîne vide.
+/// Inline SVG icon (24 × 24, stroke). Unknown: empty string.
 pub fn icon(name: &str) -> String {
     let inner = match name {
         "arch" => "<path d=\"M5 20v-8a7 7 0 0 1 14 0v8\"/><path d=\"M9 20v-7a3 3 0 0 1 6 0v7\"/>",
@@ -64,12 +64,13 @@ pub fn icon(name: &str) -> String {
         "table" => "<path d=\"M4 5h16v14H4zM4 10h16M10 10v9\"/>",
         "unpin" => "<path d=\"M9 4h6l-1 6 3 3v2H7v-2l3-3z\"/><path d=\"M12 15v5\"/><path d=\"M4 4l16 16\"/>",
         "folder" => "<path d=\"M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>",
+        "page" => "<path d=\"M6 3h8l4 4v14H6z\"/><path d=\"M14 3v4h4\"/><path d=\"M9 12h6M9 16h6\"/>",
         _ => return String::new(),
     };
     format!("<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\">{inner}</svg>")
 }
 
-/// Encode un morceau d'adresse (nom d'espace, identifiant de note).
+/// Encodes an address segment (space name, note identifier).
 pub fn enc(value: &str) -> String {
     value
         .bytes()
@@ -80,7 +81,7 @@ pub fn enc(value: &str) -> String {
         .collect()
 }
 
-/// Lit un corps de formulaire (champs répétés compris).
+/// Reads a form body (repeated fields included).
 pub fn form_pairs(body: &str) -> Vec<(String, String)> {
     fn decode(value: &str) -> String {
         let bytes = value.as_bytes();
@@ -127,7 +128,7 @@ fn nav_html(
     language: Language,
     note_creation: bool,
 ) -> String {
-    // Onglets du quotidien. Compte, Connexions et Administration vivent dans la bulle du compte.
+    // Daily tabs. Account, Connections and Administration live in the account bubble.
     let tabs_list: [(&str, &str, &str); 5] = [
         ("/app", language.text(i18n::MEMORY), "home"),
         ("/journal", language.text(i18n::DAILY_NOTE), "pen"),
@@ -228,7 +229,7 @@ fn nav_html(
     )
 }
 
-/// Colonne de navigation à gauche des pages de réglages (ouverture, fermeture), ou rien.
+/// Navigation column on the left of settings pages (open, close), or nothing.
 fn side_nav(path: &str, admin: bool, linked: bool, language: Language) -> Option<(String, String)> {
     let mut html = String::from("<div class=\"settings\"><nav class=\"side\" aria-label=\"Sections\">");
     if is_admin_path(path) && admin {
@@ -286,9 +287,11 @@ fn side_nav(path: &str, admin: bool, linked: bool, language: Language) -> Option
     Some((html, "</div></div>".to_string()))
 }
 
-/// Remplace les repères de menu par ceux de la personne connectée (ou par rien).
+/// Replaces the menu markers with those of the signed-in person (or with nothing).
 pub async fn nav_middleware(State(app): State<App>, request: Request, next: Next) -> Response {
-    let path = request.uri().path().to_string();
+    // The pages are served under `/mem`; the navigation knows them by their short path.
+    let path = crate::mem::logical_path(request.uri().path()).to_string();
+    let home = request.extensions().get::<crate::mem::HomeLink>().is_some();
     let headers: HeaderMap = request.headers().clone();
     let query = if path == "/app/search" {
         axum::extract::Query::<HashMap<String, String>>::try_from_uri(request.uri())
@@ -340,6 +343,11 @@ pub async fn nav_middleware(State(app): State<App>, request: Request, next: Next
         None => (String::new(), None),
     };
     let (open, close) = side.unwrap_or_default();
+    let home_link = home.then(|| {
+        format!(r#"<a class="home-link" href="/">{}</a>"#, language.text(i18n::HOME_WORKSPACE))
+    });
+    let menu = crate::mem::decorate_nav(&menu, home_link.as_deref());
+    let open = crate::mem::decorate_nav(&open, None);
     parts.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(
         parts,
@@ -347,7 +355,7 @@ pub async fn nav_middleware(State(app): State<App>, request: Request, next: Next
     )
 }
 
-/// Page d'accès refusé qui dit quoi faire (pas d'impasse).
+/// Access denied page that says what to do (no dead end).
 pub fn forbidden(title: &str) -> Response {
     localized_forbidden(Language::French, title)
 }
@@ -427,7 +435,7 @@ pub async fn connections_page(State(app): State<App>, headers: HeaderMap) -> Res
     let mut response = crate::site::memory_page(language, title, &body);
     if flashed {
         if let Ok(value) = header::HeaderValue::from_str(&format!(
-            "{}=; HttpOnly; SameSite=Strict; Path=/connexions; Max-Age=0",
+            "{}=; HttpOnly; SameSite=Strict; Path=/mem/connexions; Max-Age=0",
             FLASH_COOKIE
         )) {
             response.headers_mut().append(header::SET_COOKIE, value);
@@ -437,7 +445,7 @@ pub async fn connections_page(State(app): State<App>, headers: HeaderMap) -> Res
 }
 
 // ---------------------------------------------------------------------------
-// Arbre des espaces
+// Space tree
 // ---------------------------------------------------------------------------
 
 pub struct TreeData {
@@ -470,7 +478,7 @@ impl TreeData {
             );
             parents.insert(name.clone(), space.parent.clone());
         }
-        // Espaces qui n'ont que des notes (sans déclaration d'espace).
+        // Spaces that only have notes (no space declaration).
         for name in counts.keys() {
             labels.entry(name.clone()).or_insert_with(|| name.clone());
             parents.entry(name.clone()).or_insert(None);
@@ -490,8 +498,8 @@ impl TreeData {
         for list in children.values_mut() {
             list.sort_by_key(key);
         }
-        // Un cycle de parents (A sous B, B sous A) ne mène à aucune racine : on
-        // fait de chaque espace non atteint une racine, pour que tous apparaissent.
+        // A parent cycle (A under B, B under A) leads to no root: we
+        // make each unreached space a root, so all appear.
         let mut seen: HashSet<String> = HashSet::new();
         let mut stack: Vec<String> = roots.clone();
         while let Some(next) = stack.pop() {
@@ -534,7 +542,7 @@ impl TreeData {
         self.labels.len()
     }
 
-    /// Chaîne des parents, du plus lointain au plus proche (sans cycle).
+    /// Parent chain, from farthest to nearest (without cycle).
     pub fn ancestors(&self, space: &str) -> Vec<String> {
         let mut chain = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
@@ -551,7 +559,7 @@ impl TreeData {
         chain
     }
 
-    /// Tous les espaces situés sous celui-ci (sans lui-même), sans cycle.
+    /// All spaces located under this one (without itself), without cycle.
     pub fn descendants(&self, space: &str) -> Vec<String> {
         let mut out = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
@@ -567,7 +575,7 @@ impl TreeData {
         out
     }
 
-    /// Tous les espaces connus.
+    /// All known spaces.
     pub fn all(&self) -> Vec<String> {
         let mut names: Vec<String> = self.labels.keys().cloned().collect();
         names.sort();
@@ -591,7 +599,7 @@ impl TreeData {
         out.push_str("</li>");
     }
 
-    /// Liste de cases à cocher, imbriquée comme l'arbre (pour choisir des espaces).
+    /// List of checkboxes, nested like the tree (to choose spaces).
     pub fn checklist(&self) -> String {
         if self.roots.is_empty() {
             return "<p class=\"muted\">Aucun espace pour l'instant.</p>".to_string();
@@ -629,7 +637,7 @@ impl TreeData {
         out.push_str("</li>");
     }
 
-    /// Arbre toujours déplié : rien ne se plie, les sous-espaces sont décalés à droite.
+    /// Tree always expanded: nothing collapses, subspaces are indented to the right.
     pub fn render(&self, current: Option<&str>) -> String {
         let mut out = String::from("<ul>");
         for root in &self.roots {
@@ -640,7 +648,7 @@ impl TreeData {
     }
 }
 
-/// Entoure le contenu d'une page de la mémoire avec l'arbre des espaces.
+/// Surrounds a memory page content with the space tree.
 pub fn memory_layout(tree: &TreeData, current: Option<&str>, content: &str) -> String {
     memory_layout_in_language(tree, current, content, Language::French)
 }

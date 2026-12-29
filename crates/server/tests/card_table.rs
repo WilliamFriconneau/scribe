@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! La table « Tâches » d'un coffre : calculée depuis les cartes, lue comme une table, jamais écrite.
-//! Données inventées.
+//! A vault's "Tasks" table: computed from cards, read as a table, never written.
+//! Invented data.
 #[path = "common/scratch.rs"]
 mod scratch;
 use axum::body::Body;
@@ -76,45 +76,45 @@ async fn each_vault_with_cards_has_a_read_only_task_table() {
     assert_eq!(rows["items"][0]["values"]["Titre"], "Semer les <radis>", "{rows}");
     assert_eq!(rows["items"][0]["values"]["État"], "À faire", "{rows}");
     assert_eq!(rows["items"][0]["values"]["Priorité"], true, "{rows}");
-    // Par son nom aussi, et l'identifiant ne change pas quand les cartes changent.
+    // By its name too, and the identifier does not change when cards change.
     let by_name = ok(&app, &admin, "base_rows", json!({ "base": "Tâches" })).await;
     assert_eq!(by_name["items"].as_array().unwrap().len(), 2, "{by_name}");
     assert_eq!(ok(&app, &admin, "base_list", json!({})).await[0]["id"], id.as_str());
 
-    // Faite : plus « bloquée », comme au tableau.
+    // Done: no longer "blocked", as on the board.
     ok(&app, &admin, "card_move", json!({ "id": sweep, "to": "fait", "result": "ok" })).await;
     let done = ok(&app, &admin, "base_rows", json!({ "base": id, "filters": { "État": "Fait" } })).await;
     assert!(done["items"][0]["values"].get("Bloquée").is_none(), "{done}");
 
-    // Lecture seule : on écrit par les outils card_*.
+    // Read-only: writes go through the card_* tools.
     refused(&app, &admin, "base_add", json!({ "base": id, "rows": [{ "values": { "Titre": "x" } }] }), "card_*").await;
     refused(&app, &admin, "base_drop", json!({ "base": id, "reason": "x" }), "card_*").await;
     let row = done["items"][0]["id"].clone();
     refused(&app, &admin, "base_retire", json!({ "row": row, "reason": "x" }), "not_found").await;
 
-    // Droits : sans le dossier, ses cartes ne sont pas dans la table ; sans le coffre, pas de table.
+    // Rights: without the folder, its cards are not in the table; without the vault, no table.
     let key = |name: &str, grants: &str| {
         let store = arcula_core::Store::open(&path).unwrap();
         store.create_key_full("alice", name, "memory", None, Some(grants)).unwrap().0
     };
     let vault_only = key("coffre", "chalet:read");
     let seen = ok(&app, &vault_only, "base_list", json!({})).await;
-    let potager_readable = ok(&app, &vault_only, "card_list", json!({})).await["cards"].as_array().unwrap().len() == 2;
+    let garden_readable = ok(&app, &vault_only, "card_list", json!({})).await["cards"].as_array().unwrap().len() == 2;
     let count = ok(&app, &vault_only, "base_rows", json!({ "base": id })).await["items"].as_array().unwrap().len();
-    assert_eq!(count, if potager_readable { 2 } else { 1 }, "{seen}");
+    assert_eq!(count, if garden_readable { 2 } else { 1 }, "{seen}");
     let elsewhere = key("ailleurs", "cave:read");
     assert_eq!(ok(&app, &elsewhere, "base_list", json!({})).await, json!([]));
     refused(&app, &elsewhere, "base_rows", json!({ "base": id }), "base_not_found").await;
 
-    // Une table enregistrée du même nom garde la priorité, et se crée toujours.
+    // A saved table with the same name keeps priority, and is always created.
     ok(&app, &admin, "base_create", json!({ "space": "cave", "name": "Tâches", "columns": [{ "name": "quoi", "kind": "text" }] })).await;
     let mine = ok(&app, &admin, "base_rows", json!({ "base": "Tâches" })).await;
     assert_eq!(mine["items"], json!([]), "{mine}");
     ok(&app, &admin, "base_create", json!({ "space": "chalet", "name": "Tâches", "columns": [{ "name": "quoi", "kind": "text" }] })).await;
 
-    // Sur le web : dans Tables, en lecture seule, avec l'export et le lien vers le tableau.
+    // On the web: in Tables, read-only, with export and the link to the board.
     let get = |route: String, language: &'static str| {
-        let request = Request::get(route).header("cookie", &cookie).header("accept-language", language).body(Body::empty()).unwrap();
+        let request = Request::get(arcula_server::mem::memory_path(route)).header("cookie", &cookie).header("accept-language", language).body(Body::empty()).unwrap();
         let app = app.clone();
         async move { send(&app, request).await }
     };

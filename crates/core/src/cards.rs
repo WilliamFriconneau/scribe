@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Cartes de tâches : des tables à part du journal, dans la base du compte.
+//! Task cards: separate tables from the journal, inside the account database.
 //!
-//! Le journal refuse un type d'événement inconnu : y écrire les cartes empêcherait de revenir à la
-//! version précédente. Les tables `card*` sont ignorées par elle. Elles vivent dans le même fichier
-//! que le journal, donc la sauvegarde, le chiffrement et l'export les emportent ; seul le
-//! remplacement par un import frais doit les recopier ([`Store::copy_cards_from`]).
+//! The journal refuses an unknown event type: writing cards there would prevent going back to the
+//! previous version. The `card*` tables are ignored by it. They live in the same file
+//! as the journal, so backup, encryption and export carry them; only
+//! replacement by a fresh import has to copy them ([`Store::copy_cards_from`]).
 //!
-//! Une carte n'a qu'une prise à la fois. Une prise expirée ne compte plus. L'historique et les
-//! commentaires ne se modifient ni ne s'effacent.
+//! A card has only one claim at a time. An expired claim no longer counts. History and
+//! comments are neither modified nor erased.
 
 use std::path::Path;
 
@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use crate::error::{Error, Result};
 use crate::store::{hash_key, Store};
 
-/// Durée d'une prise, en secondes.
+/// Duration of a claim, in seconds.
 pub const CLAIM_SECONDS: i64 = 30 * 60;
 
 const TITLE_MAX: usize = 300;
@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS cards (
     priority INTEGER NOT NULL DEFAULT 0,
     assignee TEXT,
     due TEXT,
+    repeats TEXT,
     version TEXT,
     blocked_reason TEXT,
     waits TEXT CHECK (waits IN ('personne', 'controle')),
@@ -105,7 +106,7 @@ CREATE TRIGGER IF NOT EXISTS card_comments_no_delete BEFORE DELETE ON card_comme
     BEGIN SELECT RAISE(ABORT, 'card comments are append only'); END;
 "#;
 
-/// Les tables des cartes, dans l'ordre de recopie.
+/// The card tables, in the order they are copied.
 const CARD_TABLES: [&str; 6] = [
     "cards",
     "card_boards",
@@ -115,31 +116,40 @@ const CARD_TABLES: [&str; 6] = [
     "card_history",
 ];
 
+/// Tables of the bots module that belong to a card and travel with it.
+#[cfg(feature = "bots")]
+const TICKET_TABLES: [&str; 1] = ["ticket_meta"];
+#[cfg(not(feature = "bots"))]
+const TICKET_TABLES: [&str; 0] = [];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
 pub enum CardState {
-    AFaire,
-    EnCours,
-    AControler,
-    Fait,
+    #[serde(rename = "a_faire")]
+    Todo,
+    #[serde(rename = "en_cours")]
+    InProgress,
+    #[serde(rename = "a_controler")]
+    ToCheck,
+    #[serde(rename = "fait")]
+    Done,
 }
 
 impl CardState {
     pub fn as_str(self) -> &'static str {
         match self {
-            CardState::AFaire => "a_faire",
-            CardState::EnCours => "en_cours",
-            CardState::AControler => "a_controler",
-            CardState::Fait => "fait",
+            CardState::Todo => "a_faire",
+            CardState::InProgress => "en_cours",
+            CardState::ToCheck => "a_controler",
+            CardState::Done => "fait",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
         match value {
-            "a_faire" => Some(CardState::AFaire),
-            "en_cours" => Some(CardState::EnCours),
-            "a_controler" => Some(CardState::AControler),
-            "fait" => Some(CardState::Fait),
+            "a_faire" => Some(CardState::Todo),
+            "en_cours" => Some(CardState::InProgress),
+            "a_controler" => Some(CardState::ToCheck),
+            "fait" => Some(CardState::Done),
             _ => None,
         }
     }
@@ -148,14 +158,15 @@ impl CardState {
 #[derive(Clone, Debug, Default)]
 pub struct NewCard<'a> {
     pub space: &'a str,
-    /// Seul champ obligatoire avec l'espace.
+    /// The only required field besides the space.
     pub title: &'a str,
     pub body: &'a str,
     pub priority: i64,
     pub due: Option<&'a str>,
+    pub repeats: Option<&'a str>,
 }
 
-/// Qui tient la carte, et jusqu'à quand. Le jeton n'est jamais relu.
+/// Who holds the card, and until when. The token is never read back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CardHolder {
     pub agent: String,
@@ -173,13 +184,15 @@ pub struct Card {
     pub priority: i64,
     pub assignee: Option<String>,
     pub due: Option<String>,
+    /// "day", "week" or "month": the task comes back when it is done.
+    pub repeats: Option<String>,
     pub blocked_reason: Option<String>,
     pub result: Option<String>,
     pub delivered_version: Option<String>,
     pub delivered_proof: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
-    /// Prise encore valable à l'heure demandée.
+    /// Claim still valid at the requested time.
     pub holder: Option<CardHolder>,
 }
 
@@ -203,23 +216,23 @@ pub enum Claim {
     Won {
         token: String,
         expires_at: i64,
-        /// Ancien détenteur dont la prise avait expiré : le relais est à montrer.
+        /// Previous holder whose claim had expired: the relay is to be shown.
         after: Option<String>,
     },
-    /// Un autre tient la carte (ou le même nom, sans son jeton : on passe par le renouvellement).
+    /// Someone else holds the card (or the same name, without its token: renewal is used).
     Held(CardHolder),
     Done,
     Blocked(String),
-    /// Des cartes dont elle dépend ne sont pas finies.
+    /// Cards it depends on are not done.
     Waiting(Vec<String>),
 }
 
-/// Qui écrit sur une carte.
+/// Who writes on a card.
 #[derive(Clone, Copy, Debug)]
 pub enum Writer<'a> {
-    /// La personne du compte : elle passe toujours, la prise tombe si elle change l'état.
+    /// The account person: always passes, the claim drops if they change the state.
     Person(&'a str),
-    /// Un agent, avec le jeton de sa prise s'il en a une.
+    /// An agent, with the token of its claim if it has one.
     Agent { name: &'a str, token: Option<&'a str> },
 }
 
@@ -234,19 +247,19 @@ impl<'a> Writer<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Moved {
     Done,
-    /// Un autre tient la carte.
+    /// Another holder holds the card.
     Held(CardHolder),
-    /// Le jeton présenté n'est plus celui de la carte : l'agent doit s'arrêter.
+    /// The token presented is no longer the card token: the agent must stop.
     Lost,
 }
 
 const CARD_COLUMNS: &str = "c.id, c.space, c.title, c.body, c.state, c.rank, c.priority, c.assignee,
-     c.due, c.blocked_reason, c.result, c.created_at, c.updated_at, k.agent, k.expires_at,
+     c.due, c.repeats, c.blocked_reason, c.result, c.created_at, c.updated_at, k.agent, k.expires_at,
      c.delivered_version, c.delivered_proof";
 
 fn card_row(row: &Row<'_>) -> rusqlite::Result<Card> {
     let state: String = row.get(4)?;
-    let holder = match (row.get::<_, Option<String>>(13)?, row.get::<_, Option<i64>>(14)?) {
+    let holder = match (row.get::<_, Option<String>>(14)?, row.get::<_, Option<i64>>(15)?) {
         (Some(agent), Some(expires_at)) => Some(CardHolder { agent, expires_at }),
         _ => None,
     };
@@ -255,23 +268,24 @@ fn card_row(row: &Row<'_>) -> rusqlite::Result<Card> {
         space: row.get(1)?,
         title: row.get(2)?,
         body: row.get(3)?,
-        // La contrainte CHECK de la table garantit une des quatre valeurs.
-        state: CardState::parse(&state).unwrap_or(CardState::AFaire),
+        // The table CHECK constraint guarantees one of the four values.
+        state: CardState::parse(&state).unwrap_or(CardState::Todo),
         rank: row.get(5)?,
         priority: row.get(6)?,
         assignee: row.get(7)?,
         due: row.get(8)?,
-        blocked_reason: row.get(9)?,
-        result: row.get(10)?,
-        created_at: row.get(11)?,
-        updated_at: row.get(12)?,
+        repeats: row.get(9)?,
+        blocked_reason: row.get(10)?,
+        result: row.get(11)?,
+        created_at: row.get(12)?,
+        updated_at: row.get(13)?,
         holder,
-        delivered_version: row.get(15)?,
-        delivered_proof: row.get(16)?,
+        delivered_version: row.get(16)?,
+        delivered_proof: row.get(17)?,
     })
 }
 
-fn required<'a>(value: &'a str, what: &str, max: usize) -> Result<&'a str> {
+pub(crate) fn required<'a>(value: &'a str, what: &str, max: usize) -> Result<&'a str> {
     let value = value.trim();
     if value.is_empty() {
         return Err(Error::Invalid(format!("{what} is required")));
@@ -282,7 +296,7 @@ fn required<'a>(value: &'a str, what: &str, max: usize) -> Result<&'a str> {
     Ok(value)
 }
 
-fn record(
+pub(crate) fn record(
     tx: &Transaction<'_>,
     account: &str,
     card_id: &str,
@@ -303,7 +317,7 @@ const WAITING_ON: &str = "SELECT o.id FROM card_deps d JOIN cards o ON o.id = d.
      WHERE d.account = ?1 AND d.card_id = ?2 AND o.state <> 'fait' AND o.retired_reason IS NULL
      ORDER BY o.created_at, o.id";
 
-/// Pourquoi cet agent ne peut pas écrire sur la carte, ou `None`. La personne passe toujours.
+/// Why this agent cannot write on the card, or `None`. The account person always passes.
 fn refusal(tx: &Transaction<'_>, id: &str, writer: Writer<'_>, now: i64) -> Result<Option<Moved>> {
     let Writer::Agent { token, .. } = writer else {
         return Ok(None);
@@ -324,16 +338,37 @@ fn refusal(tx: &Transaction<'_>, id: &str, writer: Writer<'_>, now: i64) -> Resu
     })
 }
 
-/// Une dépendance donnée à la création.
+/// Inserts a card at the end of its space and returns its id. Fields are already checked.
+pub(crate) fn insert_card(
+    tx: &Transaction<'_>,
+    account: &str,
+    space: &str,
+    title: &str,
+    new: &NewCard<'_>,
+    now: i64,
+) -> Result<String> {
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    tx.execute(
+        "INSERT INTO cards
+         (id, account, space, title, body, rank, priority, due, repeats, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5,
+             (SELECT COALESCE(MAX(rank), 0) + 1 FROM cards WHERE account = ?2 AND space = ?3),
+             ?6, ?7, ?9, ?8, ?8)",
+        params![id, account, space, title, new.body, new.priority, new.due, now, new.repeats],
+    )?;
+    Ok(id)
+}
+
+/// A dependency given at creation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dependency {
-    /// Une carte déjà là.
+    /// A card already there.
     Card(String),
-    /// Une carte de la même création, placée avant.
+    /// A card from the same creation, placed before.
     Earlier(usize),
 }
 
-/// État et raison de blocage d'une carte du compte, non retirée.
+/// State and block reason of a card of the account, not removed.
 fn live_card(tx: &Transaction<'_>, account: &str, id: &str) -> Result<(String, Option<String>)> {
     tx.query_row(
         "SELECT state, blocked_reason FROM cards
@@ -346,9 +381,9 @@ fn live_card(tx: &Transaction<'_>, account: &str, id: &str) -> Result<(String, O
 }
 
 impl Store {
-    /// Une transaction qui prend tout de suite le verrou d'écriture : ce qu'elle lit ne peut plus
-    /// changer avant qu'elle écrive, même depuis une autre connexion.
-    fn card_tx(&self) -> Result<Transaction<'_>> {
+    /// A transaction that immediately takes the write lock: what it reads can no longer
+    /// change before it writes, even from another connection.
+    pub(crate) fn card_tx(&self) -> Result<Transaction<'_>> {
         Ok(Transaction::new_unchecked(self.conn(), TransactionBehavior::Immediate)?)
     }
 
@@ -357,8 +392,8 @@ impl Store {
         Ok(ids.remove(0))
     }
 
-    /// Crée plusieurs cartes d'un coup, toutes ou aucune. Une carte ne dépend que de cartes déjà
-    /// là ou placées avant elle dans la liste : aucun cycle possible.
+    /// Creates several cards at once, all or none. A card only depends on cards already
+    /// there or placed before it in the list: no cycle possible.
     pub fn card_add_many(
         &self,
         account: &str,
@@ -374,15 +409,7 @@ impl Store {
             if new.body.len() > BODY_MAX {
                 return Err(Error::Invalid(format!("body is too long (max {BODY_MAX} bytes)")));
             }
-            let id = uuid::Uuid::new_v4().simple().to_string();
-            tx.execute(
-                "INSERT INTO cards
-                 (id, account, space, title, body, rank, priority, due, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5,
-                     (SELECT COALESCE(MAX(rank), 0) + 1 FROM cards WHERE account = ?2 AND space = ?3),
-                     ?6, ?7, ?8, ?8)",
-                params![id, account, space, title, new.body, new.priority, new.due, now],
-            )?;
+            let id = insert_card(&tx, account, space, title, new, now)?;
             for dep in deps {
                 let on = match dep {
                     Dependency::Earlier(index) => ids
@@ -406,7 +433,7 @@ impl Store {
         Ok(ids)
     }
 
-    /// Les cartes dont celle-ci dépend et qui ne sont pas finies. Une carte retirée ne retient rien.
+    /// The cards this one depends on that are not done. A removed card holds nothing back.
     pub fn card_waiting_on(&self, account: &str, id: &str) -> Result<Vec<String>> {
         let mut statement = self.conn().prepare(WAITING_ON)?;
         let rows = statement
@@ -415,8 +442,8 @@ impl Store {
         Ok(rows)
     }
 
-    /// Les cartes prêtes à être prises par cet agent : à faire ou abandonnées en cours, libres,
-    /// non bloquées, dépendances finies. D'abord celles qu'il tenait avant, puis par priorité.
+    /// Cards ready to be claimed by this agent: to do or abandoned in progress, free,
+    /// unblocked, dependencies done. First those it held before, then by priority.
     pub fn card_ready(&self, account: &str, agent: &str, now: i64) -> Result<Vec<Card>> {
         let mut statement = self.conn().prepare(&format!(
             "SELECT {CARD_COLUMNS} FROM cards c
@@ -434,7 +461,7 @@ impl Store {
         Ok(rows)
     }
 
-    /// Le nombre de cartes non finies d'un espace : elles empêchent de le retirer.
+    /// The number of unfinished cards in a space: they prevent removing it.
     pub fn card_open_count(&self, account: &str, space: &str) -> Result<usize> {
         let count: i64 = self.conn().query_row(
             "SELECT COUNT(*) FROM cards
@@ -460,8 +487,8 @@ impl Store {
             .optional()?)
     }
 
-    /// Les cartes d'un espace, ou de tout le compte, dans l'ordre des colonnes. Les droits sur les
-    /// espaces sont à vérifier par l'appelant.
+    /// The cards of a space, or of the whole account, in column order. Rights on
+    /// spaces are to be checked by the caller.
     pub fn cards(&self, account: &str, space: Option<&str>, now: i64) -> Result<Vec<Card>> {
         let mut statement = self.conn().prepare(&format!(
             "SELECT {CARD_COLUMNS} FROM cards c
@@ -475,13 +502,13 @@ impl Store {
         Ok(rows)
     }
 
-    /// Prend une carte. L'écriture est conditionnelle : parmi des demandes simultanées, une seule
-    /// gagne. Une carte à faire passe en cours.
+    /// Claims a card. The write is conditional: among simultaneous requests, only one
+    /// wins. A card to do moves to in progress.
     pub fn card_claim(&self, account: &str, id: &str, agent: &str, now: i64) -> Result<Claim> {
         let agent = required(agent, "agent", TITLE_MAX)?;
         let tx = self.card_tx()?;
         let (state, blocked) = live_card(&tx, account, id)?;
-        if state == CardState::Fait.as_str() {
+        if state == CardState::Done.as_str() {
             return Ok(Claim::Done);
         }
         if let Some(reason) = blocked {
@@ -530,7 +557,7 @@ impl Store {
         Ok(Claim::Won { token, expires_at, after })
     }
 
-    /// Prolonge une prise encore valable. `None` : la prise est perdue (expirée ou reprise).
+    /// Extends a claim still valid. `None`: the claim is lost (expired or taken back).
     pub fn card_renew(&self, account: &str, id: &str, token: &str, now: i64) -> Result<Option<i64>> {
         let expires_at = now + CLAIM_SECONDS;
         let renewed = self.conn().execute(
@@ -541,8 +568,8 @@ impl Store {
         Ok((renewed == 1).then_some(expires_at))
     }
 
-    /// L'activité d'un agent prolonge ses prises valables dont le premier tiers est passé.
-    /// Rend le nombre de prises prolongées.
+    /// An agent activity extends its valid claims whose first third has passed.
+    /// Returns the number of extended claims.
     pub fn card_touch(&self, account: &str, agent: &str, now: i64) -> Result<usize> {
         Ok(self.conn().execute(
             "UPDATE card_claims SET expires_at = ?3
@@ -557,7 +584,7 @@ impl Store {
         )?)
     }
 
-    /// Rend une carte. `false` : ce jeton ne la tient plus. Une carte en cours repasse à faire.
+    /// Returns a card. `false`: this token no longer holds it. A card in progress goes back to to do.
     pub fn card_release(&self, account: &str, id: &str, token: &str, now: i64) -> Result<bool> {
         let tx = self.card_tx()?;
         let agent: Option<String> = tx
@@ -583,8 +610,8 @@ impl Store {
         Ok(true)
     }
 
-    /// Change l'état d'une carte. Un agent ne touche pas la carte tenue par un autre. Hors
-    /// « en cours », la prise tombe.
+    /// Changes a card state. An agent does not touch a card held by another. Outside
+    /// "in progress", the claim drops.
     pub fn card_move(
         &self,
         account: &str,
@@ -606,7 +633,7 @@ impl Store {
             "UPDATE cards SET state = ?3, updated_at = ?4 WHERE account = ?1 AND id = ?2",
             params![account, id, to.as_str(), now],
         )?;
-        if to != CardState::EnCours {
+        if to != CardState::InProgress {
             tx.execute("DELETE FROM card_claims WHERE card_id = ?1", params![id])?;
         }
         record(&tx, account, id, now, actor, "moved", json!({ "from": from, "to": to.as_str() }))?;
@@ -614,7 +641,7 @@ impl Store {
         Ok(Moved::Done)
     }
 
-    /// Bloque avec une raison, ou débloque avec `None`.
+    /// Blocks with a reason, or unblocks with `None`.
     pub fn card_block(
         &self,
         account: &str,
@@ -644,7 +671,7 @@ impl Store {
         })
     }
 
-    /// Note le résultat d'une carte, et pour une livraison sa version et sa preuve.
+    /// Records a card result, and for a delivery its version and proof.
     #[allow(clippy::too_many_arguments)]
     pub fn card_result(
         &self,
@@ -671,7 +698,7 @@ impl Store {
         })
     }
 
-    /// Retire une carte avec sa raison : elle disparaît des listes, son historique reste.
+    /// Removes a card with its reason: it disappears from lists, its history stays.
     pub fn card_retire(
         &self,
         account: &str,
@@ -766,8 +793,8 @@ impl Store {
         Ok(rows)
     }
 
-    /// Recopie les cartes d'une base en clair dans celle-ci, qui n'en a pas encore : le
-    /// remplacement par un import frais reconstruit le journal, pas les cartes.
+    /// Copies the cards of a plaintext database into this one, which has none yet: the
+    /// replacement by a fresh import rebuilds the journal, not the cards.
     pub fn copy_cards_from(&self, source: impl AsRef<Path>) -> Result<()> {
         let source = source.as_ref().display().to_string();
         self.conn()
@@ -780,9 +807,9 @@ impl Store {
 
     fn copy_attached_cards(&self) -> Result<()> {
         let tx = self.card_tx()?;
-        for table in CARD_TABLES {
-            // Les noms de colonnes viennent de l'ancienne base : une version plus récente peut en
-            // avoir ajouté à la fin. Une base d'avant les cartes n'a pas la table.
+        for table in CARD_TABLES.into_iter().chain(TICKET_TABLES) {
+            // Column names come from the old database: a newer version may have
+            // added some at the end. A database from before the cards has no table.
             let columns: Vec<String> = tx
                 .prepare("SELECT name FROM pragma_table_info(?1, 'previous')")?
                 .query_map(params![table], |row| row.get(0))?

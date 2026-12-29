@@ -92,7 +92,7 @@ impl Language {
         }
     }
 
-    /// Remplit une chaîne à placeholders `{cle}` avec les valeurs fournies.
+    /// Fills a string with `{key}` placeholders using the provided values.
     pub(crate) fn format(self, label: Label, args: &[(&str, &str)]) -> String {
         let mut result = self.text(label).to_string();
         for (key, value) in args {
@@ -105,6 +105,7 @@ impl Language {
 pub(crate) struct Label(&'static str, &'static str);
 
 pub(crate) const MEMORY: Label = Label("Mémoire", "Memory");
+pub(crate) const HOME_WORKSPACE: Label = Label("Accueil", "Home");
 pub(crate) const JOURNAL: Label = Label("Journal", "Journal");
 pub(crate) const DAILY_NOTE: Label = Label("Note du jour", "Daily note");
 pub(crate) const TABLES: Label = Label("Tables", "Tables");
@@ -130,12 +131,21 @@ pub(crate) const TABLE_SAVE_FAILED: Label = Label(
     "Rien n'a été enregistré. Vérifiez les valeurs, puis réessayez.",
     "Nothing was saved. Check the values and try again.",
 );
+pub(crate) const FILE_TOO_BIG: Label = Label(
+    "Fichier trop gros : 8 Mo au maximum. Rien n'a été déposé.",
+    "File too big: 8 MB at most. Nothing was deposited.",
+);
+pub(crate) const FILE_KIND_REFUSED: Label = Label(
+    "Ce type de fichier n'est pas accepté. Rien n'a été déposé.",
+    "This kind of file is not accepted. Nothing was deposited.",
+);
 pub(crate) const EXPLORER: Label = Label("Explorateur", "Explorer");
 pub(crate) const XP_VAULTS: Label = Label("Coffres", "Vaults");
 pub(crate) const XP_FOLDER: Label = Label("Dossier", "Folder");
 pub(crate) const XP_TASK: Label = Label("Tâche", "Task");
 pub(crate) const XP_DASHBOARD: Label = Label("Tableau de bord", "Dashboard");
 pub(crate) const XP_PAGE: Label = Label("Page", "Page");
+pub(crate) const XP_REPORT: Label = Label("Rapport", "Report");
 pub(crate) const XP_NOTE: Label = Label("Note", "Note");
 pub(crate) const XP_EMPTY: Label = Label("Ce dossier est vide", "This folder is empty");
 pub(crate) const XP_NO_MATCH: Label = Label("Aucun nom ne correspond dans ce dossier.", "No name matches in this folder.");
@@ -159,6 +169,124 @@ pub(crate) const XP_ITEMS: Label = Label("{count} éléments", "{count} items");
 pub(crate) const XP_NOTHING: Label = Label("vide", "empty");
 pub(crate) const XP_PREVIOUS: Label = Label("Précédents", "Previous");
 pub(crate) const XP_NEXT: Label = Label("Suivants", "Next");
+pub(crate) const XP_RENAME: Label = Label("Renommer", "Rename");
+pub(crate) const XP_NEW_NAME: Label = Label("Nouveau nom", "New name");
+pub(crate) const XP_RENAMED: Label = Label("Note renommée.", "Note renamed.");
+pub(crate) const XP_UNDO: Label = Label("Reprendre l’ancien nom", "Restore old name");
+pub(crate) const XP_RESTORED: Label = Label("Ancien nom rétabli.", "Old name restored.");
+pub(crate) const XP_SAVE: Label = Label("Enregistrer", "Save");
+pub(crate) const XP_CANCEL: Label = Label("Annuler", "Cancel");
+pub(crate) const XP_NOT_RENAMED: Label = Label("La note n’a pas été renommée", "The note was not renamed");
+pub(crate) const XP_STALE: Label = Label("La page était trop ancienne. Rechargez le dossier, puis recommencez.", "The page was too old. Reload the folder, then try again.");
+pub(crate) const XP_TITLE_LONG: Label = Label("Ce nom est trop long : 300 caractères au plus.", "This name is too long: 300 characters at most.");
+pub(crate) const XP_TITLE_GUARDED: Label = Label("Ce nom ressemble à un secret, et ce dossier les refuse.", "This name looks like a secret, and this folder refuses them.");
+pub(crate) const XP_TRASH: Label = Label("Corbeille", "Trash");
+pub(crate) const XP_TO_TRASH: Label = Label("Mettre à la corbeille", "Move to trash");
+pub(crate) const XP_TRASHED: Label = Label("Note mise à la corbeille.", "Note moved to trash.");
+pub(crate) const XP_RESTORE: Label = Label("Restaurer", "Restore");
+pub(crate) const XP_NOTE_RESTORED: Label = Label("Note restaurée.", "Note restored.");
+pub(crate) const XP_TRASH_EMPTY: Label = Label("La corbeille est vide.", "The trash is empty.");
+pub(crate) const XP_TRASH_HELP: Label = Label("Rien n’est effacé dans la corbeille : ce qui est restauré revient comme avant.", "Nothing in the trash is erased: what you restore comes back as it was.");
+pub(crate) const XP_NOT_MOVED: Label = Label("La note n’a pas bougé", "The note was not moved");
+pub(crate) const XP_MOVE: Label = Label("Déplacer…", "Move…");
+pub(crate) const XP_MOVE_TITLE: Label = Label("Déplacer « {name} »", "Move “{name}”");
+pub(crate) const XP_MOVE_TO: Label = Label("Vers", "To");
+pub(crate) const XP_MOVE_CHOOSE: Label = Label("Choisir un dossier…", "Choose a folder…");
+pub(crate) const XP_MOVE_NEXT: Label = Label("Continuer", "Continue");
+pub(crate) const XP_MOVE_NONE: Label = Label("Il n’y a pas d’autre dossier où la déplacer.", "There is no other folder to move it to.");
+pub(crate) const XP_MOVE_SAME: Label = Label("Choisissez un autre dossier que celui-ci.", "Choose a folder other than this one.");
+pub(crate) const XP_MOVE_GONE: Label = Label("Ce dossier n’existe plus.", "This folder no longer exists.");
+pub(crate) const XP_NOT_MOVED_AWAY: Label = Label("La note n’a pas été déplacée", "The note was not moved");
+pub(crate) const XP_MOVED: Label = Label("Note déplacée vers {place}.", "Note moved to {place}.");
+pub(crate) const XP_MOVED_BACK: Label = Label("Note remise dans {place}.", "Note moved back to {place}.");
+pub(crate) const XP_MOVE_KEEP: Label = Label("Liens et alias inchangés.", "Links and aliases stay the same.");
+pub(crate) const XP_MOVE_MORE: Label = Label("Plus de monde pourra la lire", "More people will be able to read it");
+pub(crate) const XP_MOVE_FEWER: Label = Label("Moins de monde pourra la lire", "Fewer people will be able to read it");
+pub(crate) const XP_MOVE_SAME_READERS: Label = Label("Les lecteurs ne changent pas", "The same people can read it");
+pub(crate) const XP_MOVE_OTHER_READERS: Label = Label("Les lecteurs changent", "The readers change");
+pub(crate) const XP_MOVE_NOW: Label = Label("Aujourd’hui : {readers}.", "Now: {readers}.");
+pub(crate) const XP_MOVE_AFTER: Label = Label("Après le déplacement : {readers}.", "After the move: {readers}.");
+pub(crate) const XP_MOVE_SHARE: Label = Label("Déplacer et partager", "Move and share");
+pub(crate) const XP_MOVE_CONFIRM: Label = Label("Déplacer la note", "Move the note");
+pub(crate) const XP_MOVE_BACK: Label = Label("Remettre dans {place}", "Move back to {place}");
+pub(crate) const XP_ITEM_GONE: Label = Label("Cet élément n’est plus là. Rechargez le dossier.", "This item is no longer here. Reload the folder.");
+pub(crate) const XP_NAME_TAKEN: Label = Label("Ce nom est déjà pris dans ce dossier.", "This name is already used in this folder.");
+pub(crate) const XP_NAME_BAD: Label = Label("Ce nom n’est pas accepté : ni vide, ni trop long, et sans barre oblique pour un fichier.", "This name is not accepted: not empty, not too long, and no slash for a file.");
+pub(crate) const XP_TYPE_KEPT: Label = Label("La fin « .app.html » ou « .dashboard.json » ne peut être ni ajoutée ni retirée.", "The “.app.html” or “.dashboard.json” ending cannot be added or removed.");
+pub(crate) const XP_USED_BY: Label = Label("Le tableau de bord « {name} » lit cette table : elle reste dans ce dossier.", "The dashboard “{name}” reads this table: it stays in this folder.");
+pub(crate) const XP_USES_TABLES: Label = Label("Ce tableau de bord lit des tables de ce dossier : il y reste.", "This dashboard reads tables of this folder: it stays here.");
+pub(crate) const XP_NOT_EMPTY: Label = Label("Ce dossier n’est pas vide : videz-le d’abord.", "This folder is not empty: empty it first.");
+pub(crate) const XP_NOT_DONE: Label = Label("Rien n’a changé", "Nothing was changed");
+pub(crate) const XP_ITEM_RENAMED: Label = Label("Nom changé.", "Renamed.");
+pub(crate) const XP_ITEM_TRASHED: Label = Label("Mis à la corbeille.", "Moved to trash.");
+pub(crate) const XP_ITEM_RESTORED: Label = Label("Restauré.", "Restored.");
+pub(crate) const XP_ITEM_MOVED: Label = Label("Déplacé vers {place}.", "Moved to {place}.");
+pub(crate) const XP_ITEM_MOVED_BACK: Label = Label("Remis dans {place}.", "Moved back to {place}.");
+pub(crate) const XP_ITEM_MOVE: Label = Label("Déplacer", "Move");
+pub(crate) const XP_ITEM_MORE: Label = Label("Plus de monde y aura accès", "More people will have access");
+pub(crate) const XP_ITEM_FEWER: Label = Label("Moins de monde y aura accès", "Fewer people will have access");
+pub(crate) const XP_ITEM_SAME: Label = Label("Les accès ne changent pas", "The same people have access");
+pub(crate) const XP_ITEM_OTHER: Label = Label("Les accès changent", "Access changes");
+pub(crate) const XP_FOLDER_ACTIONS: Label = Label("Ce dossier…", "This folder…");
+pub(crate) const XP_FOLDER_ACCESS: Label = Label("Ses accès ne changent pas.", "Who has access to it does not change.");
+pub(crate) const XP_YOU: Label = Label("vous", "you");
+pub(crate) const XP_AND: Label = Label("et", "and");
+pub(crate) const CODE_MAP: Label = Label("Carte du code", "Code map");
+pub(crate) const CM_SEARCH: Label = Label("Fonction ou fichier", "Function or file");
+pub(crate) const CM_LOADING: Label = Label("Lecture du code…", "Reading the code…");
+pub(crate) const CM_READING: Label = Label("Analyse {done} / {total}", "Analysing {done} / {total}");
+pub(crate) const CM_FAILED: Label = Label("La carte n’a pas pu être dessinée.", "The map could not be drawn.");
+pub(crate) const CM_CHOOSE: Label = Label("Choisissez une fonction", "Choose a function");
+pub(crate) const CM_CHOOSE_HINT: Label = Label("Vous verrez qui l’appelle et son code.", "You will see who calls it and its code.");
+pub(crate) const CM_FUNCTION: Label = Label("{count} élément", "{count} item");
+pub(crate) const CM_FUNCTIONS: Label = Label("{count} éléments", "{count} items");
+pub(crate) const CM_FILE: Label = Label("{count} fichier", "{count} file");
+pub(crate) const CM_FILES: Label = Label("{count} fichiers", "{count} files");
+pub(crate) const CM_LINES: Label = Label("lignes {from} à {to}", "lines {from} to {to}");
+pub(crate) const CM_CALLERS: Label = Label("Qui l’appelle", "Called by");
+pub(crate) const CM_CALLEES: Label = Label("Ce qu’elle appelle", "Calls");
+pub(crate) const CM_USED_BY: Label = Label("Utilisé par", "Used by");
+pub(crate) const CM_USES: Label = Label("Utilise", "Uses");
+pub(crate) const CM_CONTAINS: Label = Label("Dans ce fichier", "In this file");
+pub(crate) const CM_CALL: Label = Label("appel", "call");
+pub(crate) const CM_USE: Label = Label("utilisation", "use");
+pub(crate) const CM_TOP_LEVEL: Label = Label("code hors fonction", "code outside functions");
+pub(crate) const CM_INFERRED: Label = Label("déduit", "inferred");
+pub(crate) const CM_INFERRED_NOTE: Label = Label("« Déduit » : lien probable, à vérifier. Les appels dynamiques peuvent manquer.", "“Inferred”: a likely link, to be checked. Dynamic calls may be missing.");
+pub(crate) const CM_WHOLE_FILE: Label = Label("La carte montre les liens de tout le fichier {name}.", "The map shows the links of the whole file {name}.");
+pub(crate) const CM_NOBODY: Label = Label("Aucun appel trouvé. Cela ne veut pas dire « inutile ».", "No call found. This does not mean “unused”.");
+pub(crate) const CM_NOTHING: Label = Label("Rien de trouvé", "Nothing found");
+pub(crate) const CM_ON_MAP: Label = Label("Sur la carte", "On the map");
+pub(crate) const CM_SEE_MAP: Label = Label("Voir la carte", "See the map");
+pub(crate) const CM_PARTIAL_ONE: Label = Label("Dessin partiel : {count} élément non dessiné. La liste ci‑dessus est complète.", "Partial drawing: {count} element not drawn. The list above is complete.");
+pub(crate) const CM_PARTIAL_MANY: Label = Label("Dessin partiel : {count} éléments non dessinés. La liste ci‑dessus est complète.", "Partial drawing: {count} elements not drawn. The list above is complete.");
+pub(crate) const CM_RESULTS: Label = Label("Résultats", "Results");
+pub(crate) const CM_NO_RESULT: Label = Label("Aucun nom ne correspond.", "No name matches.");
+pub(crate) const CM_MORE: Label = Label("Précisez la recherche pour voir la suite.", "Refine the search to see more.");
+pub(crate) const CM_BACK: Label = Label("Retour", "Back");
+pub(crate) const CM_CODE: Label = Label("Code", "Code");
+pub(crate) const CM_READ_IN_CODE: Label = Label("lu dans le code", "read in the code");
+pub(crate) const CM_FIT: Label = Label("Tout voir", "Show all");
+pub(crate) const CM_ZOOM_IN: Label = Label("Agrandir", "Zoom in");
+pub(crate) const CM_ZOOM_OUT: Label = Label("Réduire", "Zoom out");
+pub(crate) const CM_SYNTAX: Label = Label("{count} fichiers illisibles par l’analyse : ni fonctions ni liens.", "{count} files the analysis cannot read: no functions or links.");
+pub(crate) const CM_SYNTAX_ONE: Label = Label("{count} fichier illisible par l’analyse : ni fonctions ni liens.", "{count} file the analysis cannot read: no functions or links.");
+pub(crate) const CM_ROOT_FILES: Label = Label("Racine", "Root");
+pub(crate) const CM_SESSION: Label = Label("Session expirée. Rechargez la page.", "Session expired. Reload the page.");
+pub(crate) const CM_UNLINK: Label = Label("Délier", "Unlink");
+pub(crate) const CM_COPY: Label = Label("Copie en lecture seule : {name} · version {revision} · {date}", "Read-only copy: {name} · version {revision} · {date}");
+pub(crate) const CM_NO_LINK: Label = Label("Aucun dépôt relié à ce projet", "No repository linked to this project");
+pub(crate) const CM_NO_LINK_HINT: Label = Label("Reliez un dépôt de code pour voir ses fichiers, ses fonctions et leurs liens.", "Link a code repository to see its files, functions and links.");
+pub(crate) const CM_NO_COPY: Label = Label("Aucune copie de code n’est encore sur ce serveur.", "No copy of code is on this server yet.");
+pub(crate) const CM_COPY_LABEL: Label = Label("Dépôt", "Repository");
+pub(crate) const CM_LINK: Label = Label("Relier un dépôt", "Link a repository");
+pub(crate) const CM_APART: Label = Label("Le code reste à part de vos notes et de leur recherche.", "The code stays apart from your notes and their search.");
+pub(crate) const CM_LEFT_OUT: Label = Label("Fichiers écartés", "Files left out");
+pub(crate) const CM_LEFT_OUT_ONE: Label = Label("{count} fichier écarté : secret probable, trop gros ou illisible.", "{count} file left out: likely secret, too large or unreadable.");
+pub(crate) const CM_LEFT_OUT_MANY: Label = Label("{count} fichiers écartés : secrets probables, trop gros ou illisibles.", "{count} files left out: likely secrets, too large or unreadable.");
+pub(crate) const CM_NOTHING_READABLE: Label = Label("Aucun fichier lisible pour l’instant", "No readable file yet");
+pub(crate) const CM_NO_SOURCE: Label = Label("Aucun langage de ce dépôt n’est lu par la carte.", "The map reads none of the languages of this repository.");
+pub(crate) const CM_SEE_FILES: Label = Label("Voir les fichiers", "See the files");
 pub(crate) const FILES: Label = Label("Fichiers", "Files");
 pub(crate) const FILES_INTRO: Label = Label(
     "Un dépôt par espace. Vos assistants voient les fichiers déposés.",
@@ -289,7 +417,7 @@ pub(crate) const NOTE_LIMIT: Label = Label(
     "The 500 most recent notes are shown. Use search to find the others.",
 );
 
-// --- Détail de note ---
+// --- Note detail ---
 pub(crate) const NOTE_NOT_FOUND: Label = Label("Note introuvable", "Note not found");
 pub(crate) const NO_SUCH_NOTE: Label = Label(
     "Cette note n'existe pas ou a été retirée. Retrouvez-la avec la recherche ou depuis l'arbre des espaces.",
@@ -385,7 +513,7 @@ pub(crate) const JOURNAL_DETAIL: Label = Label("Détail", "Details");
 pub(crate) const JOURNAL_EMPTY: Label = Label("Rien pour ce jour.", "No entries for this day.");
 pub(crate) const JOURNAL_EDIT: Label = Label("Modifier la page", "Edit the page");
 pub(crate) const JOURNAL_WRITE: Label = Label("Écrire dans le journal", "Write in the journal");
-pub(crate) const JOURNAL_TODAY: Label = Label("Aujourd'hui", "Today");
+pub(crate) const JOURNAL_TODAY: Label = Label("Aujourd’hui", "Today");
 pub(crate) const JOURNAL_SAVE: Label = Label("Enregistrer", "Save");
 pub(crate) const JOURNAL_HELP: Label = Label(
     "Un paragraphe ou une puce = une note. <code>#espace</code> ou <code>#alias</code> envoie le bloc dans cet espace ; un autre <code>#mot</code> est une étiquette et le bloc va dans l'inbox. Le repère <code>^…</code> en fin de bloc est ajouté par Scribe : gardez-le pour que la note suive vos modifications.",
@@ -569,6 +697,23 @@ pub(crate) const LOCULUS_SIGN_IN: Label =
     Label("Se connecter avec Loculus", "Sign in with Loculus");
 
 pub(crate) const ACCOUNT_CREATED: Label = Label("compte créé le", "account created on");
+pub(crate) const ACCOUNT_DEVICES: Label = Label("Mes appareils", "My devices");
+pub(crate) const DEVICES_INTRO: Label = Label(
+    "Les sessions ouvertes sur votre mémoire. Fermez celles que vous ne reconnaissez pas : c'est immédiat.",
+    "The sessions open on your memory. Close the ones you do not recognise: it takes effect at once.",
+);
+pub(crate) const DEVICES_UNKNOWN: Label = Label("Appareil inconnu", "Unknown device");
+pub(crate) const DEVICES_CONNECTED: Label =
+    Label("connecté le {date}", "signed in on {date}");
+pub(crate) const DEVICES_LAST_USE: Label =
+    Label("dernière activité {date}", "last active {date}");
+pub(crate) const DEVICES_NEVER: Label = Label("jamais utilisé", "never used");
+pub(crate) const DEVICES_THIS: Label = Label("cet appareil", "this device");
+pub(crate) const DEVICES_CLOSE: Label = Label("Fermer la session", "Close the session");
+pub(crate) const DEVICES_CLOSE_THIS: Label = Label("Fermer et me déconnecter", "Close and sign me out");
+pub(crate) const DEVICES_CLOSED: Label = Label("Session fermée.", "Session closed.");
+pub(crate) const DEVICES_NONE: Label = Label("Aucune session ouverte.", "No open session.");
+pub(crate) const DEVICES_LINK: Label = Label("Voir mes appareils", "See my devices");
 pub(crate) const ACCOUNT_EMAIL_SAVED: Label =
     Label("Adresse e-mail enregistrée.", "Email address saved.");
 pub(crate) const ACCOUNT_PASSWORD_SAVED: Label = Label(
@@ -1009,8 +1154,8 @@ pub(crate) const HELP_ADMIN_ONLY: Label = Label(
     "Administration guides (backup, update, migration) are reserved for administrators.",
 );
 
-// --- Tables, Tableaux de bord, Connexions, Transcription : les pages qui
-// --- restaient figées dans une langue quelle que soit celle de l'utilisateur.
+// --- Tables, Dashboards, Connections, Transcription: the pages that
+// --- used to stay frozen in one language whatever the user's.
 
 // Tables (/app/bases)
 pub(crate) const TABLES_EMPTY: Label = Label(
@@ -1021,7 +1166,7 @@ pub(crate) const TABLES_ROW_ONE: Label = Label("{count} ligne", "{count} row");
 pub(crate) const TABLES_ROW_MANY: Label = Label("{count} lignes", "{count} rows");
 pub(crate) const TABLES_UPDATED: Label = Label("modifiée le {date}", "updated {date}");
 
-// Tableaux de bord (/app/dashboards)
+// Dashboards (/app/dashboards)
 pub(crate) const TASKS: Label = Label("Tâches", "Tasks");
 pub(crate) const TASKS_TO_DO: Label = Label("À faire", "To do");
 pub(crate) const TASKS_DOING: Label = Label("En cours", "Doing");
@@ -1056,6 +1201,13 @@ pub(crate) const TASKS_EDIT: Label = Label("Modifier le résultat", "Edit the re
 pub(crate) const TASKS_VERSION: Label = Label("Version livrée", "Delivered version");
 pub(crate) const TASKS_PROOF: Label = Label("Preuve", "Proof");
 pub(crate) const TASKS_COMMENTS: Label = Label("Commentaires", "Comments");
+pub(crate) const TASKS_EVERY_DAY: Label = Label("Chaque jour", "Every day");
+pub(crate) const TASKS_EVERY_WEEK: Label = Label("Chaque semaine", "Every week");
+pub(crate) const TASKS_EVERY_MONTH: Label = Label("Chaque mois", "Every month");
+pub(crate) const TASKS_MORE: Label = Label(
+    "Toutes les tâches ne sont pas montrées ici.",
+    "Not all tasks are shown here.",
+);
 pub(crate) const TASKS_ONE_COMMENT: Label = Label("Commentaire", "Comment");
 pub(crate) const TASKS_YOUR_COMMENT: Label = Label("Votre commentaire", "Your comment");
 pub(crate) const TASKS_SEND_COMMENT: Label = Label("Commenter", "Comment");
@@ -1069,7 +1221,7 @@ pub(crate) const DASH_EMPTY: Label = Label(
     "No dashboards yet. They are created from your assistant (see Connections to connect one).",
 );
 
-// Connexions (/connexions)
+// Connections (/connexions)
 pub(crate) const CONN_INTRO: Label = Label(
     "Connectez un assistant pour qu'il lise et écrive dans votre mémoire, en votre nom.",
     "Connect an assistant so it reads and writes in your memory, on your behalf.",
@@ -1080,7 +1232,7 @@ pub(crate) const CONN_REVOKED_FLASH: Label = Label(
     "Access removed. The application can no longer read or write your memory.",
 );
 
-// La liste des assistants et leurs guides
+// The list of assistants and their guides
 pub(crate) const AST_CONNECTED: Label = Label("Connecté", "Connected");
 pub(crate) const AST_CONNECTED_MANY: Label = Label("{count} connectées", "{count} connected");
 pub(crate) const AST_CONNECTIONS: Label = Label("{count} connexions", "{count} connections");
@@ -1125,7 +1277,7 @@ pub(crate) const AST_REMOVE_ACCESS_OF: Label =
 pub(crate) const AST_CLOSE: Label = Label("Fermer", "Close");
 pub(crate) const AST_NEW_TAB: Label = Label("(nouvel onglet)", "(new tab)");
 
-// Les guides de branchement, fenêtre par fenêtre
+// The connection guides, window by window
 pub(crate) const GUIDE_AUTHORIZE: Label = Label(
     "Quand Scribe s'ouvre, cochez les droits à donner, puis <strong>Autoriser</strong>.",
     "When Scribe opens, tick the rights to grant, then <strong>Allow</strong>.",
@@ -1243,7 +1395,7 @@ pub(crate) const GUIDE_OTHER_STEP_1: Label = Label(
 );
 pub(crate) const GUIDE_NEW_KEY: Label = Label("Nouvelle clé", "New key");
 
-// La section des clés (/connexions#cles-api et /account)
+// The keys section (/connexions#cles-api and /account)
 pub(crate) const KEYS_HEADING: Label =
     Label("Clés pour vos assistants", "Keys for your assistants");
 pub(crate) const KEYS_INTRO: Label = Label(
@@ -1390,8 +1542,8 @@ pub(crate) const VOICE_KEY_CREATED_COPY_DEPOSIT: Label = Label(
     "Copy it into your app now. It transcribes and can deposit notes.",
 );
 
-// Écrans d'autorisation (connexion, consentement, retour au client) : la langue
-// suit le navigateur, et les textes disent le nom du service.
+// Authorization screens (sign-in, consent, return to client): the language
+// follows the browser, and the texts give the service name.
 pub(crate) const OAUTH_TITLE_AUTHORIZE: Label = Label("Autorisation", "Authorization");
 pub(crate) const OAUTH_TITLE_LOGIN: Label = Label("Connexion", "Sign in");
 pub(crate) const OAUTH_TITLE_BACK: Label =
@@ -1421,7 +1573,7 @@ pub(crate) const OAUTH_RIGHTS_WHOLE: Label = Label(
     "Sur toute votre mémoire, tous vos espaces compris.",
     "Across your whole memory, including all your spaces.",
 );
-/// Dite seulement quand la connexion Loculus est configurée sur ce serveur.
+/// Said only when the Loculus connection is configured on this server.
 pub(crate) const OAUTH_LOCULUS_PITCH: Label = Label(
     "<strong>Loculus</strong> est votre connexion unique : un seul compte pour tous vos services.",
     "<strong>Loculus</strong> is your single sign-on: one account for all your services.",
@@ -1434,7 +1586,7 @@ pub(crate) const OAUTH_RIGHTS_HEADING: Label = Label(
     "Ce que {client} pourra faire",
     "What {client} will be able to do",
 );
-/// Même titre quand le nom commence par une voyelle : le français élide « Ce que ».
+/// Same title when the name starts with a vowel: French elides the opening pronoun.
 pub(crate) const OAUTH_RIGHTS_HEADING_VOWEL: Label = Label(
     "Ce qu'{client} pourra faire",
     "What {client} will be able to do",
@@ -1536,8 +1688,8 @@ pub(crate) const OAUTH_ERR_REDIRECT_MISMATCH: Label = Label(
     "Return address not declared for this client.",
 );
 
-// Pages de clés créées après un clic dans Connexions : mêmes textes localisés
-// que la page qui les envoie.
+// Key pages created after a click in Connections: same localized texts
+// as the page that sends them.
 pub(crate) const KEYS_CREATED_PAGE_TITLE: Label = Label("Clé créée", "Key created");
 pub(crate) const KEYS_CREATED_PAGE_BACK: Label =
     Label("Retour à mes clés", "Back to my keys");

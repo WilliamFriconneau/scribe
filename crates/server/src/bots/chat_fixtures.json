@@ -1,0 +1,757 @@
+[
+ {
+  "name": "show-choices",
+  "trigger": "show-choices",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "Quick choices: a button sends its answer as a message. "
+    ]
+   },
+   {
+    "id": "w-choices",
+    "kind": "choices",
+    "props": {
+     "prompt": "What would you like to see next?",
+     "options": [
+      {
+       "label": "A table",
+       "value": "show me a table"
+      },
+      {
+       "label": "A chart",
+       "value": "show me a chart"
+      },
+      {
+       "label": "A form",
+       "value": "show me a form"
+      },
+      {
+       "label": "Everything",
+       "value": "show me everything"
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-approval",
+  "trigger": "show-approval",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "This tool asks for your approval before it runs. "
+    ]
+   },
+   {
+    "id": "w-approval",
+    "kind": "approval",
+    "expires": 4102444800,
+    "props": {
+     "tool": "read_notes",
+     "summary": "Read notes in the current scope (read only).",
+     "args": {
+      "space": "$space",
+      "query": "decisions",
+      "limit": 3
+     }
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-ticket",
+  "trigger": "show-ticket",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "A ticket card: claim, comment or change its state. "
+    ]
+   },
+   {
+    "step": "tool",
+    "id": "t-ticket",
+    "name": "ticket_create",
+    "input": {
+     "title": "Replace the air filter"
+    },
+    "result": "created"
+   },
+   {
+    "id": "w-ticket",
+    "kind": "ticket",
+    "props": {
+     "ticket_id": "$ticket",
+     "title": "Replace the air filter",
+     "state": "open",
+     "space": "$space",
+     "claimed": false,
+     "comments": []
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-table",
+  "trigger": "show-table",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "A table. "
+    ]
+   },
+   {
+    "id": "w-table",
+    "kind": "table",
+    "props": {
+     "title": "Sample counts",
+     "columns": [
+      "Area",
+      "Owner",
+      "Items"
+     ],
+     "rows": [
+      [
+       "Kitchen",
+       "demo",
+       "12"
+      ],
+      [
+       "Garden",
+       "demo",
+       "7"
+      ],
+      [
+       "Garage",
+       "demo",
+       "3"
+      ]
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-bar",
+  "trigger": "show-bar",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "A bar chart. "
+    ]
+   },
+   {
+    "id": "w-bar",
+    "kind": "bar_chart",
+    "props": {
+     "title": "Items per area",
+     "unit": "items",
+     "data": [
+      {
+       "label": "Kitchen",
+       "value": 12
+      },
+      {
+       "label": "Garden",
+       "value": 7
+      },
+      {
+       "label": "Garage",
+       "value": 3
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-line",
+  "trigger": "show-line",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "A line chart. "
+    ]
+   },
+   {
+    "id": "w-line",
+    "kind": "line_chart",
+    "props": {
+     "title": "Items over time",
+     "unit": "items",
+     "data": [
+      {
+       "label": "Mon",
+       "value": 2
+      },
+      {
+       "label": "Tue",
+       "value": 5
+      },
+      {
+       "label": "Wed",
+       "value": 4
+      },
+      {
+       "label": "Thu",
+       "value": 9
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-form",
+  "trigger": "show-form",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "A form with validation: the server checks it again. "
+    ]
+   },
+   {
+    "id": "w-form",
+    "kind": "form",
+    "props": {
+     "title": "New ticket",
+     "submit": "Create ticket",
+     "fields": [
+      {
+       "name": "title",
+       "label": "Title",
+       "type": "text",
+       "required": true,
+       "min": 3,
+       "max": 80
+      },
+      {
+       "name": "priority",
+       "label": "Priority",
+       "type": "select",
+       "options": [
+        "low",
+        "normal",
+        "high"
+       ],
+       "default": "normal"
+      },
+      {
+       "name": "checked",
+       "label": "I checked that no personal data is included",
+       "type": "checkbox",
+       "required": true
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-note",
+  "trigger": "show-note",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "A note card. "
+    ]
+   },
+   {
+    "id": "w-note",
+    "kind": "note",
+    "props": {
+     "title": "Decision of the week",
+     "space": "$space",
+     "excerpt": "Keep the memory local first; review the plan on Friday."
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-tasks",
+  "trigger": "show-tasks",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "A task list with progress. "
+    ]
+   },
+   {
+    "id": "w-tasks",
+    "kind": "tasks",
+    "props": {
+     "title": "Chat widgets",
+     "items": [
+      {
+       "label": "Schema and validation on the server",
+       "done": true
+      },
+      {
+       "label": "Rendering in the app",
+       "done": true
+      },
+      {
+       "label": "Round trip of an action",
+       "done": true
+      },
+      {
+       "label": "Accessibility pass",
+       "done": false
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-code",
+  "trigger": "show-code",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "A code block with a diff. "
+    ]
+   },
+   {
+    "id": "w-code",
+    "kind": "code",
+    "props": {
+     "title": "chat.rs",
+     "lang": "diff",
+     "code": "@@ enum ChatEvent @@\n     Delta { text: String },\n+    Widget { id: String, kind: String },\n-    // text only\n     Done,"
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-attachment",
+  "trigger": "show-attachment",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "An attachment card. "
+    ]
+   },
+   {
+    "id": "w-attachment",
+    "kind": "attachment",
+    "props": {
+     "name": "decision-notes.md",
+     "mime": "text/markdown",
+     "size": "4.2 KB",
+     "space": "$space"
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 6,
+    "output_tokens": 4
+   }
+  ]
+ },
+ {
+  "name": "show-all",
+  "trigger": "show-all",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "One example of every component of the catalogue. Each is JSON, never markup. "
+    ]
+   },
+   {
+    "id": "w-choices",
+    "kind": "choices",
+    "props": {
+     "prompt": "What would you like to see next?",
+     "options": [
+      {
+       "label": "A table",
+       "value": "show me a table"
+      },
+      {
+       "label": "A chart",
+       "value": "show me a chart"
+      },
+      {
+       "label": "A form",
+       "value": "show me a form"
+      },
+      {
+       "label": "Everything",
+       "value": "show me everything"
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "id": "w-approval",
+    "kind": "approval",
+    "expires": 4102444800,
+    "props": {
+     "tool": "read_notes",
+     "summary": "Read notes in the current scope (read only).",
+     "args": {
+      "space": "$space",
+      "query": "decisions",
+      "limit": 3
+     }
+    },
+    "step": "widget"
+   },
+   {
+    "step": "tool",
+    "id": "t-ticket",
+    "name": "ticket_create",
+    "input": {
+     "title": "Replace the air filter"
+    },
+    "result": "created"
+   },
+   {
+    "id": "w-ticket",
+    "kind": "ticket",
+    "props": {
+     "ticket_id": "$ticket",
+     "title": "Replace the air filter",
+     "state": "open",
+     "space": "$space",
+     "claimed": false,
+     "comments": []
+    },
+    "step": "widget"
+   },
+   {
+    "id": "w-table",
+    "kind": "table",
+    "props": {
+     "title": "Sample counts",
+     "columns": [
+      "Area",
+      "Owner",
+      "Items"
+     ],
+     "rows": [
+      [
+       "Kitchen",
+       "demo",
+       "12"
+      ],
+      [
+       "Garden",
+       "demo",
+       "7"
+      ],
+      [
+       "Garage",
+       "demo",
+       "3"
+      ]
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "id": "w-bar",
+    "kind": "bar_chart",
+    "props": {
+     "title": "Items per area",
+     "unit": "items",
+     "data": [
+      {
+       "label": "Kitchen",
+       "value": 12
+      },
+      {
+       "label": "Garden",
+       "value": 7
+      },
+      {
+       "label": "Garage",
+       "value": 3
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "id": "w-line",
+    "kind": "line_chart",
+    "props": {
+     "title": "Items over time",
+     "unit": "items",
+     "data": [
+      {
+       "label": "Mon",
+       "value": 2
+      },
+      {
+       "label": "Tue",
+       "value": 5
+      },
+      {
+       "label": "Wed",
+       "value": 4
+      },
+      {
+       "label": "Thu",
+       "value": 9
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "id": "w-form",
+    "kind": "form",
+    "props": {
+     "title": "New ticket",
+     "submit": "Create ticket",
+     "fields": [
+      {
+       "name": "title",
+       "label": "Title",
+       "type": "text",
+       "required": true,
+       "min": 3,
+       "max": 80
+      },
+      {
+       "name": "priority",
+       "label": "Priority",
+       "type": "select",
+       "options": [
+        "low",
+        "normal",
+        "high"
+       ],
+       "default": "normal"
+      },
+      {
+       "name": "checked",
+       "label": "I checked that no personal data is included",
+       "type": "checkbox",
+       "required": true
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "id": "w-note",
+    "kind": "note",
+    "props": {
+     "title": "Decision of the week",
+     "space": "$space",
+     "excerpt": "Keep the memory local first; review the plan on Friday."
+    },
+    "step": "widget"
+   },
+   {
+    "id": "w-tasks",
+    "kind": "tasks",
+    "props": {
+     "title": "Chat widgets",
+     "items": [
+      {
+       "label": "Schema and validation on the server",
+       "done": true
+      },
+      {
+       "label": "Rendering in the app",
+       "done": true
+      },
+      {
+       "label": "Round trip of an action",
+       "done": true
+      },
+      {
+       "label": "Accessibility pass",
+       "done": false
+      }
+     ]
+    },
+    "step": "widget"
+   },
+   {
+    "id": "w-code",
+    "kind": "code",
+    "props": {
+     "title": "chat.rs",
+     "lang": "diff",
+     "code": "@@ enum ChatEvent @@\n     Delta { text: String },\n+    Widget { id: String, kind: String },\n-    // text only\n     Done,"
+    },
+    "step": "widget"
+   },
+   {
+    "id": "w-attachment",
+    "kind": "attachment",
+    "props": {
+     "name": "decision-notes.md",
+     "mime": "text/markdown",
+     "size": "4.2 KB",
+     "space": "$space"
+    },
+    "step": "widget"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 20,
+    "output_tokens": 10
+   }
+  ]
+ },
+ {
+  "name": "action-approved",
+  "trigger": "action-approved",
+  "steps": [
+   {
+    "step": "tool",
+    "id": "tool-approved",
+    "name": "read_notes",
+    "input": {
+     "query": "decisions"
+    },
+    "result": "3 notes read inside the perimeter"
+   },
+   {
+    "step": "text",
+    "chunks": [
+     "The tool ran after your approval: 3 notes read, nothing outside this space."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "action-denied",
+  "trigger": "action-denied",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "Understood: the tool does not run and nothing was read."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "action-form",
+  "trigger": "action-form",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "Thanks, the form was received and checked."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "answer-brief",
+  "trigger": "answer-brief",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "Short answer from this branch: ",
+     "nothing to report outside my own notes."
+    ]
+   },
+   {
+    "step": "usage",
+    "input_tokens": 5,
+    "output_tokens": 9
+   }
+  ]
+ },
+ {
+  "name": "default",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "This is the demo bot. Try: a table, a chart, a form, a ticket, a note, tasks, code, a file, an approval, choices, or everything. Also: delegate, ask up, ask a sibling, tools, slow, error. "
+    ]
+   },
+   {
+    "step": "usage",
+    "input_tokens": 3,
+    "output_tokens": 3
+   }
+  ]
+ }
+]

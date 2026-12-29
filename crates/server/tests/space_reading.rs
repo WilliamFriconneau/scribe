@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Page d'un espace et lecture d'une note : compteurs cohérents entre l'en-tête et les
-//! onglets, titre jamais répété en tête du texte ni des extraits, en-tête de la liste des
-//! espaces opaque sur bureau. Données inventées.
+//! Space page and note reading: counts consistent between the header and the
+//! tabs, title never repeated at the top of the text or excerpts, space list header
+//! opaque on desktop. Invented data.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -31,7 +31,7 @@ async fn get(f: &Fixture, route: &str) -> (StatusCode, String) {
     let response = f
         .app
         .clone()
-        .oneshot(Request::get(route).header("cookie", &f.cookie).body(Body::empty()).unwrap())
+        .oneshot(Request::get(arcula_server::mem::memory_path(route)).header("cookie", &f.cookie).body(Body::empty()).unwrap())
         .await
         .unwrap();
     let status = response.status();
@@ -69,7 +69,7 @@ fn main_of(html: &str) -> &str {
     html.find("<section class=\"mem-main\">").map_or(html, |i| &html[i..])
 }
 
-/// Number before « notes actives » / « note active » in the header line.
+/// Number before "active notes" / "active note" in the header line.
 fn header_count(html: &str) -> usize {
     let meta = main_of(html);
     let start = meta.find("<p class=\"muted meta\">").expect("header line") + "<p class=\"muted meta\">".len();
@@ -116,12 +116,12 @@ async fn header_and_tabs_count_the_same_live_notes() {
     assert_eq!(header_count(&html), live, "{}", main_of(&html));
     let tabs = tab_counts(&html);
     assert_eq!(tabs[0], ("Tout".to_string(), live), "{tabs:?}");
-    assert_eq!(tabs.iter().skip(1).map(|(_, n)| n).sum::<usize>(), live, "les onglets par type font le total : {tabs:?}");
+    assert_eq!(tabs.iter().skip(1).map(|(_, n)| n).sum::<usize>(), live, "the tabs by type add up to the total: {tabs:?}");
     assert_eq!(tabs[1], ("Notes".to_string(), 5), "{tabs:?}");
     assert_eq!(tabs[2], ("À faire".to_string(), 1), "{tabs:?}");
     assert_eq!(tabs[3], ("Instructions".to_string(), 1), "{tabs:?}");
     // The tree badge counts the same notes.
-    assert!(html.contains(&format!("<span class=\"t\">Chantier fictif</span></a><span class=\"count\">{live}</span>")), "badge de l'arbre");
+    assert!(html.contains(&format!("<span class=\"t\">Chantier fictif</span></a><span class=\"count\">{live}</span>")), "tree badge");
     // Each tab lists as many notes as it announces (pinned notes sit in their own block).
     let (_, notes) = get(&f, "/app/space/chantier?type=note").await;
     assert_eq!(main_of(&notes).matches("<li><a href=\"/app/note/chantier/").count(), 5);

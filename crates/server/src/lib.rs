@@ -3,16 +3,20 @@ pub mod admin;
 mod assistants;
 pub mod base_copy;
 pub mod bases;
+#[cfg(feature = "bots")]
+pub mod bots;
 pub mod buffer;
 pub mod cards;
 mod card_board;
 mod card_page;
+mod card_repeat;
 mod card_table;
 pub mod civil;
 pub mod cli;
 pub mod apps;
 mod dash_web;
 mod home;
+pub mod todo_import;
 mod tutorial;
 pub mod dashboards;
 mod words;
@@ -27,15 +31,20 @@ pub mod import;
 mod i18n;
 pub mod markdown;
 pub mod md;
+pub mod mem;
 pub mod keyring;
 pub mod key_spaces;
 pub mod janitor;
 pub mod loculus;
+pub mod codemap;
+pub mod progress;
+pub mod repo;
 pub mod explorer;
 pub mod files;
 pub mod mcp;
 pub mod voice;
 pub mod oauth;
+mod offload;
 pub mod paths;
 pub mod providers;
 pub mod ratelimit;
@@ -44,6 +53,7 @@ pub mod service;
 pub mod setup;
 pub mod stats;
 pub mod site;
+mod mcp_texts;
 mod slim;
 pub mod stdio;
 pub mod tpm;
@@ -105,7 +115,7 @@ pub struct App {
     pub tpm_paths: TpmPaths,
     /// Guarded spaces for personal data, from the ARCULA_GUARD environment.
     pub guard: crate::guard::ContentGuard,
-    /// Ecritures deja rejouees par le tampon frontal (idempotence).
+    /// Writes already replayed by the front buffer (idempotence).
     pub replay: Arc<replay::Ledger>,
 }
 
@@ -247,6 +257,46 @@ pub fn router_full(
 }
 
 pub fn router_with_app(app: App) -> Router {
+    let (home, home_on) = home_router(&app);
+    assemble(app, home, home_on)
+}
+
+/// Router with an explicit bots runtime (configuration and authentication
+/// mode), used by tests and by embedders that do not read the environment.
+#[cfg(feature = "bots")]
+pub fn router_with_bots(app: App, runtime: bots::Runtime) -> Router {
+    let home_on = runtime.enabled();
+    let home = bots::router(&app, runtime);
+    assemble(app, home, home_on)
+}
+
+/// What answers on `/` and the bots workspace routes: the workspace when the
+/// bots module is compiled in and switched on, otherwise a redirect to `/mem`.
+fn home_router(app: &App) -> (Router<App>, bool) {
+    #[cfg(feature = "bots")]
+    {
+        match bots::Runtime::from_env() {
+            Ok(runtime) => {
+                let on = runtime.enabled();
+                (bots::router(app, runtime), on)
+            }
+            Err(reason) => {
+                // An unusable configuration never opens anything.
+                tracing::error!(%reason, "bots module left off");
+                (mem::root_redirect(), false)
+            }
+        }
+    }
+    #[cfg(not(feature = "bots"))]
+    {
+        let _ = app;
+        (mem::root_redirect(), false)
+    }
+}
+
+/// Endpoints for assistants, applications and sign-in providers. They keep
+/// their paths: nothing moves under `/mem`.
+fn machine_routes() -> Router<App> {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/logo.svg", get(site::logo_svg))
@@ -284,7 +334,14 @@ pub fn router_with_app(app: App) -> Router {
         .route("/authorize/consent", post(oauth::consent))
         .route("/token", post(oauth::token))
         .route("/revoke", post(oauth::revoke))
-        .route("/", get(site::index))
+        .merge(voice::routes())
+}
+
+/// The memory web interface: served under `/mem`, and still routed on its
+/// previous paths so that form posts and page scripts keep working; a GET of
+/// a previous page path is redirected to `/mem` by [`mem::redirect_old_pages`].
+fn memory_pages() -> Router<App> {
+    Router::new()
         .route("/onboarding", post(site::onboarding))
         .route("/login", post(site::login))
         .route("/login/key", get(site::login_key_page).post(site::login_key))
@@ -322,7 +379,6 @@ pub fn router_with_app(app: App) -> Router {
         .route("/voice/keys/web", post(site::voice_key_new_web))
         .route("/voice/keys/revoke/web", post(site::voice_key_revoke_web))
         .route("/voice/keys/deposit/web", post(site::voice_key_deposit_web))
-        .merge(voice::routes())
         .route("/account", get(site::account_page))
         .route("/account/email", post(site::account_email))
         .route("/account/password", post(site::account_password))
@@ -330,6 +386,8 @@ pub fn router_with_app(app: App) -> Router {
         .route("/account/keys/revoke", post(site::revoke_key))
         .route("/account/keys/expiry", post(site::key_expiry))
         .route("/account/keys/rotate", post(site::rotate_key))
+        .route("/account/devices", get(site::devices_page))
+        .route("/account/devices/close", post(site::devices_close))
         .route("/account/recovery-codes", post(site::account_recovery_codes))
         .route("/account/oauth/revoke", post(site::account_oauth_revoke))
         .route("/setup", get(site::setup_page).post(site::setup_save))
@@ -381,14 +439,38 @@ pub fn router_with_app(app: App) -> Router {
         .route("/app/page/{space}/{id}/api", post(apps::api).layer(axum::extract::DefaultBodyLimit::max(apps::MAX_BODY)))
         .route("/app/explorer", get(explorer::root))
         .route("/app/explorer/{space}", get(explorer::folder))
+        .route("/app/explorer/{space}/fichiers", get(explorer::files))
+        .route("/app/explorer/{space}/renommer", post(explorer::rename))
+        .route("/app/explorer/{space}/corbeille", get(explorer::trash).post(explorer::move_note))
+        .route("/app/explorer/{space}/deplacer", post(explorer::move_folder))
+        .route("/app/explorer/{space}/carte", get(codemap::page))
+        .route("/app/explorer/{space}/carte/donnees", get(codemap::data))
+        .route("/app/explorer/{space}/carte/relier", post(codemap::link))
+        .route("/codemap/{version}/{*file}", get(codemap::file))
+        .route("/app/explorer/{space}/suivi", get(progress::page))
+        .route("/app/explorer/{space}/suivi/relier", post(progress::link))
+        .route("/app/explorer/{space}/suivi/relire", post(progress::refresh))
         .route("/app/files", get(apps::files_list))
         .route("/app/files/{space}", get(apps::files_page))
         .route("/app/files/{space}/depot", get(apps::files_content))
         .route("/app/files/{space}/telecharger", get(apps::files_download))
+        .route("/app/files/{space}/rapport", get(apps::files_report))
         .route("/app/files/{space}/retirer", post(apps::files_remove))
         .route("/app/files/{space}/api", post(apps::files_api).layer(axum::extract::DefaultBodyLimit::max(apps::MAX_BODY)))
+}
+
+fn assemble(app: App, home: Router<App>, home_on: bool) -> Router {
+    let pages = memory_pages();
+    let router = machine_routes()
+        .merge(home)
+        .merge(pages.clone())
+        .nest("/mem", pages.route("/", get(site::index)))
         .fallback(site::not_found)
-        .layer(axum::middleware::from_fn_with_state(app.clone(), ui::nav_middleware))
+        .layer(axum::middleware::from_fn(mem::redirect_old_pages))
+        .layer(axum::middleware::from_fn_with_state(app.clone(), ui::nav_middleware));
+    // The navigation of the memory interface offers a way back to the workspace.
+    let router = if home_on { router.layer(axum::Extension(mem::HomeLink)) } else { router };
+    router
         .layer(axum::middleware::from_fn_with_state(app.clone(), site::keep_asked_page))
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),
@@ -403,11 +485,14 @@ pub fn router_with_app(app: App) -> Router {
         ))
         .layer(axum::middleware::from_fn_with_state(app.clone(), replay::dedupe))
         .layer(axum::middleware::from_fn(watchdog::track))
+        // Every handler and layer above runs off the async workers.
+        .layer(axum::middleware::from_fn(offload::middleware))
         // Outermost: the replay ledger and the page rewriting see plain bodies.
         .layer(
             tower_http::compression::CompressionLayer::new()
                 .compress_when(DefaultPredicate::new().and(SizeAbove::new(1024)).and(text_like)),
         )
+        .layer(axum::middleware::from_fn(primary_address_pages))
         .with_state(app)
 }
 
@@ -541,6 +626,28 @@ async fn no_store(request: axum::extract::Request, next: Next) -> Response {
     response
 }
 
+/// A human page opened on another address listed in `ARCULA_PUBLIC_URL` goes
+/// to the same page on the first address. Machine endpoints keep answering on
+/// the address an assistant or an application already uses.
+async fn primary_address_pages(request: Request, next: Next) -> Response {
+    if matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD) {
+        if let Ok(list) = std::env::var("ARCULA_PUBLIC_URL") {
+            let host = request
+                .headers()
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok());
+            if let Some(path_and_query) = request.uri().path_and_query().map(|p| p.as_str()) {
+                if let Some(target) = site::old_address_page_redirect(&list, host, path_and_query) {
+                    if let Ok(location) = header::HeaderValue::from_str(&target) {
+                        return (StatusCode::FOUND, [(header::LOCATION, location)]).into_response();
+                    }
+                }
+            }
+        }
+    }
+    next.run(request).await
+}
+
 /// True when the request reached the origin through the public https route.
 /// Cloudflare announces it in `CF-Visitor`, other proxies in
 /// `X-Forwarded-Proto`. Plain http from a local or private address stays
@@ -586,6 +693,9 @@ async fn security_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let isolated = response.extensions().get::<apps::Isolated>().is_some();
     let downloads = response.extensions().get::<apps::Downloads>().is_some();
+    let scripts = response.extensions().get::<codemap::Scripts>().copied();
+    #[cfg(feature = "bots")]
+    let shell = response.extensions().get::<bots::Shell>().is_some();
     let headers = response.headers_mut();
     headers.insert(
         header::STRICT_TRANSPORT_SECURITY,
@@ -610,7 +720,29 @@ async fn security_headers(request: Request, next: Next) -> Response {
         header::X_FRAME_OPTIONS,
         header::HeaderValue::from_static("DENY"),
     );
-    // Contenu d'une page applicative : sa propre politique, plus stricte, et aucun nonce.
+    // The code map alone loads modules from this server, compiles WebAssembly and starts a worker.
+    if let Some(scripts) = scripts {
+        let policy = if scripts.asset {
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'".to_string()
+        } else {
+            format!(
+                "default-src 'none'; script-src 'nonce-{nonce}' 'self' 'wasm-unsafe-eval'; worker-src 'self'; \
+                 style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; \
+                 form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
+            )
+        };
+        if let Ok(value) = header::HeaderValue::from_str(&policy) {
+            headers.insert(header::CONTENT_SECURITY_POLICY, value);
+        }
+    }
+    // The bots workspace loads its own scripts, manifest and worker from this server.
+    #[cfg(feature = "bots")]
+    if shell {
+        if let Ok(value) = header::HeaderValue::from_str(bots::SHELL_CSP) {
+            headers.insert(header::CONTENT_SECURITY_POLICY, value);
+        }
+    }
+    // Content of an application page: its own policy, stricter, and no nonce.
     if isolated {
         headers.remove(header::X_FRAME_OPTIONS);
         let policy = if downloads { apps::downloads_csp() } else { apps::ISOLATED_CSP.to_string() };
@@ -642,8 +774,8 @@ async fn healthz() -> axum::Json<serde_json::Value> {
     axum::Json(serde_json::json!({ "status": "ok", "service": "arcula", "watchdog": watchdog::report() }))
 }
 
-/// CORS pour les clients web des assistants (claude.ai) sur les points d'entree OAuth et MCP.
-/// L'origine est reprise telle quelle si elle est dans la liste, jamais `*` : les requetes portent Authorization.
+/// CORS for assistants web clients (claude.ai) on the OAuth and MCP entry points.
+/// The origin is echoed as is if it is in the list, never `*`: requests carry Authorization.
 async fn cors(request: Request, next: Next) -> Response {
     const ALLOWED: [&str; 1] = ["https://claude.ai"];
     let path = request.uri().path().to_string();
@@ -694,9 +826,9 @@ async fn cors(request: Request, next: Next) -> Response {
     response
 }
 
-/// Refuse qu'une base de compte (`<instance>/accounts/<id>/arcula.db`) serve de base d'instance :
-/// l'ouvrir comme telle créerait en silence un compte imbriqué (`accounts/<id>/accounts/<id>`)
-/// avec une copie des données.
+/// Refuses an account database (`<instance>/accounts/<id>/arcula.db`) as an instance database:
+/// opening it as such would silently create a nested account (`accounts/<id>/accounts/<id>`)
+/// with a copy of the data.
 pub fn refuse_account_database(path: &std::path::Path) -> Result<(), String> {
     let full = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let is_named = full.file_name().and_then(|n| n.to_str()) == Some("arcula.db");

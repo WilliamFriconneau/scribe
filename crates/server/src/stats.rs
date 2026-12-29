@@ -11,9 +11,15 @@ pub struct SpaceStats {
     pub text_bytes: usize,
     pub todo: usize,
     pub instructions: usize,
-    pub etat: usize,
-    pub reve: usize,
-    pub sante: usize,
+    /// Internal field: keeps the JSON key `etat`.
+    #[serde(rename = "etat")]
+    pub state: usize,
+    /// Internal field: keeps the JSON key `reve`.
+    #[serde(rename = "reve")]
+    pub dreams: usize,
+    /// Internal field: keeps the JSON key `sante`.
+    #[serde(rename = "sante")]
+    pub health: usize,
     pub notes: usize,
     pub active: usize,
     pub replaced: usize,
@@ -30,9 +36,15 @@ pub struct Stats {
     pub notes: usize,
     pub todo: usize,
     pub instructions: usize,
-    pub etat: usize,
-    pub reve: usize,
-    pub sante: usize,
+    /// Internal field: keeps the JSON key `etat`.
+    #[serde(rename = "etat")]
+    pub state: usize,
+    /// Internal field: keeps the JSON key `reve`.
+    #[serde(rename = "reve")]
+    pub dreams: usize,
+    /// Internal field: keeps the JSON key `sante`.
+    #[serde(rename = "sante")]
+    pub health: usize,
     pub plain: usize,
     pub active: usize,
     pub replaced: usize,
@@ -70,9 +82,9 @@ pub struct LiveCounts {
     pub notes: usize,
     pub todo: usize,
     pub instructions: usize,
-    pub etat: usize,
-    pub reve: usize,
-    pub sante: usize,
+    pub state: usize,
+    pub dreams: usize,
+    pub health: usize,
 }
 
 pub fn live_counts(state: &State, account: &str, space: &str) -> LiveCounts {
@@ -85,9 +97,9 @@ pub fn live_counts(state: &State, account: &str, space: &str) -> LiveCounts {
         match kind_of(note) {
             "todo" => counts.todo += 1,
             "instructions" => counts.instructions += 1,
-            "etat" => counts.etat += 1,
-            "reve" => counts.reve += 1,
-            "sante" => counts.sante += 1,
+            "etat" => counts.state += 1,
+            "reve" => counts.dreams += 1,
+            "sante" => counts.health += 1,
             _ => counts.notes += 1,
         }
     }
@@ -132,16 +144,16 @@ pub fn compute_filtered(state: &State, account: &str, space: Option<&str>, allow
                 entry.instructions += 1;
             }
             "etat" => {
-                stats.etat += 1;
-                entry.etat += 1;
+                stats.state += 1;
+                entry.state += 1;
             }
             "reve" => {
-                stats.reve += 1;
-                entry.reve += 1;
+                stats.dreams += 1;
+                entry.dreams += 1;
             }
             "sante" => {
-                stats.sante += 1;
-                entry.sante += 1;
+                stats.health += 1;
+                entry.health += 1;
             }
             _ => {
                 stats.plain += 1;
@@ -186,7 +198,7 @@ pub fn compute_filtered(state: &State, account: &str, space: Option<&str>, allow
     }
 
     for dashboard in state.dashboards.values() {
-        if dashboard.account != account {
+        if dashboard.account != account || dashboard.trashed {
             continue;
         }
         if space.is_some_and(|wanted| dashboard.space != wanted) || !allow(&dashboard.space) {

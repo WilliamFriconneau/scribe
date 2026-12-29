@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Page unique « Validate the proposed setup » : pré-remplie, à plat, appliquée une seule fois.
+//! Single "Validate the proposed setup" page: prefilled, flat, applied once.
 #[path = "common/scratch.rs"]
 mod scratch;
 use std::net::SocketAddr;
@@ -29,7 +29,7 @@ fn fixture() -> Fixture {
 
 impl Fixture {
     async fn get(&self, uri: &str) -> (u16, Option<String>, String) {
-        let r = self.app.clone().oneshot(Request::get(uri).header("cookie", &self.cookie).body(Body::empty()).unwrap()).await.unwrap();
+        let r = self.app.clone().oneshot(Request::get(arcula_server::mem::memory_path(uri)).header("cookie", &self.cookie).body(Body::empty()).unwrap()).await.unwrap();
         out(r).await
     }
     async fn post(&self, form: &str) -> (u16, Option<String>, String) {
@@ -66,7 +66,7 @@ async fn the_page_is_one_flat_prefilled_window_with_validate_and_adjust() {
     assert!(html.contains("Validate the proposed setup"), "{html}");
     assert!(html.contains(">Validate<") && html.contains(">Adjust<"), "{html}");
     assert!(html.contains("A Health vault") && html.contains("Apple Health sync"), "{html}");
-    assert!(!html[html.find("<main").unwrap_or(0)..].contains("<details") && !html[html.find("<main").unwrap_or(0)..].contains("<summary"), "rien ne se plie : {html}");
+    assert!(!html[html.find("<main").unwrap_or(0)..].contains("<details") && !html[html.find("<main").unwrap_or(0)..].contains("<summary"), "nothing folds: {html}");
 }
 
 #[tokio::test]
@@ -84,7 +84,7 @@ async fn validate_applies_the_proposal_once_then_goes_to_the_app() {
     let saved = f.setting("setup:alice").unwrap();
     assert!(saved.contains("\"validated\":true") && saved.contains("\"apple_health\":\"arcula\""), "{saved}");
     let (status, location, _) = f.get("/app/validate").await;
-    assert_eq!((status, location.as_deref()), (303, Some("/app")), "déjà validée : plus de fenêtre");
+    assert_eq!((status, location.as_deref()), (303, Some("/app")), "already validated: no more window");
 }
 
 #[tokio::test]

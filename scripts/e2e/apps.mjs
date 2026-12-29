@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Bout en bout des pages applicatives, au format téléphone, avec des données inventées :
-// l'entraînement (progrès, séance, journal), les signes (feuille de saisie) et l'isolement d'une page.
+// End to end for application pages, in phone format, with invented data:
+// training (progress, session, log), signs (entry sheet) and page isolation.
 //
-//   node apps.mjs ../../target/debug/arcula      (SHOTS=dossier garde des captures)
+//   node apps.mjs ../../target/debug/arcula      (SHOTS=folder keeps the screenshots)
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,7 +19,7 @@ const port = Number(process.env.E2E_PORT || 18798);
 const url = `http://127.0.0.1:${port}`;
 const shots = process.env.SHOTS;
 const dir = mkdtempSync(join(tmpdir(), "arcula-e2e-"));
-const env = { ...process.env, ARCULA_DB: join(dir, "arcula.db"), ARCULA_DATA_DIR: dir, ARCULA_APP_ROUTES: "entrainement=health/entrainement.app.html" };
+const env = { ...process.env, ARCULA_DB: join(dir, "arcula.db"), ARCULA_DATA_DIR: dir, ARCULA_APP_ROUTES: "training=health/training.app.html" };
 const cli = (...args) => execFileSync(binary, args, { env, encoding: "utf8" });
 cli("init");
 const server = spawn(binary, ["serve", "--bind", `127.0.0.1:${port}`], { env, stdio: ["ignore", "ignore", "inherit"] });
@@ -57,10 +57,10 @@ async function seed() {
     col("duree_min", "number"), col("charge_trimp", "number"), col("charge_srpe", "number"), col("methode_charge"),
   ], [
     { date: "2026-01-05", ordre: 1, exercice: "Presse d'exemple", serie: 1, charge: 40, reps: 10, statut: "fait" },
-    // Nom saisi voisin de celui de la banque (« Curl d'exemple libre ») : doit compter pour le groupe Bras ; « Machine inventée » reste signalé.
+    // Typed name close to the bank one ("Curl d'exemple libre"): must count for the Bras group; "Machine inventée" stays reported.
     ...[1, 2, 3].map((serie) => ({ date: today, seance: "B", ordre: 9, exercice: "Curl d'exemple libre", serie, charge: 10, reps: 12, statut: "fait", type: "Musculation" })),
     { date: today, seance: "B", ordre: 10, exercice: "Machine inventée", serie: 1, charge: 20, reps: 10, statut: "fait", type: "Musculation" },
-    // Activités importées (une ligne chacune, sans série) : deux dans les 7 jours, une plus ancienne qui ne compte pas dans la charge.
+    // Imported activities (one row each, no set): two within 7 days, an older one that does not count in the load.
     { date: today, exercice: "Musculation", seance: "Activité", statut: "fait", type: "Musculation", duree_min: 50, charge_trimp: 40, methode_charge: "trimp", source: "sync" },
     { date: daysAgo(3), exercice: "Marche", seance: "Activité", statut: "fait", type: "Marche", duree_min: 30, charge_trimp: 30, methode_charge: "trimp", source: "sync" },
     { date: daysAgo(10), exercice: "Vélo", seance: "Activité", statut: "fait", type: "Cardio", duree_min: 60, charge_trimp: 99, methode_charge: "trimp", source: "sync" },
@@ -85,13 +85,13 @@ async function seed() {
   await base("secret", "ailleurs", "Autre", [col("exercice", "text", true)], [{ exercice: "Hors de portée" }]);
 }
 
-// Les polices diffèrent d'une machine à l'autre : le message nomme ce qui dépasse.
+// Fonts differ from one machine to another: the message names what overflows.
 const noOverflow = async (frame) => assert.deepEqual(await frame.evaluate(() => {
   const root = document.documentElement;
   if (root.scrollWidth <= root.clientWidth) return [];
   return [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > root.clientWidth + 0.5).slice(0, 6)
     .map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right)}/${root.clientWidth}`);
-}), [], "la page déborde");
+}), [], "page overflows");
 
 try {
   for (let i = 0; i < 100; i++) {
@@ -109,13 +109,13 @@ try {
   await page.waitForLoadState("networkidle");
   key = cli("key", "create", "essai", "--label", "e2e").match(/\b[A-Za-z0-9_-]{32,}\b/)[0];
   await seed();
-  const source = readFileSync(new URL("../../examples/apps/entrainement.app.html", import.meta.url), "utf8");
-  await put("health", "entrainement.app.html", source, "text/html");
-  await put("health", "signes.app.html", readFileSync(new URL("../../examples/apps/signes.app.html", import.meta.url), "utf8"), "text/html");
-  // Fichier non-page : les pages applicatives sont masquées du dépôt, il sert de repère à la liste.
+  const source = readFileSync(new URL("../../examples/apps/training.app.html", import.meta.url), "utf8");
+  await put("health", "training.app.html", source, "text/html");
+  await put("health", "signs.app.html", readFileSync(new URL("../../examples/apps/signs.app.html", import.meta.url), "utf8"), "text/html");
+  // Non-page file: application pages are hidden from the file store, it serves as a marker for the list.
   await put("health", "plan-essai.csv", "date;groupe;objectif_series\n2026-03-01;Pectoraux;6\n", "text/csv");
 
-  await page.goto(url + "/app/dashboards");
+  await page.goto(url + "/mem/app/dashboards");
   await page.locator("a.dtile", { hasText: "Entraînement" }).click();
   const app = page.frameLocator("iframe.page-app");
   const shoot = async (name) => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`) }); };
@@ -138,9 +138,9 @@ try {
   await activeExercise("Presse d'exemple").waitFor();
   await app.getByText("La dernière fois").waitFor();
   await noOverflow(page.frames()[1]);
-  await shoot("seance-1-exercice");
+  await shoot("session-1-exercise");
 
-  // Série 1 : une répétition de plus, un cran de charge, effort 8, signalement.
+  // Set 1: one more rep, one load step, effort 8, report.
   await dragValue(0, -18);
   await dragValue(110, 0);
   await app.locator('button[data-act="rpe"][data-n="7"]').click();
@@ -150,17 +150,17 @@ try {
   await app.locator('button[data-act="done"]').click();
   await app.getByRole("button", { name: "Ouvrir : Presse d'exemple" }).getByText("S1 ✓", { exact: true }).waitFor();
   await app.locator('button[data-act="skip"]').getByText(/Repos 1:/).waitFor();
-  await shoot("seance-2-repos");
+  await shoot("session-2-rest");
   await app.getByRole("button", { name: /Passer/ }).click();
   await app.locator('button[data-act="skip"]').waitFor({ state: "hidden" });
   let done = (await rowsOf("carnet")).find((v) => v.date === today && v.statut === "fait" && v.exercice === "Presse d'exemple");
   assert.deepEqual([done.reps, done.charge, done.rpe, done.douleur, done.douleur_zone, done.charge_prevue], [11, 45, 8, 5, "zone d'essai", 40]);
   assert.ok(done.heure_debut);
 
-  // Machine prise : la série restante passe sur la variante, sans charge inventée.
+  // Machine taken: the remaining set moves to the variant, without an invented load.
   await app.getByRole("button", { name: "Ouvrir : Presse d'exemple" }).click();
   await app.locator(".ex-row.on").getByRole("button", { name: "Machine prise" }).click();
-  await shoot("seance-3-variante");
+  await shoot("session-3-variant");
   await app.getByRole("button", { name: "Fente d'exemple" }).click();
   await activeExercise("Fente d'exemple").waitFor();
   const swapped = (await rowsOf("carnet")).filter((v) => v.exercice === "Fente d'exemple");
@@ -173,25 +173,25 @@ try {
 
   await app.getByRole("button", { name: "Ajouter un exercice" }).click();
   await app.getByRole("combobox", { name: "Groupe" }).selectOption("Bras");
-  await shoot("seance-4-ajout");
+  await shoot("session-4-add");
   await app.getByRole("button", { name: "Curl d'exemple" }).click();
   await activeExercise("Curl d'exemple").waitFor();
   await app.locator('button[data-act="done"]').click();
-  // « Terminer » tout de suite : l'appui attend la fin de l'envoi de la série au lieu d'être perdu.
+  // "Terminer" straight away: the tap waits for the set to finish sending instead of being lost.
   await app.getByRole("button", { name: "Terminer", exact: true }).click();
   await app.getByRole("heading", { name: "Séance terminée" }).waitFor();
-  await shoot("seance-5-fin");
+  await shoot("session-5-end");
   const all = await rowsOf("carnet");
   assert.equal(all.filter((v) => v.statut === "fait" && v.date === today && v.seance !== "B" && v.seance !== "Activité").length, 2);
   assert.equal(all.filter((v) => v.heure_fin).length, 1);
 
-  // Au rechargement, tout est retrouvé.
+  // On reload, everything is found again.
   await page.reload();
   await activeExercise("Fente d'exemple").or(app.locator("button.go2.today")).waitFor();
   if (await app.locator("button.go2.today").isVisible()) await openToday();
   await activeExercise("Fente d'exemple").waitFor();
 
-  // Repos : un repos confirmé rend caduque la séance générée du jour, son annulation la rétablit.
+  // Rest: a confirmed rest day cancels the generated session of the day, undoing it restores it.
   const tomorrow = daysAgo(-1);
   const sessionValues = {
     date: tomorrow, seance: "Du jour", ordre: 1, exercice: "Presse d'exemple", serie: 1,
@@ -199,7 +199,7 @@ try {
   };
   await tool("base_add", { base: ids.carnet, rows: [{ values: sessionValues }] });
   const restRow = (await tool("base_add", { base: ids.carnet, rows: [{ values: { date: tomorrow, type: "Repos", statut: "fait", exercice: "Repos" } }] }))[0].row.id;
-  // Une ligne modifiée change d'identifiant : on la retrouve par son contenu.
+  // An edited row changes identifier: it is found again by its content.
   const daySession = async () => (await tool("base_rows", { base: ids.carnet, limit: 200 })).items
     .map((r) => r.values)
     .find((v) => v.date === tomorrow && v.seance === "Du jour" && v.exercice === "Presse d'exemple");
@@ -209,7 +209,7 @@ try {
       if ((await daySession())?.statut === wanted) return;
       await new Promise((r) => setTimeout(r, 250));
     }
-    assert.fail(`séance du ${tomorrow} : statut ${(await daySession())?.statut}, attendu ${wanted}`);
+    assert.fail(`session of ${tomorrow}: status ${(await daySession())?.statut}, expected ${wanted}`);
   };
   await page.reload();
   await waitStatus("annulé");
@@ -217,7 +217,7 @@ try {
   await page.reload();
   await waitStatus("prévu");
 
-  // Un repos annulé avant la génération de la séance ne l’annule pas : la séance reste valable.
+  // A rest day cancelled before the session is generated does not cancel it: the session stays valid.
   const cancelledRestDay = daysAgo(-2);
   await tool("base_add", { base: ids.carnet, rows: [{ values: { date: cancelledRestDay, type: "Repos", statut: "annulé", exercice: "Repos" } }] });
   await tool("base_add", { base: ids.carnet, rows: [{ values: {
@@ -227,15 +227,15 @@ try {
   await app.locator("button.go2.today").or(activeExercise("Fente d'exemple")).waitFor();
   await new Promise((r) => setTimeout(r, 1500));
   const cancelledRestSession = (await rowsOf("carnet")).find((v) => v.date === cancelledRestDay && v.seance === "Du jour" && v.exercice === "Rameur d'exemple");
-  assert.equal(cancelledRestSession?.statut, "prévu", "un repos annulé avant la génération ne doit pas annuler la séance");
+  assert.equal(cancelledRestSession?.statut, "prévu", "a rest day cancelled before generation must not cancel the session");
 
-  // Les signes : rien de saisi en permanence ; une feuille, des curseurs, une ligne par signe.
-  await page.goto(url + "/app/dashboards");
+  // Signs: nothing entered permanently; one sheet, sliders, one row per sign.
+  await page.goto(url + "/mem/app/dashboards");
   await page.locator("a.dtile", { hasText: "Suivi des signes" }).click();
   await app.getByRole("heading", { name: "Frise des signes" }).waitFor();
   assert.equal(await app.locator("input, textarea").filter({ visible: true }).count(), 0);
   await noOverflow(page.frames()[1]);
-  await shoot("signes-1-accueil");
+  await shoot("signs-1-home");
   await app.getByRole("button", { name: "+ Noter" }).click();
   await app.getByRole("textbox", { name: "Texte" }).fill("Ligne d'essai");
   await app.getByRole("button", { name: "Signe d'essai", exact: true }).click();
@@ -243,7 +243,7 @@ try {
   await app.getByRole("textbox", { name: "Autre signe" }).fill("Troisième essai");
   await app.getByRole("button", { name: "Ajouter", exact: true }).click();
   await app.getByRole("slider", { name: "Stress" }).fill("4");
-  await shoot("signes-2-feuille");
+  await shoot("signs-2-sheet");
   await app.getByRole("button", { name: "Enregistrer" }).click();
   await app.getByRole("dialog").waitFor({ state: "hidden" });
   let noted = (await rowsOf("signes")).filter((v) => v.date === today);
@@ -259,48 +259,48 @@ try {
   noted = (await rowsOf("signes")).filter((v) => v.date === today);
   assert.deepEqual(noted.map((v) => v.signe).sort(), ["Rien à signaler", "Signe d'essai"]);
 
-  // Grand écran : les deux pages tiennent sans débordement.
+  // Large screen: both pages fit without overflow.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(300);
   await noOverflow(page.frames()[1]);
   await page.frames()[1].evaluate(() => window.scrollTo(0, 0));
-  await shoot("signes-3-ordinateur");
-  await page.goto(url + "/app/dashboards");
-  await shoot("accueil-ordinateur");
+  await shoot("signs-3-desktop");
+  await page.goto(url + "/mem/app/dashboards");
+  await shoot("home-desktop");
   await page.locator("a.dtile", { hasText: "Entraînement" }).click();
   await app.getByRole("button", { name: "Records", exact: true }).click();
   await app.getByRole("heading", { name: "Charge par exercice" }).waitFor();
   await app.getByText(/\d+ \/ 6 séries/).first().waitFor();
-  // Non-régression : un exercice saisi sous un nom voisin de la banque compte pour son groupe (3 séries saisies + 1 de la séance du jour) ; un exercice inconnu est signalé.
+  // Non-regression: an exercise typed under a name close to the bank one counts for its group (3 typed sets + 1 from the session of the day); an unknown exercise is reported.
   await app.locator(".goal", { hasText: "Bras" }).getByText("4 / 6 séries").waitFor();
   await app.locator("#orphans", { hasText: "Machine inventée" }).waitFor();
-  // Charge sur 7 jours calculée depuis le carnet : 40 + 30 (l'activité de 10 jours est exclue) ; les activités ne comptent pas comme séries.
+  // Load over 7 days computed from the log: 40 + 30 (the 10-day-old activity is excluded); activities do not count as sets.
   await app.locator(".card", { hasText: "charge sur 7 jours" }).getByText("70", { exact: true }).waitFor();
   await app.locator(".card", { hasText: "charge sur 7 jours" }).getByText(/2 activités/).waitFor();
   const sets = (await rowsOf("carnet")).filter((v) => v.statut === "fait" && !v.echauffement && v.date > daysAgo(7) && (v.serie != null || v.reps != null || v.charge != null)).length;
   await app.locator(".card", { hasText: /séries sur 7 jours/ }).first().getByText(String(sets), { exact: true }).waitFor();
-  assert.ok(!(await app.locator("#orphans").innerText()).includes("Musculation"), "une activité importée n'est pas une série orpheline");
+  assert.ok(!(await app.locator("#orphans").innerText()).includes("Musculation"), "an imported activity is not an orphan set");
   await noOverflow(page.frames()[1]);
-  await shoot("entrainement-ordinateur");
+  await shoot("training-desktop");
   await page.setViewportSize({ width: 390, height: 844 });
   await app.locator('nav button[data-go="today"]').click();
   await app.getByRole("button", { name: "Retour au calendrier" }).click();
   await app.getByRole("button", { name: "Journal", exact: true }).click();
   await app.getByRole("combobox", { name: "Filtrer par exercice" }).selectOption("Presse d'exemple");
   await page.waitForTimeout(600);
-  await shoot("entrainement-journal-telephone");
+  await shoot("training-journal-phone");
 
-  // Sur téléphone, un onglet à la fois : on revient à Progrès avant de lire la courbe.
+  // On phone, one tab at a time: we return to the progress tab before reading the curve.
   await app.getByRole("button", { name: "Records", exact: true }).click();
   await app.getByRole("heading", { name: "Dernières séries" }).waitFor();
-  // Banque et programme : créer, désactiver, ajouter à une séance, réordonner, retirer.
+  // Bank and program: create, disable, add to a session, reorder, remove.
   await app.locator('nav button[data-go="today"]').click();
   await app.getByRole("button", { name: "Dossier", exact: true }).click();
   await app.getByText("Banque d'exercices (3)").click();
   await app.getByRole("button", { name: "Créer un exercice" }).click();
   await app.getByRole("textbox", { name: "Nom" }).fill("Gainage d'exemple");
   await app.getByRole("spinbutton", { name: "Repos (secondes)" }).fill("45");
-  await shoot("entrainement-fiche");
+  await shoot("training-exercise-card");
   await app.getByRole("button", { name: "Enregistrer la fiche" }).click();
   await app.getByText("Banque d'exercices (4)").waitFor();
   await app.getByRole("button", { name: "Fiche : Gainage d'exemple" }).click();
@@ -315,13 +315,13 @@ try {
   await page.waitForTimeout(300);
   const order = async () => (await rowsOf("programme")).sort((a, b) => a.ordre - b.ordre).map((v) => v.exercice);
   assert.deepEqual(await order(), ["Curl d'exemple", "Presse d'exemple"]);
-  await shoot("entrainement-programme");
+  await shoot("training-program");
   await app.getByRole("button", { name: "Retirer : Curl d'exemple" }).click();
   await app.getByRole("button", { name: "Retirer : Curl d'exemple" }).waitFor({ state: "detached" });
   assert.deepEqual(await order(), ["Presse d'exemple"]);
   await noOverflow(page.frames()[1]);
 
-  // Isolement : ni réseau, ni cookie, ni données d'un autre espace.
+  // Isolation: no network, no cookie, no data from another space.
   const probe = `<!doctype html><title>Essai d'isolement</title><body><pre id="out"></pre><script>(async()=>{
     const out={};
     try{await fetch('/healthz');out.network=true}catch{out.network=false}
@@ -331,7 +331,7 @@ try {
     out.bases=(await arcula.call('bases')).length;
     document.getElementById('out').textContent=JSON.stringify(out)})()</script>`;
   const stored = await put("health", "essai.app.html", probe, "text/html");
-  await page.goto(`${url}/app/page/health/${stored.id}`);
+  await page.goto(`${url}/mem/app/page/health/${stored.id}`);
   assert.match((await page.locator("iframe.page-app").getAttribute("sandbox")) ?? "", /allow-downloads/);
   assert.equal(await page.locator("iframe.page-app").getAttribute("allow"), "clipboard-write");
   await app.getByText('"bases"').waitFor();
@@ -339,39 +339,39 @@ try {
   assert.deepEqual(seen, { network: false, cookie: "bloqué", rows: false, add: false, tool: false, bases: 5 });
   assert.equal((await rowsOf("secret")).length, 1);
 
-  const content = await context.request.get(`${url}/app/page/health/${stored.id}/contenu`);
+  const content = await context.request.get(`${url}/mem/app/page/health/${stored.id}/contenu`);
   assert.match(content.headers()["content-security-policy"], /^sandbox allow-scripts allow-forms allow-downloads; default-src 'none'/);
   const forged = await context.request.post(`${url}/app/page/health/${stored.id}/api`, { data: { csrf: "faux", op: "bases" } });
   assert.equal(forged.status(), 403);
-  // Session sans cookie CSRF au départ : le pont relit le cookie posé par la première réponse, l'API répond 200 et la page n'affiche pas d'erreur.
+  // Session without CSRF cookie at first: the bridge re-reads the cookie set by the first response, the API replies 200 and the page shows no error.
   const session = (await context.cookies()).find((c) => c.name === "arcula_session");
-  assert.ok(session, "cookie de session du compte");
-  for (const [nom, cible, attendu] of [
-    // Page applicative plein écran (/apps/{slug}) : le bouton de reprise de la séance s’affiche.
-    ["application", `${url}/apps/entrainement/`, null],
-    // Table via le pont de la vue tableur (host()).
-    ["table", `${url}/app/base/health/${ids.carnet}`, null],
-    // Fichiers via le pont du dépôt (host()).
-    ["fichiers", `${url}/app/files/health`, "plan-essai.csv"],
+  assert.ok(session, "account session cookie");
+  for (const [name, target, expected] of [
+    // Full-screen application page (/apps/{slug}): the session resume button shows.
+    ["application", `${url}/mem/apps/training/`, null],
+    // Table through the spreadsheet view bridge (host()).
+    ["table", `${url}/mem/app/base/health/${ids.carnet}`, null],
+    // Files through the file store bridge (host()).
+    ["files", `${url}/mem/app/files/health`, "plan-essai.csv"],
   ]) {
-    const froide = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR" });
-    await froide.addCookies([{ name: "arcula_session", value: session.value, url, sameSite: "Lax", httpOnly: true }]);
-    assert.equal((await froide.cookies()).length, 1, `${nom} : jar chargé sans arcula_csrf`);
-    const p = await froide.newPage();
+    const cold = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR" });
+    await cold.addCookies([{ name: "arcula_session", value: session.value, url, sameSite: "Lax", httpOnly: true }]);
+    assert.equal((await cold.cookies()).length, 1, `${name}: jar loaded without arcula_csrf`);
+    const p = await cold.newPage();
     const apiStatus = [];
     p.on("response", (r) => { if (r.url().endsWith("/api")) apiStatus.push(r.status()); });
-    await p.goto(cible, { waitUntil: "networkidle" });
-    const cadre = p.frameLocator("iframe.page-app");
-    if (nom === "application") await cadre.locator('button[data-act="done"]').waitFor({ timeout: 15000 });
-    else if (attendu) await cadre.getByText(attendu).first().waitFor({ timeout: 15000 });
-    else await cadre.locator("tbody").waitFor({ timeout: 15000 });
-    assert.ok(apiStatus.length >= 1, `${nom} : au moins un appel api`);
-    assert.ok(apiStatus.every((s) => s === 200), `${nom} : api ${apiStatus.join(",")} au lieu de 200`);
-    assert.equal(await cadre.getByText("Session expirée").count(), 0, `${nom} : aucune erreur affichée`);
-    await froide.close();
+    await p.goto(target, { waitUntil: "networkidle" });
+    const frame = p.frameLocator("iframe.page-app");
+    if (name === "application") await frame.locator('button[data-act="done"]').waitFor({ timeout: 15000 });
+    else if (expected) await frame.getByText(expected).first().waitFor({ timeout: 15000 });
+    else await frame.locator("tbody").waitFor({ timeout: 15000 });
+    assert.ok(apiStatus.length >= 1, `${name}: at least one api call`);
+    assert.ok(apiStatus.every((s) => s === 200), `${name}: api ${apiStatus.join(",")} instead of 200`);
+    assert.equal(await frame.getByText("Session expirée").count(), 0, `${name}: no error shown`);
+    await cold.close();
   }
-  // Tables : liste, ajout, modification, collage, annulation, retrait, import et export.
-  await page.goto(`${url}/app/bases`);
+  // Tables: list, add, edit, paste, undo, remove, import and export.
+  await page.goto(`${url}/mem/app/bases`);
   await page.getByRole("link", { name: /^Objectifs\b/ }).click();
   const cell = (name) => app.getByRole("textbox", { name, exact: true });
   const status = (text) => app.getByRole("status").filter({ hasText: text }).waitFor();
@@ -414,16 +414,16 @@ try {
   assert.match(csv, /"date";"groupe";"objectif_series"/);
   assert.match(csv, /"'=Mollets";"3"/);
   await noOverflow(page);
-  await shoot("table-telephone");
+  await shoot("table-phone");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await shoot("table-ordinateur");
-  await page.goto(`${url}/app/bases`);
-  await shoot("tables-liste");
+  await shoot("table-desktop");
+  await page.goto(`${url}/mem/app/bases`);
+  await shoot("tables-list");
   // The embedded table and its controls use the same language as the host page.
   const english = await browser.newContext({ locale: "en-GB", storageState: await context.storageState() });
   try {
     const p = await english.newPage();
-    await p.goto(`${url}/app/base/health/${ids.objectifs}`);
+    await p.goto(`${url}/mem/app/base/health/${ids.objectifs}`);
     const grid = p.frameLocator("iframe.page-app");
     const count = grid.getByRole("status");
     await count.getByText("3 rows", { exact: true }).waitFor();
@@ -445,7 +445,7 @@ try {
     await grid.locator("#csv").setInputFiles({ name: "empty.csv", mimeType: "text/csv", buffer: Buffer.alloc(0) });
     await count.getByText("No rows to import.", { exact: true }).waitFor();
 
-    await p.goto(`${url}/app/files`);
+    await p.goto(`${url}/mem/app/files`);
     await p.getByRole("heading", { name: "Files", exact: true }).waitFor({ timeout: 5000 });
     const space = p.getByRole("link", { name: "Ailleurs", exact: true });
     assert.match(await space.locator("..").innerText(), /0 files/);
@@ -470,32 +470,32 @@ try {
   } finally {
     await english.close();
   }
-  // Fichiers : dépôt, aperçu, refus d'une page, téléchargement, import dans une table, retrait.
+  // Files: upload, preview, refusal of a page, download, import into a table, removal.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${url}/app/files/health`);
+  await page.goto(`${url}/mem/app/files/health`);
   const demo = { name: "releve-demo.csv", mimeType: "text/csv", buffer: Buffer.from("date;groupe;objectif_series\n2026-04-01;Trapèzes;2\n") };
   await app.locator("#pick").setInputFiles(demo);
   await app.getByText("releve-demo.csv", { exact: true }).waitFor();
   await app.getByRole("button", { name: "Aperçu : releve-demo.csv" }).click();
   await app.getByRole("cell", { name: "Trapèzes" }).waitFor();
   await noOverflow(page.frames()[1]);
-  await shoot("fichiers-telephone");
+  await shoot("files-phone");
   const download = page.waitForEvent("download");
   await app.getByRole("button", { name: "Télécharger : releve-demo.csv" }).click();
   assert.equal((await download).suggestedFilename(), "releve-demo.csv");
   await app.locator("#pick").setInputFiles({ name: "piege.app.html", mimeType: "text/html", buffer: Buffer.from("<script></script>") });
-  await app.getByRole("status").filter({ hasText: "Rien n'a été enregistré" }).waitFor();
-  await page.goto(`${url}/app/bases`);
+  await app.getByRole("status").filter({ hasText: "Ce type de fichier n'est pas accepté" }).waitFor();
+  await page.goto(`${url}/mem/app/bases`);
   await page.getByRole("link", { name: /^Objectifs\b/ }).click();
   await app.getByRole("combobox", { name: "Importer un fichier déposé" }).selectOption({ label: "releve-demo.csv" });
   await app.getByRole("button", { name: "Ajouter 1 ligne" }).click();
   await status("1 ligne ajoutée");
   assert.ok((await goals()).includes("Trapèzes:2"));
-  await page.goto(`${url}/app/files/health`);
+  await page.goto(`${url}/mem/app/files/health`);
   await app.getByRole("button", { name: "Retirer : releve-demo.csv" }).click();
   await app.getByRole("button", { name: "Confirmer le retrait : releve-demo.csv" }).click();
   await app.getByText("releve-demo.csv", { exact: true }).waitFor({ state: "detached" });
-  // Finances : trajectoire simulée, saisie rapide, import d'un relevé sans perdre le sens des montants.
+  // Finances: simulated trajectory, quick entry, statement import without losing the sign of amounts.
   await tool("space_create", { name: "finances" });
   const later = (n) => { const d = new Date(now.getFullYear(), now.getMonth() + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
   const ago = (n) => { const d = new Date(now); d.setDate(d.getDate() - n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-"); };
@@ -510,8 +510,8 @@ try {
   await tool("file_put", { space: "finances", name: "banque-essai.csv", mime: "text/csv", base64: Buffer.from(`Date;Libellé;Débit;Crédit\n${today};Achat d'essai;12,50;\n${today};Rentrée d'essai;;300,00\n`).toString("base64") });
   await tool("file_put", { space: "finances", name: "rapport-essai.md", mime: "text/markdown", base64: Buffer.from("Rapport d'essai\nLe budget est tenu.").toString("base64") });
   const money = await put("finances", "finances.app.html", readFileSync(new URL("../../examples/apps/finances.app.html", import.meta.url), "utf8"), "text/html");
-  await page.goto(`${url}/app/page/finances/${money.id}`);
-  // Carte de paie : montant la veille de la prochaine paie, deux courbes, hypothèse, jour de paie réglable, dernier rapport.
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
+  // Paycheck card: amount on the eve of the next payday, two curves, hypothesis, adjustable payday, latest report.
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   const expectedEve = (payday) => {
     const t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
@@ -538,34 +538,34 @@ try {
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "28");
   await app.getByRole("button", { name: "Jour de paie, un jour plus tard" }).click();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "29");
-  // Le réglage survit au rechargement de la page (stocké dans l'espace, pas dans le navigateur).
+  // The setting survives a page reload (stored in the space, not in the browser).
   await page.waitForTimeout(1500);
   assert.deepEqual(await rowsOf("reglages"), [{ reglage: "jour_de_paie", valeur: 29 }]);
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "29");
   await app.getByRole("button", { name: "Jour de paie, un jour plus tôt" }).click();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "28");
   await page.waitForTimeout(1500);
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "28");
-  // Changée par un assistant, la donnée s'affiche dans la page.
+  // Changed by an assistant, the data shows on the page.
   const [setting] = (await tool("base_rows", { base: ids.reglages })).items;
   await tool("base_update", { row: setting.id, values: { reglage: "jour_de_paie", valeur: 12 }, reason: "essai" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "12");
   await tool("base_update", { row: (await tool("base_rows", { base: ids.reglages })).items[0].id, values: { reglage: "jour_de_paie", valeur: 28 }, reason: "essai" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   await app.getByRole("heading", { name: "rapport-essai.md" }).waitFor();
   await app.getByRole("button", { name: "Lire" }).click();
   await app.getByText("Le budget est tenu.").waitFor();
   await noOverflow(page.frames()[1]);
-  await shoot("finances-paie-telephone");
+  await shoot("finances-paycheck-phone");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await shoot("finances-paie-ordinateur");
+  await shoot("finances-paycheck-desktop");
   await page.setViewportSize({ width: 390, height: 844 });
   await app.getByRole("button", { name: "Trajectoire", exact: true }).click();
   await app.getByRole("button", { name: "Autre but d'essai" }).click();
@@ -573,7 +573,7 @@ try {
   await app.getByRole("button", { name: "Coussin d'essai" }).click();
   await app.getByRole("button", { name: "Plus 50 euros par mois" }).click();
   await app.getByText("d'écart").waitFor();
-  await shoot("finances-trajectoire");
+  await shoot("finances-trajectory");
   await app.getByRole("button", { name: "Dépenses", exact: true }).click();
   await app.locator("#spend").getByRole("button", { name: "+ Dépense" }).click();
   await app.getByRole("textbox", { name: "Montant" }).fill("4,20");
@@ -590,15 +590,15 @@ try {
   assert.deepEqual((await rowsOf("operations")).map((v) => v.montant_eur).sort((a, b) => a - b), [-300, -120, -60, -12.5, -4.2, 300]);
   await app.getByRole("button", { name: "Aperçu", exact: true }).click();
   await noOverflow(page.frames()[1]);
-  await shoot("finances-apercu-telephone");
+  await shoot("finances-overview-phone");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await shoot("finances-apercu-ordinateur");
+  await shoot("finances-overview-desktop");
   await page.setViewportSize({ width: 390, height: 844 });
-  // Relevé d'avant la dernière paie : aucune projection, le dernier solde connu avec sa date et une consigne.
+  // Statement older than the last payday: no projection, the latest known balance with its date and a hint.
   const soldeRows = await tool("base_rows", { base: ids.soldes, limit: 10 });
   const old = ago(60);
   for (const r of soldeRows.items) await tool("base_update", { row: r.id, values: { ...r.values, date: old }, reason: "essai : relevé périmé" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Dernier solde connu").waitFor();
   const oldLabel = `${old.slice(8, 10)}/${old.slice(5, 7)}`;
   await app.getByText(`Relevé du ${oldLabel}, d’avant ta dernière paie : dépose un relevé récent pour voir la suite.`).waitFor();
@@ -606,22 +606,22 @@ try {
   assert.equal(await app.getByText("Hypothèse").count(), 0);
   assert.equal(await app.getByRole("img", { name: /Solde prévu et solde probable/ }).count(), 0);
   await noOverflow(page.frames()[1]);
-  await shoot("finances-releve-perime");
+  await shoot("finances-stale-statement");
   for (const r of (await tool("base_rows", { base: ids.soldes, limit: 10 })).items) await tool("base_update", { row: r.id, values: { ...r.values, date: today }, reason: "essai : retour au relevé du jour" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText(/Il te (restera|manquera)/).waitFor();
   assert.equal(await app.getByText("Dernier solde connu").count(), 0);
-  // Mois en cours vide : on affiche le dernier mois avec des données, avec un sélecteur de mois.
-  const oldDay = ago(75), MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-  const oldMonth = `${MOIS[+oldDay.slice(5, 7) - 1]} ${oldDay.slice(0, 4)}`;
+  // Current month empty: the latest month with data is shown, with a month selector.
+  const oldDay = ago(75), MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const oldMonth = `${MONTHS[+oldDay.slice(5, 7) - 1]} ${oldDay.slice(0, 4)}`;
   for (const r of (await tool("base_rows", { base: ids.operations, limit: 50 })).items) await tool("base_update", { row: r.id, values: { ...r.values, date: oldDay }, reason: "essai : mois en cours vide" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByRole("button", { name: "Dépenses", exact: true }).click();
   await app.locator("#spend").getByText(new RegExp(`n’a pas encore d’opération : on affiche ${oldMonth}`)).waitFor();
   assert.equal(await app.locator("#monthsel").first().inputValue(), oldDay.slice(0, 7));
   assert.notEqual(await app.locator("#spend .tile strong").innerText(), "0 €");
   await noOverflow(page.frames()[1]);
-  await shoot("finances-depenses-mois-precedent");
+  await shoot("finances-spending-previous-month");
   await app.getByRole("button", { name: "Aperçu", exact: true }).click();
   await app.locator("#overview").getByText(`Flux de ${oldMonth}`).waitFor();
   await app.locator("#overview").getByText(`Dépenses de ${oldMonth}`).waitFor();
@@ -630,12 +630,12 @@ try {
   await app.locator("#spend").getByText("aucune dépense dans ce mois").waitFor();
   await app.locator("#spend #monthsel").selectOption(oldDay.slice(0, 7));
   assert.equal(await app.locator("#spend .tile .k").innerText(), oldMonth);
-  // Tableau générique : cartes d'un manifeste, ajout, modification et retrait.
+  // Generic dashboard: cards from a manifest, add, edit and remove.
   const board = { cards: [{ type: "kpi", title: "Groupes suivis", base: ids.objectifs, aggregate: "count" }, { type: "table", title: "Objectifs", base: ids.objectifs, columns: ["groupe", "objectif_series"], sort: "groupe" }] };
-  const template = readFileSync(new URL("../../examples/apps/cartes.app.html", import.meta.url), "utf8");
+  const template = readFileSync(new URL("../../examples/apps/cards.app.html", import.meta.url), "utf8");
   assert.ok(template.includes("const BOARD=null;"));
-  const cartes = await put("health", "cartes.app.html", template.replace("const BOARD=null;", () => `const BOARD=${JSON.stringify(board)};`), "text/html");
-  await page.goto(`${url}/app/page/health/${cartes.id}`);
+  const cardsPage = await put("health", "cards.app.html", template.replace("const BOARD=null;", () => `const BOARD=${JSON.stringify(board)};`), "text/html");
+  await page.goto(`${url}/mem/app/page/health/${cardsPage.id}`);
   await app.getByText("Groupes suivis").waitFor();
   await app.getByRole("button", { name: "Ajouter : Objectifs" }).click();
   await app.getByLabel("Date").fill(today);
@@ -648,14 +648,14 @@ try {
   await status("Enregistré");
   assert.ok((await goals()).includes("Avant-bras:2"));
   await noOverflow(page.frames()[1]);
-  await shoot("cartes-telephone");
+  await shoot("cards-phone");
   await app.getByRole("button", { name: "Avant-bras" }).click();
   await app.getByRole("button", { name: "Retirer" }).click();
   await app.getByRole("button", { name: "Confirmer le retrait" }).click();
   await app.getByRole("button", { name: "Avant-bras" }).waitFor({ state: "detached" });
   assert.ok(!(await goals()).includes("Avant-bras:2"));
   await tool("space_create", { name: "sport" });
-  // Catalogue : importer dans une instance jetable et laisser la banque d'origine intacte.
+  // Catalog: import into a throwaway instance and leave the original bank untouched.
   const raw = process.env.ROBUSTUS_CATALOGUE_SNAPSHOTS;
   const legacyNames = raw ? ["2 Handed Kettlebell Swing", "Ab Roller"] : ["Flexion repère"];
   const legacyRows = Array.from({ length: 20 }, (_, i) => ({
@@ -692,17 +692,17 @@ try {
     writeFileSync(wgerPath, JSON.stringify(fakeWger));
     writeFileSync(freePath, JSON.stringify(fakeFree));
   }
-  const legacy = join(dir, "banque-originale.json");
+  const legacy = join(dir, "original-bank.json");
   writeFileSync(legacy, JSON.stringify({ columns: legacyCols, rows: (await tool("base_rows", { base: ids.legacy })).items }));
-  const keyFile = join(dir, "cle-recette");
+  const keyFile = join(dir, "recipe-key");
   writeFileSync(keyFile, key, { mode: 0o600 });
-  const prepared = join(dir, "catalogue.json");
-  const importer = fileURLToPath(new URL("../import/catalogue_exercices.py", import.meta.url));
-  const command = [importer, "--ancien", legacy, "--wger", wgerPath, "--free-exercise-db", freePath,
-    "--sortie", prepared, "--nom", "Banque d'exercices (avec crédits)",
-    "--charger", url + "/mcp", "--espace", "sport", "--cle-fichier", keyFile];
+  const prepared = join(dir, "catalog.json");
+  const importer = fileURLToPath(new URL("../import/exercise_catalog.py", import.meta.url));
+  const command = [importer, "--legacy", legacy, "--wger", wgerPath, "--free-exercise-db", freePath,
+    "--output", prepared, "--name", "Banque d'exercices (avec crédits)",
+    "--load", url + "/mcp", "--space", "sport", "--key-file", keyFile];
   execFileSync("python3", command);
-  execFileSync("python3", command); // Un second chargement doit être sans doublon.
+  execFileSync("python3", command); // A second load must add no duplicate.
   const catalogue = JSON.parse(readFileSync(prepared, "utf8"));
   if (shots) writeFileSync(join(shots, "robustus-migration.json"), JSON.stringify(catalogue.report, null, 2));
   const newBank = (await tool("base_list", { space: "sport" })).find(b => b.name === catalogue.name);
@@ -718,16 +718,16 @@ try {
     for (const [field, value] of Object.entries(before)) assert.equal(after[field], value);
   }
   if (!raw) {
-    assert.equal(catalogue.report.rapprochements, 1);
-    assert.equal(catalogue.report.wger_sans_texte_credite, 1);
-    assert.equal(catalogue.report.doublons_free, 1);
+    assert.equal(catalogue.report.matches, 1);
+    assert.equal(catalogue.report.wger_without_credited_text, 1);
+    assert.equal(catalogue.report.free_duplicates, 1);
     assert.equal(catalogue.rows.length, 22);
   } else {
     assert.equal(catalogue.rows.find(row => row.values.exercice === legacyNames[0]).values.source, "wger");
     assert.equal(catalogue.rows.find(row => row.values.exercice === legacyNames[1]).values.source, "free-exercise-db");
   }
   if (!raw) {
-    // Une liste de crédits assez longue pour exercer deux chargements au clavier.
+    // A credit list long enough to exercise two keyboard loads.
     const credited = catalogue.rows.find(row => row.values.source === "free-exercise-db").values;
     await tool("base_add", {
       base: newBank.id,
@@ -740,8 +740,8 @@ try {
     col("seance", "text", true), col("exercice", "text", true), col("regle_arret"),
     col("series", "integer"), col("reps_min", "integer"), col("reps_max", "integer"),
   ], [{ seance: "Séance d’essai", exercice: legacyNames[0], series: 3, reps_min: 8, reps_max: 10 }]);
-  const sport = await put("sport", "entrainement.app.html", source, "text/html");
-  await page.goto(`${url}/app/page/sport/${sport.id}`);
+  const sport = await put("sport", "training.app.html", source, "text/html");
+  await page.goto(`${url}/mem/app/page/sport/${sport.id}`);
   await app.getByRole("button", { name: "Dossier", exact: true }).click();
   await app.locator("#dbank summary").click();
   const search = app.getByRole("searchbox", { name: "Rechercher un exercice" });
@@ -772,15 +772,15 @@ try {
     await moreCredits.press("Enter");
     assert.equal(await credits.count(), 80);
     assert.ok(await credits.nth(40).evaluate(item => item === item.ownerDocument.activeElement),
-      "Le focus rejoint le premier nouveau crédit.");
+      "Focus moves to the first new credit.");
     await page.keyboard.press("Tab");
     assert.ok(await moreCredits.evaluate(button => button === button.ownerDocument.activeElement),
-      "Tab atteint le bouton de chargement suivant.");
+      "Tab reaches the next load button.");
 
     await page.keyboard.press("Enter");
     assert.ok(await credits.count() > 80);
     assert.ok(await credits.nth(80).evaluate(item => item === item.ownerDocument.activeElement),
-      "Le focus rejoint le premier crédit du dernier lot.");
+      "Focus moves to the first credit of the last batch.");
     assert.equal(await moreCredits.count(), 0);
   }
   await app.getByRole("button", { name: "Retour au dossier" }).click();
@@ -796,9 +796,9 @@ try {
     assert.match(suggestions, /Élévation fictive/);
     assert.doesNotMatch(suggestions, /Tirage fictif à la poulie/);
   }
-  console.log(`ok : catalogue (${newBank.rows} lignes), rechargement idempotent, 20 lignes préservées, filtres, crédits, texte IA`);
+  console.log(`ok: catalog (${newBank.rows} rows), idempotent reload, 20 rows preserved, filters, credits, AI text`);
   await browser.close();
-  console.log("ok : entraînement, séance, journal, signes, finances, isolement");
+  console.log("ok: training, session, log, signs, finances, isolation");
 } finally {
   server.kill();
   rmSync(dir, { recursive: true, force: true });

@@ -23,6 +23,8 @@ pub const NAMES: &[&str] = &["dashboards", "dashboard_snapshot"];
 /// Files whose name ends like this are dashboard manifests.
 pub const MANIFEST_SUFFIX: &str = ".dashboard.json";
 const MANIFEST_BYTES: u64 = 32_768;
+/// Cards shown per column in a `kanban` block; beyond that, the block links to the board.
+const KANBAN_SHOWN: usize = 12;
 const SNAPSHOT_BYTES: usize = 1_000_000;
 const MAX_CARDS: usize = 12;
 const MAX_COLUMNS: usize = 16;
@@ -103,7 +105,7 @@ fn entries<'a>(state: &'a State, account: &str) -> Vec<Listed<'a>> {
     }
     let mut seen: HashSet<&str> = HashSet::new();
     for dashboard in state.dashboards.values().filter(|dashboard| dashboard.account == account) {
-        if file_ids.contains(dashboard.id.as_str()) || !seen.insert(&dashboard.id) {
+        if dashboard.trashed || file_ids.contains(dashboard.id.as_str()) || !seen.insert(&dashboard.id) {
             continue;
         }
         found.push(Listed {
@@ -136,7 +138,7 @@ pub fn snapshot_at(app: &App, auth: &KeyAuth, id: &str, now: i64) -> std::result
 
 fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<Value> {
     validate_args(&tools(), name, args)?;
-    let store = app.memory(&auth.account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+    let store = app.memory(&auth.account).ok_or(("store_unavailable", "store busy".to_string()))?;
     let mut state = store.state().map_err(|_| internal())?;
     crate::rules::inject_views(app, &auth.account, &mut state);
     let access = Access { app, auth, state: &state, tool: name };
@@ -214,9 +216,22 @@ fn load_bytes(app: &App, auth: &KeyAuth, entry: &Listed<'_>) -> Result<Vec<u8>> 
     Ok(bytes)
 }
 
+/// (id, space, readable title, manifest) of the dashboards of the account, out of the trash.
+pub(crate) fn manifests(app: &App, account: &str, state: &State) -> Vec<(String, String, String, Value)> {
+    let auth = KeyAuth::local(account);
+    entries(state, account)
+        .into_iter()
+        .filter_map(|entry| {
+            let bytes = load_bytes(app, &auth, &entry).ok()?;
+            let manifest: Value = serde_json::from_slice(&bytes).ok()?;
+            Some((entry.id.to_owned(), entry.space.to_owned(), web_title(&manifest, &entry), manifest))
+        })
+        .collect()
+}
+
 /// Types of block the server computes: version 1 (`kind`) and version 2 (`type`).
 pub const KINDS_V1: [&str; 3] = ["table", "timeline", "metric"];
-pub const KINDS_V2: [&str; 7] = ["kpi", "line", "bar", "table", "timeline", "entry", "vega"];
+pub const KINDS_V2: [&str; 8] = ["kpi", "line", "bar", "table", "timeline", "entry", "vega", "kanban"];
 
 /// The dashboards of the account as (id, space, title), for the web pages.
 pub fn listing(app: &App, account: &str) -> Vec<(String, String)> {
@@ -267,7 +282,7 @@ fn web_title(manifest: &Value, entry: &Listed<'_>) -> String {
 /// server does not know or cannot compute never hides the others. Each card of the result
 /// is the usual snapshot card, or `{"unsupported": <type>}`, or `{"error": <detail>}`.
 pub fn web_snapshot(app: &App, auth: &KeyAuth, id: &str, now: i64) -> Result<WebDashboard> {
-    let store = app.memory(&auth.account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+    let store = app.memory(&auth.account).ok_or(("store_unavailable", "store busy".to_string()))?;
     let mut state = store.state().map_err(|_| internal())?;
     crate::rules::inject_views(app, &auth.account, &mut state);
     let access = Access { app, auth, state: &state, tool: "dashboard_snapshot" };
@@ -529,6 +544,7 @@ enum Kind {
     Timeline,
     Entry,
     Vega,
+    Kanban,
 }
 
 impl Kind {
@@ -541,6 +557,7 @@ impl Kind {
             Self::Timeline => "timeline",
             Self::Entry => "entry",
             Self::Vega => "vega",
+            Self::Kanban => "kanban",
         }
     }
 }
@@ -578,6 +595,8 @@ pub(crate) struct CardV2 {
     #[serde(rename = "type")]
     kind: Kind,
     title: String,
+    /// The database the block reads; empty for a `kanban` block, which reads the cards of its space.
+    #[serde(default)]
     base: String,
     #[serde(default)]
     columns: Vec<String>,
@@ -775,6 +794,60 @@ impl<'a> Snap<'a> {
         Ok(snapshot)
     }
 
+    /// The `kanban` block: the cards of the space and its folders, column by column, in
+    /// read-only mode. It declares no database and writes nothing: it shows what the board
+    /// page and the `card_*` tools already have.
+    fn kanban_card(&self, card: &CardV2) -> Result<Value> {
+        if card.fold.as_deref().is_some_and(|fold| !matches!(fold, "open" | "closed")) {
+            return Err(invalid("fold must be \"open\" or \"closed\""));
+        }
+        if card.width.as_deref().is_some_and(|width| !matches!(width, "w3" | "w6" | "w8" | "w12")) {
+            return Err(invalid("width must be \"w3\", \"w6\", \"w8\" or \"w12\""));
+        }
+        let account = self.access.auth.account.clone();
+        let Some(store) = self.access.app.memory(&account) else {
+            return Err(internal());
+        };
+        let spaces = crate::card_board::tree(self.access.state, &account, &self.space);
+        let all = store.cards(&account, None, self.now).map_err(|_| internal())?;
+        let all: Vec<_> = all.into_iter().filter(|one| spaces.contains(&one.space)).collect();
+        let mut counts = Map::new();
+        let mut rows = Vec::new();
+        let mut truncated = false;
+        for state in crate::card_board::COLUMNS {
+            let column: Vec<_> = all.iter().filter(|one| one.state == state).collect();
+            counts.insert(state.as_str().to_string(), json!(column.len()));
+            if column.len() > KANBAN_SHOWN {
+                truncated = true;
+            }
+            for one in column.into_iter().take(KANBAN_SHOWN) {
+                rows.push(json!({
+                    "id": one.id,
+                    "title": one.title,
+                    "space": one.space,
+                    "state": one.state.as_str(),
+                    "blocked": one.blocked_reason,
+                    "assignee": one.assignee,
+                    "due": one.due,
+                }));
+            }
+        }
+        Ok(json!({
+            "base": "",
+            "type": "kanban",
+            "kind": "kanban",
+            "title": card.title,
+            "columns": [],
+            "schema": [],
+            "writable": false,
+            "space": self.space,
+            "states": crate::card_board::COLUMNS.iter().map(|state| state.as_str()).collect::<Vec<_>>(),
+            "counts": counts,
+            "rows": rows,
+            "truncated": truncated,
+        }))
+    }
+
     /// The active rows of a base, newest first, at most `SCAN_ROWS` of them.
     fn scan(&self, base: &str, filters: &Map<String, Value>, exclude: &Map<String, Value>) -> Result<(Vec<BaseRow>, bool)> {
         let base = self.base_of_card(base, &self.space)?;
@@ -791,6 +864,9 @@ impl<'a> Snap<'a> {
 
     fn card_v2(&self, card: &CardV2, space: &str, writable: bool, today: i64) -> Result<Value> {
         validate_title(&card.title)?;
+        if card.kind == Kind::Kanban {
+            return self.kanban_card(card);
+        }
         let limit = card.limit.unwrap_or(DEFAULT_LIMIT);
         if !(1..=MAX_LIMIT).contains(&limit) {
             return Err(invalid(format!(
@@ -1089,6 +1165,9 @@ impl<'a> Snap<'a> {
                 }
                 columns = card.entry.iter().flat_map(|e| e.columns.clone()).collect();
             }
+            // A kanban block reads no database: its card columns are computed separately,
+            // before this check.
+            Kind::Kanban => return Ok(Vec::new()),
         }
         if card.kind != Kind::Entry && !(1..=MAX_COLUMNS).contains(&columns.len()) {
             return Err(invalid(format!(

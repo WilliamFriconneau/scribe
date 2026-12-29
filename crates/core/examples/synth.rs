@@ -1,4 +1,4 @@
-// Banc d essai : ajoute N notes fictives au journal d une base jetable.
+// Test bench: adds N fictional notes to the journal of a throwaway database.
 use arcula_core::event::EventKind;
 use arcula_core::store::{NewEvent, Store};
 

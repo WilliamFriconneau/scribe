@@ -1,11 +1,11 @@
-//! Chien de garde integre : le service prouve a systemd qu'il fonctionne vraiment.
+//! Built-in watchdog: the service proves to systemd that it really works.
 //!
-//! Sous `Type=notify` avec `WatchdogSec=`, systemd tue et relance le processus s'il cesse
-//! d'envoyer `WATCHDOG=1`. Ici le battement n'est envoye que si une sonde reelle reussit :
-//! une lecture sur un lecteur dedie de la base aboutit en moins de 5 s (battement coupe apres 2 echecs de suite) (sans aucun verrou du
-//! store : un ecrivain lent ne coupe pas le battement) et l'executeur async tourne encore.
-//! Le delai reste strict : aucune tolerance pour un travail de fond ni pour la charge de l'hote.
-//! Sans `NOTIFY_SOCKET` (tests, lancement a la main), tout est inerte.
+//! Under `Type=notify` with `WatchdogSec=`, systemd kills and restarts the process if it stops
+//! sending `WATCHDOG=1`. Here the heartbeat is sent only if a real probe succeeds:
+//! a read on a dedicated database reader completes in less than 5 s (heartbeat cut after 2 consecutive failures) (without any
+//! store lock: a slow writer does not cut the heartbeat) and the async executor still runs.
+//! The delay stays strict: no tolerance for background work nor host load.
+//! Without `NOTIFY_SOCKET` (tests, manual launch), everything is inert.
 
 #[cfg(unix)]
 use std::os::unix::net::UnixDatagram;
@@ -17,12 +17,12 @@ use crate::db::Db;
 use axum::{extract::Request, middleware::Next, response::Response};
 
 const NEVER: u64 = u64::MAX;
-/// Duree maximale de la lecture de sonde.
+/// Maximum probe read duration.
 pub const LOCK_LIMIT: Duration = Duration::from_secs(5);
-/// Echecs de lecture consecutifs avant de couper le battement (un disque lent ponctuel ne doit
-/// pas tuer le service ; un executeur fige coupe tout de suite).
+/// Consecutive read failures before cutting the heartbeat (one occasional slow disk must
+/// not kill the service; a frozen executor cuts immediately).
 pub const READ_FAILS_MAX: u64 = 2;
-/// Age maximal du dernier tour de l'executeur async avant de couper le battement.
+/// Maximum age of the last async executor turn before cutting the heartbeat.
 pub const RUNTIME_LIMIT: Duration = Duration::from_secs(5);
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
@@ -44,15 +44,15 @@ fn age_ms(stamp: &AtomicU64) -> Option<u64> {
     }
 }
 
-/// Pourquoi la sonde a refuse de battre.
+/// Why the probe refused to beat.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
     Read,
     Runtime,
 }
 
-/// Sonde reelle : lecture de la base sur un lecteur dedie (aucun verrou du store) et executeur
-/// async vivant. Renvoie la duree de la lecture.
+/// Real probe: database read on a dedicated reader (no store lock) and live async
+/// executor. Returns the read duration.
 pub fn probe(db: &Db, read_limit: Duration, runtime_limit: Duration) -> Result<Duration, Failure> {
     let waited = db.probe_read(read_limit).map_err(|()| Failure::Read)?;
     if age_ms(&LAST_RUNTIME).is_some_and(|age| age > runtime_limit.as_millis() as u64) {
@@ -61,7 +61,7 @@ pub fn probe(db: &Db, read_limit: Duration, runtime_limit: Duration) -> Result<D
     Ok(waited)
 }
 
-/// Envoie un message au socket de notification de systemd (`@` = espace abstrait, Linux).
+/// Sends a message to the systemd notification socket (`@` = abstract space, Linux).
 #[cfg(unix)]
 pub fn notify_to(socket: &str, message: &str) -> std::io::Result<()> {
     let datagram = UnixDatagram::unbound()?;
@@ -83,7 +83,7 @@ pub fn notify_to(socket: &str, message: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Sans systemd (macOS, Windows) il n'y a rien a notifier.
+/// Without systemd (macOS, Windows) there is nothing to notify.
 #[cfg(not(unix))]
 pub fn notify_to(_socket: &str, _message: &str) -> std::io::Result<()> {
     Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
@@ -95,12 +95,12 @@ fn notify(message: &str) {
     }
 }
 
-/// `READY=1` apres l'ouverture des ports (unite `Type=notify`).
+/// `READY=1` after opening the ports (`Type=notify` unit).
 pub fn ready() {
     notify("READY=1");
 }
 
-/// Un battement : sonde puis `WATCHDOG=1` seulement si elle reussit. `true` si battu.
+/// One beat: probe then `WATCHDOG=1` only if it succeeds. `true` if beat.
 fn verdict(result: &Result<Duration, Failure>, streak: &AtomicU64) -> bool {
     match result {
         Ok(waited) => {
@@ -111,7 +111,7 @@ fn verdict(result: &Result<Duration, Failure>, streak: &AtomicU64) -> bool {
         Err(Failure::Read) => {
             FAILURES.fetch_add(1, Ordering::Relaxed);
             let count = streak.fetch_add(1, Ordering::Relaxed) + 1;
-            eprintln!("watchdog: lecture de sonde trop lente ({count} de suite)");
+            eprintln!("watchdog: probe read too slow ({count} in a row)");
             count < READ_FAILS_MAX
         }
         Err(Failure::Runtime) => {
@@ -133,8 +133,8 @@ pub fn beat_once(db: &Db, socket: Option<&str>, read_limit: Duration) -> bool {
     beat
 }
 
-/// Demarre le battement si systemd a arme le chien de garde (`WATCHDOG_USEC`).
-/// Le fil tourne hors de l'executeur async, donc il survit a son etouffement.
+/// Starts the heartbeat if systemd armed the watchdog (`WATCHDOG_USEC`).
+/// The thread runs outside the async executor, so it survives its starvation.
 pub fn start(store: Arc<Db>) -> bool {
     let Some(micros) = std::env::var("WATCHDOG_USEC").ok().and_then(|v| v.parse::<u64>().ok()) else {
         return false;
@@ -156,7 +156,7 @@ pub fn start(store: Arc<Db>) -> bool {
     true
 }
 
-/// Tache async qui date chaque tour de l'executeur ; la sonde coupe le battement si elle se tait.
+/// Async task that timestamps each executor turn; the probe cuts the heartbeat if it goes silent.
 pub fn spawn_runtime_tick() {
     LAST_RUNTIME.store(now_ms(), Ordering::Relaxed);
     tokio::spawn(async {
@@ -167,7 +167,7 @@ pub fn spawn_runtime_tick() {
     });
 }
 
-/// Compte les requetes en cours (file d'attente vue de l'exterieur).
+/// Counts requests in progress (queue seen from outside).
 pub async fn track(request: Request, next: Next) -> Response {
     struct Guard;
     impl Drop for Guard {
@@ -180,7 +180,7 @@ pub async fn track(request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
-/// Etat detaille pour `/healthz` : jamais de verrou, seulement des compteurs.
+/// Detailed state for `/healthz`: never a lock, only counters.
 pub fn report() -> serde_json::Value {
     serde_json::json!({
         "armed": ENABLED.load(Ordering::Relaxed),
@@ -220,8 +220,8 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
-    /// Un ecrivain qui garde son verrou longtemps (travail de fond, import) ne coupe plus le
-    /// battement : la sonde lit sur son propre lecteur et ne prend aucun verrou du store.
+    /// A writer holding its lock for a long time (background work, import) no longer cuts the
+    /// heartbeat: the probe reads on its own reader and takes no store lock.
     #[test]
     fn a_long_write_lock_does_not_cut_the_heartbeat() {
         let dir = tempfile::tempdir().unwrap();
@@ -245,8 +245,8 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
-    /// Une lecture lente isolee est toleree ; deux de suite coupent le battement ; un executeur
-    /// fige coupe tout de suite.
+    /// An isolated slow read is tolerated; two in a row cut the heartbeat; a frozen
+    /// executor cuts immediately.
     #[test]
     fn two_stalled_reads_in_a_row_cut_the_heartbeat() {
         let streak = AtomicU64::new(0);

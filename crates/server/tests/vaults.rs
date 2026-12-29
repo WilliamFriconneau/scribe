@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Coffres et chemins : noms courts en alias, descendants, clés aux anciens noms, page du jour.
+//! Vaults and paths: short names as aliases, descendants, keys with old names, day page.
 #[path = "common/scratch.rs"]
 mod scratch;
 use std::net::SocketAddr;
@@ -45,7 +45,7 @@ struct Fixture {
     admin: String,
 }
 
-/// Données inventées : « sante » (id interne `health`) a deux enfants ; « ancien-nom » vise `inbox2`.
+/// Invented data: "sante" (internal id `health`) has two children; "ancien-nom" points to `inbox2`.
 async fn fixture() -> Fixture {
     let (dir, guard) = scratch::scratch();
     let path = dir.join("arcula.db");
@@ -85,7 +85,7 @@ impl Fixture {
         let response = self
             .app
             .clone()
-            .oneshot(Request::get(format!("/journal?date={DAY}")).header("cookie", cookie).body(Body::empty()).unwrap())
+            .oneshot(Request::get(arcula_server::mem::memory_path(format!("/journal?date={DAY}"))).header("cookie", cookie).body(Body::empty()).unwrap())
             .await
             .unwrap();
         String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
@@ -105,7 +105,7 @@ async fn reading_a_vault_includes_its_descendants_and_search_too() {
     let f = fixture().await;
     f.admin("remember", json!({ "space": "owner-kalios", "text": "sommeil dort bien" })).await.unwrap();
     f.admin("remember", json!({ "space": "maison", "text": "autre dort bien aussi" })).await.unwrap();
-    assert_eq!(f.count("sante").await, 1, "la note de l'enfant est dans le coffre");
+    assert_eq!(f.count("sante").await, 1, "the child note is in the vault");
     assert_eq!(f.count("kalios").await, 1);
     let found = f.admin("memory_search", json!({ "query": "dort", "space": "sante" })).await.unwrap();
     assert!(found.to_string().contains("sommeil") && !found.to_string().contains("autre"), "{found}");
@@ -138,8 +138,8 @@ async fn the_page_shows_every_vault_and_child_flat() {
     assert!(html.contains("data-tag=\"sante\""), "{html}");
     assert!(html.contains("data-tag=\"sante/kalios\""), "{html}");
     let chips = chips_of(&html);
-    assert!(chips.contains("data-tag=\"sante/kalios\"") && !chips.contains("<details") && !chips.contains("<summary"), "rien ne se plie ni ne se déplie dans les puces : {html}");
-    assert!(!html.contains("data-tag=\"owner-kalios\""), "le coffre de rattachement reste caché");
+    assert!(chips.contains("data-tag=\"sante/kalios\"") && !chips.contains("<details") && !chips.contains("<summary"), "nothing folds or unfolds in the chips: {html}");
+    assert!(!html.contains("data-tag=\"owner-kalios\""), "the parent vault stays hidden");
     assert!(html.contains("id=\"journal-suggest\""), "{html}");
 }
 
@@ -155,7 +155,7 @@ async fn the_configured_vaults_replace_the_default_roots_and_stay_visible() {
     let html = f.page().await;
     assert!(html.contains("data-tag=\"sante\""), "{html}");
     assert!(html.contains("data-tag=\"maison\"") && !chips_of(&html).contains("<details"), "{html}");
-    assert!(!html.contains("data-tag=\"inbox2\""), "un coffre non configuré ne s'affiche pas");
+    assert!(!html.contains("data-tag=\"inbox2\""), "an unconfigured vault does not show");
 }
 
 #[tokio::test]
@@ -185,15 +185,15 @@ async fn the_janitor_proposes_without_changing_anything() {
     assert!(has("tag_variant", "tag", "Sante"), "{review}");
     assert!(has("tag_synonym", "tag", "sleep"), "{review}");
     assert!(has("tag_outside_tree", "tag", "libre"), "{review}");
-    assert!(!proposals.iter().any(|p| p["tag"] == "sante/sommeil"), "un chemin sous un coffre est rattaché");
-    assert_eq!(f.count("maison").await, before, "rien n'est modifié");
+    assert!(!proposals.iter().any(|p| p["tag"] == "sante/sommeil"), "a path under a vault is attached");
+    assert_eq!(f.count("maison").await, before, "nothing is modified");
 }
 
 #[tokio::test]
 async fn the_logo_is_public_and_the_pages_link_the_icons() {
     let f = fixture().await;
     for (path, kind) in [("/logo.svg", "image/svg+xml"), ("/favicon-32.png", "image/png"), ("/apple-touch-icon.png", "image/png")] {
-        let response = f.app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
+        let response = f.app.clone().oneshot(Request::get(arcula_server::mem::memory_path(path)).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), 200, "{path}");
         assert_eq!(response.headers()["content-type"], kind);
     }

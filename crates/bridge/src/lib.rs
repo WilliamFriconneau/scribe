@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! The Rust core of the Loculus Scribe macOS app. Swift wraps it; anything
+//! The Rust core of Scribe Meet, a separate satellite application. Swift wraps it; anything
 //! that decides or computes lives here.
 //!
 //! First slice: keep an audio in an offline outbox, then deposit it to a
@@ -11,7 +11,7 @@
 //! Without a server, the same audio goes to a folder of Markdown notes
 //! instead ([`folder`]).
 
-pub mod connexion;
+pub mod connection;
 pub mod folder;
 pub mod heard;
 pub mod outbox;
@@ -41,7 +41,10 @@ const ACCEPTED: [&str; 3] = ["queued", "running", "done"];
 
 /// The server's words for an audio where nobody speaks: the one failure of
 /// the transcription that is not one.
-const NO_SPEECH: &str = "aucune parole détectée";
+const NO_SPEECH: &str = "no speech detected";
+
+/// The same words as older servers said them, still accepted.
+const NO_SPEECH_LEGACY: &str = "aucune parole détectée";
 
 /// The item on its way right now, with how much of it went: said by the send
 /// itself, for the screen, and never written down.
@@ -270,7 +273,7 @@ impl Config {
                 }
                 Ok(Fate::Failed(words)) => {
                     entry.state = "failed".into();
-                    entry.reason = if words == NO_SPEECH { "no_speech" } else { "engine" }.into();
+                    entry.reason = if words == NO_SPEECH || words == NO_SPEECH_LEGACY { "no_speech" } else { "engine" }.into();
                     entry.detail = words;
                 }
                 Ok(Fate::Unknown) => {
@@ -299,12 +302,12 @@ impl Config {
         // task opened, kept beside the task id; the fallback covers an item
         // from before the step was kept. A fresh one uses what start said.
         const DEFAULT_CHUNK: usize = 4 * 1024 * 1024;
-        let (task_id, pas, mut offset) = match entry.task_id.clone() {
+        let (task_id, step, mut offset) = match entry.task_id.clone() {
             Some(task) => match scribe.status(&task)? {
                 // The server forgot it: start over, without a duplicate.
                 None => {
-                    let (task, pas) = start_task(scribe, outbox, entry, bytes)?;
-                    (task, pas, 0)
+                    let (task, step) = start_task(scribe, outbox, entry, bytes)?;
+                    (task, step, 0)
                 }
                 Some((status, next_offset)) => {
                     if ACCEPTED.contains(&status.as_str()) {
@@ -332,13 +335,13 @@ impl Config {
                             ),
                         });
                     }
-                    let pas = entry.chunk.map_or(DEFAULT_CHUNK, |c| c as usize);
-                    (task, pas, next_offset)
+                    let step = entry.chunk.map_or(DEFAULT_CHUNK, |c| c as usize);
+                    (task, step, next_offset)
                 }
             },
             None => {
-                let (task, pas) = start_task(scribe, outbox, entry, bytes)?;
-                (task, pas, 0)
+                let (task, step) = start_task(scribe, outbox, entry, bytes)?;
+                (task, step, 0)
             }
         };
         // An offset the server never asked for means its count jumped past
@@ -351,9 +354,9 @@ impl Config {
             // A long audio must never look like a dead flush: say it is
             // alive at every chunk.
             lock.refresh();
-            let fin = (offset + pas).min(bytes.len());
-            scribe.put_chunk(&task_id, offset, &bytes[offset..fin])?;
-            offset = fin;
+            let end = (offset + step).min(bytes.len());
+            scribe.put_chunk(&task_id, offset, &bytes[offset..end])?;
+            offset = end;
             on_its_way(Some((entry.id.clone(), offset as u64)));
         }
         scribe.finish(&task_id)

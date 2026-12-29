@@ -1,9 +1,9 @@
-//! Tampon frontal de Scribe : un processus distinct qui reste debout quand Scribe est fige,
-//! redemarre ou en deploiement. Tout passe tel quel quand Scribe repond. Quand il ne repond
-//! pas, les ecritures sont mises en attente sur disque (SQLite synchronous=FULL + fichiers
-//! fsyncs, ordre conserve) puis rejouees dans l'ordre des son retour, avec un identifiant de
-//! file que le serveur utilise pour ne jamais appliquer deux fois la meme ecriture.
-//! Les lectures recoivent un 503 clair : jamais de donnees perimees servies sans le dire.
+//! Scribe front buffer: a separate process that stays up when Scribe is frozen,
+//! restarts or is being deployed. Everything passes through as is when Scribe answers. When it does not
+//! answer, writes are queued on disk (SQLite synchronous=FULL + fsync files,
+//! order preserved) then replayed in order when it returns, with a file identifier that
+//! the server uses to never apply the same write twice.
+//! Reads receive a clear 503: never stale data served without saying so.
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -29,15 +29,15 @@ const HOP: [&str; 9] = [
 
 #[derive(Clone)]
 pub struct Config {
-    /// Adresse de Scribe, par exemple `127.0.0.1:8792`.
+    /// Scribe address, for example `127.0.0.1:8792`.
     pub upstream: String,
     pub dir: PathBuf,
     pub max_bytes: u64,
     pub max_age: Duration,
-    /// Delai de reponse de Scribe pour une ecriture avant de la mettre en attente.
+    /// Scribe response delay for a write before queuing it.
     pub forward_timeout: Duration,
     pub replay_every: Duration,
-    /// Commande lancee (sh -c) quand la file approche de ses plafonds ou qu'un rejeu echoue.
+    /// Command run (sh -c) when the queue approaches its limits or a replay fails.
     pub alert_cmd: Option<String>,
 }
 
@@ -55,7 +55,7 @@ impl Config {
     }
 }
 
-// ------------------------------------------------------------------ file sur disque
+// ------------------------------------------------------------------ disk queue
 
 #[derive(Debug)]
 pub enum QueueError {
@@ -154,8 +154,8 @@ impl Queue {
             .is_some()
     }
 
-    /// Met une ecriture en attente. Le corps est ecrit et fsynce avant la ligne SQL : une ligne
-    /// pending a toujours son corps.
+    /// Queues a write. The body is written and fsynced before the SQL row: a row
+    /// pending always has its body.
     pub fn enqueue(
         &self,
         id: &str,
@@ -166,10 +166,10 @@ impl Queue {
     ) -> Result<i64, QueueError> {
         let stats = self.stats();
         if stats.pending_bytes as u64 + body.len() as u64 > self.max_bytes {
-            return Err(QueueError::Full("la file d'attente a atteint sa taille maximale".into()));
+            return Err(QueueError::Full("the queue has reached its maximum size".into()));
         }
         if stats.pending > 0 && stats.oldest_pending_age_s as u64 > self.max_age.as_secs() {
-            return Err(QueueError::Full("la plus ancienne ecriture en attente depasse l'age maximal".into()));
+            return Err(QueueError::Full("the oldest queued write exceeds the maximum age".into()));
         }
         use std::io::Write;
         let path = self.body_path(id);
@@ -232,14 +232,14 @@ impl Queue {
             "UPDATE jobs SET state = 'done', done_at = ?2, last_status = NULL, last_error = NULL WHERE seq = ?1",
             params![job.seq, chrono::Utc::now().timestamp()],
         );
-        // Les lignes terminees se gardent un jour pour audit.
+        // Completed rows are kept for one day for audit.
         let _ = conn.execute(
             "DELETE FROM jobs WHERE state = 'done' AND done_at < ?1",
             [chrono::Utc::now().timestamp() - 24 * 3600],
         );
     }
 
-    /// File d'echecs visible : la ligne et son corps restent, jamais supprimes.
+    /// Visible failure queue: the row and its body stay, never deleted.
     pub fn mark_failed(&self, job: &Job, status: Option<u16>, error: &str) {
         let conn = self.db();
         let _ = conn.execute(
@@ -370,8 +370,8 @@ impl Buffer {
         })
     }
 
-    /// Rejoue la file dans l'ordre. S'arrete au premier echec temporaire (Scribe de nouveau
-    /// indisponible) ; un refus definitif va dans la file d'echecs et le rejeu continue.
+    /// Replays the queue in order. Stops at the first temporary failure (Scribe again
+    /// unavailable); a permanent refusal goes into the failure queue and replay continues.
     pub async fn drain(&self) {
         while let Some(job) = self.queue.next_pending() {
             let body = match self.queue.read_body(&job.id) {
@@ -393,12 +393,12 @@ impl Buffer {
                             self.queue.bump(&job, Some(status), "Scribe indisponible");
                             return;
                         }
-                        400..=499 => self.queue.mark_failed(&job, Some(status), "refuse par Scribe au rejeu"),
+                        400..=499 => self.queue.mark_failed(&job, Some(status), "refused by Scribe on replay"),
                         _ if job.attempts >= 4 => {
-                            self.queue.mark_failed(&job, Some(status), "erreur serveur persistante au rejeu")
+                            self.queue.mark_failed(&job, Some(status), "persistent server error on replay")
                         }
                         _ => {
-                            self.queue.bump(&job, Some(status), "erreur serveur au rejeu");
+                            self.queue.bump(&job, Some(status), "server error on replay");
                             return;
                         }
                     }
@@ -411,7 +411,7 @@ impl Buffer {
         }
     }
 
-    /// Boucle de rejeu : au retour de /healthz, dans l'ordre.
+    /// Replay loop: when /healthz returns, in order.
     pub async fn replay_loop(self: Arc<Self>) {
         loop {
             tokio::time::sleep(self.cfg.replay_every).await;
@@ -456,7 +456,7 @@ impl Buffer {
     }
 }
 
-// ------------------------------------------------------------------ requetes
+// ------------------------------------------------------------------ requests
 
 fn json_response(status: StatusCode, value: Value, retry_after: Option<u32>) -> Response {
     let mut response = Response::new(Body::from(value.to_string()));
@@ -476,7 +476,7 @@ fn unavailable() -> Response {
         StatusCode::SERVICE_UNAVAILABLE,
         json!({
             "error": "arcula_indisponible",
-            "message": "Scribe est momentanément indisponible (redémarrage ou maintenance). Réessayez dans quelques secondes. Aucune donnée périmée n'est servie.",
+            "message": "Scribe is temporarily unavailable (restart or maintenance). Try again in a few seconds. No stale data is served.",
             "retry_after": 5
         }),
         Some(5),
@@ -488,7 +488,7 @@ fn queue_full(reason: &str) -> Response {
         StatusCode::SERVICE_UNAVAILABLE,
         json!({
             "error": "file_pleine",
-            "message": format!("Scribe est indisponible et l'écriture n'a PAS été enregistrée : {reason}. Réessayez plus tard."),
+            "message": format!("Scribe is unavailable and the write was NOT recorded: {reason}. Try again later."),
             "retry_after": 60
         }),
         Some(60),
@@ -501,7 +501,7 @@ fn queued_http(id: &str) -> Response {
         json!({
             "queued": true,
             "queue_id": id,
-            "message": "Scribe est momentanément indisponible : votre écriture est mise en attente et sera appliquée automatiquement, dans l'ordre, dès son retour. Ne la renvoyez pas."
+            "message": "Scribe is temporarily unavailable: your write is queued and will be applied automatically, in order, as soon as it returns. Do not send it again."
         }),
         None,
     )
@@ -527,9 +527,16 @@ fn queued_mcp(id: &str, rpc_id: &Value) -> Response {
 }
 
 enum Kind {
-    /// Ecriture a mettre en attente si Scribe ne repond pas ; porte l'id JSON-RPC pour MCP.
+    /// Write to queue if Scribe does not answer; carries the JSON-RPC id for MCP.
     Write(Option<Value>),
     Other,
+}
+
+/// A caller that can be recognized: token (`/mcp`) or session (pages).
+/// The buffer only reads a body in memory for those: an anonymous
+/// 100 MB request must not hold the place before any identity check.
+fn carries_credentials(headers: &HeaderMap) -> bool {
+    headers.contains_key(header::AUTHORIZATION) || headers.contains_key(header::COOKIE)
 }
 
 fn is_app_write(path: &str) -> bool {
@@ -572,7 +579,8 @@ pub async fn handle(State(buffer): State<Arc<Buffer>>, request: Request) -> Resp
         return health(&buffer).await;
     }
 
-    let candidate = parts.method == Method::POST && (path == "/mcp" || is_app_write(&path));
+    let candidate =
+        parts.method == Method::POST && (path == "/mcp" || is_app_write(&path)) && carries_credentials(&parts.headers);
     if !candidate {
         let headers = buffer.copy_headers(&header_pairs(&parts.headers), peer, None);
         return match buffer.send(&method, &uri, headers, body, Duration::from_secs(300)).await {
@@ -584,7 +592,7 @@ pub async fn handle(State(buffer): State<Arc<Buffer>>, request: Request) -> Resp
     let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else {
         return json_response(
             StatusCode::PAYLOAD_TOO_LARGE,
-            json!({ "error": "corps_trop_gros", "message": "La requête dépasse la taille acceptée." }),
+            json!({ "error": "corps_trop_gros", "message": "The request exceeds the accepted size." }),
             None,
         );
     };
@@ -600,7 +608,7 @@ pub async fn handle(State(buffer): State<Arc<Buffer>>, request: Request) -> Resp
         Kind::Write(rpc_id) => {
             let id = uuid::Uuid::new_v4().to_string();
             let job = Pending { id: id.clone(), method: method.clone(), uri: uri.clone(), pairs: pairs.clone(), rpc_id, bytes: bytes.clone() };
-            // L'ordre prime : tant qu'il reste des ecritures en attente, les nouvelles les suivent.
+            // Order matters: as long as writes are pending, new ones follow them.
             let backlog = {
                 let b = buffer.clone();
                 tokio::task::spawn_blocking(move || b.queue.has_pending()).await.unwrap_or(true)
@@ -659,7 +667,7 @@ async fn health(buffer: &Arc<Buffer>) -> Response {
         Err(_) => json_response(
             StatusCode::SERVICE_UNAVAILABLE,
             json!({ "status": "indisponible", "service": "arcula", "buffer": stats,
-                    "message": "Scribe ne répond pas ; les écritures sont mises en attente." }),
+                    "message": "Scribe is not responding; writes are queued." }),
             Some(5),
         ),
     }
