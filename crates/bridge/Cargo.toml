@@ -14,7 +14,7 @@ sha2 = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
 ureq = { version = "3", features = ["json"] }
-# Whisper inside the app: only the Mac app turns it on.
+# Whisper inside the app: only Scribe Meet, a separate satellite application, turns it on.
 whisper-rs = { version = "0.16", optional = true }
 
 [features]

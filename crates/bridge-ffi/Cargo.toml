@@ -3,7 +3,7 @@ name = "bridge-ffi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The C edge the Swift app calls: keep an audio, flush the outbox, check the connection."
+description = "The C edge the Scribe Meet app calls: keep an audio, flush the outbox, check the connection."
 
 [lib]
 crate-type = ["staticlib"]

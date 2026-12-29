@@ -138,7 +138,7 @@ pub fn snapshot_at(app: &App, auth: &KeyAuth, id: &str, now: i64) -> std::result
 
 fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<Value> {
     validate_args(&tools(), name, args)?;
-    let store = app.memory(&auth.account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+    let store = app.memory(&auth.account).ok_or(("store_unavailable", "store busy".to_string()))?;
     let mut state = store.state().map_err(|_| internal())?;
     crate::rules::inject_views(app, &auth.account, &mut state);
     let access = Access { app, auth, state: &state, tool: name };
@@ -282,7 +282,7 @@ fn web_title(manifest: &Value, entry: &Listed<'_>) -> String {
 /// server does not know or cannot compute never hides the others. Each card of the result
 /// is the usual snapshot card, or `{"unsupported": <type>}`, or `{"error": <detail>}`.
 pub fn web_snapshot(app: &App, auth: &KeyAuth, id: &str, now: i64) -> Result<WebDashboard> {
-    let store = app.memory(&auth.account).ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+    let store = app.memory(&auth.account).ok_or(("store_unavailable", "store busy".to_string()))?;
     let mut state = store.state().map_err(|_| internal())?;
     crate::rules::inject_views(app, &auth.account, &mut state);
     let access = Access { app, auth, state: &state, tool: "dashboard_snapshot" };

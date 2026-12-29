@@ -68,3 +68,4 @@ workspace = true
 landlock = "0.4.8"
 libc = "0.2.192"
 seccompiler = "0.5.0"
+rustix = { version = "1.1", default-features = false, features = ["std", "process"] }

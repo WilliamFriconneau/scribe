@@ -439,7 +439,7 @@ pub async fn connections_page(State(app): State<App>, headers: HeaderMap) -> Res
     let mut response = crate::site::memory_page(language, title, &body);
     if flashed {
         if let Ok(value) = header::HeaderValue::from_str(&format!(
-            "{}=; HttpOnly; SameSite=Strict; Path=/connexions; Max-Age=0",
+            "{}=; HttpOnly; SameSite=Strict; Path=/mem/connexions; Max-Age=0",
             FLASH_COOKIE
         )) {
             response.headers_mut().append(header::SET_COOKIE, value);

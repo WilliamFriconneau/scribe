@@ -76,7 +76,7 @@ try {
       const name = `${state}-${device}-${colorScheme}`;
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme });
-      await page.goto(url + "/connexions");
+      await page.goto(url + "/mem/connexions");
       const shot = (what) => shots && page.screenshot({ path: join(shots, `${name}-${what}.png`) });
       await shot("list");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `overflow ${name}`);
@@ -99,7 +99,7 @@ try {
       }
     }
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(url + "/connexions");
+    await page.goto(url + "/mem/connexions");
   };
 
   await tour("empty");
@@ -157,12 +157,12 @@ try {
   connect("ChatGPT", "https://chatgpt.com/connector/oauth/exemple2", "read");
   connect("Mistral Vibe", "https://chat.mistral.ai/connectors/oauth/exemple");
   connect("Gemini CLI MCP Client", "http://localhost:47823/oauth/callback");
-  await page.goto(url + "/connexions");
+  await page.goto(url + "/mem/connexions");
   assert.equal(await page.locator('[data-assistant="mistral"] .badge').innerText(), "Connecté", "Mistral web only");
   assert.equal(await page.locator('[data-assistant="gemini"] .badge').innerText(), "Connecté", "Gemini CLI only");
   assert.equal(await page.locator('[data-assistant="autre"] .badge').count(), 0, "none of these clients in Other");
   connect("Gemini", "https://gemini.google.com/apps/oauth/exemple");
-  await page.goto(url + "/connexions");
+  await page.goto(url + "/mem/connexions");
   assert.equal(await page.locator('[data-assistant="gemini"] .badge').innerText(), "2 connexions", "Gemini web added to Gemini CLI");
   assert.equal(await page.locator('[data-assistant="autre"] .badge').count(), 0, "Gemini web recognised on the card");
   connect("Carnet de terrain", "http://127.0.0.1:4100/callback");

@@ -43,7 +43,7 @@ if (await page.locator('form[action="/onboarding"]').count()) {
 }
 
 // Finish the storage step so the application pages are reachable.
-await page.goto(base + "/setup", { waitUntil: "networkidle" });
+await page.goto(base + "/mem/setup", { waitUntil: "networkidle" });
 if (await page.locator('form[action="/setup"] input[value="sqlite"]').count()) {
   await page.check('form[action="/setup"] input[value="sqlite"]');
   await page.click('form[action="/setup"] button[type="submit"]');
@@ -51,7 +51,7 @@ if (await page.locator('form[action="/setup"] input[value="sqlite"]').count()) {
 }
 
 // An account without a password is sent to the password step.
-await page.goto(base + "/app", { waitUntil: "networkidle" });
+await page.goto(base + "/mem/app", { waitUntil: "networkidle" });
 if (await page.locator('form[action="/set-password"]').count()) {
   await page.fill('form[action="/set-password"] input[name="new"]', "test-password-123");
   await page.fill('form[action="/set-password"] input[name="confirm"]', "test-password-123");
@@ -60,7 +60,7 @@ if (await page.locator('form[action="/set-password"]').count()) {
 }
 
 // 1. A skip link exists and moves the focus into the content.
-await page.goto(base + "/app", { waitUntil: "networkidle" });
+await page.goto(base + "/mem/app", { waitUntil: "networkidle" });
 await page.keyboard.press("Tab");
 const first = await page.evaluate(() => {
   const el = document.activeElement;
@@ -83,7 +83,7 @@ if (current !== "/aide") {
 }
 
 // 3. The focus ring stays visible on a dark button.
-await page.goto(base + "/account", { waitUntil: "networkidle" });
+await page.goto(base + "/mem/account", { waitUntil: "networkidle" });
 const ring = await page.evaluate(() => {
   const button = document.querySelector("button");
   if (!button) return null;
@@ -114,7 +114,7 @@ if (!ring || ring.style === "none" || ring.width < 2) {
 }
 
 // 4. Inline links in the memory list are at least 24 px tall.
-await page.goto(base + "/app/space/inbox", { waitUntil: "networkidle" });
+await page.goto(base + "/mem/app/space/inbox", { waitUntil: "networkidle" });
 const sizes = await page.evaluate(() =>
   Array.from(document.querySelectorAll(".chips a, ul.notes a, main > p > a")).map((link) => ({
     text: link.textContent.trim().slice(0, 24),

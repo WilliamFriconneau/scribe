@@ -377,15 +377,15 @@ fn exchange(c: &Cfg, code: &str, verifier: &str, nonce: &str, redirect_uri: &str
             ("redirect_uri", redirect_uri),
             ("code_verifier", verifier),
         ])
-        .map_err(|e| format!("jeton refusé ({e})"))?;
-    let body: Value = response.body_mut().read_json().map_err(|e| format!("réponse illisible ({e})"))?;
-    let id_token = body["id_token"].as_str().ok_or("jeton d'identité absent")?;
-    let payload = id_token.split('.').nth(1).ok_or("jeton d'identité invalide")?;
-    let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).map_err(|_| "jeton d'identité invalide")?;
-    let claims: Value = serde_json::from_slice(&raw).map_err(|_| "jeton d'identité invalide")?;
+        .map_err(|e| format!("token refused ({e})"))?;
+    let body: Value = response.body_mut().read_json().map_err(|e| format!("unreadable response ({e})"))?;
+    let id_token = body["id_token"].as_str().ok_or("identity token missing")?;
+    let payload = id_token.split('.').nth(1).ok_or("invalid identity token")?;
+    let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).map_err(|_| "invalid identity token")?;
+    let claims: Value = serde_json::from_slice(&raw).map_err(|_| "invalid identity token")?;
     // The token comes straight from the exchange endpoint, over TLS or loopback: we check its content.
     if claims["iss"].as_str() != Some(c.issuer.as_str()) {
-        return Err("émetteur inattendu".into());
+        return Err("unexpected issuer".into());
     }
     let aud_ok = match &claims["aud"] {
         Value::String(a) => a == &c.client_id,
@@ -396,10 +396,10 @@ fn exchange(c: &Cfg, code: &str, verifier: &str, nonce: &str, redirect_uri: &str
         return Err("destinataire inattendu".into());
     }
     if claims["exp"].as_i64().unwrap_or(0) < arcula_core::now() {
-        return Err("jeton expiré".into());
+        return Err("token expired".into());
     }
     if claims["nonce"].as_str() != Some(nonce) {
-        return Err("réponse hors séquence".into());
+        return Err("out-of-sequence response".into());
     }
     let sub = claims["sub"].as_str().filter(|s| !s.is_empty()).ok_or("identifiant absent")?.to_string();
     let email = verified_email(&claims);
@@ -479,7 +479,7 @@ fn resolve_account(app: &App, c: &Cfg, who: &Identity) -> Result<Resolved, Strin
                     continue;
                 }
                 if !claim_allowed(&store, &target) {
-                    eprintln!("loculus: reprise REFUSEE du compte proprietaire {target} (confirmation locale absente), sub={}", who.sub);
+                    eprintln!("loculus: takeover REFUSED for owner account {target} (local confirmation missing), sub={}", who.sub);
                     continue;
                 }
                 if !store.account_exists(&target).unwrap_or(false) {
@@ -487,7 +487,7 @@ fn resolve_account(app: &App, c: &Cfg, who: &Identity) -> Result<Resolved, Strin
                 }
                 store.bind_identity(&who.sub, &target, email).map_err(|e| e.to_string())?;
                 let _ = store.set_setting(&format!("loculus_claim_ok:{target}"), "used");
-                eprintln!("loculus: liaison sub={} compte={target} droit=claim", who.sub);
+                eprintln!("loculus: link sub={} account={target} right=claim", who.sub);
                 consume(c, id);
                 return Ok(Resolved::Account(target));
             }
@@ -537,7 +537,7 @@ pub async fn callback(State(app): State<App>, headers: HeaderMap, Query(q): Quer
         return problem(language, language.text(i18n::LOCULUS_DISABLED));
     };
     if q.contains_key("error") {
-        eprintln!("loculus: retour avec erreur : {}", q.get("error").map(String::as_str).unwrap_or(""));
+        eprintln!("loculus: returned with error: {}", q.get("error").map(String::as_str).unwrap_or(""));
         return problem(language, language.text(i18n::LOCULUS_CANCELLED));
     }
     let (Some(state), Some(code)) = (q.get("state"), q.get("code")) else {
@@ -569,7 +569,7 @@ pub async fn callback(State(app): State<App>, headers: HeaderMap, Query(q): Quer
                 let now = arcula_core::now();
                 t.retain(|_, v| v.expires > now);
                 if t.len() > 500 {
-                    return Err("trop de demandes en cours, réessayez dans un instant".into());
+                    return Err("too many requests in progress, try again in a moment".into());
                 }
                 let ticket = random();
                 t.insert(ticket.clone(), Ticket { sub: who.sub, email: who.email, next: p.next, entitlement, expires: now + 600 });
@@ -581,7 +581,7 @@ pub async fn callback(State(app): State<App>, headers: HeaderMap, Query(q): Quer
     let done = match result {
         Ok(Ok(v)) => v,
         Ok(Err(e)) => {
-            eprintln!("loculus: connexion refusee : {e}");
+            eprintln!("loculus: sign-in refused: {e}");
             let message = match language {
                 Language::French => format!("Connexion impossible : {e}."),
                 Language::English => language.text(i18n::LOCULUS_SIGN_IN_FAILED).to_owned(),
@@ -589,13 +589,13 @@ pub async fn callback(State(app): State<App>, headers: HeaderMap, Query(q): Quer
             return problem(language, &message);
         }
         Err(_) => {
-            eprintln!("loculus: connexion en erreur interne");
+            eprintln!("loculus: sign-in failed with an internal error");
             return problem(language, language.text(i18n::LOCULUS_SIGN_IN_FAILED));
         }
     };
     let mut response = match done {
         Done::Session { token, next } => {
-            eprintln!("loculus: connexion acceptee");
+            eprintln!("loculus: sign-in accepted");
             passage(
                 &app,
                 &token,
@@ -606,7 +606,7 @@ pub async fn callback(State(app): State<App>, headers: HeaderMap, Query(q): Quer
             )
         }
         Done::Offer { ticket } => {
-            eprintln!("loculus: compte sans memoire, creation proposee");
+            eprintln!("loculus: account without a memory, creation offered");
             let mut r = localized_page(
                 language,
                 language.text(i18n::SIGN_IN),
@@ -654,7 +654,7 @@ pub async fn create(State(app): State<App>, headers: HeaderMap, axum::extract::F
         return problem(language, language.text(i18n::LOCULUS_SESSION_EXPIRED));
     }
     if form.get("decision").map(String::as_str) != Some("create") {
-        eprintln!("loculus: creation de memoire declinee");
+        eprintln!("loculus: memory creation declined");
         let mut r = localized_page(
             language,
             language.text(i18n::SIGN_IN),
@@ -680,7 +680,7 @@ pub async fn create(State(app): State<App>, headers: HeaderMap, axum::extract::F
                     let name = fresh_account_name(&store);
                     store.create_account(&name, email).map_err(|e| e.to_string())?;
                     store.bind_identity(&t.sub, &name, email).map_err(|e| e.to_string())?;
-                    eprintln!("loculus: liaison sub={} compte={name} creation=demandee", t.sub);
+                    eprintln!("loculus: link sub={} account={name} creation=requested", t.sub);
                     if let Some(id) = t.entitlement {
                         consume(c, id);
                     }
@@ -710,13 +710,13 @@ pub async fn create(State(app): State<App>, headers: HeaderMap, axum::extract::F
 
 /// Asks the account screen for an invitation link for a new person (new memory, isolated).
 pub fn create_invitation(email: Option<&str>, by: &str) -> Result<String, String> {
-    let c = cfg().ok_or("Loculus n'est pas activé sur cette instance")?;
+    let c = cfg().ok_or("Loculus is not enabled on this instance")?;
     let mut r = agent().post(&format!("{}/internal/invitations", c.account_url))
         .header("X-Internal-Key", &c.account_key)
-        .send_json(serde_json::json!({"email": email, "days": 7, "note": format!("invité depuis Scribe par {by}")}))
+        .send_json(serde_json::json!({"email": email, "days": 7, "note": format!("invited from Scribe by {by}")}))
         .map_err(|e| format!("service de comptes injoignable ({e})"))?;
-    let v: Value = r.body_mut().read_json().map_err(|_| "réponse illisible".to_string())?;
-    v["url"].as_str().map(String::from).ok_or_else(|| "réponse inattendue".into())
+    let v: Value = r.body_mut().read_json().map_err(|_| "unreadable response".to_string())?;
+    v["url"].as_str().map(String::from).ok_or_else(|| "unexpected response".into())
 }
 
 #[cfg(test)]
