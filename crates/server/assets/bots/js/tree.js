@@ -2,12 +2,24 @@
 // Space tree: WAI-ARIA tree pattern (arrow keys, roving tabindex).
 
 import { h } from "./dom.js";
+import { icon } from "./icons.js";
+import { t, tn } from "./i18n.js";
+
+const COLLAPSED_KEY = "scribe.tree.collapsed";
+const readCollapsed = () => {
+  try { return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || "[]")); } catch { return new Set(); }
+};
+const writeCollapsed = (set) => {
+  try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...set])); } catch { /* kept for this page only */ }
+};
+
+const botTitle = (n) => (n.provider ? t("tree.bot.with", { provider: n.provider, model: n.model || "" }).replace(/ · $/, "") : t("tree.bot"));
 
 export class Tree {
   constructor(el, onSelect) {
     this.el = el;
     this.onSelect = onSelect;
-    this.collapsed = new Set();
+    this.collapsed = readCollapsed();
     this.selected = null;
     this.index = new Map();
     el.addEventListener("keydown", (e) => this.#key(e));
@@ -44,7 +56,7 @@ export class Tree {
 
   render() {
     const focusId = this.el.contains(document.activeElement) ? document.activeElement.dataset.id : null;
-    const build = (nodes, level) => h("ul", { role: level === 1 ? "tree" : "group", "aria-label": level === 1 ? "Spaces" : null, class: level === 1 ? "tree-root" : "tree-group", hidden: false },
+    const build = (nodes, level) => h("ul", { role: level === 1 ? "tree" : "group", "aria-label": level === 1 ? t("tree.label") : null, class: level === 1 ? "tree-root" : "tree-group", hidden: false },
       nodes.map((n) => {
         const kids = n.children || [];
         const open = !this.collapsed.has(n.id);
@@ -55,13 +67,16 @@ export class Tree {
           "aria-expanded": kids.length ? String(open) : null,
           style: `--depth:${level - 1}`,
         },
-          h("span", { class: "twisty", "aria-hidden": "true", text: kids.length ? (open ? "▾" : "▸") : "" }),
-          h("span", { class: "tree-name", text: n.label }),
-          n.id === this.general ? h("span", { class: "tag", "data-role": "general", text: "General" }) : null,
+          h("span", { class: "twisty", "data-open": kids.length ? String(open) : null, "aria-hidden": "true" }, kids.length ? icon("chevron", { size: 14 }) : null),
+          // The icon slot: a folder for now; a per-folder icon (#279) will set data-icon.
+          h("span", { class: "tree-icon", "data-icon": n.icon || "folder", "aria-hidden": "true" }, icon(n.icon || "folder", { size: 16 })),
+          h("span", { class: "tree-name", text: n.label, title: n.label }),
+          n.id === this.general ? h("span", { class: "tag", "data-role": "general", text: t("tree.general") }) : null,
           n.template && n.template !== "base" ? h("span", { class: "tag", text: n.template }) : null,
-          open_n ? h("span", { class: "count", "aria-label": `${open_n} open tickets`, text: open_n }) : null);
+          n.has_bot ? h("span", { class: "bot-badge", "data-provider": n.provider || "", title: botTitle(n), role: "img", "aria-label": botTitle(n) }, icon("bot", { size: 14 })) : null,
+          open_n ? h("span", { class: "count", "aria-label": tn("tree.open", open_n), title: tn("tree.open", open_n), text: open_n }) : null);
         item.addEventListener("click", (e) => {
-          if (e.target.classList.contains("twisty") && kids.length) this.#toggle(n.id);
+          if (e.target.closest(".twisty") && kids.length) this.#toggle(n.id);
           else this.select(n.id);
         });
         const li = h("li", { role: "none" }, item);
@@ -81,6 +96,7 @@ export class Tree {
 
   #toggle(id) {
     if (this.collapsed.has(id)) this.collapsed.delete(id); else this.collapsed.add(id);
+    writeCollapsed(this.collapsed);
     this.render();
   }
 

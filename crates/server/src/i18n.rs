@@ -11,6 +11,18 @@ pub(crate) enum Language {
 
 impl Language {
     pub(crate) fn negotiate(headers: &HeaderMap) -> Self {
+        // An explicit choice made in the workspace (cookie `scribe_lang`) wins over the browser.
+        let chosen = headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(';'))
+            .find_map(|pair| pair.trim().strip_prefix("scribe_lang="));
+        match chosen {
+            Some("en") => return Self::English,
+            Some("fr") => return Self::French,
+            _ => {}
+        }
         let mut french = None;
         let mut english = None;
         let mut wildcard = None;

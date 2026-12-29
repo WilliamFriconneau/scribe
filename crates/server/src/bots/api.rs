@@ -117,9 +117,7 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
         let parent = parent.clone().filter(|parent| spaces.contains_key(parent) && parent != name);
         children.entry(parent).or_default().push(name.clone());
     }
-    for list in children.values_mut() {
-        list.sort_by_key(|name| (label_of(&replayed, account, name).to_lowercase(), name.clone()));
-    }
+    // The order of the space listing as stored (by name), not the alphabetical order of the labels.
     let mut seen = BTreeSet::new();
     let roots = children.get(&None).cloned().unwrap_or_default();
     let mut nodes: Vec<Value> = roots
@@ -170,6 +168,7 @@ fn node(
         // Not stored yet: templates (#219) come later.
         "template": Value::Null,
         "tickets_open": tickets_open,
+        "notes": memory.note_count(account, name),
         "children": kids,
     }))
 }

@@ -6,9 +6,10 @@
 // (safeHref); an unknown kind or a malformed payload falls back to readable text.
 
 import { h, svg, text, list, uid, safeHref, sr } from "./dom.js";
+import { t as tr } from "./i18n.js";
 
 export const STATE_LABELS = {
-  open: "Open", in_progress: "In progress", waiting: "Waiting", needs_you: "Needs you", needs_review: "Needs review", done: "Done",
+  open: tr("w.state.open"), in_progress: tr("w.state.in_progress"), waiting: tr("w.state.waiting"), needs_you: tr("w.state.needs_you"), needs_review: tr("w.state.needs_review"), done: tr("w.state.done"),
 };
 export const TICKET_STATES = Object.keys(STATE_LABELS);
 /** States a widget can set on its own: the other two need a question or a ticket to wait on (Tickets panel). */
@@ -33,7 +34,7 @@ export function renderWidget(event, ctx = {}) {
   const kind = text(event.kind, 40);
   const props = event.props && typeof event.props === "object" && !Array.isArray(event.props) ? event.props : {};
   const draw = RENDERERS[kind];
-  if (!draw) return fallback(id, kind, props, `Unsupported widget "${kind}"`);
+  if (!draw) return fallback(id, kind, props, tr("w.unsupported", { kind }));
 
   const titleId = uid("wt");
   const root = h("section", { class: `widget wk-${kind}`, role: "group", "aria-labelledby": titleId, "data-widget": id, "data-kind": kind });
@@ -59,11 +60,11 @@ export function renderWidget(event, ctx = {}) {
       pending = true;
       root.setAttribute("aria-busy", "true");
       for (const c of controls) c.disabled = true;
-      w.say("Sending…");
+      w.say(tr("w.sending"));
       const sent = ctx.send ? ctx.send(action, values) : false;
       if (!sent) {
         unlock();
-        w.say("Not sent: the connection is down. Try again when it is back.", "error");
+        w.say(tr("w.notsent"), "error");
         return false;
       }
       return true;
@@ -79,15 +80,15 @@ export function renderWidget(event, ctx = {}) {
   try {
     draw(props, w);
   } catch {
-    return fallback(id, kind, props, `Widget "${kind}" could not be displayed`);
+    return fallback(id, kind, props, tr("w.failed", { kind }));
   }
-  if (expired) { root.dataset.state = "expired"; w.say("This component has expired."); }
+  if (expired) { root.dataset.state = "expired"; w.say(tr("w.expired")); }
 
   return {
     el: root,
     /** The connection dropped while waiting for a reply: let the user retry. */
     reset() {
-      if (pending && !settled) { unlock(); w.say("The connection dropped before the reply. You can try again.", "error"); }
+      if (pending && !settled) { unlock(); w.say(tr("w.dropped"), "error"); }
     },
     apply(ev) {
       if (ev.ok) {
@@ -99,11 +100,11 @@ export function renderWidget(event, ctx = {}) {
           for (const c of controls) c.disabled = true;
         } else unlock();
         if (ev.patch && typeof ev.patch === "object") patchHandler(ev.patch);
-        w.say(text(ev.result, 400) || "Done.", "ok");
+        w.say(text(ev.result, 400) || tr("w.done"), "ok");
         if (kind === "ticket" && ctx.refreshTickets) ctx.refreshTickets();
       } else {
         unlock();
-        w.say(text(ev.error, 400) || "The action was refused.", "error");
+        w.say(text(ev.error, 400) || tr("w.refused"), "error");
         if (ev.field && w.fieldError) w.fieldError(ev.field, text(ev.error, 400));
       }
     },
@@ -113,11 +114,11 @@ export function renderWidget(event, ctx = {}) {
 function headingFor(kind, props) {
   const t = (k) => text(props[k], 160);
   switch (kind) {
-    case "choices": return t("prompt") || "Choose";
-    case "approval": return "Approval requested";
-    case "ticket": return t("title") || "Ticket";
-    case "note": return t("title") || "Note";
-    case "attachment": return t("name") || "Attachment";
+    case "choices": return t("prompt") || tr("w.choose");
+    case "approval": return tr("w.approval");
+    case "ticket": return t("title") || tr("w.ticket");
+    case "note": return t("title") || tr("w.note");
+    case "attachment": return t("name") || tr("w.attachment");
     default: return t("title") || kind;
   }
 }
@@ -164,8 +165,8 @@ const RENDERERS = {
       ])));
     }
     w.body.append(h("div", { class: "w-actions" },
-      button(w, "Allow", () => w.act("allow"), "btn-primary"),
-      button(w, "Deny", () => w.act("deny"), "btn-danger")));
+      button(w, tr("w.allow"), () => w.act("allow"), "btn-primary"),
+      button(w, tr("w.deny"), () => w.act("deny"), "btn-danger")));
   },
 
   ticket(props, w) {
@@ -176,31 +177,31 @@ const RENDERERS = {
     let version = Number.isInteger(props.version) ? props.version : undefined;
     const withVersion = (values = {}) => (version === undefined ? values : { ...values, version });
     const badge = h("span", { class: "badge", "data-state": state, text: stateLabel(state) });
-    const claimLabel = () => (claimed ? (claimedBy ? `Claimed by ${claimedBy}` : "Claimed") : "Unclaimed");
+    const claimLabel = () => (claimed ? (claimedBy ? tr("w.claimed.by", { name: claimedBy }) : tr("w.claimed")) : tr("w.unclaimed"));
     const meta = h("p", { class: "w-meta" }, `#${text(props.ticket_id, 40).slice(0, 8)} `, badge, " ", h("span", { class: "claimed", text: claimLabel() }));
-    const log = h("ul", { class: "w-comments", "aria-label": "Comments" });
+    const log = h("ul", { class: "w-comments", "aria-label": tr("w.comments") });
     const addComment = (c) => log.append(h("li", { text: typeof c === "string" ? text(c, 600) : text(c && c.text, 600) }));
     list(props.comments).slice(-20).forEach(addComment);
 
-    const claim = button(w, "Claim", () => w.act("claim", withVersion()));
+    const claim = button(w, tr("w.claim"), () => w.act("claim", withVersion()));
     if (claimed) claim.disabled = true;
     const selId = uid("ts");
     const choices = WIDGET_STATES.includes(state) ? WIDGET_STATES : [state, ...WIDGET_STATES];
     const select = w.control(h("select", { id: selId, class: "input" },
       choices.map((s) => h("option", { value: s, selected: s === state || undefined, text: stateLabel(s) }))));
-    const change = button(w, "Set state", () => w.act("state", withVersion({ state: select.value })));
+    const change = button(w, tr("w.setstate"), () => w.act("state", withVersion({ state: select.value })));
     const cId = uid("tc");
     const input = w.control(h("input", { id: cId, class: "input", type: "text", maxlength: 600, autocomplete: "off" }));
-    const post = button(w, "Add comment", () => {
+    const post = button(w, tr("w.addcomment"), () => {
       const value = input.value.trim();
       if (value) w.act("comment", withVersion({ text: value }));
     });
 
     w.body.append(meta, log,
       h("div", { class: "w-actions" }, claim,
-        h("label", { class: "sr-only", for: selId, text: "New state" }), select, change),
+        h("label", { class: "sr-only", for: selId, text: tr("w.newstate") }), select, change),
       h("div", { class: "w-row" },
-        h("label", { class: "sr-only", for: cId, text: "Comment" }), input, post));
+        h("label", { class: "sr-only", for: cId, text: tr("w.comment") }), input, post));
 
     // The server answers with the ticket as it is now: the widget shows that, not what it guessed.
     w.onPatch((patch) => {
@@ -225,8 +226,8 @@ const RENDERERS = {
       h("caption", { class: "sr-only", text: text(props.title, 160) }),
       h("thead", {}, h("tr", {}, columns.map((c) => h("th", { scope: "col", text: text(c, 80) })))),
       h("tbody", {}, rows.map((row) => h("tr", {}, columns.map((_, i) => h("td", { text: text(list(row)[i], 200) }))))));
-    w.body.append(h("div", { class: "table-scroll", role: "region", tabindex: 0, "aria-label": `${text(props.title, 160)} (table)` }, table));
-    if (!rows.length) w.say("No rows.");
+    w.body.append(h("div", { class: "table-scroll", role: "region", tabindex: 0, "aria-label": `${text(props.title, 160)} (${tr("w.table")})` }, table));
+    if (!rows.length) w.say(tr("w.norows"));
   },
 
   bar_chart(props, w) {
@@ -258,7 +259,7 @@ const RENDERERS = {
         svg("line", { x1: pad, y1: y(0), x2: W - pad, y2: y(0), class: "axis" }),
         svg("polyline", { points, class: "line", fill: "none" }),
         data.map((d, i) => svg("circle", { cx: x(i), cy: y(d.value), r: 3.5, class: "dot" }))),
-      h("details", { class: "w-data" }, h("summary", { text: "Values" }),
+      h("details", { class: "w-data" }, h("summary", { text: tr("w.values") }),
         h("ul", {}, data.map((d) => h("li", { text: `${d.label}: ${d.value}${props.unit ? " " + text(props.unit, 20) : ""}` })))));
   },
 
@@ -271,7 +272,7 @@ const RENDERERS = {
       const name = text(f.name, 40);
       const id = uid("wf");
       const errId = `${id}-err`;
-      const label = text(f.label, 160) + (f.required ? " (required)" : "");
+      const label = text(f.label, 160) + (f.required ? ` (${tr("w.required")})` : "");
       const err = h("span", { class: "field-error", id: errId });
       errors.set(name, err);
       let input;
@@ -299,7 +300,7 @@ const RENDERERS = {
       if (message) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
     };
     w.fieldError = (name, message) => { mark(name, message); inputs.get(name)?.input.focus(); };
-    form.append(h("div", { class: "w-actions" }, w.control(h("button", { type: "submit", class: "btn btn-primary", text: text(props.submit, 40) || "Submit" }))));
+    form.append(h("div", { class: "w-actions" }, w.control(h("button", { type: "submit", class: "btn btn-primary", text: text(props.submit, 40) || tr("w.submit") }))));
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const values = {};
@@ -309,19 +310,19 @@ const RENDERERS = {
         let value;
         if (f.type === "checkbox") {
           value = input.checked;
-          if (f.required && !value) message = "This box must be checked.";
+          if (f.required && !value) message = tr("w.err.check");
         } else {
           value = input.value.trim();
           const n = [...value].length;
-          if (f.required && !n) message = "This field is required.";
-          else if (f.min && n && n < f.min) message = `At least ${f.min} characters.`;
-          else if (f.max && n > f.max) message = `At most ${f.max} characters.`;
+          if (f.required && !n) message = tr("w.err.required");
+          else if (f.min && n && n < f.min) message = tr("w.err.min", { n: f.min });
+          else if (f.max && n > f.max) message = tr("w.err.max", { n: f.max });
         }
         mark(name, message);
         if (message && !first) first = input;
         values[name] = value;
       }
-      if (first) { first.focus(); w.say("Please fix the highlighted fields.", "error"); return; }
+      if (first) { first.focus(); w.say(tr("w.err.fix"), "error"); return; }
       w.act("submit", values);
     });
     w.body.append(form);
@@ -333,8 +334,8 @@ const RENDERERS = {
       h("p", { class: "w-excerpt", text: text(props.excerpt, 800) }));
     const href = safeHref(props.href);
     w.body.append(h("div", { class: "w-actions" }, href
-      ? h("a", { class: "btn", href }, "Open note")
-      : button(w, "Open note", () => w.act("open"))));
+      ? h("a", { class: "btn", href }, tr("w.opennote"))
+      : button(w, tr("w.opennote"), () => w.act("open"))));
   },
 
   tasks(props, w) {
@@ -342,11 +343,11 @@ const RENDERERS = {
     const done = items.filter((i) => i && i.done === true).length;
     const pid = uid("wp");
     w.body.append(
-      h("p", { class: "w-meta" }, h("label", { for: pid, text: `${done} of ${items.length} done` })),
+      h("p", { class: "w-meta" }, h("label", { for: pid, text: tr("w.tasks.done", { done, total: items.length }) })),
       h("progress", { id: pid, max: Math.max(items.length, 1), value: done }),
       h("ul", { class: "w-tasks" }, items.map((i) => h("li", { "data-done": i && i.done === true ? "true" : "false" },
         h("span", { "aria-hidden": "true", class: "tick", text: i && i.done === true ? "✓" : "○" }),
-        sr(i && i.done === true ? "Done: " : "To do: "), text(i && i.label, 200)))));
+        sr(i && i.done === true ? tr("w.task.done") : tr("w.task.todo")), text(i && i.label, 200)))));
   },
 
   code(props, w) {
@@ -358,7 +359,7 @@ const RENDERERS = {
     });
     w.body.append(
       lang ? h("p", { class: "w-meta", text: lang }) : null,
-      h("pre", { class: "w-code", tabindex: 0, "aria-label": `${text(props.title, 160)} (code)` }, h("code", {}, lines)));
+      h("pre", { class: "w-code", tabindex: 0, "aria-label": `${text(props.title, 160)} (${tr("w.code")})` }, h("code", {}, lines)));
   },
 
   attachment(props, w) {
@@ -366,7 +367,7 @@ const RENDERERS = {
     const name = text(props.name, 160);
     w.body.append(
       h("p", { class: "w-meta" }, `${text(props.mime, 80)} · ${text(props.size, 20)} · ${text(props.space, 80)}`),
-      h("div", { class: "w-actions" }, href ? h("a", { class: "btn", href, download: name }, "Download") : null));
+      h("div", { class: "w-actions" }, href ? h("a", { class: "btn", href, download: name }, tr("w.download")) : null));
   },
 };
 

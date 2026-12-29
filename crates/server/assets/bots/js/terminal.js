@@ -4,6 +4,7 @@
 
 import { api, terminalSocket } from "./api.js";
 import { h } from "./dom.js";
+import { t } from "./i18n.js";
 
 let loading = null;
 function loadXterm() {
@@ -43,16 +44,16 @@ export class TerminalPane {
     this.root.replaceChildren();
     const box = h("div", { class: "pane-state", role: "status" });
     if (kind === "unavailable") {
-      box.append(h("h3", { text: "Terminal unavailable" }),
-        h("p", { text: detail || "The server does not offer a terminal for this space." }));
-    } else if (kind === "checking") box.append(h("p", { text: "Checking terminal availability…" }));
+      box.append(h("h3", { text: t("term.unavailable") }),
+        h("p", { text: detail || t("term.none") }));
+    } else if (kind === "checking") box.append(h("p", { text: t("term.checking") }));
     else if (kind === "error") {
-      box.append(h("h3", { text: "Terminal unavailable" }), h("p", { text: detail }),
-        h("button", { type: "button", class: "btn", onclick: () => this.start(this.space) }, "Try again"));
+      box.append(h("h3", { text: t("term.unavailable") }), h("p", { text: detail }),
+        h("button", { type: "button", class: "btn", onclick: () => this.start(this.space) }, t("retry")));
     } else if (kind === "closed") {
-      box.append(h("p", { text: "The terminal session ended." }),
-        h("button", { type: "button", class: "btn", onclick: () => this.start(this.space) }, "Reconnect"));
-    } else box.append(h("p", { text: "Open this tab to start a terminal session." }));
+      box.append(h("p", { text: t("term.ended") }),
+        h("button", { type: "button", class: "btn", onclick: () => this.start(this.space) }, t("term.reconnect")));
+    } else box.append(h("p", { text: t("term.idle") }));
     this.root.append(box);
   }
 
@@ -67,7 +68,7 @@ export class TerminalPane {
     try {
       info = await api.terminal(space);
     } catch (e) {
-      if (gen === this.generation) this.show("error", e.offline ? "The server cannot be reached." : e.message);
+      if (gen === this.generation) this.show("error", e.offline ? t("err.offline") : e.message);
       return;
     }
     if (gen !== this.generation) return;
@@ -81,7 +82,7 @@ export class TerminalPane {
     if (gen !== this.generation) return;
 
     this.root.replaceChildren();
-    const host = h("div", { class: "term-host", role: "application", "aria-label": "Terminal. Press Escape then Tab to leave." });
+    const host = h("div", { class: "term-host", role: "application", "aria-label": t("term.aria") });
     this.root.append(host);
     const term = new window.Terminal({
       fontFamily: cssVar("--mono") || "monospace",

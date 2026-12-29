@@ -3,8 +3,9 @@
 
 import { api } from "./api.js";
 import { h, text, list } from "./dom.js";
+import { t } from "./i18n.js";
 
-const failure = (e) => (e.offline ? "The server cannot be reached." : e.message || "Request failed.");
+const failure = (e) => (e.offline ? t("err.offline") : e.message || t("err.request"));
 
 export class ConfigPanel {
   constructor(root) {
@@ -12,7 +13,7 @@ export class ConfigPanel {
   }
 
   async load(space) {
-    this.root.replaceChildren(h("p", { class: "panel-status", role: "status", text: "Loading…" }));
+    this.root.replaceChildren(h("p", { class: "panel-status", role: "status", text: t("loading") }));
     let c;
     try {
       c = await api.config(space);
@@ -21,15 +22,21 @@ export class ConfigPanel {
       return;
     }
     const rows = [
-      ["Provider", c.provider], ["Model", c.model], ["Effort", c.effort], ["Template", c.template],
-      ["Repository", c.repo_url], ["Key reference", c.key_ref],
+      [t("config.provider"), c.provider], [t("config.model"), c.model], [t("config.effort"), c.effort], [t("config.template"), c.template],
+      [t("config.repo"), c.repo_url], [t("config.key"), c.key_ref],
     ].filter(([, v]) => v);
+    const own = list(c.instructions).filter((i) => i.text);
     this.root.replaceChildren(
-      h("dl", { class: "config" }, rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: text(v, 300) })])),
-      h("p", { class: "w-note", text: "Laws and truths are edited in their own tabs. The bot reads the effective list of its folder." }),
-      ...(list(c.instructions).some((i) => i.text) ? [h("h3", { text: "Text set on the bot itself" }),
-        h("ol", { class: "chain" }, list(c.instructions).filter((i) => i.text).map((i) => h("li", {},
-          h("strong", { text: text(i.label ?? i.space, 80) }), h("p", { class: "txt", text: text(i.text, 4000) }))))] : []),
-      ...(c.key_ref ? [h("p", { class: "w-note", text: "Secrets stay in the key vault; only the reference name is shown." })] : []));
+      h("section", { class: "card" },
+        h("h3", { class: "card-label", text: t("config.bot") }),
+        rows.length
+          ? h("dl", { class: "config" }, rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: text(v, 300), title: text(v, 300) })]))
+          : h("p", { class: "w-note", text: t("config.none") })),
+      h("p", { class: "w-note", text: t("config.note") }),
+      ...(own.length ? [h("h3", { class: "section-label", text: t("config.own") }),
+        ...own.map((i) => h("section", { class: "card" },
+          h("h4", { class: "card-label", text: text(i.label ?? i.space, 80) }),
+          h("p", { class: "txt", text: text(i.text, 4000) })))] : []),
+      ...(c.key_ref ? [h("p", { class: "w-note", text: t("config.secret") })] : []));
   }
 }

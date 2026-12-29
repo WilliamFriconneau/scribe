@@ -979,7 +979,7 @@ const SHELL_CSS: &str = r#"
   .picker > ul { padding-left: 0; }
   form:has(#access-some:checked) .picker { display: block; }
   /* Dashboards */
-  main:has(.dgrid), main:has(.dhome) { max-width: 76rem; }
+  main:has(.dgrid), main:has(.dhome) { max-width: min(100rem, 100%); }
   input[type=date], input[type=time] { display: block; width: 100%; padding: .65rem .8rem; min-height: 46px; font: inherit; line-height: 1.4; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; -webkit-appearance: none; appearance: none; }
   input::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
   .dgrid { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.25rem; align-items: stretch; }
@@ -1056,8 +1056,16 @@ const SHELL_CSS: &str = r#"
     .kanban.tabbed .kcol.on { display: block; }
     .kanban.tabbed .kcol h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
-  .kbadge { display: inline-block; font-size: .8rem; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; margin: .2rem .3rem 0 0; }
-  .kbadge.stop { border-color: currentColor; font-weight: 600; }
+  .kbadge { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; font-size: .8rem; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; margin: .2rem .3rem 0 0; }
+  /* The blocked reason: a line with a lock, never a pill (its text can be long). */
+  .kblock { display: flex; align-items: center; gap: .4rem; margin: .3rem 0 .1rem; padding: .25rem .5rem; border-radius: 8px; background: var(--bad-soft); color: var(--bad); font-size: .85rem; font-weight: 600; min-width: 0; }
+  .kblock svg { flex: none; }
+  .kblock span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kfiche .kblock span { white-space: normal; overflow: visible; }
+  /* Titles imported from old todos can be whole paragraphs: clamp them, the card sheet has the full text. */
+  .kcard .ktitle > span { min-width: 0; }
+  .kcol .kcard .ktitle > span, ul.klist .kcard .ktitle > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  ul.klist .kcard .ktitle > span { -webkit-line-clamp: 2; line-clamp: 2; }
   .kfiche { max-width: 44rem; overflow-wrap: anywhere; }
   .kfiche h1 { margin: 0 0 .3rem; }
   .kfiche section { margin-top: 1.25rem; padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }

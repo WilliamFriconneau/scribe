@@ -17,8 +17,9 @@ use crate::i18n::{self, Language};
 use crate::site::{current_account, escape, external_base, page, FLASH_COOKIE};
 use crate::App;
 
-/// What a page shown inside the workspace pane leaves out: its list of spaces.
-const EMBED_STYLE: &str = "<style>.tree-wrap{display:none}.mem{display:block}main,main:has(.mem){padding-top:1rem}</style></head>";
+/// Density of the pages shown in the right pane of the workspace: no second header, no breadcrumb,
+/// no big title, no outer padding; the pane scrolls, the shell tokens stay the same.
+const EMBED_STYLE: &str = "<style>.tree-wrap{display:none}.mem{display:block}header.top,.crumbs,.khead h1,.page-bar{display:none}html,body{background:var(--surface)}main,main:has(.mem),main:has(.dgrid),main:has(.dhome){max-width:none;margin:0;padding:.75rem .875rem 1.5rem}.khead{justify-content:flex-start}.kadd>summary{display:none}.kadd form{position:static;box-shadow:none;margin:0 0 .75rem}.kadd:not([open]){display:none}.kview{margin:0 0 .6rem}.chip,.mem-main .chip{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}.chips.row{margin-inline:0}table th,table td{overflow-wrap:anywhere}</style></head>";
 
 pub const NAV_MARKER: &str = "<!--arcula-nav-->";
 const SIDE_OPEN: &str = "<!--arcula-side-open-->";

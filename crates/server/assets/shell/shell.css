@@ -54,6 +54,9 @@
   --accent-text: var(--btn-ink); --accent-soft: var(--hl); --link: var(--accent); --focus: var(--accent);
   --bar: var(--blue); --bar-track: var(--soft); --add-bg: var(--ok-soft); --del-bg: var(--bad-soft);
   --term-bg: #15181c; --term-fg: #e9ecef;
+  /* Derived tokens shared by the workspace and the pages shown in its right pane. */
+  --faint: color-mix(in srgb, var(--muted) 72%, var(--bg)); --line-soft: color-mix(in srgb, var(--line) 55%, transparent);
+  --radius-sm: 10px; --radius-xs: 6px; --hover: color-mix(in srgb, var(--ink) 6%, transparent);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial;
 }

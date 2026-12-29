@@ -295,10 +295,13 @@ pub(crate) fn badges(store: &Store, account: &str, card: &Card, language: Langua
     }
     // A done card is not blocked; the reason stays in its history and shows again if it reopens.
     if let Some(reason) = card.blocked_reason.as_ref().filter(|_| card.state != CardState::Done) {
+        // A line of its own, not a pill: the reason may be long. One clamped line on the board
+        // (the full text is the tooltip), the whole text in the detail page.
         badges.push_str(&format!(
-            "<span class=\"kbadge stop\">{} : {}</span>",
+            "<p class=\"kblock\" title=\"{full}\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 11h12v9H6z\"/><path d=\"M8.5 11V8a3.5 3.5 0 0 1 7 0v3\"/></svg><span>{} : {}</span></p>",
             language.text(i18n::TASKS_BLOCKED),
-            escape(reason)
+            escape(reason),
+            full = escape(reason),
         ));
     }
     // A task that comes back says so, otherwise nobody understands why it reappears.
@@ -326,7 +329,7 @@ fn card_html(store: &Store, state: &State, account: &str, root: &str, card: &Car
     let badges = badges(store, account, card, language);
     let title = escape(&card.title);
     let head = format!(
-        "<a class=\"ktitle\" draggable=\"false\" href=\"/app/dashboard/{}/{BOARD_ID}/carte/{}\">{title}</a>",
+        "<a class=\"ktitle\" draggable=\"false\" title=\"{title}\" href=\"/app/dashboard/{}/{BOARD_ID}/carte/{}\"><span>{title}</span></a>",
         enc(root),
         enc(&card.id)
     );
