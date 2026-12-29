@@ -26,6 +26,8 @@ pub mod memory_guard;
 pub mod memory_session;
 mod perimeter;
 pub mod provider;
+pub mod provider_config;
+mod provider_routes;
 pub mod sandbox;
 pub mod stdio_memory;
 mod ticket_routes;
