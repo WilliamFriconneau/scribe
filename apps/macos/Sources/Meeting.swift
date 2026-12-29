@@ -99,7 +99,7 @@ final class Meeting: ObservableObject {
                 if standalone, let app { Notice.recordingStarted(app) }
             } catch {
                 state = .idle
-                error = error as? Refusal == .space
+                self.error = error as? Refusal == .space
                     ? RecordingFailure(title: String(localized: "Pas assez de place"), details: String(localized: "Il reste moins de 3 Go sur ce Mac : libérez de la place avant d’enregistrer une réunion."))
                     : RecordingFailure(title: String(localized: "Micro indisponible"), details: String(localized: "Le micro n’a pas pu être ouvert. Réessayez, et si cela persiste, vérifiez le micro de ce Mac."))
             }
