@@ -313,7 +313,7 @@ pub async fn upload_chunk(
             .into_response();
     }
     if body.is_empty() {
-        return err(StatusCode::BAD_REQUEST, "bad_request", "morceau empty_body");
+        return err(StatusCode::BAD_REQUEST, "bad_request", "empty chunk");
     }
     let path = task_dir(&app, &auth.account, &id).join("part.bin");
     let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) else {
