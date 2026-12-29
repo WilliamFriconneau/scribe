@@ -224,6 +224,11 @@ class Trial: XCTestCase {
         app.typeKey(.return, modifierFlags: [])
         sleep(2)
         app.typeKey(.return, modifierFlags: [])
+        // The panel now and then loses that Return on the test machine.
+        sleep(3)
+        if app.dialogs["open-panel"].exists {
+            app.typeKey(.return, modifierFlags: [])
+        }
     }
 
     /// The window that shows `element`, or the front one; `only` for a sheet.
