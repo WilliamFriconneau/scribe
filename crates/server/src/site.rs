@@ -1580,10 +1580,12 @@ fn flash_to_account(app: &App, kind: &str) -> Response {
 }
 
 fn flash_to(app: &App, kind: &str, target: &str) -> Response {
+    // The page is served under `/mem`: the cookie must be scoped where it is read.
+    let path = crate::mem::memory_path(target);
     let secure = if app.public { "; Secure" } else { "" };
     let mut response = Redirect::to(target).into_response();
     if let Ok(value) = header::HeaderValue::from_str(&format!(
-        "{FLASH_COOKIE}={kind}; HttpOnly; SameSite=Strict; Path={target}; Max-Age=60{secure}"
+        "{FLASH_COOKIE}={kind}; HttpOnly; SameSite=Strict; Path={path}; Max-Age=60{secure}"
     )) {
         response.headers_mut().append(header::SET_COOKIE, value);
     }
@@ -2645,7 +2647,7 @@ fn note_feed_batch(
     if end < notes.len() {
         let (at, seq) = feed_position(notes[end - 1]);
         html.push_str(&format!(
-            r#"<a class="btn quiet" data-feed-more href="/app?before={at}:{seq}{view}#notes-feed">{}</a>"#,
+            r#"<a class="btn quiet" data-feed-more href="/mem/app?before={at}:{seq}{view}#notes-feed">{}</a>"#,
             language.text(i18n::OLDER_NOTES),
             view = view.query(),
         ));
@@ -3067,7 +3069,7 @@ pub async fn devices_page(State(app): State<App>, headers: HeaderMap) -> Respons
     let mut response = memory_page(language, language.text(i18n::ACCOUNT_DEVICES), &body);
     if closed {
         if let Ok(value) = header::HeaderValue::from_str(&format!(
-            "{FLASH_COOKIE}=; HttpOnly; SameSite=Strict; Path=/account/devices; Max-Age=0"
+            "{FLASH_COOKIE}=; HttpOnly; SameSite=Strict; Path=/mem/account/devices; Max-Age=0"
         )) {
             response.headers_mut().append(header::SET_COOKIE, value);
         }
@@ -3425,7 +3427,7 @@ pub async fn account_page(
     let mut response = memory_page(language, title, &body);
     if flash.is_some() {
         if let Ok(value) = header::HeaderValue::from_str(&format!(
-            "{}=; HttpOnly; SameSite=Strict; Path=/account; Max-Age=0",
+            "{}=; HttpOnly; SameSite=Strict; Path=/mem/account; Max-Age=0",
             FLASH_COOKIE
         )) {
             response.headers_mut().append(header::SET_COOKIE, value);
@@ -7717,7 +7719,7 @@ pub async fn voice_page(State(app): State<App>, headers: HeaderMap) -> Response 
     }
     if saved {
         if let Ok(value) = header::HeaderValue::from_str(&format!(
-            "{}=; HttpOnly; SameSite=Strict; Path=/voice; Max-Age=0",
+            "{}=; HttpOnly; SameSite=Strict; Path=/mem/voice; Max-Age=0",
             FLASH_COOKIE
         )) {
             response.headers_mut().append(header::SET_COOKIE, value);

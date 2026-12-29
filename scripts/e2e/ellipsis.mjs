@@ -101,7 +101,7 @@ try {
   if (await accept.count()) await accept.check();
   await page.click('form[action="/onboarding"] button[type="submit"]');
   await page.waitForLoadState("networkidle");
-  if (new URL(page.url()).pathname === "/setup" || (await page.goto(`${url}/app`), new URL(page.url()).pathname === "/setup")) {
+  if (new URL(page.url()).pathname === "/mem/setup" || (await page.goto(`${url}/app`), new URL(page.url()).pathname === "/mem/setup")) {
     await page.check('form.setup-storage input[value="sqlite"]');
     await page.click('form.setup-storage button[type="submit"]');
     await page.waitForLoadState("networkidle");
@@ -197,7 +197,7 @@ try {
   await older.press("Enter");
   assert.doesNotMatch(await (await batchResponse).text(), /<html/);
   await feed.getByRole("status").filter({ hasText: "Notes précédentes affichées." }).waitFor();
-  assert.equal(new URL(mobile.url()).pathname + new URL(mobile.url()).search, "/app");
+  assert.equal(new URL(mobile.url()).pathname + new URL(mobile.url()).search, "/mem/app");
   const allLinks = await hrefs();
   assert.equal(allLinks.length, 19);
   assert.equal(new Set(allLinks).size, allLinks.length);
