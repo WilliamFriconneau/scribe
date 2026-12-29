@@ -1165,7 +1165,7 @@ pub(crate) const TABLES_ROW_ONE: Label = Label("{count} ligne", "{count} row");
 pub(crate) const TABLES_ROW_MANY: Label = Label("{count} lignes", "{count} rows");
 pub(crate) const TABLES_UPDATED: Label = Label("modifiée le {date}", "updated {date}");
 
-// Tableaux de bord (/app/dashboards)
+// Dashboards (/app/dashboards)
 pub(crate) const TASKS: Label = Label("Tâches", "Tasks");
 pub(crate) const TASKS_TO_DO: Label = Label("À faire", "To do");
 pub(crate) const TASKS_DOING: Label = Label("En cours", "Doing");

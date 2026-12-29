@@ -5,7 +5,7 @@
 //! recorded) is never executed twice: the original response is returned. The header is
 //! honored only from a loopback address (the buffer); elsewhere it is ignored.
 //! Accepted residual window: a process stop between write validation and
-//! l'inscription de l'identifiant (quelques microsecondes).
+//! the recording of the identifier (a few microseconds).
 
 use std::collections::HashMap;
 use std::net::SocketAddr;

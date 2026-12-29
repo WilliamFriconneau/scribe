@@ -225,7 +225,7 @@ async fn writes_during_a_cut_are_queued_then_replayed_once_in_order() {
     }
     assert_eq!(rig.buffer.queue.stats().pending, 30);
     assert!(http(&rig.front, "GET", "/healthz", None, &[], b"").await.body.contains("\"pending\":30"));
-    // Retour de Scribe : rejeu automatique.
+    // Scribe is back: automatic replay.
     rig.arcula = Arcula::start(&rig.path, rig.arcula_port);
     wait_drained(&rig.buffer, 30).await;
     let stats = rig.buffer.queue.stats();
