@@ -393,12 +393,12 @@ impl Buffer {
                             self.queue.bump(&job, Some(status), "Scribe indisponible");
                             return;
                         }
-                        400..=499 => self.queue.mark_failed(&job, Some(status), "refuse par Scribe au rejeu"),
+                        400..=499 => self.queue.mark_failed(&job, Some(status), "refused by Scribe on replay"),
                         _ if job.attempts >= 4 => {
-                            self.queue.mark_failed(&job, Some(status), "erreur serveur persistante au rejeu")
+                            self.queue.mark_failed(&job, Some(status), "persistent server error on replay")
                         }
                         _ => {
-                            self.queue.bump(&job, Some(status), "erreur serveur au rejeu");
+                            self.queue.bump(&job, Some(status), "server error on replay");
                             return;
                         }
                     }

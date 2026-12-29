@@ -1643,7 +1643,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             }
             let ids: Vec<String> = tags_arg(args, "ids").unwrap_or_default();
             if ids.is_empty() {
-                return fail("invalid_argument", "ids manquant");
+                return fail("invalid_argument", "missing ids");
             }
             let allow = args.get("allow_personal").and_then(Value::as_bool).unwrap_or(false);
             // The guard protects the place the text lands in. Moving a note out of a guarded

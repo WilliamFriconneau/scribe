@@ -1596,7 +1596,7 @@ impl Store {
 
     /// Returns the plaintext key once; only its hash is stored.
     pub fn create_key(&self, account: &str, label: Option<&str>) -> Result<String> {
-        self.create_key_full(account, label.unwrap_or("clé"), "admin", None, None)
+        self.create_key_full(account, label.unwrap_or("key"), "admin", None, None)
             .map(|(key, _)| key)
     }
 
@@ -1699,7 +1699,7 @@ impl Store {
         Ok(Some(KeyAuth {
             account,
             key_id: key_id.unwrap_or_default(),
-            name: name.unwrap_or_else(|| "clé".to_string()),
+            name: name.unwrap_or_else(|| "key".to_string()),
             scope,
             expires_at,
             spaces: spaces.and_then(|list| {

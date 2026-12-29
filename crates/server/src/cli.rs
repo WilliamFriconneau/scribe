@@ -365,7 +365,7 @@ pub fn read_passphrase(prompt: &str) -> Result<String, String> {
 pub fn read_new_passphrase() -> Result<String, String> {
     let first = read_passphrase("Phrase de passe de la base : ")?;
     if first.is_empty() {
-        return Err("La phrase de passe est vide.".to_string());
+        return Err("The passphrase is empty.".to_string());
     }
     let again = read_passphrase("Repeat the passphrase: ")?;
     if first != again {

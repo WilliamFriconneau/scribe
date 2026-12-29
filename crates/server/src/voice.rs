@@ -409,7 +409,7 @@ pub async fn task_status(
         return err(StatusCode::NOT_FOUND, "not_found", "tâche inconnue");
     };
     if task.account != auth.account {
-        return err(StatusCode::FORBIDDEN, "forbidden", "tâche d'un autre compte");
+        return err(StatusCode::FORBIDDEN, "forbidden", "task of another account");
     }
     if !auth.writes_space(&task.space) {
         return err(StatusCode::FORBIDDEN, "forbidden_scope", "this key has no access to this space");
@@ -445,7 +445,7 @@ pub async fn task_cancel(
         return err(StatusCode::NOT_FOUND, "not_found", "tâche inconnue");
     };
     if task.account != auth.account {
-        return err(StatusCode::FORBIDDEN, "forbidden", "tâche d'un autre compte");
+        return err(StatusCode::FORBIDDEN, "forbidden", "task of another account");
     }
     if !auth.writes_space(&task.space) {
         return err(StatusCode::FORBIDDEN, "forbidden_scope", "this key has no access to this space");
@@ -623,7 +623,7 @@ pub async fn settings_set(
     };
     if let Some(engine) = body.get("engine").and_then(Value::as_str) {
         if !matches!(engine, "local" | "remote") {
-            return err(StatusCode::BAD_REQUEST, "bad_request", "moteur inconnu (local ou remote)");
+            return err(StatusCode::BAD_REQUEST, "bad_request", "unknown engine (local or remote)");
         }
         settings.engine = engine.to_string();
     }
@@ -750,7 +750,7 @@ pub async fn transcriptions(
         return err(StatusCode::BAD_REQUEST, "bad_request", "multipart requis");
     };
     let Some(file) = multipart_file(&body, &boundary) else {
-        return err(StatusCode::BAD_REQUEST, "bad_request", "fichier audio absent");
+        return err(StatusCode::BAD_REQUEST, "bad_request", "audio file missing");
     };
     // Dictation follows the account settings; the request keeps the last word.
     let settings = app.store.read().voice_settings(&caller.account).unwrap_or_default();
@@ -1498,7 +1498,7 @@ fn tool_task(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, String> {
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "tâche inconnue".to_string())?;
     if task.account != auth.account {
-        return Err("tâche d'un autre compte".to_string());
+        return Err("task of another account".to_string());
     }
     if !may_voice(auth) || !auth.writes_space(&task.space) {
         return Err("forbidden_scope: this key has no access to this deposit".to_string());
@@ -1534,7 +1534,7 @@ fn tool_settings(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Strin
         }
         if let Some(engine) = args.get("engine").and_then(Value::as_str) {
             if !matches!(engine, "local" | "remote") {
-                return Err("moteur inconnu (local ou remote)".to_string());
+                return Err("unknown engine (local or remote)".to_string());
             }
             settings.engine = engine.to_string();
         }

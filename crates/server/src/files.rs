@@ -52,7 +52,7 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 }
 
 fn id_schema() -> Value {
-    json!({ "type": "string", "description": "Identifiant complet, ou préfixe hexadécimal d'au moins 8 caractères qui désigne un seul objet visible." })
+    json!({ "type": "string", "description": "Full identifier, or a hexadecimal prefix of at least 8 characters that designates a single visible object." })
 }
 
 pub fn tools() -> Vec<Value> {
