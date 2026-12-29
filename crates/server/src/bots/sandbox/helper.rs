@@ -181,9 +181,25 @@ fn enter_landlock(policy: &SandboxPolicy) -> Result<(), String> {
         .map_err(text)?
         .add_rules(path_beneath_rules(
             [&policy.workspace],
-            AccessFs::from_all(abi),
+            if policy.guard.is_some() {
+                // Guarded workspace (#266): the root can be read and executed
+                // but nothing can be created or written directly in it, so no
+                // native memory folder or note can appear next to the
+                // writable areas. Rights of a directory cover everything
+                // below it, which is why only whole sub-directories are
+                // granted back.
+                AccessFs::from_read(abi)
+            } else {
+                AccessFs::from_all(abi)
+            },
         ))
         .map_err(text)?;
+    if let Some(guard) = &policy.guard {
+        let writable: Vec<_> = guard.writable.iter().map(|d| policy.workspace.join(d)).collect();
+        created = created
+            .add_rules(path_beneath_rules(&writable, AccessFs::from_all(abi)))
+            .map_err(text)?;
+    }
     if let NetworkPolicy::Tcp { ports, .. } = &policy.network {
         for port in ports {
             created = created
