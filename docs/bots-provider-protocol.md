@@ -175,3 +175,17 @@ turns, refusal of concurrent turns, cancellation (`done` / `cancelled` within a
 deadline, session still usable), the redaction hook, and closing.
 `tests/bots_provider_plugin.rs` runs it against a scripted plugin and checks
 each misbehavior above.
+
+## Demo provider
+
+`provider::demo::DemoProvider` (#213) is a deterministic provider for tests and
+offline demos. It is driven by JSON fixtures: a name, an optional `trigger`
+word looked for in the user message (case insensitive), and steps (`text`,
+`nested_agent`, `tool`, `widget`, `usage`, `wait`, `error`, `raw`). The first
+matching fixture answers, otherwise the one named `default`. The built-in set
+(`demo_fixtures.json`) has the triggers `nested`, `tools`, `widget`, `error`,
+`slow` (100 chunks, 100 ms apart, for cancellation tests) and `leak` (text that
+a redactor must mask). Fixtures are validated at load time with the same guard
+as live turns. It runs in process, passes the contract suite, and a custom set
+can be loaded with `DemoProvider::from_json`. It is not a plugin process: a
+plugin wrapper around it is not provided.

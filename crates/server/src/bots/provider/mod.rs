@@ -20,6 +20,7 @@
 //! event and a single turn may carry.
 
 pub mod contract;
+pub mod demo;
 pub mod event;
 pub mod guard;
 pub mod plugin;
