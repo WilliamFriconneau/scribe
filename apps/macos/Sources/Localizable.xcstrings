@@ -1993,6 +1993,258 @@
           }
         }
       }
+    },
+    "iCloud": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud"
+          }
+        }
+      }
+    },
+    "Réglages sur vos Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings on your Macs"
+          }
+        }
+      }
+    },
+    "Dernière synchro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last sync"
+          }
+        }
+      }
+    },
+    "Jamais": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never"
+          }
+        }
+      }
+    },
+    "Vos choix sur les réunions passent d’un Mac à l’autre par un fichier dans iCloud Drive. Ni vos notes ni vos accès n’y vont.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your choices about meetings go from one Mac to another through a file in iCloud Drive. Neither your notes nor your sign-ins go there."
+          }
+        }
+      }
+    },
+    "À confirmer sur ce Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To Confirm on This Mac"
+          }
+        }
+      }
+    },
+    "Faire pareil ici": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do the Same Here"
+          }
+        }
+      }
+    },
+    "Laisser comme c’est": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep This Mac As Is"
+          }
+        }
+      }
+    },
+    "Réglages d’avant le dernier changement": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings before the last change"
+          }
+        }
+      }
+    },
+    "Restaurer…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore…"
+          }
+        }
+      }
+    },
+    "Restaurer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        }
+      }
+    },
+    "Restaurer les réglages d’avant le dernier changement ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore the settings from before the last change?"
+          }
+        }
+      }
+    },
+    "L’enregistrement automatique, la conservation de l’audio ou une app surveillée peuvent redevenir actifs. Sur vos autres Mac, ce qui protège moins sera à confirmer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic recording, keeping the audio or a watched app may become active again. On your other Macs, whatever protects less will need confirming."
+          }
+        }
+      }
+    },
+    "Le changement vaut aussi pour vos autres Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change also applies to your other Macs."
+          }
+        }
+      }
+    },
+    "iCloud Drive n’est pas activé sur ce Mac : ils restent ici.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Drive is off on this Mac: they stay here."
+          }
+        }
+      }
+    },
+    "En attente d’iCloud": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for iCloud"
+          }
+        }
+      }
+    },
+    "À jour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to date"
+          }
+        }
+      }
+    },
+    "Écrits par une version plus récente de Scribe : mettez ce Mac à jour.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Written by a newer version of Scribe: update this Mac."
+          }
+        }
+      }
+    },
+    "macOS refuse l’accès à iCloud Drive.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS denies access to iCloud Drive."
+          }
+        }
+      }
+    },
+    "La synchro a échoué.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sync failed."
+          }
+        }
+      }
+    },
+    "Un autre Mac enregistre les appels automatiquement.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Mac records calls automatically."
+          }
+        }
+      }
+    },
+    "Un autre Mac garde l’audio après la transcription.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Mac keeps the audio after transcription."
+          }
+        }
+      }
+    },
+    "Un autre Mac surveille aussi %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Mac also watches %@."
+          }
+        }
+      }
+    },
+    "%lld choix à confirmer": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld choice to confirm"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld choices to confirm"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version": "1.0"

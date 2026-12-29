@@ -36,6 +36,11 @@ jobs:
           done
       - name: The app's own deposit tests, against a Scribe server that runs here
         run: cargo test --locked -p bridge
+      - name: The rules that need no screen
+        working-directory: apps/macos
+        run: |
+          swiftc Sources/Detection.swift Regles/main.swift -o "$RUNNER_TEMP/regles" && "$RUNNER_TEMP/regles"
+          swiftc Sources/Synchro.swift Regles/synchro/main.swift -o "$RUNNER_TEMP/synchro" && "$RUNNER_TEMP/synchro"
       - name: Build the app
         run: sh apps/macos/build-app.sh
       - name: The signature of the app holds
@@ -67,11 +72,14 @@ jobs:
           retention-days: 3
       - name: The signature still holds after the trial
         run: codesign --verify --deep --strict "apps/macos/build/Build/Products/Release/Loculus Scribe.app"
+      # An artifact of the bare folder loses the executable bits: zip it first.
+      - name: Pack the app so that it installs as built
+        run: ditto -c -k --sequesterRsrc --keepParent "apps/macos/build/Build/Products/Release/Loculus Scribe.app" apps/macos/build/Loculus-Scribe.zip
       - name: Hand the app over
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Loculus Scribe
-          path: apps/macos/build/Build/Products/Release/Loculus Scribe.app
+          path: apps/macos/build/Loculus-Scribe.zip
           retention-days: 3
       # The project's runner keeps its folder from one job to the next, on a
       # small disk.

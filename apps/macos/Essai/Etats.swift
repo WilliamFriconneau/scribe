@@ -114,6 +114,17 @@ final class États: Essai {
         sleep(8)
         let système = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
         XCTAssertFalse(système.windows.buttons.firstMatch.exists, "la question du système est restée")
+        // Known defect, seen on macOS 27: the sign-in consent is a dialog, not a
+        // window, and it stays after « Annuler ». Its screen is kept and it is
+        // closed unanswered, so that the next steps meet a clear desk.
+        let restée = système.dialogs.buttons.matching(
+            NSPredicate(format: "title IN %@ OR label IN %@", ["Cancel", "Annuler"], ["Cancel", "Annuler"])
+        ).firstMatch
+        if restée.exists {
+            captureÉcran("question-restee")
+            fermer(restée)
+            app.activate()
+        }
         // Another way in still works after that.
         try entrerAvecLaClé()
     }

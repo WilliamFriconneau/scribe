@@ -13,6 +13,13 @@ audio="$banc/reunion.wav"
 reunions="$banc/Mes reunions"
 mkdir "$reunions"
 for qui in fr-clair fr-sombre en-clair en-sombre; do mkdir -p "$banc/$qui/Mes notes"; done
+# What another Mac left in the shared folder: one choice to take, one to ask.
+for qui in fr-clair en-sombre; do
+  mkdir "$banc/icloud-$qui"
+  cat >"$banc/icloud-$qui/settings.json" <<'JSON'
+{"version":1,"settings":{"proposer-les-appels":{"oui":false,"quand":100},"enregistrer-tout-seul":{"oui":true,"quand":100}}}
+JSON
+done
 ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:duration=120" -ar 48000 -ac 2 "$audio"
 
 # What the other side says in the meetings of the trial, and a small speech
@@ -47,6 +54,23 @@ done
 cd "$ici"
 xcodegen generate
 rm -rf build/essai.xcresult build/captures
+# macOS can still ask for the real microphone while the app reads back its own
+# recordings, and XCUITest cannot click that question over the desktop widgets.
+# The trial that sees its refusal button says so on the pasteboard, and the
+# question is closed here: nothing is allowed and no answer is recorded. Any
+# other question, the sign-in consent for one, stays for the trials to answer.
+printf '' | pbcopy
+while :; do
+  if [ "$(pbpaste 2>/dev/null)" = "scribe-essai:fermer-la-question" ]; then
+    pkill -x UserNotificationCenter 2>/dev/null &&
+      echo "question système fermée sans réponse à $(date -u +%T)" >&2
+    printf '' | pbcopy
+  fi
+  sleep 1
+done &
+veilleur=$!
+trap 'kill "$serveur" "$veilleur" 2>/dev/null || true; rm -rf "$banc"' EXIT
+
 fin=0
 TEST_RUNNER_SCRIBE_BASE="$SCRIBE_BASE" TEST_RUNNER_SCRIBE_KEY="$SCRIBE_KEY" \
   TEST_RUNNER_SCRIBE_LOGIN="$SCRIBE_LOGIN" TEST_RUNNER_SCRIBE_PASSWORD="$SCRIBE_PASSWORD" \
@@ -59,6 +83,18 @@ xcrun xcresulttool export attachments --path build/essai.xcresult --output-path 
 if [ "$fin" -ne 0 ]; then
   grep -E "error:|Test Case|\*\* TEST" build/essai.log | tail -40 >&2
   exit "$fin"
+fi
+
+# The other Mac's file came back whole, and the copy before it is kept.
+if [ -z "${SCRIBE_SEULEMENT:-}" ] || [ "${SCRIBE_SEULEMENT:-}" = Synchronisation ]; then
+  for qui in fr-clair en-sombre; do
+    partage="$banc/icloud-$qui"
+    for clef in proposer-les-appels enregistrer-tout-seul garder-l-audio icone-barre-des-menus ignored-app; do
+      grep -q "$clef" "$partage/settings.json" || { echo "setting missing from the shared file: $clef ($qui)" >&2; cat "$partage/settings.json" >&2; exit 1; }
+    done
+    [ -f "$partage/settings.previous.json" ] || { echo "no previous copy ($qui)" >&2; exit 1; }
+  done
+  echo "== Ok: shared settings =="
 fi
 
 # One class alone was asked for: its own result is the answer.
