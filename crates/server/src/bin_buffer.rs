@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! `arcula-buffer` : tampon frontal de Scribe (voir `arcula_server::buffer`).
+//! `arcula-buffer`: Scribe front buffer (see `arcula_server::buffer`).
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -51,7 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await
         }));
     }
-    // Chien de garde systemd : le battement prouve que l'executeur tourne.
+    // systemd watchdog: the heartbeat proves the worker is running.
     if let (Ok(socket), Some(micros)) = (
         std::env::var("NOTIFY_SOCKET"),
         std::env::var("WATCHDOG_USEC").ok().and_then(|v| v.parse::<u64>().ok()),

@@ -874,8 +874,8 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     for_agent.push(fact(note));
                 }
             }
-            // Les taches (cartes) de l'espace, a cote du todo : un assistant qui demarre les
-            // voit, et la carte garde son identifiant pour la cocher.
+            // The tasks (cards) of the space, next to todo: an assistant that starts sees
+            // them, and the card keeps its identifier to check it.
             let tasks: Vec<Value> = match &space {
                 Some(space) => crate::cards::open_tasks(&store, auth, space, now),
                 None => Vec::new(),

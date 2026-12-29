@@ -23,7 +23,7 @@ pub const NAMES: &[&str] = &["dashboards", "dashboard_snapshot"];
 /// Files whose name ends like this are dashboard manifests.
 pub const MANIFEST_SUFFIX: &str = ".dashboard.json";
 const MANIFEST_BYTES: u64 = 32_768;
-/// Cartes montrées par colonne dans un bloc `kanban` ; au-delà, le bloc renvoie vers le tableau.
+/// Cards shown per column in a `kanban` block; beyond that, the block links to the board.
 const KANBAN_SHOWN: usize = 12;
 const SNAPSHOT_BYTES: usize = 1_000_000;
 const MAX_CARDS: usize = 12;
@@ -595,7 +595,7 @@ pub(crate) struct CardV2 {
     #[serde(rename = "type")]
     kind: Kind,
     title: String,
-    /// La base que lit le bloc ; vide pour un bloc `kanban`, qui lit les cartes de son espace.
+    /// The database the block reads; empty for a `kanban` block, which reads the cards of its space.
     #[serde(default)]
     base: String,
     #[serde(default)]
@@ -794,9 +794,9 @@ impl<'a> Snap<'a> {
         Ok(snapshot)
     }
 
-    /// Le bloc `kanban` : les cartes de l'espace et de ses dossiers, colonne par colonne, en
-    /// lecture seule. Il ne déclare aucune base et n'écrit rien : il montre ce que la page du
-    /// tableau « Tâches » et les outils `card_*` ont déjà.
+    /// The `kanban` block: the cards of the space and its folders, column by column, in
+    /// read-only mode. It declares no database and writes nothing: it shows what the board
+    /// page and the `card_*` tools already have.
     fn kanban_card(&self, card: &CardV2) -> Result<Value> {
         if card.fold.as_deref().is_some_and(|fold| !matches!(fold, "open" | "closed")) {
             return Err(invalid("fold must be \"open\" or \"closed\""));
@@ -1165,8 +1165,8 @@ impl<'a> Snap<'a> {
                 }
                 columns = card.entry.iter().flat_map(|e| e.columns.clone()).collect();
             }
-            // Un bloc kanban ne lit aucune base : ses colonnes de cartes sont calculées à part,
-            // avant ce contrôle.
+            // A kanban block reads no database: its card columns are computed separately,
+            // before this check.
             Kind::Kanban => return Ok(Vec::new()),
         }
         if card.kind != Kind::Entry && !(1..=MAX_COLUMNS).contains(&columns.len()) {

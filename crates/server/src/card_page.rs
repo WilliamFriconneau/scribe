@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! La fiche d'une carte : son texte, son résultat et son fil de commentaires. La personne du compte
-//! y écrit un résultat et des commentaires, par formulaire, sans JavaScript.
+//! A card sheet: its text, its result and its comment thread. The account person
+//! writes a result and comments there, through a form, without JavaScript.
 
 use arcula_core::{Card, State, Store, Writer};
 use axum::extract::{Form, Path, Query, State as Ctx};
@@ -15,10 +15,10 @@ use crate::site::{csrf_ok, csrf_token, current_account, escape, memory_page};
 use crate::ui::enc;
 use crate::{civil, words, App};
 
-/// En caractères : le stockage accepte 16 Kio, soit ce texte même avec des accents courants.
+/// In characters: storage accepts 16 KiB, so this text even with common accents.
 const TEXT_LENGTH: usize = 15_000;
 
-/// Le texte écrit, échappé, avec ses liens cliquables. Les retours à la ligne sont gardés par le style.
+/// The written text, escaped, with clickable links. Line breaks are kept by the style.
 fn rich(text: &str) -> String {
     text.split_inclusive(char::is_whitespace)
         .map(|piece| {
@@ -39,7 +39,7 @@ fn rich(text: &str) -> String {
         .collect()
 }
 
-/// La carte, si elle est bien de ce tableau : l'espace de l'adresse ou un de ses dossiers.
+/// The card, if it really belongs to this board: the address space or one of its folders.
 fn of_board(store: &Store, state: &State, account: &str, space: &str, board: &str, card: &str) -> Result<Card, StatusCode> {
     let known = board == BOARD_ID
         && state.spaces.contains_key(&(account.to_string(), space.to_string()))
@@ -113,7 +113,7 @@ pub(crate) async fn show(
         body.push_str(&format!("<p class=\"ktext kintro\">{}</p>", rich(&card.body)));
     }
 
-    // Le résultat : lu d'abord ; le champ s'ouvre seul tant qu'il n'y en a pas.
+    // The result: read first; the field opens by itself as long as there is none.
     let result = card.result.as_deref().unwrap_or_default();
     let form = format!(
         "<form method=\"post\" action=\"{at}/resultat\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><textarea name=\"text\" rows=\"4\" required maxlength=\"{TEXT_LENGTH}\" aria-label=\"{}\">{}</textarea><button>{}</button></form>",
@@ -196,13 +196,13 @@ async fn write(app: App, headers: HeaderMap, (space, board, id): (String, String
         Ok(card) => card,
         Err(status) => return status.into_response(),
     };
-    // Un formulaire envoie des fins de ligne CRLF.
+    // A form sends CRLF line endings.
     let text = form.text.replace("\r\n", "\n");
     let text = text.trim();
     let now = arcula_core::now();
     let (written, said, anchor) = match what {
         Writing::Comment => (store.card_comment(&account, &card.id, &account, text, now), "commentaire", "commentaires"),
-        // Le même texte renvoyé n'ajoute pas de ligne à l'historique.
+        // The same text sent back does not add a line to the history.
         Writing::Result if card.result.as_deref() == Some(text) => (Ok(()), "resultat", "resultat"),
         Writing::Result => (
             store

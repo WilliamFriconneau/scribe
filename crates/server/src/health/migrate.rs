@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Migration of the health tables to one table per data type.
 //!
-//! * the two signs journals are merged into "Symptômes" (category after the Apple model, four
+//! * the two signs journals are merged into the Symptoms category (category after the Apple model, four
 //!   level severity, rows deduplicated by their origin id);
 //! * the training log v1 is carried to v2;
 //! * on request, identity keys (date of birth, sex, skin type ...) are taken out of the `extra`
 //!   of the daily rows;
 //! * on request, the retired tables (the two journals, the training log v1 and the two
-//!   "(priorité)" copies) have their rows retired.
+//!   "(priority)" copies) have their rows retired.
 //!
 //! Nothing is deleted: a retired row stays in the journal with its values (and is listed by
 //! `base_rows` with `status: "retired"`), a replaced row stays as a superseded version, every
@@ -48,7 +48,7 @@ pub struct Options<'a> {
     pub blobs_dir: Option<&'a Path>,
 }
 
-/// The earlier manual migrations left a remark such as "migré vers v2/ab12cd34" (or `Symptômes`,
+/// The earlier manual migrations left a remark such as "migrated to v2/ab12cd34" (or the Symptoms category,
 /// `Humeur`) on the source row. A source row is already carried when it names such a target, every
 /// named target exists as an active row of that table, and the dates agree. A signs v1 row that
 /// points to a v2 row is carried by that row, which is merged itself.
@@ -298,7 +298,7 @@ pub fn migrate(store: &mut Store, o: &Options) -> Result<Value, String> {
     let mut expected_signs: Vec<Map<String, Value>> = Vec::new();
     let mut expected_training: Vec<String> = Vec::new();
 
-    // --- the two signs journals into "Symptômes" ---
+    // --- the two signs journals into the Symptoms category ---
     let mut table = match symptoms {
         Some(base) => Table::from_base(base),
         None => Table::new(SYMPTOMS, model::columns(SYMPTOM_COLUMNS)),

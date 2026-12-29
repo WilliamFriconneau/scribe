@@ -11,7 +11,7 @@ use crate::mcp;
 /// Same handler and same canonical state as HTTP: no second server, no second store.
 /// A stdio session runs on the machine itself, so it gets the admin scope.
 pub fn run(store: Store, account: &str, db_path: PathBuf) -> std::io::Result<()> {
-    // Le chemin de la base désigne aussi les mémoires de compte, comme pour le serveur HTTP.
+    // The database path also designates account memories, as for the HTTP server.
     let app = crate::app_at(store, crate::public_from_env(), db_path);
     let auth = KeyAuth::local(account);
     let stdin = std::io::stdin();

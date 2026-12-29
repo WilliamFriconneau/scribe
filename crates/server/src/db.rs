@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Acces a la base meta : un seul ecrivain, un pool de lecteurs WAL.
+//! Access to the meta database: a single writer, a pool of WAL readers.
 //!
-//! Avant, un unique `Mutex<Store>` servait aux lectures comme aux ecritures : une operation lente
-//! (journal relu, import, passe du janitor) bloquait toutes les autres et la sonde du chien de
-//! garde. Maintenant :
-//! - `lock()` donne l'ecrivain unique (ecritures, reglages) ;
-//! - `read()` donne une connexion en lecture seule d'un pool : en mode WAL elle n'attend jamais
-//!   l'ecrivain et ne le bloque jamais ;
-//! - `probe_read()` sert au chien de garde : il ne touche a aucun verrou du store.
+//! Before, a single `Mutex<Store>` served reads and writes: a slow operation
+//! (journal replay, import, janitor pass) blocked all others and the watchdog probe.
+//! guard. Now:
+//! - `lock()` gives the single writer (writes, settings);
+//! - `read()` gives a read-only connection from a pool: in WAL mode it never waits for
+//!   the writer and never blocks it;
+//! - `probe_read()` is used by the watchdog: it touches no store lock.
 //!
-//! Une base en memoire (tests) n'a pas de lecteur distinct : `read()` retombe sur l'ecrivain.
+//! An in-memory database (tests) has no separate reader: `read()` falls back to the writer.
 
 use std::ops::Deref;
 use std::sync::{LockResult, Mutex, MutexGuard, TryLockResult};
@@ -17,19 +17,19 @@ use std::time::{Duration, Instant};
 
 use arcula_core::Store;
 
-/// Lecteurs gardes au repos.
+/// Idle readers kept in reserve.
 const POOL_MAX: usize = 8;
 
 pub struct Db {
     writer: Mutex<Store>,
     pool: Mutex<Vec<Store>>,
-    /// Lecteur dedie a la sonde du chien de garde : jamais partage avec les requetes.
+    /// Reader dedicated to the watchdog probe: never shared with requests.
     probe: Mutex<Option<Store>>,
-    /// Modele pour ouvrir de nouveaux lecteurs (une connexion en lecture seule).
+    /// Template to open new readers (a read-only connection).
     seed: Option<Mutex<Store>>,
 }
 
-/// Lecteur emprunte : rendu au pool a la fin, ou simple acces a l'ecrivain (base en memoire).
+/// Borrowed reader: returned to the pool at the end, or simple access to the writer (in-memory database).
 pub enum Reader<'a> {
     Pooled { db: &'a Db, store: Option<Store> },
     Writer(MutexGuard<'a, Store>),
@@ -64,8 +64,8 @@ impl Db {
         Db { writer: Mutex::new(store), pool: Mutex::new(Vec::new()), probe: Mutex::new(None), seed }
     }
 
-    /// L'ecrivain unique. A tenir le moins longtemps possible : pas de calcul ni de lecture du
-    /// journal sous ce verrou, utiliser `read()`.
+    /// The single writer. Hold it as briefly as possible: no computation nor reading from the
+    /// journal under this lock, use `read()`.
     pub fn lock(&self) -> LockResult<MutexGuard<'_, Store>> {
         self.writer.lock()
     }
@@ -74,8 +74,8 @@ impl Db {
         self.writer.try_lock()
     }
 
-    /// L'ecrivain, avec attente bornee : `None` si le verrou reste pris, l'appelant repond alors
-    /// « occupe » (503) au lieu de bloquer indefiniment.
+    /// The writer, with bounded wait: `None` if the lock stays taken, the caller then replies
+    /// "busy" (503) instead of blocking indefinitely.
     pub fn lock_for(&self, wait: Duration) -> Option<MutexGuard<'_, Store>> {
         let deadline = Instant::now() + wait;
         loop {
@@ -92,7 +92,7 @@ impl Db {
         }
     }
 
-    /// Une connexion en lecture seule : n'attend jamais l'ecrivain.
+    /// A read-only connection: never waits for the writer.
     pub fn read(&self) -> Reader<'_> {
         if self.seed.is_none() {
             return Reader::Writer(self.writer.lock().unwrap_or_else(|e| e.into_inner()));
@@ -110,12 +110,12 @@ impl Db {
         seed.open_reader().ok().flatten()
     }
 
-    /// Sonde du chien de garde : une vraie lecture sur le lecteur dedie, sans verrou d'ecriture.
-    /// Retourne la duree ; `Err(())` si la base ne repond pas dans `limit`.
+    /// Watchdog probe: a real read on the dedicated reader, without write lock.
+    /// Returns the duration; `Err(())` if the database does not answer within `limit`.
     pub fn probe_read(&self, limit: Duration) -> Result<Duration, ()> {
         let started = Instant::now();
         if self.seed.is_none() {
-            // Base en memoire (tests) : pas de lecteur distinct.
+            // In-memory database (tests): no separate reader.
             let guard = self.lock_for(limit).ok_or(())?;
             let _ = guard.accounts();
             return Ok(started.elapsed());
@@ -128,7 +128,7 @@ impl Db {
         match reader.accounts() {
             Ok(_) if started.elapsed() <= limit => Ok(started.elapsed()),
             _ => {
-                // Connexion suspecte : on la jette, la prochaine sonde en ouvre une neuve.
+                // Suspicious connection: drop it, the next probe opens a fresh one.
                 *slot = None;
                 Err(())
             }

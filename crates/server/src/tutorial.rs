@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Public page « Brancher Scribe à votre IA » : readable without signing in.
+//! Public page "Connect Scribe to your AI": readable without signing in.
 //! Third-party steps come from each vendor's documentation, read on the date shown on the page.
 
 use axum::{

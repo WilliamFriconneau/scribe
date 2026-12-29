@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! La table « Tâches » d'un coffre : les cartes du coffre et de ses dossiers, lues comme une table.
-//! Calculée à chaque lecture, jamais enregistrée ni écrite : on écrit par les outils `card_*`.
-//! Un coffre sans carte n'a pas de table.
+//! The Tasks table of a vault: the cards of the vault and its folders, read as a table.
+//! Computed on each read, never saved or written: writes go through the `card_*` tools.
+//! A vault without cards has no table.
 
 use arcula_core::{Base, BaseColumn, BaseRow, Card, CardState, RowStatus, State, Store};
 use serde_json::{json, Map, Value};
@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use crate::card_board::{column_label, name_of, tree, vaults, COLUMNS};
 use crate::i18n::{self, Language};
 
-/// Identifiant stable de la table d'un coffre.
+/// Stable identifier of a vault table.
 fn table_id(account: &str, vault: &str) -> String {
     let mut hasher = Sha256::new();
     for part in ["taches", account, vault] {
@@ -25,8 +25,8 @@ fn day(at: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// Les tables « Tâches » des coffres que `allowed` laisse lire, avec les seules cartes des
-/// espaces qu'il laisse lire. Noms de colonnes et d'états dans la langue demandée.
+/// The Tasks tables of the vaults that `allowed` lets read, with only the cards of the
+/// spaces it lets read. Column and state names in the requested language.
 pub(crate) fn tables(
     store: &Store,
     state: &State,
@@ -37,7 +37,7 @@ pub(crate) fn tables(
     let now = arcula_core::now();
     let mut cards = store.cards(account, None, now)?;
     cards.retain(|card| allowed(&card.space));
-    // L'ordre du tableau : par colonne, les prioritaires puis les plus anciennes d'abord.
+    // Board order: by column, priority ones then oldest first.
     let place = |state: CardState| COLUMNS.iter().position(|column| *column == state);
     cards.sort_by_key(|card| (place(card.state), std::cmp::Reverse(card.priority), card.created_at, card.rank));
 
@@ -108,8 +108,8 @@ pub(crate) fn tables(
     Ok(out)
 }
 
-/// La table désignée par son identifiant (ou son début, 8 caractères au moins), ou par son nom
-/// quand une seule table « Tâches » est lisible.
+/// The table designated by its identifier (or its prefix, at least 8 characters), or by its name
+/// when only one Tasks table is readable.
 pub(crate) fn find<'a>(tables: &'a [Base], wanted: &str) -> Option<&'a Base> {
     let wanted = wanted.trim();
     let prefix = wanted.to_ascii_lowercase();

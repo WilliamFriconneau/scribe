@@ -707,7 +707,7 @@ pub fn block_origins(app: &App, account: &str, page_id: &str, ids: &[String]) ->
     found
 }
 
-/// The writer named at the start of an entry, as in « Titre (agent, 12/12) : détail ».
+/// The writer named at the start of an entry, as in "Title (agent, 12/12): detail".
 pub fn named_writer(text: &str) -> Option<String> {
     let line = text.lines().find(|l| !l.trim().is_empty())?;
     let open = line.find(" (")?;
@@ -1347,7 +1347,7 @@ details.fold[open] > summary::after { content: "\2212"; }
         });
         let prev = shift(date, -1).unwrap_or_default();
         let next = shift(date, 1).unwrap_or_default();
-        // Dates courtes pour que les trois liens tiennent sur une ligne de téléphone ; la date complète reste lue par le lecteur d'écran.
+        // Short dates so the three links fit on one phone line; the full date stays read by the screen reader.
         let (prev_short, next_short) = (
             escape(&crate::words::localized_date(&prev, language, true)),
             escape(&crate::words::localized_date(&next, language, true)),

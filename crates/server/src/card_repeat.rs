@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Les tâches qui reviennent : quand une carte marquée « chaque jour », « chaque semaine » ou
-//! « chaque mois » arrive dans « fait », la suivante est créée avec la même consigne et une
-//! échéance avancée. Rien ne revient tout seul si la personne retire la répétition : c'est elle
-//! qui décide. Aucune autre carte n'est touchée, aucune donnée d'autrui n'est lue.
+//! Recurring tasks: when a card marked "every day", "every week" or
+//! "every month" reaches "done", the next one is created with the same instruction and an
+//! advanced deadline. Nothing comes back by itself if the person removes the repeat: it is
+//! their decision. No other card is touched, no one else's data is read.
 
 use arcula_core::{NewCard, Store};
 
 use crate::civil::{civil_from_days, days_from_civil, format_date, parse_date, paris_today};
 
-/// Les trois rythmes connus, écrits tels quels dans la base et dans les outils.
+/// The three known rates, written as is in the database and in the tools.
 pub(crate) const REPEATS: [&str; 3] = ["day", "week", "month"];
 
-/// Le nom porté par l'historique d'une carte née d'une répétition.
+/// The name carried by the history of a card born from a repeat.
 pub(crate) const ACTOR: &str = "répétition";
 
 pub(crate) fn valid(repeat: &str) -> bool {
     REPEATS.contains(&repeat)
 }
 
-/// La première échéance de la période suivante, jamais dans le passé : une tâche de la semaine
-/// dernière revient demain, pas avant-hier.
+/// The first due date of the next period, never in the past: a task from last week
+/// comes back tomorrow, not the day before yesterday.
 pub(crate) fn next_due(due: Option<&str>, repeat: &str, today: i64) -> String {
     let start = due.and_then(parse_date).unwrap_or(today);
     let mut next = advance(start, repeat);
-    // Une carte très en retard ne rend pas une échéance très ancienne.
+    // A very late card does not produce a very old due date.
     for _ in 0..400 {
         if next > today {
             break;
@@ -33,8 +33,8 @@ pub(crate) fn next_due(due: Option<&str>, repeat: &str, today: i64) -> String {
     format_date(next)
 }
 
-/// Une date avancée d'un jour, d'une semaine ou d'un mois calendaire (le 31 janvier devient le
-/// 28 ou le 29 février, jamais le 3 mars).
+/// A date advanced by one day, one week or one calendar month (January 31 becomes
+/// February 28 or 29, never March 3).
 fn advance(days: i64, repeat: &str) -> i64 {
     match repeat {
         "month" => {
@@ -45,7 +45,7 @@ fn advance(days: i64, repeat: &str) -> i64 {
             } else {
                 (next_year, next_month + 1)
             };
-            // Longueur du mois visé : du 1er de ce mois au 1er du suivant.
+            // Length of the target month: from the 1st of this month to the 1st of the next.
             let length = days_from_civil(after_year, after_month, 1) - days_from_civil(next_year, next_month, 1);
             days_from_civil(next_year, next_month, day.min(length))
         }
@@ -54,8 +54,8 @@ fn advance(days: i64, repeat: &str) -> i64 {
     }
 }
 
-/// Crée la carte suivante si celle-ci revient ; renvoie son identifiant et sa nouvelle échéance.
-/// Une carte sans répétition, ou retirée entre-temps, ne crée rien.
+/// Creates the next card if this one repeats; returns its identifier and its new due date.
+/// A card without repeat, or removed in the meantime, creates nothing.
 pub(crate) fn after_done(store: &Store, account: &str, id: &str, now: i64) -> Option<(String, String)> {
     let card = store.card(account, id, now).ok().flatten()?;
     let repeat = card.repeats.as_deref().filter(|repeat| valid(repeat))?;

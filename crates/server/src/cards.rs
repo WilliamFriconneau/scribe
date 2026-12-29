@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Les outils `card_*` : les tâches, pour les agents. Le stockage et la prise unique sont dans
-//! `arcula_core::cards` ; ici, les droits sur les espaces.
+//! The `card_*` tools: tasks, for agents. Storage and single claim are in
+//! `arcula_core::cards`; here, rights on spaces.
 //!
-//! Une carte d'un espace que la clé ne lit pas n'existe pas pour elle. Créer demande de pouvoir
-//! déposer dans l'espace ; tout le reste demande le droit d'écriture.
+//! A card of a space the key does not read does not exist for it. Creating requires being able to
+//! deposit in the space; everything else requires write permission.
 
 use arcula_core::{Card, CardState, Claim, Dependency, KeyAuth, Moved, NewCard, Store, Writer};
 use serde_json::{json, Value};
@@ -156,7 +156,7 @@ fn due(value: Option<&str>) -> Result<Option<&str>, Fail> {
     }
 }
 
-/// La carte telle que rendue : sans son texte dans les listes.
+/// The card as returned: without its text in lists.
 fn view(store: &Store, account: &str, card: &Card, full: bool) -> Result<Value, Fail> {
     let mut value = serde_json::to_value(card).map_err(|e| ("internal_error", e.to_string()))?;
     if let Some(object) = value.as_object_mut() {
@@ -172,9 +172,9 @@ fn view(store: &Store, account: &str, card: &Card, full: bool) -> Result<Value, 
     Ok(value)
 }
 
-/// Les taches encore ouvertes d'un espace, dans la forme que lisent deja les autres
-/// assistants (`todo`, `start`). Meme identifiant que la carte : cocher d'un cote se voit
-/// de l'autre, et une carte finie disparait des deux listes.
+/// Open tasks of a space, in the form other assistants already read
+/// (`todo`, `start`). Same identifier as the card: checking on one side is seen
+/// on the other, and a done card disappears from both lists.
 pub fn open_tasks(store: &Store, auth: &KeyAuth, space: &str, now: i64) -> Vec<Value> {
     let cards = store.cards(&auth.account, Some(space), now).unwrap_or_default();
     cards

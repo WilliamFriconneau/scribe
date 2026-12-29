@@ -718,7 +718,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 println!("{} lignes ouvertes, rien écrit (--dry-run)", lines.len());
                 lines.iter().map(|line| line.text.clone()).collect()
             } else {
-                // Comme `base-copy` : la base de l'instance avec `--db`, celle du compte ouverte ici.
+                // Like `base-copy`: the instance database with `--db`, the account one opened here.
                 let account_dir = path.parent().unwrap_or_else(|| std::path::Path::new(".")).join("accounts").join(&account);
                 if arcula_server::keyring::Keyring::path(&account_dir).exists() {
                     return Err("compte chiffré : l'import en ligne de commande n'est pas pris en charge".into());

@@ -284,8 +284,8 @@ fn items(
         let visual = crate::derive::picture(file, &extension)
             .map(|img| img.replace("obj-visual", "xp-visual"))
             .unwrap_or_else(|| {
-                // Une page et un rapport n'ont pas de vignette : leur document vaut mieux
-                // que le mot « HTML » dans une case vide.
+                // A page and a report have no thumbnail: their document is worth more
+                // than the word "HTML" in an empty box.
                 if matches!(class, "page" | "report") {
                     return drawing("page");
                 }
@@ -599,7 +599,7 @@ impl MoveConfirm {
     }
 }
 
-/// A list of readers in words: "vous", "vous et poste", "vous, poste et cle-chalet".
+/// A list of readers in words: "you", "you and desktop", "you, desktop and key-folder".
 fn readers_list(readers: &[String], and: &str) -> String {
     match readers {
         [] => String::new(),
@@ -1266,7 +1266,7 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
         }
     }
 
-    // A la racine d'un coffre, le titre repete le choix du coffre sur petit ecran.
+    // At a vault root, the title repeats the vault choice on small screens.
     let root = chain.is_empty() && space == vault;
     out.push_str(if root { "<div class=\"xp-bar xp-root\">" } else { "<div class=\"xp-bar\">" });
     if let Some(parent) = chain.last() {
@@ -1563,7 +1563,7 @@ const CSS: &str = r#"
   .xp .xp-grid .xp-text > span, .xp .xp-panel .xp-text > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
   .xp .xp-panel .xp-text > span { -webkit-line-clamp: 7; }
   .xp-name { font-size: .875rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Dans une tuile, le nom occupe deux lignes entieres plutot qu'une ligne coupee. */
+  /* In a tile, the name occupies two whole lines rather than a cut line. */
   .xp-grid .xp-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
   .xp-kind { align-self: flex-start; padding: .05rem .45rem; border-radius: 6px; background: var(--soft); color: var(--muted); font-size: .6875rem; font-weight: 700; }
   .xp-grid .xp-when, .xp-grid .xp-size { display: none; }

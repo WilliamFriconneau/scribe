@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Pages applicatives : un fichier `*.app.html` rangé dans un espace, affiché dans un
-//! cadre isolé. La page n'a ni cookie ni réseau : elle demande ses données à la page
-//! Scribe qui l'entoure, qui ne les sert que pour l'espace du fichier, avec les droits du
-//! compte connecté et les mêmes règles d'écriture que les assistants.
+//! Application pages: a `*.app.html` file stored in a space, shown in an
+//! isolated frame. The page has neither cookie nor network: it asks the surrounding
+//! Scribe page for its data, which only serves it for the file space, with the rights of the
+//! connected account and the same write rules as assistants.
 
 use base64::Engine as _;
 use arcula_core::{Base, FileRecord, FileStatus, KeyAuth, RowStatus};
@@ -19,9 +19,9 @@ use crate::App;
 pub const SUFFIX: &str = ".app.html";
 const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_UPLOAD: usize = 8_000_000;
-/// Corps d'une requête de page : un fichier de 8 Mo en base64, et son enveloppe.
+/// Body of a page request: an 8 MB file in base64, and its envelope.
 pub const MAX_BODY: usize = 12_000_000;
-/// Refus d'un dépôt, traduits pour la personne ; le nom du fichier reste au journal.
+/// Refusal of a deposit, translated for the person; the file name stays in the journal.
 const REFUSED_TOO_BIG: &str = "refus:depot-trop-gros";
 const REFUSED_KIND: &str = "refus:genre-refuse";
 const FILE_KINDS: &[&str] = &["pdf", "csv", "tsv", "txt", "ofx", "qif", "png", "jpg", "jpeg", "webp", "heic", "xlsx", "ods", "json"];
@@ -29,16 +29,16 @@ const FILES: &str = include_str!("files.html");
 /// The viewer of one STL part: part of the page, so it calls nothing outside Scribe.
 const STL_SCRIPT: &str = concat!("<script>", include_str!("stl_view.js"), "</script>");
 
-/// Marque une réponse qui garde sa propre politique de sécurité (contenu isolé).
+/// Marks a response that keeps its own security policy (isolated content).
 #[derive(Clone, Copy)]
 pub struct Isolated;
 
-/// Pas de réseau, pas de formulaire envoyé, origine opaque : la page ne peut rien sortir.
+/// No network, no submitted form, opaque origin: the page cannot send anything out.
 pub const ISOLATED_CSP: &str = "sandbox allow-scripts allow-forms; default-src 'none'; \
      script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; \
      webrtc 'block'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
-/// Le dépôt de fichiers, écrit par Scribe, peut en plus faire télécharger un fichier.
+/// The file deposit, written by Scribe, can also let a file be downloaded.
 #[derive(Clone, Copy)]
 pub struct Downloads;
 
@@ -46,7 +46,7 @@ pub fn downloads_csp() -> String {
     ISOLATED_CSP.replacen("allow-forms", "allow-forms allow-downloads", 1)
 }
 
-/// Petit client injecté dans chaque page : `await arcula.call(op, arguments)`.
+/// Small client injected into each page: `await arcula.call(op, arguments)`.
 const CLIENT: &str = "<script>(()=>{let n=0;const w=new Map();addEventListener('message',e=>{if(e.source!==parent)return;const p=w.get(e.data&&e.data.id);if(!p)return;w.delete(e.data.id);e.data.ok?p.ok(e.data.data):p.ko(new Error(e.data.error))});window.arcula={call(op,args){return new Promise((ok,ko)=>{const id=++n;w.set(id,{ok,ko});parent.postMessage({id,op,args:args||{}},'*')})}}})()</script>";
 
 const BRIDGE: &str = "<script>(()=>{const f=document.getElementById('page-app');addEventListener('message',async e=>{if(e.source!==f.contentWindow)return;const m=e.data||{};let out;try{const r=await fetch(f.dataset.api,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({csrf:(document.cookie.match(/(?:^|;\\s*)arcula_csrf=([^;]+)/)||[])[1]||f.dataset.csrf,op:m.op,args:m.args})});const b=await r.json();out=r.ok?{id:m.id,ok:true,data:b}:{id:m.id,ok:false,error:b.error}}catch(_){out={id:m.id,ok:false,error:document.documentElement.lang==='en'?'Connection interrupted. Try again.':'Connexion interrompue. Réessayez.'}}f.contentWindow.postMessage(out,'*')})})()</script>";
@@ -75,7 +75,7 @@ fn find(app: &App, account: &str, id: &str) -> Option<(Page, String)> {
     Some((page, html))
 }
 
-/// Les pages du compte, pour l'accueil des tableaux de bord.
+/// The account pages, for the dashboard home.
 pub fn listing(app: &App, account: &str) -> Vec<Page> {
     let ids: Vec<String> = {
         let Some(store) = app.memory(account) else { return Vec::new() };
@@ -87,7 +87,7 @@ pub fn listing(app: &App, account: &str) -> Vec<Page> {
     pages
 }
 
-/// La vue tableur d'une base : la même page isolée et le même pont qu'une page applicative.
+/// The spreadsheet view of a database: the same isolated page and the same bridge as an application page.
 const TABLE: &str = include_str!("table.html");
 
 fn host(language: Language, title: &str, back: (&str, &str), extra: &str, content: &str, api: &str, csrf: &str) -> Response {
@@ -143,9 +143,9 @@ pub async fn table_content(State(app): State<App>, headers: HeaderMap, Path((spa
     let Some(account) = current_account(&app, &headers) else { return no_base(language) };
     let Some(base) = live_base(&app, &account, &space, &id, language) else { return no_base(language) };
     let columns: Vec<Value> = base.columns.iter().map(|c| json!({ "name": c.name, "label": crate::words::label(&c.name), "kind": c.kind, "required": c.required })).collect();
-    // « < » échappé : un nom de colonne ne peut pas fermer la balise script.
+    // "<" escaped: a column name cannot close the script tag.
     let meta = json!({ "columns": columns, "readonly": base.is_view }).to_string().replace('<', "\\u003c");
-    // Page isolée : la police de l'app voyage avec elle, aucune requête possible.
+    // Isolated page: the app font travels with it, no request possible.
     let font = base64::engine::general_purpose::STANDARD.encode(include_bytes!("../assets/geist.woff2"));
     let html = TABLE.replace("@@lang@@", language.code()).replace("@@font@@", &font);
     let mut response = isolated(html.replacen("<head>", &format!("<head>{CLIENT}<script>const TABLE={meta}</script>"), 1));
@@ -170,9 +170,9 @@ pub async fn table_api(State(app): State<App>, headers: HeaderMap, Path((space, 
     if !args.is_object() || !["rows", "add", "update", "retire", "files", "file"].contains(&op.as_str()) {
         return refuse(StatusCode::BAD_REQUEST, language.text(i18n::TABLE_UNKNOWN_OPERATION));
     }
-    // La grille n'agit que sur sa base.
+    // The grid only acts on its database.
     args["base"] = json!(base.id);
-    // Une table calculée se lit d'un coup et ne s'écrit pas.
+    // A computed table is read at once and is not written.
     if base.is_view {
         if op != "rows" {
             return refuse(StatusCode::BAD_REQUEST, language.text(i18n::TABLE_UNKNOWN_OPERATION));
@@ -183,7 +183,7 @@ pub async fn table_api(State(app): State<App>, headers: HeaderMap, Path((space, 
     if (op == "update" || op == "retire") && !base.active_rows().any(|row| args["row"] == json!(row.id)) {
         return refuse(StatusCode::BAD_REQUEST, language.text(i18n::TABLE_ROW_CHANGED));
     }
-    // Ce que la personne saisit est signé de son compte.
+    // What the person types is signed by their account.
     let mut auth = KeyAuth::local(&account);
     auth.name = account.clone();
     answer(language, operate(&app, &auth, &space, &op, &args))
@@ -211,8 +211,8 @@ fn answer(language: Language, done: Result<Value, String>) -> Response {
         Ok(done) => Json(done).into_response(),
         Err(detail) => {
             eprintln!("arcula: page, opération refusée : {detail}");
-            // Un dépôt refusé dit pourquoi : le fichier est trop gros, ou son genre n'est pas
-            // accepté. Le détail technique (le nom du fichier) reste au journal.
+            // A refused deposit says why: the file is too big, or its kind is not
+            // accepted. The technical detail (the file name) stays in the journal.
             let error = if detail.starts_with(REFUSED_TOO_BIG) {
                 language.text(i18n::FILE_TOO_BIG)
             } else if detail.starts_with(REFUSED_KIND) {
@@ -225,7 +225,7 @@ fn answer(language: Language, done: Result<Value, String>) -> Response {
     }
 }
 
-/// Les pages et tableaux de bord ne sont pas des fichiers déposés : on ne les retire pas d'ici.
+/// Pages and dashboards are not deposited files: they are not removed from here.
 fn is_page(name: &str) -> bool {
     name.ends_with(SUFFIX) || name.ends_with(".dashboard.json")
 }
@@ -404,7 +404,7 @@ fn file_alone(app: &App, account: &str, file: &FileRecord, confirm: bool, token:
     let preview = if solid {
         stl_view(&format!("{base}/telecharger?fichier={id}"), file.size, language)
     } else if report {
-        // Cadre isolé, sans pont : ni cookie, ni donnée de Scribe, ni réseau.
+        // Isolated frame, without bridge: neither cookie, nor Scribe data, nor network.
         format!(
             "<iframe class=\"fx-report\" title=\"{name}\" sandbox=\"allow-scripts\" referrerpolicy=\"no-referrer\" loading=\"lazy\" src=\"{base}/rapport?fichier={id}\"></iframe>"
         )
@@ -473,7 +473,7 @@ fn stl_view(source: &str, size: u64, language: Language) -> String {
         Language::French => french,
         Language::English => english,
     };
-    // Le nombre et son unité restent sur la même ligne.
+    // The number and its unit stay on the same line.
     let weight = crate::explorer::bytes_label(size, language).replace(' ', "\u{a0}");
     format!(
         concat!(
@@ -549,7 +549,7 @@ pub async fn files_download(
 }
 
 /// Removal asked from the page of one file, after its confirmation.
-/// Le rapport lui-même : les octets d'origine, servis isolés (ni réseau, ni pont, ni cookie).
+/// The report itself: the original bytes, served isolated (no network, no bridge, no cookie).
 pub async fn files_report(
     State(app): State<App>,
     headers: HeaderMap,
@@ -697,7 +697,7 @@ pub async fn short_page(
         }
     };
     let Some((found, html)) = find(&app, &account, &id) else { return not_found() };
-    // Plein écran : la page seule, sans le cadre de Scribe, pour un usage comme une application.
+    // Full screen: the page alone, without the Scribe frame, for use as an application.
     let background = theme_color(&html).map(|c| format!("background:{c};")).unwrap_or_default();
     let body = frame(&found, &csrf_token(&headers), query);
     let title = escape(&found.title);
@@ -708,7 +708,7 @@ pub async fn short_page(
     ([(header::CACHE_CONTROL, "no-store")], Html(html)).into_response()
 }
 
-/// Couleur de fond annoncée par la page (`<meta name="theme-color">`), seulement si c'est un code couleur.
+/// Background color announced by the page (`<meta name="theme-color">`), only if it is a color code.
 fn theme_color(html: &str) -> Option<String> {
     let head = html.find("</head>").map_or(html, |end| &html[..end]);
     let at = head.find("name=\"theme-color\"")?;
@@ -719,7 +719,7 @@ fn theme_color(html: &str) -> Option<String> {
     (matches!(hex.len(), 3 | 4 | 6 | 8) && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| value.to_string())
 }
 
-/// Le cadre isolé d'une page et son relais vers l'API, communs à la page encadrée et au plein écran.
+/// The isolated frame of a page and its relay to the API, shared by the framed page and full screen.
 fn frame(found: &Page, csrf: &str, query: Option<String>) -> String {
     let (space, id, title) = (escape(&found.space), escape(&found.id), escape(&found.title));
     // The page query (e.g. a demo flag) reaches the sandboxed content, which reads its own URL.
@@ -759,12 +759,12 @@ pub async fn content(State(app): State<App>, headers: HeaderMap, Path((space, id
     response
 }
 
-/// Les seules opérations offertes à une page, toutes bornées à son espace.
+/// The only operations offered to a page, all bounded to its space.
 fn operate(app: &App, auth: &KeyAuth, space: &str, op: &str, args: &Value) -> Result<Value, String> {
     let run = |name: &str, args: Value| crate::mcp::run_tool(app, auth, name, args);
     let text = |field: &str| args[field].as_str().unwrap_or("").to_string();
     let outside = || "Cette donnée n'appartient pas à l'espace de la page.".to_string();
-    // Identifiants complets seulement : ni préfixe ni nom, pour rester dans l'espace.
+    // Complete identifiers only: neither prefix nor name, to stay in the space.
     let base_here = |wanted: &str| -> Result<(), String> {
         let state = app.memory(&auth.account).and_then(|s| s.state().ok()).ok_or_else(outside)?;
         let found = state.bases.values().any(|b| b.account == auth.account && b.space == space && b.id == wanted);
@@ -775,7 +775,7 @@ fn operate(app: &App, auth: &KeyAuth, space: &str, op: &str, args: &Value) -> Re
         let found = state.bases.values().any(|b| b.account == auth.account && b.space == space && b.row_log.iter().any(|r| r.id == wanted && r.status == RowStatus::Active));
         found.then_some(()).ok_or_else(outside)
     };
-    // Les pages applicatives et les tableaux de bord eux-mêmes restent hors de portée.
+    // Application pages and dashboards themselves stay out of reach.
     let file_here = |wanted: &str| -> Result<(), String> {
         let state = app.memory(&auth.account).and_then(|s| s.state().ok()).ok_or_else(outside)?;
         let found = state.files.values().any(|f| f.account == auth.account && f.space == space && f.id == wanted && f.status == FileStatus::Active && !is_page(&f.name));
@@ -796,7 +796,7 @@ fn operate(app: &App, auth: &KeyAuth, space: &str, op: &str, args: &Value) -> Re
         "add" => {
             base_here(&text("base"))?;
             let mut row = json!({ "values": args["values"] });
-            // Une origine rend l'envoi rejouable sans doublon.
+            // An origin makes the send replayable without duplicate.
             if args["origin"].is_array() {
                 row["origin"] = args["origin"].clone();
             }
@@ -810,7 +810,7 @@ fn operate(app: &App, auth: &KeyAuth, space: &str, op: &str, args: &Value) -> Re
             row_here(&text("row"))?;
             run("base_retire", json!({ "row": text("row"), "reason": "Retiré depuis une page" }))
         }
-        // Les fichiers déposés dans l'espace : lus et rendus en base64, jamais servis tels quels.
+        // Files deposited in the space: read and rendered in base64, never served as is.
         "files" => {
             let mut wanted = json!({ "space": space });
             if args["cursor"].is_string() {
@@ -829,7 +829,7 @@ fn operate(app: &App, auth: &KeyAuth, space: &str, op: &str, args: &Value) -> Re
         "put_file" => {
             let name = text("name");
             let kind = name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default();
-            // Une page applicative (.html) ne se dépose jamais par ici : elle s'exécuterait.
+            // An application page (.html) is never deposited through here: it would execute.
             if !FILE_KINDS.contains(&kind.as_str()) {
                 return Err(format!("{REFUSED_KIND} ({name})"));
             }

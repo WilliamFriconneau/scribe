@@ -512,7 +512,7 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
 }
 
 // ---------------------------------------------------------------------------
-// Incremental one-way synchronisation (source export -> Scribe).
+// Incremental one-way synchronization (source export -> Scribe).
 //
 // Unlike `run` / `run_replace` this never swaps or deletes anything: it only
 // appends events to the journal, by note id, for what is new or changed in the
@@ -521,7 +521,7 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
 // import/sync) is reported as a conflict instead of being overwritten.
 // ---------------------------------------------------------------------------
 
-/// Actor written on every event of the synchronisation.
+/// Actor written on every event of the synchronization.
 const SYNC_ACTOR: &str = "sync";
 
 /// Actors whose writes mean "came from the source": safe to refresh from it.
@@ -879,10 +879,10 @@ pub fn sync_incremental_with(
                             .collect();
                         if same_shape && !source_ids.is_empty() && source_ids.len() == incoming.rows.len() {
                             // Row by row, by id: new rows are added, rows gone from the source are
-                            // retired (only those that came from the synchronisation or the import).
-                            // Une ligne retirée dans Scribe (à la main, avec une raison) est définitive :
-                            // on compte toutes les lignes connues, quel que soit leur état, pour ne
-                            // jamais la ré-ajouter depuis la source (pierre tombale respectée).
+                            // retired (only those that came from the synchronization or the import).
+                            // A line removed in Scribe (manually, with a reason) is final:
+                            // all known lines are counted, whatever their state, to never
+                            // add it back from the source (tombstone respected).
                             let have: std::collections::BTreeSet<&str> =
                                 base.row_log.iter().map(|r| r.id.as_str()).collect();
                             let wanted: std::collections::BTreeSet<&str> = source_ids.iter().map(String::as_str).collect();
@@ -1017,7 +1017,7 @@ pub fn sync_incremental_with(
         }
 
         // Files: records by id, content by hash. Never removes content; a file gone from
-        // the source is retired (soft) only if it came from the synchronisation itself.
+        // the source is retired (soft) only if it came from the synchronization itself.
         if let Some(blobs) = blobs {
             let files_dir = space_dir.join("_files");
             let mut seen: std::collections::BTreeSet<String> = Default::default();
@@ -1487,7 +1487,7 @@ mod sync_tests {
         base_files(&dir, "b1", &format!("{a},1,x\n{b},2,y\n"));
         let mut store = Store::in_memory().unwrap();
         sync_incremental(&mut store, tmp.path(), "w", false).unwrap();
-        // Retrait manuel, avec raison, dans Scribe.
+        // Manual removal, with reason, in Scribe.
         store
             .append_batch(vec![NewEvent {
                 account: "w".into(),
@@ -1498,7 +1498,7 @@ mod sync_tests {
                 payload: json!({ "base": "b1", "row": a, "reason": "refusé par le propriétaire" }),
             }])
             .unwrap();
-        // La source contient toujours la ligne retirée : plusieurs passages ne la ressuscitent pas.
+        // The source still contains the removed line: several passes do not bring it back.
         for _ in 0..3 {
             let report = sync_incremental(&mut store, tmp.path(), "w", false).unwrap();
             assert_eq!(report.rows_added, 0, "{report:?}");
