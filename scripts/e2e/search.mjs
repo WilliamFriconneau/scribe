@@ -59,7 +59,7 @@ try {
   if (await accept.count()) await accept.check();
   await page.click('form[action="/onboarding"] button[type="submit"]');
   await page.waitForLoadState("networkidle");
-  if (new URL(page.url()).pathname === "/mem/setup" || (await page.goto(`${url}/app`), new URL(page.url()).pathname === "/mem/setup")) {
+  if (new URL(page.url()).pathname === "/mem/setup" || (await page.goto(`${url}/mem/app`), new URL(page.url()).pathname === "/mem/setup")) {
     await page.check('form.setup-storage input[value="sqlite"]');
     await page.click('form.setup-storage button[type="submit"]');
     await page.waitForLoadState("networkidle");
@@ -75,7 +75,7 @@ try {
   });
 
   // 1. Searching from the bar leaves no token in the address.
-  await page.goto(url + "/app");
+  await page.goto(url + "/mem/app");
   const before = await page.evaluate(forms);
   await page.fill('form.find input[name="q"]', "recherche");
   await page.press('form.find input[name="q"]', "Enter");

@@ -132,7 +132,7 @@ try {
 
   for (const [device, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
     await page.setViewportSize(viewport);
-    await page.goto(url + "/app/dashboards");
+    await page.goto(url + "/mem/app/dashboards");
     const home = await inspect(page, `home (${device})`);
     check((await page.locator(".dtile:not(.tasks)").count()) === dashboards.length, `home: ${dashboards.length} tiles expected`);
     check((await page.locator(".dtile.tasks").count()) > 0, "home: vault task board expected");
@@ -141,7 +141,7 @@ try {
     for (const dashboard of dashboards) {
       const name = dashboard.file.replace(".dashboard.json", "");
       const where = `${name} (${device})`;
-      const response = await page.goto(`${url}/app/dashboard/${dashboard.space}/${dashboard.id}`);
+      const response = await page.goto(`${url}/mem/app/dashboard/${dashboard.space}/${dashboard.id}`);
       check(response.status() === 200, `${where}: response ${response.status()}`);
       const text = await inspect(page, where);
       const crumbs = await page.locator(".crumbs").allInnerTexts();
@@ -157,7 +157,7 @@ try {
 
   await page.setViewportSize({ width: 390, height: 844 });
   for (const dashboard of strict ? dashboards : []) {
-    const address = `${url}/app/dashboard/${dashboard.space}/${dashboard.id}`;
+    const address = `${url}/mem/app/dashboard/${dashboard.space}/${dashboard.id}`;
     const expected = dashboard.manifest.cards.filter((card) => card.type === "entry").length;
     await page.goto(address);
     check((await page.locator("form.entry-form").count()) === expected, `${dashboard.file}: ${expected} forms expected`);

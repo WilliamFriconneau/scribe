@@ -161,7 +161,7 @@ try {
   if (await accept.count()) await accept.check();
   await page.click('form[action="/onboarding"] button[type="submit"]');
   await page.waitForLoadState("networkidle");
-  if (new URL(page.url()).pathname === "/mem/setup" || (await page.goto(`${url}/app`), new URL(page.url()).pathname === "/mem/setup")) {
+  if (new URL(page.url()).pathname === "/mem/setup" || (await page.goto(`${url}/mem/app`), new URL(page.url()).pathname === "/mem/setup")) {
     await page.check('form.setup-storage input[value="sqlite"]');
     await page.click('form.setup-storage button[type="submit"]');
     await page.waitForLoadState("networkidle");
@@ -178,7 +178,7 @@ try {
     await tool("memory_write", { space: "outillage-annexe", title: `Plan d'exemple ${i}`, body: `## Plan ${i}\n\n- étape une\n- étape deux\n\n**Statut** : en cours`, tags: ["plan"], pinned: true });
   }
   for (let i = 1; i <= 10; i++) await tool("memory_write", { space: "outillage-annexe", title: `Note d'exemple ${i}`, body: `# Note ${i}\n\n- point ${i}` });
-  const notePath = `/app/note/outillage-annexe/${todo.note.id}`;
+  const notePath = `/mem/app/note/outillage-annexe/${todo.note.id}`;
   const shoot = async (p, name) => { if (shots) await p.screenshot({ path: join(shots, `${name}.png`) }); };
 
   // The keyboard skip link must stay above the sticky header.
@@ -192,7 +192,7 @@ try {
           storageState: await desktop.storageState(),
         });
         const keyboardPage = await context.newPage();
-        for (const route of ["/account", "/app/search?q=todo"]) {
+        for (const route of ["/mem/account", "/mem/app/search?q=todo"]) {
           await keyboardPage.goto(url + route);
           await keyboardPage.keyboard.press("Tab");
           const link = keyboardPage.getByRole("link", { name: label, exact: true });
@@ -254,14 +254,14 @@ try {
     await shoot(p, `note-${phone ? "phone" : "desktop"}`);
 
     // 2. Search: a single "Todo", excerpts without syntax.
-    await p.goto(`${url}/app/search?q=todo`);
+    await p.goto(`${url}/mem/app/search?q=todo`);
     m = await p.evaluate(measure);
     noOverflow(m, `${label} search`);
     assert.equal(m.results.count, m.results.distinct, `${label}: no duplicate`);
     const todos = await p.locator("ul.notes .nt", { hasText: /^Todo$/ }).count();
     assert.equal(todos, 1, `${label}: the replaced todo does not show`);
     assert.deepEqual(m.excerpts.withSyntax, [], `${label}: excerpts without syntax`);
-    await p.goto(`${url}/app/search?q=exemple`);
+    await p.goto(`${url}/mem/app/search?q=exemple`);
     m = await p.evaluate(measure);
     assert.equal(m.results.count, m.results.distinct, `${label}: no duplicate (example)`);
     assert.deepEqual(m.excerpts.withSyntax, [], `${label}: excerpts without syntax (example)`);
@@ -269,7 +269,7 @@ try {
     await shoot(p, `search-${phone ? "phone" : "desktop"}`);
 
     // 3. Space: compact pinned notes, tabs and list start in the first screen.
-    await p.goto(`${url}/app/space/outillage-annexe`);
+    await p.goto(`${url}/mem/app/space/outillage-annexe`);
     m = await p.evaluate(measure);
     noOverflow(m, `${label} space`);
     assert.deepEqual(m.excerpts.withSyntax, [], `${label}: pinned note excerpts without syntax`);
@@ -302,7 +302,7 @@ try {
         });
         const searchPage = await context.newPage();
         for (const [reference, count] of [[matchingReference, 1], [missingReference, 0]]) {
-          await searchPage.goto(`${url}/app/search?q=${encodeURIComponent(reference)}`);
+          await searchPage.goto(`${url}/mem/app/search?q=${encodeURIComponent(reference)}`);
           const summary = searchPage.locator(".mem-main > p.meta");
           assert.ok((await summary.innerText()).includes(reference));
           assert.equal(await searchPage.locator(".mem-main ul.notes > li").count(), count);
@@ -333,9 +333,9 @@ try {
   console.log(`ok: long reference readable without horizontal scrolling (${referenceCases}/16)`);
 
   // The "Désépingler" icon keeps its accessible name and works.
-  await page.goto(`${url}/app/space/outillage-annexe`);
+  await page.goto(`${url}/mem/app/space/outillage-annexe`);
   await page.locator("details#pinned li", { hasText: "Plan d'exemple 1" }).getByRole("button", { name: "Désépingler" }).click();
-  await page.waitForURL(/\/app\/space\/outillage-annexe/);
+  await page.waitForURL(/\/mem\/app\/space\/outillage-annexe/);
   assert.equal(await page.locator("details#pinned li").count(), 3);
   await browser.close();
   console.log(JSON.stringify(report));

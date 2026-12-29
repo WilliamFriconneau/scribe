@@ -56,7 +56,7 @@ try {
 
   // The desktop reuses the session created at onboarding: we sign in with the same context.
   const shoot = async (p, name) => { if (shots) await p.screenshot({ path: join(shots, `${name}.png`), fullPage: true }); };
-  await page.goto(`${url}/app/space/maison`);
+  await page.goto(`${url}/mem/app/space/maison`);
   const block = page.locator("details#pinned");
   await block.waitFor();
   assert.equal(await block.locator("li").count(), 2);
@@ -80,18 +80,18 @@ try {
 
   // Unpin from the block, pin from the note.
   await page.locator("details#pinned li", { hasText: "Contrôles" }).getByRole("button", { name: "Désépingler" }).click();
-  await page.waitForURL(/\/app\/space\/maison/);
+  await page.waitForURL(/\/mem\/app\/space\/maison/);
   assert.equal(await page.locator("details#pinned li").count(), 1);
   await page.getByRole("link", { name: "Contrôles d'exemple" }).click();
   await page.getByRole("button", { name: "Épingler" }).click();
-  await page.waitForURL(/\/app\/note\//);
-  await page.goto(`${url}/app/space/maison`);
+  await page.waitForURL(/\/mem\/app\/note\//);
+  await page.goto(`${url}/mem/app/space/maison`);
   assert.equal(await page.locator("details#pinned li").count(), 2);
 
   // Phone: same rendering, same session.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", deviceScaleFactor: 2, hasTouch: true, storageState: await desktop.storageState() });
   const mobile = await phone.newPage();
-  await mobile.goto(`${url}/app/space/maison`);
+  await mobile.goto(`${url}/mem/app/space/maison`);
   await mobile.locator("details#pinned").waitFor();
   assert.equal(await mobile.locator("details#pinned li").count(), 2);
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
