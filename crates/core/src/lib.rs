@@ -9,6 +9,7 @@ pub mod commands;
 pub mod error;
 pub mod event;
 pub mod guides;
+pub mod laws;
 pub mod state;
 pub mod store;
 

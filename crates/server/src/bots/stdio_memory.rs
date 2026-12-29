@@ -45,8 +45,11 @@ pub const MEMORY_RELAY_ARG: &str = "--bots-memory-relay";
 /// Tools that read. Everything the bot needs to find and open its notes.
 pub const READ_TOOLS: &[&str] = &[
     "recall", "read", "list", "history", "tags", "spaces", "todo", "daily_read", "card_list", "card_read",
-    "card_next", "base_list", "base_rows", "file_list", "file_get",
+    "card_next", "base_list", "base_rows", "file_list", "file_get", LAWS_TOOL,
 ];
+/// Tool answered by this process itself: the effective laws and truths of a folder of the
+/// perimeter, read through the resolver (docs/laws-and-truths.md). Read only.
+pub const LAWS_TOOL: &str = "laws_and_truths";
 /// Tools that write. Offered in read and write mode only.
 pub const WRITE_TOOLS: &[&str] = &[
     "remember", "remember_many", "supersede", "retire", "pin", "tags_set", "confirm", "daily_append",
@@ -307,6 +310,13 @@ impl ScopedMemory {
                 let mut reply = crate::mcp::dispatch(&self.app, &self.auth, &request)?;
                 if let Some(tools) = reply["result"]["tools"].as_array_mut() {
                     tools.retain(|tool| tool["name"].as_str().is_some_and(|name| self.allowed.contains(name)));
+                    if self.allowed.contains(LAWS_TOOL) {
+                        tools.push(json!({
+                            "name": LAWS_TOOL,
+                            "description": "Laws (rules to follow) and truths (facts that hold) of a folder, inherited from the general folder and the folders above it. Read only. Defaults to your own folder.",
+                            "inputSchema": { "type": "object", "properties": { "space": { "type": "string" } } },
+                        }));
+                    }
                 }
                 Some(reply)
             }
@@ -314,6 +324,23 @@ impl ScopedMemory {
             "initialize" | "ping" => crate::mcp::dispatch(&self.app, &self.auth, &request),
             _ => Some(Self::error(id, -32601, "method not found")),
         }
+    }
+
+    /// The effective laws and truths of `space` (already checked against the perimeter), as text
+    /// plus the size report. Only the chain of the folder is read.
+    fn laws(&self, space: &str) -> Value {
+        let Some(memory) = self.app.memory(&self.scope.account) else { return refusal("unavailable", "The memory is busy.") };
+        let Ok(state) = memory.state() else { return refusal("unavailable", "The memory is busy.") };
+        let general = super::config::BotsConfig::from_env().general_space;
+        let tree = arcula_core::laws::Tree::new(super::api::visible(&state, &self.scope.account), Some(&general));
+        let effective = arcula_core::laws::effective(&state, &self.scope.account, &tree, space, arcula_core::laws::Budget::default());
+        let body = json!({
+            "space": space,
+            "text": arcula_core::laws::render(&effective),
+            "size": effective.size,
+            "notices": effective.notices.iter().map(|n| n.message.clone()).collect::<Vec<_>>(),
+        });
+        json!({ "content": [{ "type": "text", "text": body.to_string() }] })
     }
 
     fn call(&mut self, id: Value, request: &Value, request_bytes: usize) -> Value {
@@ -339,9 +366,13 @@ impl ScopedMemory {
                 return reply(self, refusal(denied.code, "That space is outside the perimeter of this session."), "refused", Some(denied.code.into()));
             }
         }
-        let mut result = match crate::mcp::dispatch(&self.app, &self.auth, request) {
-            Some(response) => response["result"].clone(),
-            None => refusal("no_answer", "No answer."),
+        let mut result = if tool == LAWS_TOOL {
+            self.laws(params["arguments"]["space"].as_str().unwrap_or(&self.scope.space))
+        } else {
+            match crate::mcp::dispatch(&self.app, &self.auth, request) {
+                Some(response) => response["result"].clone(),
+                None => refusal("no_answer", "No answer."),
+            }
         };
         if result.is_null() {
             result = refusal("no_answer", "No answer.");

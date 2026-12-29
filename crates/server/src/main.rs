@@ -189,6 +189,12 @@ enum Command {
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
     },
+    /// Bots of the per-space workspace.
+    #[cfg(feature = "bots")]
+    Bots {
+        #[command(subcommand)]
+        cmd: BotsCmd,
+    },
     /// Per-space counts of the account memory (active notes, pins, bases, active rows, files), as JSON.
     SpaceCounts {
         #[arg(long)]
@@ -217,6 +223,30 @@ enum Command {
         /// Mark this instance as reachable through a public route.
         #[arg(long, env = "ARCULA_PUBLIC")]
         public: bool,
+    },
+}
+
+#[cfg(feature = "bots")]
+#[derive(Subcommand)]
+enum BotsCmd {
+    /// Give every existing folder its bot (default provider and settings) and print a report:
+    /// bots created, laws and truths seen through the resolver, cards seen as tickets. Safe to
+    /// re-run; it never touches a note, a card or the journal.
+    Bootstrap {
+        #[arg(long)]
+        account: String,
+        /// Report only, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Provider of the new bots (default: `ARCULA_BOTS_DEFAULT_PROVIDER`, then `demo`).
+        #[arg(long)]
+        provider: Option<String>,
+        /// General folder (default: `ARCULA_BOTS_GENERAL_SPACE`, then `assistants`).
+        #[arg(long)]
+        general_space: Option<String>,
+        /// Account database to open (default `<instance>/accounts/<account>/arcula.db`); use it on a copy.
+        #[arg(long)]
+        account_db: Option<std::path::PathBuf>,
     },
 }
 
@@ -820,6 +850,27 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     std::process::exit(1);
                 }
             }
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Bootstrap { account, dry_run, provider, general_space, account_db } } => {
+            if account.is_empty() || account == "." || account == ".." || account.contains(['/', '\\', '\0']) {
+                return Err("invalid account".into());
+            }
+            let account_dir = path.parent().unwrap_or_else(|| std::path::Path::new(".")).join("accounts").join(&account);
+            if arcula_server::keyring::Keyring::path(&account_dir).exists() {
+                return Err("encrypted account: command-line bootstrap is not supported".into());
+            }
+            let target = account_db.unwrap_or_else(|| account_dir.join("arcula.db"));
+            if !target.exists() {
+                return Err(format!("account database not found: {}", target.display()).into());
+            }
+            let config = arcula_server::bots::BotsConfig::from_env();
+            let provider = provider.unwrap_or(config.default_provider);
+            let general = general_space.unwrap_or(config.general_space);
+            let store = Store::open(&target).map_err(|e| format!("unreadable database: {e}"))?;
+            let state = store.state()?;
+            let report = store.bots_bootstrap(&state, &account, &provider, Some(&general), dry_run, arcula_core::now())?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
         }
         Command::SpaceCounts { account } => {
             let store = Store::open(&path).map_err(|e| format!("unreadable database: {e}"))?;

@@ -451,3 +451,31 @@ fn a_child_policy_cannot_drop_or_widen_the_guard() {
     assert!(guard.docs_allow.is_empty(), "documentation access is never added by a child");
     assert!(is_within(&merge(&parent, &child).unwrap().policy, &parent));
 }
+
+#[test]
+fn laws_and_truths_are_read_through_the_resolver_inside_the_perimeter() {
+    use arcula_core::laws::{create_item, ItemKind, NewItem, Tree};
+    let rig = rig();
+    let store = Store::open(&rig.db).unwrap();
+    let app = arcula_server::app_at(store, false, rig.db.clone());
+    let mut memory = app.memory("alice").unwrap();
+    let state = memory.state().unwrap();
+    let parents = ["root", "house", "garden", "projects"]
+        .map(|name| (name.to_string(), state.spaces.get(&("alice".to_string(), name.to_string())).and_then(|s| s.parent.clone())))
+        .into();
+    let tree = Tree::new(parents, None);
+    for (space, kind, text) in [("root", ItemKind::Law, "law of the root"), ("garden", ItemKind::Truth, "truth of the garden"), ("projects", ItemKind::Law, "law of projects")] {
+        let new = NewItem { kind: Some(kind), text: text.into(), ..NewItem::default() };
+        create_item(&mut memory, &state, &tree, "alice", space, &new, "test", 100).unwrap();
+    }
+    drop(memory);
+    drop(app);
+    let (mut ro, _) = open(&rig, scope(Mode::ReadOnly, None), Limits::default());
+    assert!(tool_names(&mut ro).iter().any(|n| n == "laws_and_truths"));
+    let own = text(&ask(&mut ro, call_json("laws_and_truths", json!({}))));
+    assert!(own.contains("law of the root"), "the inherited law is read: {own}");
+    assert!(!own.contains("truth of the garden") && !own.contains("law of projects"), "only the chain: {own}");
+    let below = text(&ask(&mut ro, call_json("laws_and_truths", json!({ "space": "garden" }))));
+    assert!(below.contains("law of the root") && below.contains("truth of the garden"), "{below}");
+    refused_with(&ask(&mut ro, call_json("laws_and_truths", json!({ "space": "projects" }))), "outside_perimeter");
+}

@@ -43,3 +43,4 @@ node scripts/e2e/reading.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/spaces.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/search.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/goals.mjs examples/apps/training.app.html
+node scripts/e2e/bots-migration.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"

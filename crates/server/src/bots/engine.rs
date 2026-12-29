@@ -162,6 +162,7 @@ pub struct Engine {
     labels: BTreeMap<String, String>,
     settings: BTreeMap<String, SettingsRow>,
     instructions: BTreeMap<String, String>,
+    memory: Arc<arcula_core::State>,
     rec: Recorder,
     message: Option<i64>,
     root: Option<String>,
@@ -206,6 +207,7 @@ impl Engine {
             labels,
             settings,
             instructions,
+            memory,
             rec: Recorder::new(),
             message: None,
             root: None,
@@ -510,6 +512,25 @@ impl Engine {
         total
     }
 
+    /// What the bot of `actor` is told: the effective laws and truths of its folder (the general
+    /// ones first, then each folder of the branch), the legacy pinned notes of the branch and its
+    /// todo, within the budget; then the text set on the bot itself, if any.
+    fn system_prompt(&self, actor: &str) -> String {
+        let tree = arcula_core::laws::Tree::new(
+            super::api::visible(&self.memory, &self.account),
+            Some(self.hub.general_space()).filter(|name| !name.is_empty()),
+        );
+        let effective = arcula_core::laws::effective(&self.memory, &self.account, &tree, actor, arcula_core::laws::Budget::default());
+        let mut text = arcula_core::laws::render(&effective);
+        if let Some(own) = self.instructions.get(actor).filter(|own| !own.trim().is_empty()) {
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(own.trim());
+        }
+        text
+    }
+
     async fn provider_turn(&mut self, actor: &str, prompt: &str, scope: &Scope) -> Outcome {
         let name = self.provider_name(actor);
         let provider = match self.hub.provider(&name) {
@@ -517,7 +538,7 @@ impl Engine {
             Err(error) => return Outcome { failed: Some(("unavailable".into(), error.to_string())), ..Outcome::default() },
         };
         let request = SessionRequest {
-            system: self.instructions.get(actor).cloned().unwrap_or_default(),
+            system: self.system_prompt(actor),
             model: self.settings.get(actor).and_then(|s| s.model.clone()),
             options: Value::Null,
         };

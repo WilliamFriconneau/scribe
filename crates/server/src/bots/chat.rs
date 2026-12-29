@@ -146,9 +146,20 @@ pub struct ChatHub {
     registry: ProviderRegistry,
     channels: Mutex<HashMap<(String, String), Arc<Channel>>>,
     swept: Mutex<HashSet<String>>,
+    general_space: String,
 }
 
 impl ChatHub {
+    /// Name of the general folder, whose laws and truths every bot receives.
+    pub fn with_general(mut self, name: &str) -> Self {
+        self.general_space = name.to_string();
+        self
+    }
+
+    pub fn general_space(&self) -> &str {
+        &self.general_space
+    }
+
     /// A hub with the demo provider as the only (and default) provider.
     pub fn demo() -> Self {
         Self::with_provider(super::demo_script::shared_provider())
@@ -159,7 +170,7 @@ impl ChatHub {
         let mut registry = ProviderRegistry::new();
         registry.register(provider).expect("one provider");
         registry.set_default("demo").expect("registered above");
-        ChatHub { registry, channels: Mutex::new(HashMap::new()), swept: Mutex::new(HashSet::new()) }
+        ChatHub { registry, channels: Mutex::new(HashMap::new()), swept: Mutex::new(HashSet::new()), general_space: String::new() }
     }
 
     pub fn provider(&self, name: &str) -> Result<Arc<dyn Provider>, ProviderError> {
