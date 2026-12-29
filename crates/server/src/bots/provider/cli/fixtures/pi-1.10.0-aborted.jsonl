@@ -1,0 +1,3 @@
+{"id":"c1","type":"response","command":"abort","success":true}
+{"type":"agent_end","messages":[],"willRetry":false}
+{"type":"agent_settled","aborted":true}

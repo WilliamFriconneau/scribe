@@ -1,0 +1,20 @@
+Fixtures of the CLI providers (#256).
+
+pi-1.10.0-get_state.jsonl
+    Recorded on 2026-12-29 from `pi --mode rpc` 1.10.0 (no model call: get_state
+    only), with the session file path replaced.
+
+All other files are transcripts written by hand from the documented record
+shapes, NOT recorded from a live model call (no live call is made in this
+repository's tests and none was made to produce them):
+
+pi-1.10.0-*.jsonl
+    packages/coding-agent/docs/{rpc-commands,json,message-types}.md of
+    github.com/earendil-works/pi at v1.10.0 (read 2026-12-29).
+claude-2.1.322-*.jsonl
+    https://code.claude.com/docs/en/headless and /agent-sdk/{agent-loop,
+    streaming-output} (read 2026-12-29), checked against the strings of the
+    installed 2.1.322 binary for the names that matter.
+
+When a CLI is upgraded, record a real transcript with a throwaway key, replace
+the hand-written file, and add the new version to the file name.

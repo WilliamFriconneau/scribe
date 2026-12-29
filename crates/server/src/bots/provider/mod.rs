@@ -19,6 +19,7 @@
 //! journal (#250) are not handled here; this layer only bounds what a single
 //! event and a single turn may carry.
 
+pub mod cli;
 pub mod contract;
 pub mod demo;
 pub mod event;

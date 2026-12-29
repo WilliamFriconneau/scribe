@@ -1,0 +1,18 @@
+{"id":"t1","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}
+{"type":"agent_start"}
+{"type":"extension_ui_request","id":"n1","method":"notify","message":"notice","notifyType":"info"}
+{"type":"message_update","usage":{},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Let me look."}}
+{"type":"message_update","usage":{},"assistantMessageEvent":{"type":"toolcall_start","contentIndex":1,"id":"call_1","toolName":"read"}}
+{"type":"message_update","usage":{},"assistantMessageEvent":{"type":"toolcall_end","contentIndex":1,"toolCall":{"type":"toolCall","id":"call_1","name":"read","arguments":{"path":"notes.txt"}}}}
+{"type":"message_end","message":{"role":"assistant","content":[],"usage":{"input":50,"output":12,"cacheRead":0,"cacheWrite":0,"totalTokens":62,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0.001}},"stopReason":"toolUse"}}
+{"type":"tool_execution_start","toolCallId":"call_1","toolName":"read","args":{"path":"notes.txt"}}
+{"type":"tool_execution_update","toolCallId":"call_1","toolName":"read","args":{"path":"notes.txt"},"partialResult":{"content":[{"type":"text","text":"par"}],"details":{}}}
+{"type":"tool_execution_end","toolCallId":"call_1","toolName":"read","result":{"content":[{"type":"text","text":"file body"}],"details":{}},"isError":false,"durationMs":3}
+{"type":"tool_execution_start","toolCallId":"call_2","toolName":"ticket_create","args":{"title":"x"}}
+{"type":"tool_execution_end","toolCallId":"call_2","toolName":"ticket_create","result":{"content":[{"type":"text","text":"done"}],"details":{}},"isError":true}
+{"type":"tool_execution_start","toolCallId":"call_3","toolName":"mcp__scribe__scribe_widget","args":{"kind":"choices","props":{"prompt":"Pick","options":["a","b"]}}}
+{"type":"tool_execution_end","toolCallId":"call_3","toolName":"mcp__scribe__scribe_widget","result":{"content":[{"type":"text","text":"shown"}],"details":{}},"isError":false}
+{"type":"message_update","usage":{},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Done."}}
+{"type":"message_end","message":{"role":"assistant","content":[],"usage":{"input":80,"output":3,"cacheRead":0,"cacheWrite":0,"totalTokens":83,"cost":{"total":0.002}},"stopReason":"stop"}}
+{"type":"agent_end","messages":[],"willRetry":false}
+{"type":"agent_settled","aborted":false}
