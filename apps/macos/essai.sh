@@ -57,10 +57,14 @@ rm -rf build/essai.xcresult build/captures
 # macOS can still ask for the real microphone while the app reads back its own
 # recordings, and XCUITest cannot click that question over the desktop widgets:
 # it then stays up and every later trial fails. Closing it allows nothing and
-# records no answer.
+# records no answer. The trials answer their own questions within seconds (the
+# sign-in consent, for one): only a question still up after 20 s is closed.
 while :; do
-  if pkill -x UserNotificationCenter 2>/dev/null; then
-    echo "question système fermée sans réponse à $(date -u +%T)" >&2
+  if pgrep -x UserNotificationCenter >/dev/null 2>&1; then vu=$((${vu:-0} + 1)); else vu=0; fi
+  if [ "$vu" -ge 20 ]; then
+    pkill -x UserNotificationCenter 2>/dev/null &&
+      echo "question système fermée sans réponse à $(date -u +%T)" >&2
+    vu=0
   fi
   sleep 1
 done &
