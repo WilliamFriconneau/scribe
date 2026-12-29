@@ -12,5 +12,6 @@
 
 mod config;
 pub mod provider;
+pub mod sandbox;
 
 pub use config::BotsConfig;
