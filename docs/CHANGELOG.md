@@ -3,6 +3,16 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## 2.0.0
+
+- Bots: a new module, built with the `bots` feature and switched on with `ARCULA_BOTS`, lets each space have its own bots.
+- The workspace has a home page at `/`; the previous interface now lives under `/mem`, and the old paths redirect to it.
+- Native tickets, kept on the existing cards of a space.
+- Providers: a documented contract for bot providers, run inside a sandbox, with a demo provider to start from.
+- Chat with the bots over a WebSocket, with widgets the person can act on.
+- Versioned API under `/api/bots/v1`.
+- The repository is now in English, and the Mac app moved to its own repository.
+
 ## 0.1.96
 
 - Explorer on a phone with large text: the bottom tab bar, the add button and the sort line stay on one line; note and table previews are no longer cut through a line.
