@@ -225,7 +225,7 @@ struct OtherServerSheet: View {
     private let isNew: Bool
 
     init(address: String) {
-        _adresse = State(initialValue: address)
+        _address = State(initialValue: address)
         isNew = address.isEmpty
     }
 
