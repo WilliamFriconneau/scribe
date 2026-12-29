@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Loculus Scribe macOS app. A first screen to get in (Accueil.swift),
-// then the audios: to a Scribe server (Envoi.swift), or to a folder of notes
-// (Dossier.swift). Swift only wraps the Rust core; the network and the audios
+// The Loculus Scribe macOS app. A first screen to get in (Home.swift),
+// then the audios: to a Scribe server (UploadQueue.swift), or to a folder of notes
+// (Folder.swift). Swift only wraps the Rust core; the network and the audios
 // never hold the main thread.
 
 import SwiftUI
@@ -10,47 +10,47 @@ import UniformTypeIdentifiers
 
 @main
 struct ScribeApp: App {
-    @NSApplicationDelegateAdaptor private var veille: Veille
-    @StateObject private var session = Vie.session
-    @StateObject private var envoi = Vie.envoi
-    @StateObject private var dossier = Vie.dossier
-    @StateObject private var réunion = Vie.réunion
-    @StateObject private var appels = Vie.appels
-    @StateObject private var modèle = Vie.modèle
-    @StateObject private var synchro = Vie.synchro
-    @AppStorage(Préférences.clefBarre) private var barre = true
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
+    @StateObject private var session = AppState.session
+    @StateObject private var uploads = AppState.uploads
+    @StateObject private var folder = AppState.folder
+    @StateObject private var meeting = AppState.meeting
+    @StateObject private var calls = AppState.calls
+    @StateObject private var model = AppState.model
+    @StateObject private var cloudSync = AppState.cloudSync
+    @AppStorage(Preferences.menuBarKey) private var menuBar = true
 
     /// Read as the rest of the app reads it: what a launch argument says is a
     /// text, which `@AppStorage` takes for its default. The icon would stay and
     /// keep an app that believes it has none.
-    private var icône: Binding<Bool> {
-        let gardée = $barre
+    private var icon: Binding<Bool> {
+        let kept = $menuBar
         // Read here too: a change in the settings redraws the scene.
-        _ = barre
-        return Binding(get: { Préférences.barre }, set: { gardée.wrappedValue = $0 })
+        _ = menuBar
+        return Binding(get: { Preferences.menuBar }, set: { kept.wrappedValue = $0 })
     }
 
     init() {
         #if DEBUG
         // Each trial starts as a first launch, whatever the one before left.
-        if CommandLine.arguments.contains("-comme-neuve") {
-            Trousseau.effacer()
-            Réglages.recommencer()
-            UserDefaults.standard.removeObject(forKey: Page.choisie)
-            UserDefaults.standard.removeObject(forKey: Volet.choisi)
-            try? FileManager.default.removeItem(atPath: Endroit.outbox)
-            try? FileManager.default.removeItem(at: Endroit.enregistrements)
-            Préférences.recommencer()
-            Synchro.recommencer()
+        if CommandLine.arguments.contains("-as-new") {
+            Keychain.clear()
+            AppSettings.reset()
+            UserDefaults.standard.removeObject(forKey: Page.selectedKey)
+            UserDefaults.standard.removeObject(forKey: Pane.chosen)
+            try? FileManager.default.removeItem(atPath: AppPaths.outbox)
+            try? FileManager.default.removeItem(at: AppPaths.recordings)
+            Preferences.reset()
+            CloudSync.reset()
             // Everything was set, and the access is gone.
-            if CommandLine.arguments.contains("-acces-perdu") { Réglages.utiliserServeur() }
+            if CommandLine.arguments.contains("-access-lost") { AppSettings.useServer() }
             // Signed in before the service changed its address.
-            if CommandLine.arguments.contains("-acces-ancien") {
-                _ = Trousseau.mettre(#"{"server":"https://arcula.loculus.dev","bearer":"essai","expires_at":0}"#)
-                Réglages.utiliserServeur()
+            if CommandLine.arguments.contains("-old-access") {
+                _ = Keychain.store(#"{"server":"https://arcula.loculus.dev","bearer":"trial","expires_at":0}"#)
+                AppSettings.useServer()
             }
         }
-        if CommandLine.arguments.contains("-reunion-coupee") { SourceFactice.laisserUneRéunionCoupée() }
+        if CommandLine.arguments.contains("-cut-meeting") { FakeSource.writeCutMeeting() }
         #endif
     }
 
@@ -58,35 +58,35 @@ struct ScribeApp: App {
         Window("Loculus Scribe", id: "principale") {
             RootView()
                 .environmentObject(session)
-                .environmentObject(envoi)
-                .environmentObject(dossier)
-                .environmentObject(réunion)
-                .environmentObject(appels)
-                .environmentObject(modèle)
-                .environmentObject(synchro)
+                .environmentObject(uploads)
+                .environmentObject(folder)
+                .environmentObject(meeting)
+                .environmentObject(calls)
+                .environmentObject(model)
+                .environmentObject(cloudSync)
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: 720, height: 600)
         .commands {
             CommandGroup(replacing: .newItem) {
-                CommandesFichier(session: session, envoi: envoi, dossier: dossier, réunion: réunion)
+                FileCommands(session: session, uploads: uploads, folder: folder, meeting: meeting)
             }
         }
 
-        MenuBarExtra(isInserted: icône) {
-            MenuDeLaBarre(réunion: réunion, appels: appels)
+        MenuBarExtra(isInserted: icon) {
+            MenuBarView(meeting: meeting, calls: calls)
         } label: {
             // The state in words too: an icon alone says nothing to VoiceOver.
-            Image(systemName: réunion.état == .enregistre ? "record.circle.fill" : "waveform")
-                .accessibilityLabel(réunion.état == .enregistre ? Text("Loculus Scribe, enregistrement en cours") : Text(verbatim: "Loculus Scribe"))
+            Image(systemName: meeting.state == .recording ? "record.circle.fill" : "waveform")
+                .accessibilityLabel(meeting.state == .recording ? Text("Loculus Scribe, enregistrement en cours") : Text(verbatim: "Loculus Scribe"))
         }
 
         Settings {
-            RéglagesView()
+            SettingsView()
                 .environmentObject(session)
-                .environmentObject(envoi)
-                .environmentObject(modèle)
-                .environmentObject(synchro)
+                .environmentObject(uploads)
+                .environmentObject(model)
+                .environmentObject(cloudSync)
         }
     }
 }
@@ -94,68 +94,68 @@ struct ScribeApp: App {
 /// One of each for the whole app: the window, the menu bar and the closing
 /// share them.
 @MainActor
-enum Vie {
+enum AppState {
     static let session = Session()
-    static let envoi = Envoi(session: session)
-    static let dossier = Dossier()
-    static let réunion = Réunion()
-    static let appels = Appels(réunion: réunion)
-    static let modèle = Modèle()
-    static let synchro = Synchro()
+    static let uploads = UploadQueue(session: session)
+    static let folder = Folder()
+    static let meeting = Meeting()
+    static let calls = Calls(meeting: meeting)
+    static let model = Model()
+    static let cloudSync = CloudSync()
 }
 
 /// With its icon in the menu bar, the app stays and notices the calls. Without
 /// it, an app of one window quits with it: a file on its way leaves first, the
 /// app stays in the Dock until then, and quits by itself.
 @MainActor
-final class Veille: NSObject, NSApplicationDelegate {
-    private static var fenêtreFermée = false
-    private static var occupée: Bool {
-        Vie.envoi.part || Vie.dossier.enCours > 0 || Vie.réunion.occupée || Vie.modèle.occupé
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private static var windowClosed = false
+    private static var busy: Bool {
+        AppState.uploads.isLeaving || AppState.folder.inProgress > 0 || AppState.meeting.busy || AppState.model.busy
     }
 
-    private static var reste: Bool {
-        Préférences.barre && UserDefaults.standard.bool(forKey: Réglages.faits)
+    private static var stays: Bool {
+        Preferences.menuBar && UserDefaults.standard.bool(forKey: AppSettings.done)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Vie.appels.surveiller()
-        Vie.réunion.reprendre()
-        Vie.synchro.démarrer()
+        AppState.calls.watch()
+        AppState.meeting.resume()
+        AppState.cloudSync.start()
         // Without its window, nothing else would ask for the folder.
-        if Réglages.modeDossier { Vie.dossier.rafraîchir() }
+        if AppSettings.folderMode { AppState.folder.refresh() }
     }
 
     /// A meeting is never cut without a word.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard Vie.réunion.état == .enregistre else { return .terminateNow }
+        guard AppState.meeting.state == .recording else { return .terminateNow }
         let question = NSAlert()
         question.messageText = String(localized: "Arrêter l’enregistrement et quitter ?")
         question.informativeText = String(localized: "Ce qui est déjà enregistré est gardé. La note se fera à la prochaine ouverture de Scribe.")
         question.addButton(withTitle: String(localized: "Arrêter et quitter"))
         question.addButton(withTitle: String(localized: "Annuler"))
         guard question.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
-        Vie.réunion.suspendre()
+        AppState.meeting.suspend()
         return .terminateNow
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ application: NSApplication) -> Bool {
-        Self.fenêtreFermée = Self.occupée || Self.reste
-        return !Self.fenêtreFermée
+        Self.windowClosed = Self.busy || Self.stays
+        return !Self.windowClosed
     }
 
     /// Called when a file has left: nothing keeps an app without its window.
     /// Never for a shortcut, which has no window to close.
-    static func partir() {
-        guard fenêtreFermée, !occupée, !reste else { return }
-        fenêtreFermée = false
+    static func leave() {
+        guard windowClosed, !busy, !stays else { return }
+        windowClosed = false
         if !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) { NSApp.terminate(nil) }
     }
 }
 
 /// The app's own folder in Application Support: only what waits lives there,
 /// never a key.
-enum Endroit {
+enum AppPaths {
     static let base: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Loculus Scribe", isDirectory: true)
@@ -165,12 +165,12 @@ enum Endroit {
 
     static let outbox = base.appendingPathComponent("outbox", isDirectory: true).path
     /// The meetings being recorded, or not yet handed over.
-    static let enregistrements = base.appendingPathComponent("enregistrements", isDirectory: true)
+    static let recordings = base.appendingPathComponent("enregistrements", isDirectory: true)
 
     /// What the disk can still take; `nil` when it does not say.
-    static var libre: Int64? {
+    static var available: Int64? {
         #if DEBUG
-        if let factice = SourceFactice.libre { return factice }
+        if let fake = FakeSource.available { return fake }
         #endif
         // Asked again each time: a URL remembers its first answer.
         return try? URL(fileURLWithPath: base.path)
@@ -181,35 +181,35 @@ enum Endroit {
 
 /// What the app keeps in its settings. How it gets in lives in the Keychain,
 /// never here.
-enum Réglages {
+enum AppSettings {
     /// The first launch is done.
-    static let faits = "réglages-faits"
-    static let modeDossierSeul = "mode-dossier-seul"
-    static let dossierMarkdown = "dossier-markdown"
+    static let done = "réglages-faits"
+    static let folderOnlyKey = "mode-dossier-seul"
+    static let folderMarkdownKey = "dossier-markdown"
 
-    static var modeDossier: Bool {
-        UserDefaults.standard.bool(forKey: modeDossierSeul)
+    static var folderMode: Bool {
+        UserDefaults.standard.bool(forKey: folderOnlyKey)
     }
 
-    static var dossier: String {
-        UserDefaults.standard.string(forKey: dossierMarkdown) ?? ""
+    static var folder: String {
+        UserDefaults.standard.string(forKey: folderMarkdownKey) ?? ""
     }
 
-    static func utiliserDossier(_ chemin: String) {
-        UserDefaults.standard.set(chemin, forKey: dossierMarkdown)
-        UserDefaults.standard.set(true, forKey: modeDossierSeul)
-        UserDefaults.standard.set(true, forKey: faits)
+    static func useFolder(_ path: String) {
+        UserDefaults.standard.set(path, forKey: folderMarkdownKey)
+        UserDefaults.standard.set(true, forKey: folderOnlyKey)
+        UserDefaults.standard.set(true, forKey: done)
     }
 
-    static func utiliserServeur() {
-        UserDefaults.standard.set(false, forKey: modeDossierSeul)
-        UserDefaults.standard.set(true, forKey: faits)
+    static func useServer() {
+        UserDefaults.standard.set(false, forKey: folderOnlyKey)
+        UserDefaults.standard.set(true, forKey: done)
     }
 
     /// Back to the first screen: the person chooses again.
-    static func recommencer() {
-        UserDefaults.standard.set(false, forKey: modeDossierSeul)
-        UserDefaults.standard.set(false, forKey: faits)
+    static func reset() {
+        UserDefaults.standard.set(false, forKey: folderOnlyKey)
+        UserDefaults.standard.set(false, forKey: done)
     }
 }
 
@@ -217,74 +217,74 @@ enum Réglages {
 enum Audio {
     /// Formats macOS does not always count as audio, and that both the server
     /// and the folder take.
-    private static let autres = ["ogg", "oga", "opus", "amr"]
+    private static let others = ["ogg", "oga", "opus", "amr"]
 
     static var formats: String {
         String(localized: "MP3, M4A, AAC, WAV, AIFF, FLAC, OGG, OPUS, CAF ou AMR")
     }
 
     @MainActor
-    static func choisir() -> [URL] {
-        let panneau = NSOpenPanel()
-        panneau.canChooseFiles = true
-        panneau.canChooseDirectories = false
-        panneau.allowsMultipleSelection = true
-        panneau.allowedContentTypes = [.audio] + autres.compactMap { UTType(filenameExtension: $0) }
-        return panneau.runModal() == .OK ? panneau.urls : []
+    static func choose() -> [URL] {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.audio] + others.compactMap { UTType(filenameExtension: $0) }
+        return panel.runModal() == .OK ? panel.urls : []
     }
 
-    static func est(_ url: URL) -> Bool {
+    static func matches(_ url: URL) -> Bool {
         guard url.isFileURL else { return false }
-        let suffixe = url.pathExtension.lowercased()
-        return autres.contains(suffixe)
-            || UTType(filenameExtension: suffixe)?.conforms(to: .audio) == true
+        let suffix = url.pathExtension.lowercased()
+        return others.contains(suffix)
+            || UTType(filenameExtension: suffix)?.conforms(to: .audio) == true
     }
 
     /// Why a dropped file is left aside, by its name: never in silence.
-    static func refus(_ url: URL) -> String? {
-        est(url) ? nil : String(localized: "« \(url.lastPathComponent) » n’est pas un fichier audio.")
+    static func refusal(_ url: URL) -> String? {
+        matches(url) ? nil : String(localized: "« \(url.lastPathComponent) » n’est pas un fichier audio.")
     }
 }
 
 /// The screen follows the settings, without a restart.
 struct RootView: View {
-    @AppStorage(Réglages.faits) private var faits = false
-    @AppStorage(Réglages.modeDossierSeul) private var dossierSeul = false
-    @EnvironmentObject private var réunion: Réunion
+    @AppStorage(AppSettings.done) private var done = false
+    @AppStorage(AppSettings.folderOnlyKey) private var folderOnly = false
+    @EnvironmentObject private var meeting: Meeting
 
-    private var raté: Binding<Bool> {
-        Binding(get: { réunion.échec != nil }, set: { if !$0 { réunion.échec = nil } })
+    private var failed: Binding<Bool> {
+        Binding(get: { meeting.error != nil }, set: { if !$0 { meeting.error = nil } })
     }
 
     var body: some View {
         Group {
-            if !faits {
-                Accueil()
+            if !done {
+                Home()
             } else {
-                Principale()
+                MainWindow()
             }
         }
         // The microphone was refused: the way to change the answer, in words.
-        .alert("Le micro est refusé", isPresented: $réunion.refusé) {
-            Button("Ouvrir les Réglages Système") { ouvrirRéglages("Privacy_Microphone") }
+        .alert("Le micro est refusé", isPresented: $meeting.refused) {
+            Button("Ouvrir les Réglages Système") { openSettings("Privacy_Microphone") }
             Button("Annuler", role: .cancel) {}
         } message: {
             Text("Pour enregistrer, autorisez « Loculus Scribe » à utiliser le micro, dans les Réglages Système, puis réessayez.")
         }
         // A recording that could not be kept is never lost in silence: the
         // file stays in the recordings folder, and it is said.
-        .alert(réunion.échec?.titre ?? "", isPresented: raté) {
+        .alert(meeting.error?.title ?? "", isPresented: failed) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(réunion.échec?.détail ?? "")
+            Text(meeting.error?.details ?? "")
         }
         // The first screen shows its three places at once.
-        .frame(minWidth: faits ? 680 : 520, maxWidth: .infinity, minHeight: faits ? 420 : 580, maxHeight: .infinity)
+        .frame(minWidth: done ? 680 : 520, maxWidth: .infinity, minHeight: done ? 420 : 580, maxHeight: .infinity)
         #if DEBUG
         .onAppear {
             // The trial looks at both appearances on one machine.
-            if let nom = UserDefaults.standard.string(forKey: "apparence") {
-                NSApplication.shared.appearance = NSAppearance(named: nom == "sombre" ? .darkAqua : .aqua)
+            if let name = UserDefaults.standard.string(forKey: "apparence") {
+                NSApplication.shared.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
             }
         }
         #endif
@@ -292,22 +292,22 @@ struct RootView: View {
 }
 
 /// Audios dropped on the window, which shows that it takes them.
-struct Dépôt: ViewModifier {
-    var actif = true
-    let prendre: ([URL]) -> Void
-    @State private var survol = false
+struct DropTarget: ViewModifier {
+    var isActive = true
+    let take: ([URL]) -> Void
+    @State private var hovering = false
 
     func body(content: Content) -> some View {
         content
             .dropDestination(for: URL.self) { urls, _ in
-                guard actif, !urls.isEmpty else { return false }
-                prendre(urls)
+                guard isActive, !urls.isEmpty else { return false }
+                take(urls)
                 return true
             } isTargeted: {
-                survol = $0
+                hovering = $0
             }
             .overlay {
-                if survol, actif {
+                if hovering, isActive {
                     RoundedRectangle(cornerRadius: 8)
                         .strokeBorder(.tint, lineWidth: 3)
                         .padding(4)
@@ -319,53 +319,53 @@ struct Dépôt: ViewModifier {
 
 /// The File menu: what the window does, for the keyboard and for who looks
 /// there first. Edit > Delete takes a line away.
-struct CommandesFichier: View {
+struct FileCommands: View {
     @ObservedObject var session: Session
-    @ObservedObject var envoi: Envoi
-    @ObservedObject var dossier: Dossier
-    @ObservedObject var réunion: Réunion
-    @AppStorage(Réglages.faits) private var faits = false
-    @AppStorage(Réglages.modeDossierSeul) private var dossierSeul = false
+    @ObservedObject var uploads: UploadQueue
+    @ObservedObject var folder: Folder
+    @ObservedObject var meeting: Meeting
+    @AppStorage(AppSettings.done) private var done = false
+    @AppStorage(AppSettings.folderOnlyKey) private var folderOnly = false
 
     var body: some View {
         Button("Choisir un fichier…") {
-            let audios = Audio.choisir()
+            let audios = Audio.choose()
             guard !audios.isEmpty else { return }
-            if dossierSeul { dossier.garder(audios) } else { envoi.garder(audios) }
+            if folderOnly { folder.keep(audios) } else { uploads.keep(audios) }
         }
         .keyboardShortcut("o")
-        .disabled(!faits || (dossierSeul && dossier.notes == nil))
+        .disabled(!done || (folderOnly && folder.notes == nil))
         Button("Ouvrir la note") {
-            if dossierSeul {
-                dossier.choisies.forEach { dossier.ouvrir($0.fichier) }
+            if folderOnly {
+                folder.selected.forEach { folder.open($0.file) }
             } else {
-                envoi.choisis.forEach(envoi.ouvrir)
+                uploads.selected.forEach(uploads.open)
             }
         }
         .keyboardShortcut(.downArrow)
-        .disabled(dossierSeul ? dossier.choisies.isEmpty : !envoi.choisis.contains { $0.note != nil })
-        if !dossierSeul {
-            Button("Envoyer maintenant") { envoi.relancer() }
-                .disabled(envoi.attente == 0 || envoi.enCours || session.finie)
+        .disabled(folderOnly ? folder.selected.isEmpty : !uploads.selected.contains { $0.note != nil })
+        if !folderOnly {
+            Button("Envoyer maintenant") { uploads.retry() }
+                .disabled(uploads.waiting == 0 || uploads.inProgress || session.ended)
         }
         // The keyboard has it too: one hand records, without the mouse.
-        if réunion.état == .enregistre {
-            Button("Arrêter l’enregistrement") { réunion.arrêter() }
+        if meeting.state == .recording {
+            Button("Arrêter l’enregistrement") { meeting.stop() }
                 .keyboardShortcut("r")
         } else {
-            Button("Enregistrer une réunion") { réunion.démarrer(Vie.appels.appel) }
+            Button("Enregistrer une réunion") { meeting.start(AppState.calls.call) }
                 .keyboardShortcut("r")
-                .disabled(!faits || réunion.état == .ouverture)
+                .disabled(!done || meeting.state == .opening)
         }
     }
 }
 
 /// The empty screen of both modes: an audio to drop.
-struct ChoisirUnFichier: View {
-    let suite: String
+struct ChooseFileView: View {
+    let details: String
     /// One main action at a time: not when something else comes first.
-    var principale = true
-    let choisir: () -> Void
+    var isMainWindow = true
+    let choose: () -> Void
 
     var body: some View {
         ContentUnavailableView {
@@ -376,16 +376,16 @@ struct ChoisirUnFichier: View {
                 Image(systemName: "waveform")
             }
         } description: {
-            Text(suite)
+            Text(details)
             Text(Audio.formats)
                 .font(.callout)
         } actions: {
-            if principale {
-                Button("Choisir un fichier…", action: choisir)
+            if isMainWindow {
+                Button("Choisir un fichier…", action: choose)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
             } else {
-                Button("Choisir un fichier…", action: choisir)
+                Button("Choisir un fichier…", action: choose)
                     .controlSize(.large)
             }
         }
