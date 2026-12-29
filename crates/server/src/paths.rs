@@ -36,13 +36,13 @@ pub fn data_dir() -> PathBuf {
     PathBuf::from(".")
 }
 
-/// Base visée quand ni `--db` ni `ARCULA_DB` ne sont donnés.
+/// Database targeted when neither `--db` nor `ARCULA_DB` is given.
 ///
-/// Sous Linux, le script d’installation fait tourner Scribe comme service, avec
-/// sa mémoire dans un dossier réservé. Une commande lancée à la main ne doit
-/// pas créer à côté une seconde mémoire, vide : le propriétaire de ce dossier
-/// vise celle du service ; un autre utilisateur sans mémoire personnelle reçoit
-/// une explication quand la commande porte sur un compte (`needs_memory`).
+/// On Linux, the install script runs Scribe as a service, with
+/// its memory in a reserved folder. A command launched by hand must not
+/// create a second empty memory next to it: the owner of that folder
+/// targets the service one; another user without a personal memory gets
+/// an explanation when the command concerns an account (`needs_memory`).
 pub fn default_database(needs_memory: bool) -> Result<PathBuf, String> {
     let own = data_dir().join("arcula.db");
     #[cfg(target_os = "linux")]
@@ -69,7 +69,7 @@ pub fn default_database(needs_memory: bool) -> Result<PathBuf, String> {
     Ok(own)
 }
 
-/// Base déclarée par le fichier de service (`Environment=ARCULA_DB=…`).
+/// Database declared by the service file (`Environment=ARCULA_DB=…`).
 #[cfg(any(target_os = "linux", test))]
 fn service_database(unit: &str) -> Option<PathBuf> {
     unit.lines()

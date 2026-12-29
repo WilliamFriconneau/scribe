@@ -71,7 +71,7 @@ pub(crate) fn escape(value: &str) -> String {
 }
 
 /// A count with its noun, singular for zero and one as French usage wants
-/// ("1 élément", "0 note").
+/// (for example "1 item", "0 notes").
 fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{} {}", n, if n <= 1 { one } else { many })
 }
@@ -93,8 +93,8 @@ pub(crate) fn current_account(app: &App, headers: &HeaderMap) -> Option<String> 
         let store = app.store.read();
         store.account_for_session(&token).ok().flatten()?
     };
-    // Une visite dit que cette session sert encore, et quel appareil l'a ouverte.
-    // Si l'écrivain est occupé, la visite suivante suffira : jamais d'attente ici.
+    // A visit says this session still serves, and which device opened it.
+    // If the writer is busy, the next visit will suffice: never wait here.
     if let Ok(store) = app.store.try_lock() {
         let agent = headers.get(header::USER_AGENT).and_then(|value| value.to_str().ok());
         let _ = store.touch_session(&token, arcula_core::now(), agent);
@@ -410,7 +410,7 @@ pub(crate) fn page(title: &str, body: &str) -> Html<String> {
     shell(title, body, true, Language::French)
 }
 
-/// Page « Session expirée » d'une action refusée, dans la langue du navigateur.
+/// "Session expired" page of a refused action, in the browser language.
 fn expired_session_page(language: Language) -> Response {
     let body = format!(
         "<h1>{}</h1><p>{}</p>",
@@ -430,8 +430,8 @@ pub(crate) fn memory_page(language: Language, title: &str, body: &str) -> Respon
     localized_page(language, title, body, true)
 }
 
-/// Écrans sans session (connexion, autorisation) : la barre de navigation
-/// resterait bloquée sur le formulaire, mais la langue suit le navigateur.
+/// Screens without a session (sign-in, authorization): the navigation bar
+/// would stay stuck on the form, but the language follows the browser.
 pub(crate) fn localized_public_page(language: Language, title: &str, body: &str) -> Response {
     localized_page(language, title, body, false)
 }
@@ -443,7 +443,7 @@ pub(crate) fn localized_page(language: Language, title: &str, body: &str, nav: b
 }
 
 const SHELL_CSS: &str = r#"
-  /* Geist (SIL OFL 1.1, licence dans crates/server/assets/geist-OFL.txt), hébergée localement. */
+  /* Geist (SIL OFL 1.1, license in crates/server/assets/geist-OFL.txt), hosted locally. */
   @font-face { font-family: "Geist"; src: url("/font/geist.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
   :root { color-scheme: light dark; --md-primary:#50418a; --md-on-primary:#ffffff; --md-primary-container:#e8ddff; --md-on-primary-container:#22144b; --md-secondary-container:#ebe4f4; --md-surface:#fdf8ff; --md-surface-low:#f7f3fa; --md-surface-container:#efebf4; --md-on-surface:#211e28; --md-on-variant:#504b5a; --md-outline:#7a7383; --md-outline-variant:#cdc3d5; --bg:var(--md-surface); --surface:var(--md-surface-low); --ink:var(--md-on-surface); --muted:var(--md-on-variant); --line:var(--md-outline-variant); --line-strong:var(--md-outline); --soft:var(--md-surface-container); --accent:var(--md-primary); --hl:rgba(80,65,138,.08); --hl-ink:var(--md-primary); --btn-ink:var(--md-on-primary); --ok:#1a7f37; --ok-soft:rgba(26,127,55,.12); --bad:#ba1a1a; --bad-soft:rgba(186,26,26,.10); --warn:#b54708; --coral:#7d5260; --coral-soft:#ffd8e4; --blue:#3e6a9f; --blue-soft:rgba(62,106,159,.12); --green:#2e7d4f; --green-soft:rgba(46,125,79,.12); --purple:#50418a; --purple-soft:#e8ddff; --grad-a:#50418a; --grad-b:#7d5260; --halo-1:transparent; --halo-2:transparent; --radius:16px; --shadow:0 1px 2px rgba(33,30,40,.10), 0 1px 3px 1px rgba(33,30,40,.06); --glass:rgba(253,248,255,.9); }
   @media (prefers-color-scheme: dark) { :root { --md-primary:#d3bfff; --md-on-primary:#38265f; --md-primary-container:#44346f; --md-on-primary-container:#eee3ff; --md-secondary-container:#383042; --md-surface:#15121b; --md-surface-low:#211e28; --md-surface-container:#2b2634; --md-on-surface:#eee8f5; --md-on-variant:#cdc3d5; --md-outline:#968ea0; --md-outline-variant:#4a4452; --ok:#7fd99a; --ok-soft:rgba(127,217,154,.14); --bad:#ffb4ab; --bad-soft:rgba(255,180,171,.12); --warn:#f1cd7c; --coral:#efb8c8; --coral-soft:rgba(239,184,200,.16); --blue:#a4c8f5; --blue-soft:rgba(164,200,245,.14); --green:#7fd99a; --green-soft:rgba(127,217,154,.14); --purple:#d3bfff; --purple-soft:rgba(211,191,255,.16); --grad-a:#d3bfff; --grad-b:#efb8c8; --hl:rgba(211,191,255,.14); --shadow:none; --glass:rgba(21,18,27,.9); } }
@@ -631,18 +631,18 @@ const SHELL_CSS: &str = r#"
   .alert.bad { border-left-color: var(--bad); }
   ::placeholder { color: var(--muted); opacity: .8; }
   .ic { width: 1.15rem; height: 1.15rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  /* En-tête : marque, onglets, recherche, bulle du compte (Loculus ID). */
+  /* Header: brand, tabs, search, account bubble (Loculus ID). */
   .top { position: sticky; top: 0; z-index: 20; background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); border-bottom: 1px solid var(--line); }
   .top .bar { display: flex; align-items: center; gap: 1.25rem; max-width: 76rem; margin: 0 auto; padding: 0 1.25rem; height: 3.5rem; }
   .brand { display: inline-flex; align-items: center; gap: .5rem; font-weight: 650; font-size: 1.05rem; letter-spacing: -.01em; text-decoration: none; color: var(--ink); flex: none; }
   .brand .logo { width: 1.8rem; height: 1.8rem; image-rendering: pixelated; }
-  /* Le choix entre les vues d un projet : des pastilles entieres qui passent a la ligne
-     plutot que des mots coupes, sur toutes les pages qui l affichent. */
+  /* The choice between project views: whole chips that wrap to the next
+     line rather than cut words, on every page that shows them. */
   .cm-switch { display: inline-flex; flex-wrap: wrap; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
   .cm-switch a { display: inline-flex; align-items: center; min-height: 42px; padding: 0 .8rem; font-size: .95rem; color: var(--ink); text-decoration: none; white-space: nowrap; flex: none; }
   .cm-switch a[aria-current] { background: var(--md-secondary-container); color: var(--md-on-primary-container); box-shadow: inset 0 0 0 1px var(--line-strong); }
-  /* Au bord du selecteur, l'onglet reprend l'arrondi du cadre : sinon son contour,
-     reste rectangulaire, disparait dans la courbe. */
+  /* At the selector edge, the tab takes the frame rounding: otherwise its outline
+     stays rectangular and disappears in the curve. */
   .cm-switch a:first-child { border-top-left-radius: 999px; border-bottom-left-radius: 999px; }
   .cm-switch a:last-child { border-top-right-radius: 999px; border-bottom-right-radius: 999px; }
   @media (max-width: 420px) { .cm-switch a { padding: 0 .5rem; font-size: .9rem; } }
@@ -671,16 +671,16 @@ const SHELL_CSS: &str = r#"
   .acct-menu a[aria-current="page"] { color: var(--accent); }
   .acct-menu form { margin: .3rem 0 0; padding-top: .3rem; border-top: 1px solid var(--line); }
   .acct-out { color: var(--bad); }
-  /* Écran moyen : les onglets passent sur une deuxième bande. */
+  /* Medium screen: tabs move to a second band. */
   @media (max-width: 64rem) and (min-width: 40.01rem) {
     .top .bar { flex-wrap: wrap; height: auto; padding-top: .45rem; row-gap: 0; }
     .find { margin-left: auto; }
     nav.tabs { order: 3; flex: 1 1 100%; height: 2.6rem; margin: 0 -.7rem; overflow-x: auto; scrollbar-width: none; }
   }
   @media (64rem < width <= 76rem) { nav.tabs a .ic { display: none; } }
-  /* Téléphone : une seule bande en haut (marque, recherche, bulle), barre d'onglets fixe en bas, comme une app iOS. */
+  /* Phone: a single band at the top (brand, search, bubble), fixed tab bar at the bottom, like an iOS app. */
   @media (max-width: 40rem) {
-    /* Sans flou ici : un backdrop-filter ferait de l en-tête le repère de la barre fixe du bas. */
+    /* No blur here: a backdrop-filter would make the header the reference for the fixed bottom bar. */
     .top { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); }
     .top .bar { gap: .6rem; padding: 0 .75rem; height: 3.25rem; }
     .brand span { display: none; }
@@ -696,7 +696,7 @@ const SHELL_CSS: &str = r#"
     main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
     .acct-menu { position: fixed; left: .75rem; right: .75rem; top: 3.6rem; width: auto; }
   }
-  /* Liste de lignes cliquables (Tables…) : une carte, des lignes séparées, comme une liste iOS. */
+  /* List of clickable rows (Tables...): a card, separated rows, like an iOS list. */
   ul.rowlist { list-style: none; padding: 0; margin: 1rem 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
   ul.rowlist li + li { border-top: 1px solid var(--line); }
   ul.rowlist li > a { display: flex; align-items: center; gap: .85rem; padding: .8rem 1rem; min-height: 44px; color: var(--ink); text-decoration: none; }
@@ -708,13 +708,13 @@ const SHELL_CSS: &str = r#"
   .rl-text strong { font-weight: 600; }
   .rl-text span { font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.rowlist li.muted { padding: 1rem; }
-  /* Liens de liste et de tableau : cible d'au moins 24 px (44 px sur téléphone). Sans priorité, les styles de classe gardent la main. */
+  /* List and table links: target at least 24 px (44 px on phone). Without priority, class styles keep control. */
   :where(main li > a:first-child, main td > a:first-child) { display: inline-block; padding: .2rem 0; }
-  /* Jour précédent, aujourd'hui, jour suivant : une rangée de commandes, pas un lien dans une phrase. */
+  /* Previous day, today, next day: a row of controls, not a link in a sentence. */
   .daynav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   .daynav a { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 .9rem; border-radius: 999px; background: var(--soft); color: var(--ink); font-weight: 550; font-size: .92rem; text-decoration: none; white-space: nowrap; }
   .daynav a:hover { background: var(--hl); color: var(--hl-ink); }
-  /* Mémoire : arbre + contenu */
+  /* Memory: tree + content */
   .mem { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
   .tree-wrap { position: sticky; top: 1rem; }
   .tree-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; box-shadow: var(--shadow); }
@@ -727,20 +727,20 @@ const SHELL_CSS: &str = r#"
   .tree a:hover { background: var(--soft); }
   .tree a[aria-current="page"] { font-weight: 650; background: var(--hl); color: var(--hl-ink); }
   .count { font-size: .72rem; color: var(--muted); background: var(--soft); border-radius: 999px; padding: 0 .5rem; margin-left: .35rem; flex: none; }
-  /* Arbre : ligne = étiquette (une ligne, pointillés si trop longue) + compteur à droite. */
+  /* Tree: row = label (one line, ellipsis if too long) + counter on the right. */
   .tree li { display: flex; align-items: center; flex-wrap: wrap; }
-  /* Base nulle : la largeur du libellé ne pousse jamais le compteur à la ligne, quelle que soit la taille d'écran. */
+  /* Null basis: the label width never pushes the counter to the next line, whatever the screen size. */
   .tree li > a { flex: 1 1 0%; min-width: 0; }
   .tree li > .count { margin-left: .35rem; }
   .tree li > a .t { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tree li > ul { flex-basis: 100%; min-width: 0; }
-  /* Tiroir des espaces : titre cliquable sur mobile, simple titre sur bureau. */
+  /* Space drawer: clickable title on mobile, plain title on desktop. */
   .tree-drawer summary { list-style: none; cursor: default; }
   .tree-drawer summary::-webkit-details-marker { display: none; }
   @media (min-width: 60.01rem) { .tree-drawer summary { pointer-events: none; } }
-  /* Bureau : en-tête « Espaces » opaque, liste qui s'arrête toujours sur une ligne entière.
-     Hauteur de la liste = nombre entier de lignes de 32 px (+ la marge du bas), de sorte que
-     même la fin de la liste ne laisse aucune ligne coupée sous l'en-tête. */
+  /* Desktop: opaque Spaces header, list always stopping on a whole line.
+     List height = whole number of 32 px lines (+ bottom margin), so
+     even the end of the list leaves no line cut under the header. */
   @media (min-width: 60.01rem) {
     .tree-title { position: sticky; top: 0; z-index: 1; background: var(--surface); }
     .tree { max-height: calc(round(down, 70vh - .5rem, 32px) + .5rem); scroll-snap-type: y mandatory; }
@@ -777,7 +777,7 @@ const SHELL_CSS: &str = r#"
   .c-blue { background: var(--blue-soft); color: var(--blue); }
   .c-green { background: var(--green-soft); color: var(--green); }
   .c-purple { background: var(--purple-soft); color: var(--purple); }
-  /* Listes de notes : titre sur une ligne, points de suspension s'il est trop long ; aperçu sur deux lignes au plus. */
+  /* Note lists: title on one line, ellipsis if too long; preview on at most two lines. */
   ul.notes li > a, ul.notes li > div > a { display: flex; align-items: center; min-width: 0; max-width: 100%; }
   ul.notes .nt { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.notes .excerpt { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
@@ -875,8 +875,8 @@ const SHELL_CSS: &str = r#"
     .note-feed .note-edition { grid-template-columns: minmax(0, 1fr); }
   }
   @media (min-width: 68rem) {
-    /* Six colonnes, un motif de sept cartes qui se referme sans trou : 4+2, 2+2+2, 3+3.
-       La derniere carte d'un jour prend la place qui reste sur sa ligne. */
+    /* Six columns, a pattern of seven cards that closes without a hole: 4+2, 2+2+2, 3+3.
+       The last card of a day takes the remaining place on its line. */
     .note-feed .note-edition { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: row dense; gap: .8rem; }
     .note-feed .note-edition > li { grid-column: span 2; }
     .note-feed .note-edition > li:nth-child(7n + 1) { grid-column: span 4; }
@@ -887,16 +887,16 @@ const SHELL_CSS: &str = r#"
     .note-feed .note-edition > li:is(:nth-child(7n + 1), :nth-child(7n + 6), :nth-child(7n), :last-child:nth-child(7n + 3), :last-child:nth-child(7n + 4)) .note-title { font-size: 1.25rem; }
     .note-feed .note-edition > li:is(:nth-child(7n + 1), :nth-child(7n + 6), :nth-child(7n), :last-child:nth-child(7n + 3), :last-child:nth-child(7n + 4)) .note-preview { -webkit-line-clamp: 3; }
     .note-feed .note-edition > li:first-child .note-title { font-size: clamp(1.375rem, 1rem + 1.4vw, 2rem); }
-    /* Texte en haut, etiquettes en bas : une carte plus haute que son texte garde un vide discret avant ses etiquettes. */
+    /* Text at the top, labels at the bottom: a card taller than its text keeps a discreet gap before its labels. */
     .note-feed .note-edition > li > a { justify-content: flex-start; }
   }
   ul.pins li > div { flex: 1 1 auto; }
-  /* Pages de la mémoire : titres compacts et libellés lisibles sur mobile. */
+  /* Memory pages: compact titles and readable labels on mobile. */
   .mem-main > h1 { font-size: clamp(1.9rem, 1.45rem + 1.7vw, 2.75rem); line-height: 1.1; letter-spacing: -.03em; font-weight: 700; margin: 0 0 .5rem; overflow-wrap: anywhere; }
   .meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: .2rem 0 .4rem; padding: .25rem .85rem; border-radius: 999px; background: var(--soft); font-size: .88rem; line-height: 1.45; }
   .search-summary { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
-  /* Fil d'Ariane sur une ligne : le dernier niveau cède en premier, avec des points de suspension.
-     Chaque niveau reste une cible tactile : le padding épaissit la zone sans toucher à l'ellipse. */
+  /* Breadcrumb on one line: the last level gives way first, with an ellipsis.
+     Each level stays a touch target: padding thickens the area without touching the ellipsis. */
   .crumbs.trail { display: flex; align-items: baseline; gap: .35rem; white-space: nowrap; overflow: hidden; min-width: 0; }
   .crumbs.trail > a { flex: 0 1 auto; min-width: 1.5rem; overflow: hidden; text-overflow: ellipsis; padding: .45rem 0; }
   .crumbs.trail > a:first-child { flex: none; }
@@ -907,9 +907,9 @@ const SHELL_CSS: &str = r#"
   a.chip[aria-current="true"] { background: var(--md-secondary-container); color: var(--md-on-primary-container); border-color: transparent; box-shadow: none; font-weight: 650; }
   span.chip { min-height: 28px; font-size: .85rem; background: var(--coral-soft); color: var(--coral); border-color: transparent; font-weight: 550; }
   details.pinned { box-shadow: var(--shadow); border-radius: var(--radius); }
-  /* Lecture d'une note : texte dans une carte, historique en liste. */
+  /* Reading a note: text in a card, history in a list. */
   div.note.md { box-shadow: var(--shadow); margin: 1rem 0; }
-  /* Texte d'une note en Markdown : titres, listes, citations, code, tableaux qui défilent dans la carte. */
+  /* Markdown note text: headings, lists, quotes, code, tables scrolling inside the card. */
   .md > :first-child { margin-top: 0; }
   .md > :last-child { margin-bottom: 0; }
   .md p { margin: .5rem 0; }
@@ -927,11 +927,11 @@ const SHELL_CSS: &str = r#"
   .md blockquote { margin: .6rem 0; padding: .1rem 0 .1rem 1rem; border-left: 3px solid var(--line-strong); color: var(--muted); }
   .md :not(pre) > code { background: var(--soft); padding: .1em .35em; border-radius: 6px; }
   .md pre { max-width: 100%; overflow-x: auto; white-space: pre; word-break: normal; overflow-wrap: normal; }
-  /* Un mot de tableau reste entier : le tableau défile dans son cadre. */
+  /* A table word stays whole: the table scrolls inside its frame. */
   .md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: .6rem 0; word-break: normal; }
   .md table, .md table code { overflow-wrap: break-word; }
   .md hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
-  /* Épinglées : une ligne compacte, action en icône à droite. */
+  /* Pinned: a compact row, icon action on the right. */
   ul.pins li { align-items: center; padding-top: .6rem; padding-bottom: .6rem; }
   ul.pins .excerpt { -webkit-line-clamp: 1; }
   .btn.icon-btn { width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; margin: 0; flex: none; color: var(--muted); border-color: transparent; }
@@ -942,13 +942,13 @@ const SHELL_CSS: &str = r#"
   ul.history { list-style: none; padding: 0; margin: .5rem 0 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
   ul.history li { margin: 0; padding: .6rem 1.1rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .92rem; overflow-wrap: anywhere; }
   ul.history li:last-child { border-bottom: 0; }
-  /* Nouvelle note : carte de formulaire, liste déroulante à flèche dessinée, bouton pilule. */
+  /* New note: form card, dropdown with drawn arrow, pill button. */
   .note-form .card { padding: 1.5rem 1.6rem; }
   .note-form .card > label:first-child { margin-top: 0; }
   .note-form select { -webkit-appearance: none; appearance: none; padding-right: 2.6rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .85rem center; background-size: 1.1rem; text-overflow: ellipsis; }
   .note-form textarea { min-height: 12rem; resize: vertical; line-height: 1.55; }
   .note-form button[type=submit] { min-width: 12rem; margin-top: 1.4rem; }
-  /* Connexion : carte centrée sous un grand titre. */
+  /* Sign-in: centered card under a large title. */
   .auth { max-width: 28rem; margin: 1.5rem auto 0; }
   .auth > h1 { font-size: clamp(2rem, 1.6rem + 1.6vw, 2.6rem); line-height: 1.1; letter-spacing: -.03em; font-weight: 700; }
   .auth-logo { display: block; width: 4rem; height: 4rem; margin: 0 auto 1.25rem; image-rendering: pixelated; filter: drop-shadow(0 6px 16px rgba(80,65,138,.25)); }
@@ -956,7 +956,7 @@ const SHELL_CSS: &str = r#"
   .auth .card > h2:first-child { margin-top: 0; }
   .auth > p.muted { text-align: center; }
   .history li { margin: .3rem 0; }
-  /* Réglages : colonne de navigation à gauche */
+  /* Settings: navigation column on the left */
   .settings { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
   .side { position: sticky; top: 1rem; display: flex; flex-direction: column; gap: .15rem; }
   .side .group { font-size: .75rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0 .9rem; margin: 0 0 .4rem; }
@@ -972,7 +972,7 @@ const SHELL_CSS: &str = r#"
   .picker ul { list-style: none; padding-left: 1.1rem; margin: 0; }
   .picker > ul { padding-left: 0; }
   form:has(#access-some:checked) .picker { display: block; }
-  /* Tableaux de bord */
+  /* Dashboards */
   main:has(.dgrid), main:has(.dhome) { max-width: 76rem; }
   input[type=date], input[type=time] { display: block; width: 100%; padding: .65rem .8rem; min-height: 46px; font: inherit; line-height: 1.4; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; -webkit-appearance: none; appearance: none; }
   input::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
@@ -1112,11 +1112,11 @@ const SHELL_CSS: &str = r#"
     .side .group { display: none; }
     .side a { border: 1px solid var(--line); }
     .tree { max-height: 50vh; }
-    /* Tiroir replié par défaut : une ligne « Espaces » avec chevron. */
+    /* Drawer collapsed by default: a Spaces row with chevron. */
     .tree-drawer summary { cursor: pointer; min-height: 44px; }
     .tree-drawer summary::after { content: ""; width: .5rem; height: .5rem; margin-left: auto; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .12s; flex: none; }
     .tree-drawer[open] summary::after { transform: rotate(-135deg); }
-    /* Compteurs compacts : deux petites rangées au lieu de grandes cartes. */
+    /* Compact counters: two small rows instead of large cards. */
     .stats { grid-template-columns: repeat(2, 1fr); gap: .5rem; margin: 1.1rem 0; }
     .stat { flex-direction: row; align-items: center; gap: .6rem; padding: .55rem .7rem; }
     .stat strong { font-size: 1.3rem; margin-top: 0; }
@@ -1124,8 +1124,8 @@ const SHELL_CSS: &str = r#"
     .stat-ico .ic { width: 1.05rem; height: 1.05rem; }
     .stat-lbl { font-size: .78rem; line-height: 1.2; }
   }
-  /* Téléphone : en-tête sur deux bandes basses. Logo, recherche et déconnexion sur la première ;
-     menu en ruban qui défile sur la seconde (le dernier onglet visible est coupé, ce qui montre la suite), pour laisser le contenu dans le premier écran. */
+  /* Phone: header on two low bands. Logo, search and sign-out on the first;
+     scrolling ribbon menu on the second (the last visible tab is cut, showing there is more), to leave content on the first screen. */
   @media (max-width: 40rem) {
     .side a { flex: 1 1 auto; justify-content: center; text-align: center; padding: .4rem .7rem; min-height: 44px; }
     :where(main li > a:first-child, main td > a:first-child) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; }
@@ -1133,7 +1133,7 @@ const SHELL_CSS: &str = r#"
     .daynav a { min-height: 44px; }
     ul.notes li > a, ul.notes li > div > a { min-height: 44px; }
     ul.notes li { padding: .55rem 1rem .75rem; }
-    /* Épinglées sur téléphone : le titre seul, une ligne par note, l'icône pour désépingler. */
+    /* Pinned on phone: title only, one row per note, the icon to unpin. */
     ul.pins li { flex-wrap: nowrap; gap: .5rem; padding: .1rem .15rem .1rem 1rem; }
     ul.pins li > div { flex: 1 1 auto; min-width: 0; }
     ul.pins .excerpt { display: none; }
@@ -1142,7 +1142,7 @@ const SHELL_CSS: &str = r#"
     details.pinned { padding: .1rem .2rem .2rem; margin: .75rem 0; }
     details.pinned > summary { padding: 0 .8rem; }
     details.pinned ul.notes { margin: 0 0 .1rem; box-shadow: none; }
-    /* Onglets et sous-espaces : une rangée qui défile, pour garder la liste dans le premier écran. */
+    /* Tabs and subspaces: a scrolling row, to keep the list on the first screen. */
     .mem-main .chips.row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: .4rem -.5rem; padding: 0 .5rem; }
     .mem-main .chips.row::-webkit-scrollbar { display: none; }
     .mem-main .chips.row .chip { flex: none; white-space: nowrap; }
@@ -1721,8 +1721,8 @@ pub async fn login_recovery(
             Ok(store) => store,
             Err(_) => return localized_unavailable(language),
         };
-        // Un code plus vieux que la durée de vie n'ouvre plus rien : le réglage
-        // `recovery_code_ttl` (secondes) la raccourcit pour les essais, sans toucher au défaut.
+        // A code older than the lifetime opens nothing anymore: the setting
+        // `recovery_code_ttl` (seconds) shortens it for tests, without touching the default.
         let ttl = store
             .setting("recovery_code_ttl")
             .ok()
@@ -2037,7 +2037,7 @@ pub async fn logout(State(app): State<App>, headers: HeaderMap) -> Response {
     response
 }
 
-/// Le jour et l'heure d'un changement, dans la langue de la page : « 25 déc. 2026 08:47 ».
+/// The day and time of a change, in the page language: "25 Dec 2026 08:47".
 fn when(timestamp: i64, language: Language) -> String {
     use chrono::Datelike as _;
     let Some(at) = chrono::DateTime::from_timestamp(timestamp, 0).map(|at| at.with_timezone(&chrono::Local)) else {
@@ -2317,8 +2317,8 @@ const FILE_DAYS: usize = 30;
 type FeedPosition = (i64, i64);
 
 /// Which part of the memory a note belongs to, for the feed filter. The first matching rule wins:
-/// configured work roots are « Travail »; configured agent roots and notes tagged as journals,
-/// todos or automatic reports are « Agents »; everything else is « Mes notes ».
+/// configured work roots are Work; configured agent roots and notes tagged as journals,
+/// todos or automatic reports are Agents; everything else is Mine.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FeedGroup { Mine, Agents, Work }
 
@@ -2657,7 +2657,9 @@ fn note_feed_batch(
 pub struct NoteFeedQuery {
     before: Option<String>,
     fragment: Option<String>,
-    vue: Option<String>,
+    /// Internal field: keeps the query parameter name `vue`.
+    #[serde(rename = "vue")]
+    view: Option<String>,
 }
 
 pub async fn app_home(
@@ -2690,7 +2692,7 @@ pub async fn app_home(
         Some((at.parse().ok()?, seq.parse().ok()?))
     });
     let tree = crate::ui::TreeData::build(&state, &account);
-    let view = FeedView::parse(query.vue.as_deref());
+    let view = FeedView::parse(query.view.as_deref());
     let mut everything: Vec<&arcula_core::Note> = state
         .notes
         .values()
@@ -2964,8 +2966,8 @@ pub async fn new_note_save(
     .into_response()
 }
 
-/// « Mes appareils » : les sessions ouvertes du compte, groupées par appareil puis
-/// par jour de connexion. Chaque ligne peut être fermée, la sienne comprise.
+/// "My devices": the account open sessions, grouped by device then
+/// by sign-in day. Each row can be closed, including one's own.
 pub async fn devices_page(State(app): State<App>, headers: HeaderMap) -> Response {
     let Some(account) = current_account(&app, &headers) else {
         return Redirect::to("/").into_response();
@@ -2973,7 +2975,7 @@ pub async fn devices_page(State(app): State<App>, headers: HeaderMap) -> Respons
     let language = Language::negotiate(&headers);
     let session = session_token(&headers).unwrap_or_default();
     let fingerprint = {
-        // La même empreinte que la page emploie pour désigner une session.
+        // The same fingerprint the page uses to designate a session.
         use sha2::Digest;
         let digest = sha2::Sha256::digest(session.as_bytes());
         let mut text = String::new();
@@ -3000,8 +3002,8 @@ pub async fn devices_page(State(app): State<App>, headers: HeaderMap) -> Respons
     if sessions.is_empty() {
         body.push_str(&format!("<p>{}</p>", language.text(i18n::DEVICES_NONE)));
     }
-    // Groupes : l'appareil d'abord, puis le jour de la connexion, sinon cent
-    // cinquante lignes d'un bloc ne se lisent pas.
+    // Groups: device first, then sign-in day, otherwise one hundred
+    // and fifty lines at once are unreadable.
     let mut devices: Vec<String> = Vec::new();
     let mut days: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
     let mut rows: std::collections::BTreeMap<(String, String), Vec<&arcula_core::SessionInfo>> =
@@ -3073,7 +3075,7 @@ pub async fn devices_page(State(app): State<App>, headers: HeaderMap) -> Respons
     response
 }
 
-/// Un libellé court et lisible à partir de l'en-tête d'un navigateur.
+/// A short readable label from a browser header.
 fn device_label(agent: &str) -> String {
     let agent = agent.to_ascii_lowercase();
     let system = if agent.contains("iphone") {
@@ -3116,8 +3118,8 @@ pub struct DeviceCloseForm {
     pub csrf: String,
 }
 
-/// Ferme une session du compte : la sienne, ou une autre. Aucun mot de passe n'est
-/// demandé, et la fermeture prend effet tout de suite.
+/// Closes a session of the account: one's own, or another. No password is
+/// requested, and closing takes effect immediately.
 pub async fn devices_close(
     State(app): State<App>,
     headers: HeaderMap,
@@ -3148,7 +3150,7 @@ pub async fn devices_close(
         Err(_) => false,
     };
     if closed && mine {
-        // Sa propre session vient de tomber : on le dit sur la page d'accueil.
+        // Their own session just dropped: say so on the home page.
         let mut response = Redirect::to("/").into_response();
         for cookie in [
             format!("{SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"),
@@ -3266,7 +3268,7 @@ pub async fn account_page(
         .ok()
         .and_then(|store| store.account_identity(&account).ok().flatten())
         .is_some();
-    // « Mes appareils » : une carte, et la page qui va avec.
+    // "My devices": a card, and the matching page.
     let devices_card = format!(
         "<div class=\"card\" id=\"appareils\"><h2>{title}</h2><p>{help}</p><a class=\"btn\" href=\"/account/devices\">{link}</a></div>",
         title = language.text(i18n::ACCOUNT_DEVICES),
@@ -3433,7 +3435,7 @@ pub async fn account_page(
 }
 
 
-/// Section « Clés pour vos assistants » de la page Connexions, et sa fenêtre de création.
+/// "Keys for your assistants" section of the Connections page, and its creation window.
 /// One quiet line per active key; its dates and its actions are in a window.
 fn active_key(key: &arcula_core::store::KeyInfo, language: Language) -> (String, String) {
     use crate::assistants::{day, window};
@@ -3478,7 +3480,7 @@ fn active_key(key: &arcula_core::store::KeyInfo, language: Language) -> (String,
     (line, window(&format!("cle-{id}"), &name, &content, language))
 }
 
-/// « le 22/12/2026 » en français, « 22 Dec 2026 » en anglais, à l'heure de Paris.
+/// "22/12/2026" in French, "22 Dec 2026" in English, at Paris time.
 fn date_label(at: i64, language: Language) -> String {
     let (year, month, day) = crate::civil::civil_from_days(crate::civil::paris_today(at));
     match language {
@@ -3519,7 +3521,7 @@ pub(crate) fn keys_section(app: &App, account: &str, language: Language) -> Stri
         let actions = if revoked {
             String::new()
         } else if expired {
-            // Une clé expirée ne se règle plus : seul le renouvellement a un sens.
+            // An expired key can no longer be changed: only renewal makes sense.
             format!(
                 r#"<div class="actions"><form method="post" action="/account/keys/rotate"><input type="hidden" name="key_id" value="{id}"><button type="submit" class="secondary small">{renew}</button></form></div>"#,
                 id = escape(&key.key_id),
@@ -3609,9 +3611,9 @@ pub(crate) fn keys_section(app: &App, account: &str, language: Language) -> Stri
     )
 }
 
-/// Les droits d'une application connectée, dans la langue de la page : « read write deposit »
-/// devient « lire, écrire, déposer » ou « read, write, deposit » ; « health:<espace> » devient
-/// un dépôt de relevés de bien-être.
+/// The rights of a connected application, in the page language: "read write deposit"
+/// becomes the localized labels or "read, write, deposit"; "health:<space>" becomes
+/// a wellness reading deposit.
 pub(crate) fn grant_scopes_label(scopes: &str, language: Language) -> String {
     let mut parts: Vec<String> = Vec::new();
     for scope in scopes.split_whitespace() {
@@ -3865,7 +3867,7 @@ pub async fn create_key(State(app): State<App>, headers: HeaderMap, body: String
         }
         None
     } else if !one("spaces").trim().is_empty() {
-        // Ancien format : liste d'espaces séparés par des virgules.
+        // Old format: comma-separated list of spaces.
         match arcula_core::normalize_space_grants(one("spaces")) {
             Ok(spaces) => spaces,
             Err(message) => return bad_request(&message),
@@ -5147,9 +5149,9 @@ pub async fn space_page(
         ("note", i18n::NOTES, counts.notes),
         ("todo", i18n::TODO, counts.todo),
         ("instructions", i18n::INSTRUCTIONS, counts.instructions),
-        ("etat", i18n::STATES, counts.etat),
-        ("reve", i18n::DREAMS, counts.reve),
-        ("sante", i18n::HEALTH_DATA, counts.sante),
+        ("etat", i18n::STATES, counts.state),
+        ("reve", i18n::DREAMS, counts.dreams),
+        ("sante", i18n::HEALTH_DATA, counts.health),
     ];
     if !pinned.is_empty() {
         content.push_str(&format!(
@@ -5418,7 +5420,7 @@ fn french_date(at: i64) -> String {
     format!("{day} {} {year}", MONTHS[(month - 1) as usize])
 }
 
-/// La même date, dans la langue de la page : « 15 janv. 2026 » ou « 15 Jan 2026 ».
+/// The same date, in the page language: "15 Jan 2026" (localized).
 pub(crate) fn page_date(at: i64, language: Language) -> String {
     match language {
         Language::French => french_date(at),
@@ -6019,8 +6021,8 @@ pub struct JoinForm {
     pub csrf: String,
 }
 
-/// Clé du compteur d'échecs d'un lien d'invitation : le jeton lui-même n'est
-/// jamais gardé en mémoire en clair.
+/// Key of the failure counter for an invitation link: the token itself is
+/// never kept in memory in plaintext.
 fn invite_attempt_key(token: &str) -> String {
     use sha2::Digest;
     let digest = sha2::Sha256::digest(token.as_bytes());
@@ -6040,9 +6042,9 @@ pub async fn join_page(
     if token.is_empty() {
         return bad_request("Lien d'invitation incomplet.");
     }
-    // Le formulaire porte son propre jeton : une page d'un autre site ne peut pas
-    // ouvrir un compte avec le lien d'invitation de quelqu'un d'autre. La première
-    // visite n'a pas encore de cookie, on en pose un et on écrit la même valeur.
+    // The form carries its own token: a page from another site cannot
+    // open an account with someone else's invitation link. The first
+    // visit has no cookie yet, we set one and write the same value.
     let mut csrf = csrf_token(&headers);
     let fresh = csrf.is_empty();
     if fresh {
@@ -6089,7 +6091,7 @@ pub async fn join_submit(
     if form.password.len() < 10 || form.password != form.confirm {
         return bad_request("Mot de passe trop court ou différent de la confirmation.");
     }
-    // Un lien se devine mal, mais il ne doit pas non plus se réessayer sans fin.
+    // A link is hard to guess, but it must not be retried endlessly either.
     let attempt = invite_attempt_key(form.token.trim());
     if too_many_attempts(&app, &attempt) {
         return too_many("Trop d'essais sur ce lien d'invitation. Réessayez dans une minute.");
@@ -6402,8 +6404,8 @@ pub async fn providers_models(
     }
 }
 
-/// Save a provider. The model list is read once more to set the state: "connecté", or
-/// "non vérifié" when the list cannot be read (free entry stays possible).
+/// Save a provider. The model list is read once more to set the state: "connected", or
+/// "unverified" when the list cannot be read (free entry stays possible).
 pub async fn providers_add(
     State(app): State<App>,
     headers: HeaderMap,
@@ -6895,7 +6897,7 @@ pub async fn storage_page(State(app): State<App>, headers: HeaderMap) -> Respons
     page("Stockage", &body).into_response()
 }
 
-/// The "Mon compte > Stockage" card for the TPM option. Shows the current
+/// The "My account > Storage" card for the TPM option. Shows the current
 /// state and the switch in both directions.
 fn tpm_card(encrypted: bool, status: &tpm::Status) -> String {
     if !encrypted {
@@ -7215,8 +7217,8 @@ const RESERVED_ACCOUNTS: [&str; 18] = [
     "null", "none", "owner", "support", "public", "static", "default", "anonymous",
 ];
 
-/// Nom de compte accepte : minuscules, chiffres, point, tiret, tiret bas ; 2 a 41 caracteres ;
-/// commence et finit par une lettre ou un chiffre ; pas de `..` ; pas de nom reserve.
+/// Accepted account name: lowercase letters, digits, dot, hyphen, underscore; 2 to 41 characters;
+/// starts and ends with a letter or digit; no `..`; no reserved name.
 pub(crate) fn valid_account(account: &str) -> bool {
     let len = account.chars().count();
     let edge = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
@@ -7244,7 +7246,7 @@ pub(crate) fn bad_request(message: &str) -> Response {
         .into_response()
 }
 
-/// Trop d'essais en peu de temps : on le dit franchement, avec le délai à attendre.
+/// Too many attempts in a short time: we say so plainly, with the delay to wait.
 pub(crate) fn too_many(message: &str) -> Response {
     (
         StatusCode::TOO_MANY_REQUESTS,
@@ -7509,7 +7511,7 @@ mod feed_filter_tests {
 
     #[test]
     fn feed_view_keeps_its_name_in_links() {
-        // The feed opens on « Tout »; « Mes notes » is a choice that keeps its name.
+        // The feed opens on All; Mine is a choice that keeps its name.
         assert!(FeedView::parse(None) == FeedView::All);
         assert!(FeedView::parse(Some("tout")) == FeedView::All);
         assert_eq!(FeedView::parse(None).query(), "");
@@ -7586,8 +7588,8 @@ mod feed_filter_tests {
     }
 }
 
-/// Page web Transcription : reglages voix du compte (moteur, langue,
-/// vocabulaire, fils, conservation de l audio), un formulaire simple.
+/// Transcription web page: account voice settings (engine, language,
+/// vocabulary, threads, audio retention), a simple form.
 pub async fn voice_page(State(app): State<App>, headers: HeaderMap) -> Response {
     let Some(account) = current_account(&app, &headers) else {
         return Redirect::to("/").into_response();
@@ -7724,8 +7726,8 @@ pub async fn voice_page(State(app): State<App>, headers: HeaderMap) -> Response 
     response
 }
 
-/// La section des clés de dictée du compte : liste lisible (jamais le hash),
-/// création avec durée au choix, révocation d'un clic.
+/// The account dictation keys section: readable list (never the hash),
+/// creation with a chosen duration, one-click revocation.
 fn voice_keys_section(app: &App, account: &str, language: Language, csrf: &str) -> String {
     let csrf = escape(csrf);
     let keys = app
@@ -7738,7 +7740,7 @@ fn voice_keys_section(app: &App, account: &str, language: Language, csrf: &str) 
     let mut list = String::new();
     for key in &keys {
         let active = key.revoked_at.is_none() && key.expires_at.map_or(true, |e| e > now);
-        let etat = if key.revoked_at.is_some() {
+        let state = if key.revoked_at.is_some() {
             language.text(i18n::VOICE_KEY_REVOKED)
         } else if active {
             language.text(i18n::VOICE_KEY_ACTIVE)
@@ -7749,7 +7751,7 @@ fn voice_keys_section(app: &App, account: &str, language: Language, csrf: &str) 
             .expires_at
             .map(|e| date_fr(e))
             .unwrap_or_else(|| language.text(i18n::VOICE_KEY_NEVER).into());
-        let utilisée = key
+        let used = key
             .last_used_at
             .map(|u| language.format(i18n::VOICE_KEY_USED_ON, &[("date", &date_fr(u))]))
             .unwrap_or_default();
@@ -7773,8 +7775,8 @@ fn voice_keys_section(app: &App, account: &str, language: Language, csrf: &str) 
                 &[
                     ("created", &date_fr(key.created_at)),
                     ("expires", &expire),
-                    ("used", &utilisée),
-                    ("state", etat),
+                    ("used", &used),
+                    ("state", state),
                 ],
             ),
             action
@@ -7788,8 +7790,8 @@ fn voice_keys_section(app: &App, account: &str, language: Language, csrf: &str) 
 }
 
 fn date_fr(epoch: i64) -> String {
-    // Une date lisible à l'heure de Paris, comme le journal et les autres
-    // écrans : en UTC, une clé créée après minuit portait la veille.
+    // A readable date at Paris time, like the journal and the other
+    // screens: in UTC, a key created after midnight carried the previous day.
     let (y, m, d) = crate::civil::civil_from_days(crate::civil::paris_today(epoch));
     format!("{d:02}/{m:02}/{y}")
 }
@@ -7799,10 +7801,10 @@ mod date_fr_tests {
     use super::*;
 
     #[test]
-    fn une_cle_creee_apres_minuit_porte_le_jour_de_paris() {
-        // 2026-12-21 23 h 39 UTC, donc le 22 à 00 h 39 à Paris.
+    fn a_key_created_after_midnight_carries_the_paris_day() {
+        // 2026-12-21 23:39 UTC, so the 22nd at 00:39 in Paris.
         assert_eq!(date_fr(1_797_896_343), "22/12/2026");
-        // 2026-12-21 12 h 00 UTC, le même jour des deux côtés.
+        // 2026-12-21 12:00 UTC, the same day on both sides.
         assert_eq!(date_fr(1_797_854_400), "21/12/2026");
     }
 }
@@ -7815,7 +7817,7 @@ pub struct VoiceKeyNewForm {
     pub name: String,
     #[serde(default)]
     pub days: String,
-    /// `1` : dictée et dépôt de notes. Autre chose, ou rien : dictée seule.
+    /// `1`: dictation and note deposit. Anything else, or nothing: dictation only.
     #[serde(default)]
     pub deposit: String,
 }
@@ -7836,8 +7838,8 @@ pub struct VoiceKeyDepositForm {
     pub deposit: String,
 }
 
-/// Crée une clé de dictée depuis l'écran : la clé en clair est affichée une
-/// seule fois, dans la réponse même, jamais stockée ni journalisée.
+/// Creates a dictation key from the screen: the plaintext key is shown
+/// only once, in the response itself, never stored nor logged.
 pub async fn voice_key_new_web(
     State(app): State<App>,
     headers: HeaderMap,
@@ -7881,7 +7883,7 @@ pub async fn voice_key_new_web(
     memory_page(language, title, &body)
 }
 
-/// Révoque une clé de dictée depuis l'écran.
+/// Revokes a dictation key from the screen.
 pub async fn voice_key_revoke_web(
     State(app): State<App>,
     headers: HeaderMap,
@@ -7899,7 +7901,7 @@ pub async fn voice_key_revoke_web(
     flash_to(&app, "voice-saved", "/voice")
 }
 
-/// Change le droit d'une clé de dictée depuis l'écran.
+/// Changes the right of a dictation key from the screen.
 pub async fn voice_key_deposit_web(
     State(app): State<App>,
     headers: HeaderMap,

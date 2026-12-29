@@ -219,7 +219,7 @@ pub(crate) fn describe(all: &BTreeMap<String, SpaceRules>, visible: impl Fn(&str
     Value::Object(out)
 }
 
-/// "Règles d'administration" as shown by `start`, `aide`, `access` and `regles_lire`: two levels,
+/// "Administration rules" as shown by `start`, `aide`, `access` and `regles_lire`: two levels,
 /// the general rules (every space) and the rules of each space the connection can read.
 pub(crate) fn overview(app: &App, account: &str, visible: impl Fn(&str) -> bool) -> Value {
     let all = load(app, account);

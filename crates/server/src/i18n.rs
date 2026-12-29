@@ -92,7 +92,7 @@ impl Language {
         }
     }
 
-    /// Remplit une chaîne à placeholders `{cle}` avec les valeurs fournies.
+    /// Fills a string with `{key}` placeholders using the provided values.
     pub(crate) fn format(self, label: Label, args: &[(&str, &str)]) -> String {
         let mut result = self.text(label).to_string();
         for (key, value) in args {
@@ -416,7 +416,7 @@ pub(crate) const NOTE_LIMIT: Label = Label(
     "The 500 most recent notes are shown. Use search to find the others.",
 );
 
-// --- Détail de note ---
+// --- Note detail ---
 pub(crate) const NOTE_NOT_FOUND: Label = Label("Note introuvable", "Note not found");
 pub(crate) const NO_SUCH_NOTE: Label = Label(
     "Cette note n'existe pas ou a été retirée. Retrouvez-la avec la recherche ou depuis l'arbre des espaces.",
@@ -1153,8 +1153,8 @@ pub(crate) const HELP_ADMIN_ONLY: Label = Label(
     "Administration guides (backup, update, migration) are reserved for administrators.",
 );
 
-// --- Tables, Tableaux de bord, Connexions, Transcription : les pages qui
-// --- restaient figées dans une langue quelle que soit celle de l'utilisateur.
+// --- Tables, Dashboards, Connections, Transcription: the pages that
+// --- used to stay frozen in one language whatever the user's.
 
 // Tables (/app/bases)
 pub(crate) const TABLES_EMPTY: Label = Label(
@@ -1220,7 +1220,7 @@ pub(crate) const DASH_EMPTY: Label = Label(
     "No dashboards yet. They are created from your assistant (see Connections to connect one).",
 );
 
-// Connexions (/connexions)
+// Connections (/connexions)
 pub(crate) const CONN_INTRO: Label = Label(
     "Connectez un assistant pour qu'il lise et écrive dans votre mémoire, en votre nom.",
     "Connect an assistant so it reads and writes in your memory, on your behalf.",
@@ -1231,7 +1231,7 @@ pub(crate) const CONN_REVOKED_FLASH: Label = Label(
     "Access removed. The application can no longer read or write your memory.",
 );
 
-// La liste des assistants et leurs guides
+// The list of assistants and their guides
 pub(crate) const AST_CONNECTED: Label = Label("Connecté", "Connected");
 pub(crate) const AST_CONNECTED_MANY: Label = Label("{count} connectées", "{count} connected");
 pub(crate) const AST_CONNECTIONS: Label = Label("{count} connexions", "{count} connections");
@@ -1276,7 +1276,7 @@ pub(crate) const AST_REMOVE_ACCESS_OF: Label =
 pub(crate) const AST_CLOSE: Label = Label("Fermer", "Close");
 pub(crate) const AST_NEW_TAB: Label = Label("(nouvel onglet)", "(new tab)");
 
-// Les guides de branchement, fenêtre par fenêtre
+// The connection guides, window by window
 pub(crate) const GUIDE_AUTHORIZE: Label = Label(
     "Quand Scribe s'ouvre, cochez les droits à donner, puis <strong>Autoriser</strong>.",
     "When Scribe opens, tick the rights to grant, then <strong>Allow</strong>.",
@@ -1394,7 +1394,7 @@ pub(crate) const GUIDE_OTHER_STEP_1: Label = Label(
 );
 pub(crate) const GUIDE_NEW_KEY: Label = Label("Nouvelle clé", "New key");
 
-// La section des clés (/connexions#cles-api et /account)
+// The keys section (/connexions#cles-api and /account)
 pub(crate) const KEYS_HEADING: Label =
     Label("Clés pour vos assistants", "Keys for your assistants");
 pub(crate) const KEYS_INTRO: Label = Label(
@@ -1541,8 +1541,8 @@ pub(crate) const VOICE_KEY_CREATED_COPY_DEPOSIT: Label = Label(
     "Copy it into your app now. It transcribes and can deposit notes.",
 );
 
-// Écrans d'autorisation (connexion, consentement, retour au client) : la langue
-// suit le navigateur, et les textes disent le nom du service.
+// Authorization screens (sign-in, consent, return to client): the language
+// follows the browser, and the texts give the service name.
 pub(crate) const OAUTH_TITLE_AUTHORIZE: Label = Label("Autorisation", "Authorization");
 pub(crate) const OAUTH_TITLE_LOGIN: Label = Label("Connexion", "Sign in");
 pub(crate) const OAUTH_TITLE_BACK: Label =
@@ -1572,7 +1572,7 @@ pub(crate) const OAUTH_RIGHTS_WHOLE: Label = Label(
     "Sur toute votre mémoire, tous vos espaces compris.",
     "Across your whole memory, including all your spaces.",
 );
-/// Dite seulement quand la connexion Loculus est configurée sur ce serveur.
+/// Said only when the Loculus connection is configured on this server.
 pub(crate) const OAUTH_LOCULUS_PITCH: Label = Label(
     "<strong>Loculus</strong> est votre connexion unique : un seul compte pour tous vos services.",
     "<strong>Loculus</strong> is your single sign-on: one account for all your services.",
@@ -1585,7 +1585,7 @@ pub(crate) const OAUTH_RIGHTS_HEADING: Label = Label(
     "Ce que {client} pourra faire",
     "What {client} will be able to do",
 );
-/// Même titre quand le nom commence par une voyelle : le français élide « Ce que ».
+/// Same title when the name starts with a vowel: French elides the opening pronoun.
 pub(crate) const OAUTH_RIGHTS_HEADING_VOWEL: Label = Label(
     "Ce qu'{client} pourra faire",
     "What {client} will be able to do",
@@ -1687,8 +1687,8 @@ pub(crate) const OAUTH_ERR_REDIRECT_MISMATCH: Label = Label(
     "Return address not declared for this client.",
 );
 
-// Pages de clés créées après un clic dans Connexions : mêmes textes localisés
-// que la page qui les envoie.
+// Key pages created after a click in Connections: same localized texts
+// as the page that sends them.
 pub(crate) const KEYS_CREATED_PAGE_TITLE: Label = Label("Clé créée", "Key created");
 pub(crate) const KEYS_CREATED_PAGE_BACK: Label =
     Label("Retour à mes clés", "Back to my keys");

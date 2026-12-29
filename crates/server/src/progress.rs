@@ -72,8 +72,8 @@ pub struct Report {
     pub version: Option<Version>,
     pub work: Vec<Item>,
     pub changes: Vec<Item>,
-    /// Les taches deja ouvertes dans le depot (les tickets), lues comme le reste : sans cle.
-    /// Vide sur une lecture faite avant que ce champ existe.
+    /// Tasks already open in the repository (issues), read like the rest: without a key.
+    /// Empty on a read made before this field existed.
     #[serde(default)]
     pub tasks: Vec<Item>,
 }
@@ -249,8 +249,8 @@ fn read_with(
             })
             .collect()
     };
-    // GitHub rend les demandes de fusion dans la liste des tickets : on ecarte celles-la,
-    // elles sont deja dans `work`.
+    // GitHub returns pull requests in the issue list: we discard those,
+    // they are already in `work`.
     let issues = get(&format!("{root}/issues?state=open&per_page=20"))?;
     let tasks = list(&issues)
         .iter()
@@ -693,7 +693,7 @@ fn cards(words: Words, report: &Report, now: i64, stale: Option<i64>) -> String 
     };
     let changes = card(words.t("Derniers changements", "Latest changes"), hint, &body);
 
-    // Les tâches déjà ouvertes dans le dépôt : les mêmes éléments que le reste, lus pareil.
+    // Tasks already open in the repository: the same items as the rest, read the same way.
     let rows: String = report.tasks.iter().map(|i| row(&i.title, &words.day(i.at), None, &i.url)).collect();
     let body = if report.tasks.is_empty() {
         format!("<p>{}</p>", words.t("Aucune tâche ouverte.", "No open task."))
@@ -859,7 +859,7 @@ pub(crate) async fn page(
     AxumState(app): AxumState<App>,
     headers: HeaderMap,
     UrlPath(space): UrlPath<String>,
-    Query(asked): Query<Relu>,
+    Query(asked): Query<RereadQuery>,
 ) -> Response {
     let (account, tree) = match reader(&app, &headers, &space) {
         Ok(found) => found,
@@ -904,7 +904,7 @@ pub(crate) async fn page(
                 start(data.clone(), repository.clone());
             }
             let busy = now - kept.checked >= FRESH || reading(&data, repository);
-            out.push_str(&state(words, &folder, &csrf, &offered, &kept, busy, asked.relu.is_some(), now));
+            out.push_str(&state(words, &folder, &csrf, &offered, &kept, busy, asked.reread.is_some(), now));
             out.push_str(&format!(
                 "<p class=\"pg-repo foot\">{heading}</p><form class=\"pg-unlink\" method=\"post\" action=\"{folder}/suivi/relier\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"name\" value=\"\"><button class=\"secondary small\" type=\"submit\">{}</button></form>",
                 words.t("Délier le dépôt", "Unlink the repository")
@@ -930,9 +930,10 @@ fn back(space: &str, too_soon: bool) -> Response {
 
 /// What the page knows from its address: `relu=trop` after a click for which GitHub was not asked.
 #[derive(Deserialize)]
-pub(crate) struct Relu {
-    #[serde(default)]
-    relu: Option<String>,
+pub(crate) struct RereadQuery {
+    /// Internal field: keeps the query parameter name `relu`.
+    #[serde(default, rename = "relu")]
+    reread: Option<String>,
 }
 
 /// Link a folder to one of the server's repositories, or unlink it (empty name).
@@ -1030,11 +1031,11 @@ mod tests {
 
     #[test]
     fn the_reader_never_writes_to_a_repository() {
-        // Décision du 23/12 : « aucun git, pas de ticket ». Ce module lit GitHub,
-        // il ne crée, ne ferme, ne commente et ne coche rien. Cet essai le tient pour la suite.
+        // Decision of 23/12: no git, no ticket. This module reads GitHub,
+        // it does not create, close, comment nor check anything. This test holds it for the future.
         let source = include_str!("progress.rs");
         // Assembled so that this test does not find its own list in the file.
-        let verbes = [
+        let verbs = [
             concat!(".", "post("),
             concat!(".", "put("),
             concat!(".", "patch("),
@@ -1042,10 +1043,10 @@ mod tests {
             concat!("Method::", "POST"),
             concat!("Method::", "PUT"),
         ];
-        for verbe in verbes {
+        for verb in verbs {
             assert!(
-                !source.contains(verbe),
-                "la lecture d'un dépôt ne doit jamais écrire : {verbe} est apparu dans progress.rs"
+                !source.contains(verb),
+                "reading a repository must never write: {verb} appeared in progress.rs"
             );
         }
     }
@@ -1058,7 +1059,7 @@ mod tests {
         assert_eq!(titles, vec!["Tache deja ouverte"], "un ticket ouvert, et pas la demande de fusion : {:?}", titles);
         assert_eq!(report.tasks[0].url, "https://github.com/someone/thing/issues/7");
         assert_eq!(report.work.len(), 1, "la demande de fusion reste dans le travail ouvert");
-        // Une lecture d'avant ce champ se relit sans erreur, avec une liste vide.
+        // A read from before this field is reread without error, with an empty list.
         let old = r#"{"checks":[],"version":null,"work":[],"changes":[]}"#;
         let kept: Report = serde_json::from_str(old).unwrap();
         assert!(kept.tasks.is_empty());

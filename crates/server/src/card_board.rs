@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Le tableau « Tâches » d'un coffre : un kanban d'office dans les tableaux de bord, sans fichier.
-//! La personne y ajoute des cartes (« + Tâche ») et les déplace (glisser, menu « Déplacer vers »,
-//! pastille « fait ») ; les agents passent par les outils `card_*`. Au téléphone, une colonne à la
-//! fois, choisie par onglet ; sans JavaScript elles restent l'une sous l'autre.
+//! The Tasks board of a vault: a built-in kanban in the dashboards, without a file.
+//! The person adds cards there ("+ Task") and moves them (drag, "Move to" menu,
+//! done chip); agents go through the `card_*` tools. On a phone, one column at a
+//! time, chosen by tab; without JavaScript they stay one under the other.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,16 +17,16 @@ use crate::site::{csrf_ok, csrf_token, current_account, escape, memory_page};
 use crate::ui::{enc, icon};
 use crate::{words, App};
 
-/// L'identifiant du tableau d'office dans l'adresse ; aucun fichier n'a un nom de ce genre.
+/// The identifier of the built-in board in the address; no file has a name like that.
 pub(crate) const BOARD_ID: &str = "taches";
 
-/// Le glisser ; sans lui, le menu et la pastille marchent par formulaire.
+/// The drag behavior; without it, the menu and the chip work through forms.
 const SCRIPT: &str = concat!("<script>", include_str!("card_board.js"), "</script>");
 
-/// Longueur du champ titre : même en lettres accentuées, elle tient dans la limite du stockage.
+/// Length of the title field: even with accented letters, it fits the storage limit.
 const TITLE_LENGTH: usize = 150;
 
-/// Les cartes faites montrées, les plus récentes d'abord.
+/// The done cards shown, most recent first.
 const DONE_SHOWN: usize = 30;
 
 pub(crate) fn name_of(state: &State, account: &str, space: &str) -> String {
@@ -38,7 +38,7 @@ pub(crate) fn name_of(state: &State, account: &str, space: &str) -> String {
         .unwrap_or_else(|| words::label(space))
 }
 
-/// Les coffres : les espaces sans parent, non retirés.
+/// The vaults: spaces without a parent, not removed.
 pub(crate) fn vaults(state: &State, account: &str) -> BTreeSet<String> {
     state
         .spaces
@@ -48,7 +48,7 @@ pub(crate) fn vaults(state: &State, account: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Un espace et ses dossiers non retirés.
+/// A space and its non-removed folders.
 pub(crate) fn tree(state: &State, account: &str, root: &str) -> BTreeSet<String> {
     let mut found = BTreeSet::from([root.to_string()]);
     loop {
@@ -68,16 +68,16 @@ pub(crate) fn tree(state: &State, account: &str, root: &str) -> BTreeSet<String>
 
 pub(crate) fn column_label(state: CardState) -> i18n::Label {
     match state {
-        CardState::AFaire => i18n::TASKS_TO_DO,
-        CardState::EnCours => i18n::TASKS_DOING,
-        CardState::AControler => i18n::TASKS_TO_CHECK,
-        CardState::Fait => i18n::TASKS_DONE,
+        CardState::Todo => i18n::TASKS_TO_DO,
+        CardState::InProgress => i18n::TASKS_DOING,
+        CardState::ToCheck => i18n::TASKS_TO_CHECK,
+        CardState::Done => i18n::TASKS_DONE,
     }
 }
 
-pub(crate) const COLUMNS: [CardState; 4] = [CardState::AFaire, CardState::EnCours, CardState::AControler, CardState::Fait];
+pub(crate) const COLUMNS: [CardState; 4] = [CardState::Todo, CardState::InProgress, CardState::ToCheck, CardState::Done];
 
-/// Une tuile par coffre, pour la tête de la page des tableaux de bord.
+/// One tile per vault, for the header of the dashboards page.
 pub(crate) fn tiles(store: &Store, state: &State, account: &str, language: Language) -> String {
     let Ok(cards) = store.cards(account, None, arcula_core::now()) else {
         return String::new();
@@ -110,14 +110,15 @@ pub(crate) fn tiles(store: &Store, state: &State, account: &str, language: Langu
     out
 }
 
-/// Le dossier choisi sur le tableau, repris d'une adresse à la suivante.
+/// The folder chosen on the board, kept from one address to the next.
 #[derive(Deserialize)]
 pub(crate) struct Folder {
-    #[serde(default)]
-    dossier: Option<String>,
+    /// Internal field: keeps the query parameter name `dossier`.
+    #[serde(default, rename = "dossier")]
+    folder: Option<String>,
 }
 
-/// Ce qu'un dossier choisi montre : lui et ses sous-dossiers ; l'espace du tableau, ses cartes sans dossier.
+/// What a chosen folder shows: itself and its subfolders; the board space, its cards without folder.
 fn covered(state: &State, account: &str, root: &str, folder: &str) -> BTreeSet<String> {
     if folder == root {
         BTreeSet::from([root.to_string()])
@@ -126,7 +127,7 @@ fn covered(state: &State, account: &str, root: &str, folder: &str) -> BTreeSet<S
     }
 }
 
-/// Les pastilles « Tout », « Sans dossier » et un par dossier qui a des cartes ; rien sans dossier rempli.
+/// The chips "All", "No folder" and one per folder that has cards; nothing when no folder is filled.
 fn folder_chips(state: &State, account: &str, root: &str, spaces: &BTreeSet<String>, cards: &[Card], folder: Option<&str>, language: Language) -> String {
     let count = |held: &BTreeSet<String>| cards.iter().filter(|card| held.contains(&card.space)).count();
     let mut folders: Vec<(String, &str, usize)> = spaces
@@ -158,7 +159,7 @@ fn folder_chips(state: &State, account: &str, root: &str, spaces: &BTreeSet<Stri
     out
 }
 
-/// « + Tâche » : un formulaire replié ; le dossier ne se choisit que s'il y en a.
+/// "+ Task": a collapsed form; the folder can only be chosen if there are some.
 fn add_form(state: &State, account: &str, root: &str, spaces: &BTreeSet<String>, folder_shown: Option<&str>, csrf: &str, language: Language) -> String {
     let folder = if spaces.len() < 2 {
         String::new()
@@ -186,11 +187,11 @@ fn add_form(state: &State, account: &str, root: &str, spaces: &BTreeSet<String>,
     )
 }
 
-/// Où la carte peut aller : les colonnes montrées, sauf la sienne.
+/// Where the card can go: the columns shown, except its own.
 fn controls(card: &Card, shown: &[CardState], language: Language) -> (String, String) {
     let title = escape(&card.title);
-    let done = card.state == CardState::Fait;
-    let next = if done { CardState::AFaire } else { CardState::Fait };
+    let done = card.state == CardState::Done;
+    let next = if done { CardState::Todo } else { CardState::Done };
     let check = format!(
         "<button class=\"kcheck\" name=\"to\" value=\"{}\" aria-pressed=\"{done}\" aria-label=\"{} : {title}\"><i></i></button>",
         next.as_str(),
@@ -213,7 +214,7 @@ fn controls(card: &Card, shown: &[CardState], language: Language) -> (String, St
     (check, menu)
 }
 
-/// Dossier, personne qui la tient, échéance : déjà échappés.
+/// Folder, person holding it, due date: already escaped.
 pub(crate) fn meta(state: &State, account: &str, root: &str, card: &Card, language: Language) -> Vec<String> {
     let mut meta = Vec::new();
     if card.space != root {
@@ -228,7 +229,7 @@ pub(crate) fn meta(state: &State, account: &str, root: &str, card: &Card, langua
     meta
 }
 
-/// Le libellé d'un rythme, ou rien si la valeur est inconnue (vieille donnée, faute de frappe).
+/// The label of a repeat rate, or nothing if the value is unknown (old data, typo).
 fn every(repeat: &str) -> Option<i18n::Label> {
     match repeat {
         "day" => Some(i18n::TASKS_EVERY_DAY),
@@ -244,18 +245,18 @@ pub(crate) fn badges(store: &Store, account: &str, card: &Card, language: Langua
         badges.push_str(&format!("<span class=\"kbadge\">{}</span>", language.text(i18n::TASKS_PRIORITY)));
     }
     // A done card is not blocked; the reason stays in its history and shows again if it reopens.
-    if let Some(reason) = card.blocked_reason.as_ref().filter(|_| card.state != CardState::Fait) {
+    if let Some(reason) = card.blocked_reason.as_ref().filter(|_| card.state != CardState::Done) {
         badges.push_str(&format!(
             "<span class=\"kbadge stop\">{} : {}</span>",
             language.text(i18n::TASKS_BLOCKED),
             escape(reason)
         ));
     }
-    // Une tâche qui revient le dit, sinon personne ne comprend pourquoi elle réapparaît.
+    // A task that comes back says so, otherwise nobody understands why it reappears.
     if let Some(label) = card.repeats.as_deref().and_then(every) {
         badges.push_str(&format!("<span class=\"kbadge\">{}</span>", language.text(label)));
     }
-    if card.state != CardState::Fait && store.card_waiting_on(account, &card.id).is_ok_and(|ids| !ids.is_empty()) {
+    if card.state != CardState::Done && store.card_waiting_on(account, &card.id).is_ok_and(|ids| !ids.is_empty()) {
         badges.push_str(&format!("<span class=\"kbadge\">{}</span>", language.text(i18n::TASKS_WAITING)));
     }
     badges
@@ -264,7 +265,7 @@ pub(crate) fn badges(store: &Store, account: &str, card: &Card, language: Langua
 #[allow(clippy::too_many_arguments)]
 fn card_html(store: &Store, state: &State, account: &str, root: &str, card: &Card, shown: &[CardState], query: &str, csrf: &str, language: Language) -> String {
     let mut meta = meta(state, account, root, card, language);
-    // Ce que la fiche contient, dit sur la carte.
+    // What the card sheet contains, shown on the card.
     if card.result.is_some() {
         meta.push(language.text(i18n::TASKS_RESULT).to_string());
     }
@@ -291,7 +292,7 @@ fn card_html(store: &Store, state: &State, account: &str, root: &str, card: &Car
     )
 }
 
-/// La page du tableau d'un coffre ou d'un dossier. `None` : cet espace n'existe pas.
+/// The board page of a vault or a folder. `None`: this space does not exist.
 pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMap, moved: Option<&str>, added: bool, folder: Option<&str>) -> Option<Response> {
     let state = store.state().ok()?;
     if !state.spaces.contains_key(&(account.to_string(), space.to_string())) || state.is_retired(account, space) {
@@ -306,12 +307,12 @@ pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMa
         .filter(|card| spaces.contains(&card.space))
         .collect();
     let title = format!("{} · {}", language.text(i18n::TASKS), name_of(&state, account, space));
-    // « À contrôler » ne sert qu'aux apps : la colonne n'apparaît que si elle a une carte.
+    // "To check" is only used by apps: the column appears only if it has a card.
     let shown: Vec<CardState> = COLUMNS
         .into_iter()
-        .filter(|column| *column != CardState::AControler || cards.iter().any(|card| card.state == *column))
+        .filter(|column| *column != CardState::ToCheck || cards.iter().any(|card| card.state == *column))
         .collect();
-    // Un dossier inconnu, retiré ou d'un autre coffre : on montre tout.
+    // An unknown folder, removed or from another vault: show everything.
     let folder = folder.filter(|space| spaces.contains(*space));
     let chips = folder_chips(&state, account, space, &spaces, &cards, folder, language);
     let query = folder.map_or_else(String::new, |space| format!("?dossier={}", enc(space)));
@@ -324,8 +325,8 @@ pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMa
     };
     let csrf = csrf_token(headers);
     let moved = moved.and_then(|id| cards.iter().find(|card| card.id == id));
-    // L'onglet ouvert au téléphone : la colonne de la carte qu'on vient de toucher, sinon la première.
-    let current = moved.map_or(CardState::AFaire, |card| card.state);
+    // The tab open on the phone: the column of the card just touched, otherwise the first.
+    let current = moved.map_or(CardState::Todo, |card| card.state);
     let mut body = format!(
         "<p class=\"crumbs\"><a href=\"/app/dashboards\">{}</a> › {title}</p><div class=\"khead\"><h1>{title}</h1>{}</div>{chips}<div class=\"dgrid kanban\"><div class=\"kpick\" role=\"group\" aria-label=\"{}\">",
         language.text(i18n::DASHBOARDS),
@@ -345,13 +346,13 @@ pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMa
     body.push_str("</div>");
     for &column in &shown {
         let mut held: Vec<&Card> = cards.iter().filter(|card| card.state == column).collect();
-        if column == CardState::Fait {
+        if column == CardState::Done {
             held.sort_by_key(|card| std::cmp::Reverse(card.updated_at));
         } else {
             held.sort_by_key(|card| (std::cmp::Reverse(card.priority), card.created_at, card.rank));
         }
         let total = held.len();
-        if column == CardState::Fait {
+        if column == CardState::Done {
             held.truncate(DONE_SHOWN);
         }
         body.push_str(&format!(
@@ -389,8 +390,8 @@ pub struct MoveForm {
     to: String,
 }
 
-/// Déplacement à la main d'une carte du tableau, par la personne du compte : elle passe même si un
-/// agent tient la carte, qui perd alors sa prise.
+/// Manual move of a card on the board, by the account person: allowed even if an
+/// agent holds the card, which then loses its claim.
 pub(crate) async fn move_card(
     Ctx(app): Ctx<App>,
     headers: HeaderMap,
@@ -414,7 +415,7 @@ pub(crate) async fn move_card(
     let Ok(state) = store.state() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    // La carte doit être de ce tableau : l'espace de l'adresse ou un de ses dossiers.
+    // The card must belong to this board: the address space or one of its folders.
     let known = state.spaces.contains_key(&(account.clone(), space.clone())) && !state.is_retired(&account, &space);
     let card = match store.card(&account, &form.card, now) {
         Ok(Some(card)) if known && tree(&state, &account, &space).contains(&card.space) => card,
@@ -424,12 +425,12 @@ pub(crate) async fn move_card(
     if store.card_move(&account, &card.id, to, Writer::Person(&account), now).is_err() {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
-    // La tâche revient : la suivante apparaît, avec la même consigne et une échéance avancée.
-    if to == CardState::Fait {
+    // The task comes back: the next one appears, with the same instruction and an advanced deadline.
+    if to == CardState::Done {
         crate::card_repeat::after_done(&store, &account, &card.id, now);
     }
     let card_id = enc(&card.id);
-    let kept = filter.dossier.map_or_else(String::new, |folder| format!("&dossier={}", enc(&folder)));
+    let kept = filter.folder.map_or_else(String::new, |folder| format!("&dossier={}", enc(&folder)));
     Redirect::to(&format!("/app/dashboard/{}/{BOARD_ID}?carte={card_id}{kept}#c-{card_id}", enc(&space))).into_response()
 }
 
@@ -442,7 +443,7 @@ pub struct AddForm {
     folder: String,
 }
 
-/// Une carte ajoutée à la main depuis le tableau, dans son espace ou un de ses dossiers.
+/// A card added manually from the board, in its space or one of its folders.
 pub(crate) async fn add_card(
     Ctx(app): Ctx<App>,
     headers: HeaderMap,
@@ -474,8 +475,8 @@ pub(crate) async fn add_card(
     match store.card_add(&account, &new, &account, arcula_core::now()) {
         Ok(card) => {
             let card = enc(&card);
-            // La carte ajoutée reste visible : le filtre suit son dossier.
-            let kept = filter.dossier.map_or_else(String::new, |_| format!("&dossier={}", enc(folder)));
+            // The added card stays visible: the filter follows its folder.
+            let kept = filter.folder.map_or_else(String::new, |_| format!("&dossier={}", enc(folder)));
             Redirect::to(&format!("/app/dashboard/{}/{BOARD_ID}?carte={card}&ajoutee=1{kept}#c-{card}", enc(&space))).into_response()
         }
         Err(arcula_core::Error::Invalid(_)) => {

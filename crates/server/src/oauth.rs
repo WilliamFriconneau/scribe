@@ -96,8 +96,8 @@ fn json_error(status: StatusCode, error: &str, description: &str) -> Response {
         .into_response()
 }
 
-/// Les messages d'erreur des écrans d'autorisation existent en français et en
-/// anglais ; un message inconnu reste tel quel.
+/// The error messages of the authorization screens exist in French and in
+/// English; an unknown message stays as is.
 fn translate(message: &str, language: Language) -> String {
     if matches!(language, Language::French) {
         return message.to_string();
@@ -145,7 +145,7 @@ fn page_error(language: Language, message: &str) -> Response {
     )
 }
 
-/// Autorite (hote[:port]) d'une adresse de retour, sans l'analyser davantage.
+/// Authority (host[:port]) of a return address, without parsing it further.
 fn redirect_authority(uri: &str) -> Option<&str> {
     let rest = uri.strip_prefix("https://").or_else(|| uri.strip_prefix("http://"))?;
     let end = rest.find(['/', '?']).unwrap_or(rest.len());
@@ -194,8 +194,8 @@ fn private_scheme(uri: &str) -> Option<&str> {
     ok.then_some(scheme)
 }
 
-/// Adresse de retour acceptee : https avec un nom d'hote, ou http uniquement vers la boucle locale
-/// (127.0.0.1, localhost, [::1] exacts). Pas d'identifiants dans l'adresse, pas de fragment.
+/// Accepted return address: https with a host name, or http only toward loopback
+/// (127.0.0.1, localhost, [::1] exact). No credentials in the address, no fragment.
 fn valid_redirect(uri: &str) -> bool {
     if uri.len() > 2000 || uri.contains('#') || uri.chars().any(|c| c.is_whitespace() || c.is_control() || c == '\\') {
         return false;
@@ -539,7 +539,7 @@ fn hidden_request(request: &Request) -> String {
     ])
 }
 
-/// Adresse a rouvrir apres la connexion Loculus : la meme demande d'autorisation.
+/// Address to reopen after the Loculus sign-in: the same authorization request.
 fn authorize_next(request: &Request) -> String {
     let enc = |v: &str| -> String {
         v.bytes()
@@ -1089,7 +1089,7 @@ fn percent_decode(value: &str) -> String {
     String::from_utf8_lossy(&out).to_string()
 }
 
-/// Point d'echange des jetons, avec un journal (jamais de code, verifier, secret ni jeton).
+/// Token exchange endpoint, with a log (never code, verifier, secret nor token).
 pub async fn token(
     State(app): State<App>,
     headers: HeaderMap,

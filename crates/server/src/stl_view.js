@@ -1,4 +1,4 @@
-// Visionneuse STL et 3MF de la page d'un fichier : WebGL seul, un seul fichier chargé, rien d'extérieur.
+// STL and 3MF viewer of a file page: WebGL only, one file loaded, nothing external.
 (() => {
   const root = document.querySelector("[data-stl]");
   if (!root) return;
@@ -12,7 +12,7 @@
     tools.hidden = name !== "shown";
   };
 
-  // Les octets du fichier en positions et normales, ou une erreur s'il est illisible.
+   // The file bytes as positions and normals, or an error if unreadable.
   const parse = (buffer) => {
     const view = new DataView(buffer);
     const count = buffer.byteLength >= 84 ? view.getUint32(80, true) : 0;
@@ -37,7 +37,7 @@
       if (value < low[i % 3]) low[i % 3] = value;
       if (value > high[i % 3]) high[i % 3] = value;
     }
-    // Pièce centrée, ramenée dans une sphère de rayon 1.
+     // Centered part, brought into a sphere of radius 1.
     const middle = low.map((value, axis) => (value + high[axis]) / 2);
     const radius = Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2;
     if (!(radius > 0)) throw new Error("flat point");
@@ -64,7 +64,7 @@
     };
     let turn, lean, zoom, uniform;
     const home = () => { turn = -0.65; lean = 0.5; zoom = 1; };
-    // L'axe Z du fichier est vertical à l'écran, comme sur un plateau d'impression.
+     // The file Z axis is vertical on screen, like on a print bed.
     const setup = () => {
       const program = gl.createProgram();
       gl.attachShader(program, shader(gl.VERTEX_SHADER, `
@@ -150,7 +150,7 @@
       "+": () => move(0, 0, 1.25), "-": () => move(0, 0, 0.8),
       reset: () => { home(); draw(); },
     };
-    // Plein écran par la mise en page : marche aussi là où le navigateur n'a pas de mode plein écran (iPhone).
+     // Fullscreen through layout: also works where the browser has no fullscreen mode (iPhone).
     const full = tools.querySelector("[data-full]");
     const enlarge = (on) => {
       root.parentElement.classList.toggle("fx-full", on);
@@ -170,9 +170,9 @@
     canvas.addEventListener("webglcontextrestored", () => { if (setup()) draw(); });
   };
 
-  // Lecture d'un 3MF : l'archive ZIP est lue en mémoire, bornée (entrées et
-  // modèles utiles). Les pièces Bambu sont référencées par p:path et gardent
-  // leurs identifiants propres à chaque fichier modèle ; aucun réseau.
+   // Reading a 3MF: the ZIP archive is read in memory, bounded (useful entries and
+   // models). Bambu parts are referenced by p:path and keep
+   // their own identifiers per model file; no network.
   const enfants = (el, nom) => [...(el ? el.children : [])].filter((c) => c.localName === nom);
   const premierEnfant = (el, nom) => enfants(el, nom)[0] || null;
   const attr = (el, nom) => (el ? el.getAttribute(nom) : null);
@@ -192,9 +192,9 @@
     if (!found) return défaut;
     return [1, 3, 5].map((at) => parseInt(found[1].slice(at - 1, at + 1), 16) / 255);
   };
-  // Affichage seulement : un filament noir garde sa teinte mais un plancher de
-  // clarté pour que l'ombrage et les arêtes restent visibles. Les autres couleurs
-  // passent sans changement.
+   // Display only: a black filament keeps its hue but with a floor of
+   // lightness so shading and edges stay visible. Other colors
+   // pass unchanged.
   const PLANCHER_CLARTE = 0.18;
   const teinteAffichage = (rgb) => {
     const max = Math.max(...rgb), min = Math.min(...rgb);

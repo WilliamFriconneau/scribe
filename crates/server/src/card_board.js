@@ -2,7 +2,7 @@
   var board = document.querySelector(".kanban");
   if (!board) { return; }
   var drag = null, swallow = false, frame = 0;
-  // Au téléphone, une colonne à la fois ; on peut déposer une carte sur un onglet.
+   // On a phone, one column at a time; a card can be dropped on a tab.
   var zones = ".kcol, .kpick button";
   function show(state) {
     if (!board.querySelector('.kcol[data-state="' + state + '"]')) { return; }
@@ -16,19 +16,19 @@
   board.querySelector(".kpick").addEventListener("click", function (event) {
     var tab = event.target.closest("button");
     if (!tab) { return; }
-    // Le message du dernier geste ne parle plus de la colonne ouverte.
+     // The last action message no longer refers to the open column.
     var said = document.querySelector(".ksaid");
     if (said && tab.getAttribute("aria-pressed") !== "true") { said.remove(); }
     menus(); show(tab.dataset.state);
   });
-  // La pastille « fait » laisse sur la colonne ouverte, pour cocher la suivante.
+   // The "done" chip stays on the open column, to check the next one.
   var stay = null;
   try { stay = sessionStorage.getItem("kanban-column"); sessionStorage.removeItem("kanban-column"); } catch (error) {}
   board.addEventListener("submit", function (event) {
     if (!event.submitter || !event.submitter.classList.contains("kcheck")) { return; }
     try { sessionStorage.setItem("kanban-column", event.target.closest(".kcol").dataset.state); } catch (error) {}
   });
-  // Au retour d'une fiche, la colonne de la carte.
+   // On return from a card sheet, the card column.
   var target = location.hash.indexOf("#c-") === 0 && document.getElementById(location.hash.slice(1));
   if (target) { show(stay || target.closest(".kcol").dataset.state); }
   var add = document.querySelector(".kadd");
@@ -49,7 +49,7 @@
     drag.card.style.transform = "translate(" + (drag.x - drag.x0 + window.scrollX - drag.sx) + "px," + (drag.y - drag.y0 + window.scrollY - drag.sy) + "px)";
     clear(column(drag.x, drag.y));
   }
-  // Près d'un bord, la page défile : au téléphone les colonnes sont l'une sous l'autre.
+   // Near an edge, the page scrolls: on a phone columns are one under the other.
   function edge() {
     if (!drag || !drag.on) { frame = 0; return; }
     var step = drag.y < 90 ? -12 : (drag.y > window.innerHeight - 110 ? 12 : 0);
@@ -70,7 +70,7 @@
     var card = event.target.closest(".kcard");
     if (!card) { return; }
     var handle = event.target.closest(".kmove > summary");
-    // Au doigt, seule la poignée saisit la carte : le reste fait défiler la page.
+     // With a finger, only the handle grabs the card: the rest scrolls the page.
     if (!handle && (event.pointerType !== "mouse" || event.target.closest("button, a:not(.ktitle), .kmenu"))) { return; }
     swallow = false;
     drag = { card: card, id: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY, sx: window.scrollX, sy: window.scrollY, on: false };
@@ -104,7 +104,7 @@
     if (button) { over.classList.add("over"); form.requestSubmit(button); }
   });
   window.addEventListener("pointercancel", stop);
-  // Le relâchement d'un glisser n'est pas un clic : ni menu ni fiche ne s'ouvrent.
+   // Releasing a drag is not a click: neither menu nor sheet opens.
   board.addEventListener("click", function (event) {
     if (swallow) { event.preventDefault(); event.stopPropagation(); swallow = false; }
   }, true);
@@ -118,8 +118,8 @@
     if (menu) { menu.removeAttribute("open"); menu.querySelector("summary").focus(); }
   });
   window.addEventListener("pageshow", function () { clear(null); });
-  // Après un déplacement, le clavier repart de la carte déplacée ; au retour d’une fiche, de son titre.
-  // Au chargement fini : plus tôt, l'ancre de l'adresse reprendrait le focus.
+   // After a move, the keyboard starts from the moved card; on return from a sheet, from its title.
+   // When loading finishes: earlier, the address anchor would take focus.
   var moved = target;
   if (moved) {
     window.addEventListener("load", function () {

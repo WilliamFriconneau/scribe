@@ -433,29 +433,29 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("lecture des cles : {e}"))?;
         let now = arcula_core::now();
-        let actives = rows
+        let active = rows
             .iter()
             .filter(|r| r.revoked_at.is_none() && r.expires_at.map_or(true, |e| e > now))
             .count();
-        let revoquees = rows.iter().filter(|r| r.revoked_at.is_some()).count();
-        let expirees = rows
+        let revoked = rows.iter().filter(|r| r.revoked_at.is_some()).count();
+        let expired = rows
             .iter()
             .filter(|r| r.revoked_at.is_none() && r.expires_at.map_or(false, |e| e <= now))
             .count();
-        println!("source : {} cles ({} actives, {} revoquees, {} expirees)", rows.len(), actives, revoquees, expirees);
+        println!("source : {} cles ({} actives, {} revoquees, {} expirees)", rows.len(), active, revoked, expired);
         if dry_run {
             println!("essai : rien n'est ecrit");
             return Ok(());
         }
         let (imported, skipped) = store.voice_keys_import(&rows)?;
-        let liste = store.voice_keys_list(&owner)?;
-        let apres_actives = liste
+        let list = store.voice_keys_list(&owner)?;
+        let active_after = list
             .iter()
             .filter(|k| k.revoked_at.is_none() && k.expires_at.map_or(true, |e| e > now))
             .count();
         println!(
             "cible : {} importees, {} ignorees (deja presentes) ; {} cles au total pour ce proprietaire, {} actives",
-            imported, skipped, liste.len(), apres_actives
+            imported, skipped, list.len(), active_after
         );
     }
     Command::Code { cmd } => {
@@ -718,7 +718,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 println!("{} lignes ouvertes, rien écrit (--dry-run)", lines.len());
                 lines.iter().map(|line| line.text.clone()).collect()
             } else {
-                // Comme `base-copy` : la base de l'instance avec `--db`, celle du compte ouverte ici.
+                // Like `base-copy`: the instance database with `--db`, the account one opened here.
                 let account_dir = path.parent().unwrap_or_else(|| std::path::Path::new(".")).join("accounts").join(&account);
                 if arcula_server::keyring::Keyring::path(&account_dir).exists() {
                     return Err("compte chiffré : l'import en ligne de commande n'est pas pris en charge".into());

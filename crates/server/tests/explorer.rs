@@ -204,9 +204,9 @@ async fn an_stl_part_opens_in_a_viewer_served_by_scribe_and_stays_intact() {
     assert_eq!(body.matches("data-stl=").count(), 1, "{body}");
     // The viewer carries the nonce of the page, and the page may only call Scribe.
     let nonce = policy.split("'nonce-").nth(1).unwrap().split('\'').next().unwrap();
-    assert!(body.contains(&format!("<script nonce=\"{nonce}\">// Visionneuse STL")), "{body}");
+    assert!(body.contains(&format!("<script nonce=\"{nonce}\">// STL and 3MF viewer")), "{body}");
     assert!(policy.contains("default-src 'none'") && policy.contains("connect-src 'self'"), "{policy}");
-    let script = body.split("// Visionneuse STL").nth(1).unwrap().split("</script>").next().unwrap();
+    let script = body.split("// STL and 3MF viewer").nth(1).unwrap().split("</script>").next().unwrap();
     assert!(!script.contains("//cdn") && !script.contains("http") && !script.contains("import"), "no other site");
     assert!(body.contains("Télécharger") && !body.contains("Pas d’aperçu pour ce type"), "{body}");
     let (status, got) = page(&app, &alice, &format!("/app/files/bench/telecharger?fichier={id}")).await;

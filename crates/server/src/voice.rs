@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Voix : dépôt de fichiers audio, transcription asynchrone et compatibilité
-//! OpenAI (`/v1/models`, `/v1/audio/transcriptions`).
+//! Voice: audio file upload, asynchronous transcription and OpenAI
+//! compatibility (`/v1/models`, `/v1/audio/transcriptions`).
 //!
-//! Le moteur est un processus à part (whisper.cpp en serveur local, ou un
-//! point d'accès distant compatible OpenAI), jamais lié au binaire : un
-//! plantage du moteur ne fait pas tomber la mémoire. Le dépôt passe par une
-//! file persistante : la requête ne bloque jamais sur une heure d'audio, et
-//! l'audio est supprimé après transcription, sauf choix explicite du compte.
+//! The engine is a separate process (whisper.cpp as a local server, or a
+//! remote OpenAI-compatible endpoint), never linked to the binary: an engine
+//! crash does not bring the memory down. Upload goes through a persistent
+//! queue: the request never blocks on an hour of audio, and
+//! audio is deleted after transcription, unless the account explicitly chooses otherwise.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -24,15 +24,15 @@ use arcula_core::store::{VoiceSettings, VoiceTask};
 use arcula_core::{KeyAuth, NotePayload};
 use crate::App;
 
-/// Un dépôt asynchrone part par morceaux de 4 Mo.
+/// An asynchronous upload comes in 4 MB chunks.
 pub const CHUNK_SIZE: i64 = 4 * 1024 * 1024;
-/// Taille maximale d'un dépôt (réglable plus tard par compte) : 2 Go.
+/// Maximum upload size (configurable later per account): 2 GB.
 const MAX_UPLOAD: i64 = 2 * 1024 * 1024 * 1024;
-/// Le synchrone compatible OpenAI garde la limite du relais qu'il remplace.
+/// The OpenAI-compatible synchronous endpoint keeps the limit of the relay it replaces.
 const MAX_SYNC: usize = 25 * 1024 * 1024;
-/// Durée maximale d'un audio traité : 4 h. Le convertisseur coupe au-delà.
+/// Maximum duration of processed audio: 4 h. The converter cuts beyond that.
 const MAX_DURATION_S: &str = "14400";
-/// Un seul travail à la fois par défaut, pour ne pas saturer la machine.
+/// One job at a time by default, to avoid saturating the machine.
 const WORKER_TICK: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn err(status: StatusCode, code: &str, message: &str) -> Response {
@@ -51,17 +51,16 @@ fn auth(app: &App, headers: &HeaderMap) -> Option<KeyAuth> {
             return Some(auth);
         }
     }
-    // Une clé voix d un service de comptes externe (`lv_`) garde le droit de
-    // transcrire : la parité avec le client existant ne casse pas. Elle ne
-    // dépose pas : la transcription seule, jamais d'écriture (`deposit_auth`).
-    // Une clé tenue par ce serveur dépose si on le lui a permis. Le mécanisme de
-    // vérification est branchable : sans VOICE_VERIFY_URL, ce serveur n en a
-    // pas, et ses propres clés suffisent ; le service de comptes ne sert que
-    // dans le déploiement qui le configure.
+    // A voice key from an external account service (`lv_`) keeps the right to
+    // transcribe: parity with the existing client does not break. It does not
+    // deposit: transcription only, never a write (`deposit_auth`).
+    // A key held by this server deposits if allowed. The verification
+    // mechanism is pluggable: without VOICE_VERIFY_URL, this server has
+    // none, and its own keys suffice; the account service only serves
+    // in the deployment that configures it.
     if key.starts_with("lv_") {
-        // Une clé tenue par ce serveur se vérifie chez lui, sans appel externe,
-        // et résout vers son propriétaire : ses réglages de transcription sont
-        // les siens.
+        // A key held by this server is verified locally, without external call,
+        // and resolves to its owner: its own transcription settings are used.
         let owner = {
             let store = app.store.read();
             store.voice_key_local_active(key).unwrap_or(None)
@@ -69,8 +68,8 @@ fn auth(app: &App, headers: &HeaderMap) -> Option<KeyAuth> {
         if let Some(owner) = owner {
             return Some(KeyAuth::local(&owner));
         }
-        // Une clé connue ici mais refusée (révoquée, expirée) le reste : le service de comptes
-        // ignore la révocation faite ici et ne doit pas la rouvrir.
+        // A key known here but refused (revoked, expired) stays so: the account service
+        // ignores revocation done here and must not reopen it.
         let known = {
             let store = app.store.read();
             store.voice_key_known(key).unwrap_or(false)
@@ -78,8 +77,8 @@ fn auth(app: &App, headers: &HeaderMap) -> Option<KeyAuth> {
         if known {
             return None;
         }
-        // Tant que la bascule n'est pas faite, une clé inconnue localement
-        // reste vérifiée par le service de comptes qui l'a émise.
+        // Until the switch is done, a key unknown locally
+        // stays verified by the account service that issued it.
         if voice_key_active(key) {
             return Some(KeyAuth::local("compte-voix"));
         }
@@ -87,19 +86,19 @@ fn auth(app: &App, headers: &HeaderMap) -> Option<KeyAuth> {
     None
 }
 
-/// La clé portée par l'en-tête, sans interprétation : les endpoints de
-/// gestion distinguent une clé lv_ (qui transcrit, elle ne gère pas) d'une
-/// clé du serveur.
+/// The key carried by the header, without interpretation: management
+/// endpoints tell an lv_ key (which transcribes, it does not manage) from a
+/// server key.
 fn bearer(headers: &HeaderMap) -> Option<String> {
     let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let key = value.strip_prefix("Bearer ").or_else(|| value.strip_prefix("bearer "))?.trim();
     Some(key.to_string())
 }
 
-/// Le compte qui dépose, suit ou règle : une clé `lv_` limitée à la dictée
-/// est reconnue, mais refusée ici (403), avec ce qu'il faut faire ; toute autre
-/// clé sans droit de dépôt (un jeton OAuth « lecture », une clé d'ingestion
-/// santé) l'est tout autant.
+/// The account that deposits, follows or sets: an `lv_` key limited to dictation
+/// is recognized, but refused here (403), with what to do; any other
+/// key without deposit right (an OAuth "read" token, a health ingestion
+/// key) is refused as well.
 fn deposit_auth(app: &App, headers: &HeaderMap) -> Result<KeyAuth, Response> {
     let Some(auth) = auth(app, headers) else {
         return Err(err(StatusCode::UNAUTHORIZED, "unauthorized", "clé absente ou invalide"));
@@ -122,11 +121,11 @@ fn deposit_auth(app: &App, headers: &HeaderMap) -> Result<KeyAuth, Response> {
     Ok(auth)
 }
 
-/// Vérifie une clé `lv_` auprès du service compte, comme le relais Python.
-/// La clé et les en-têtes ne sont jamais journalisés.
+/// Verifies an `lv_` key with the account service, like the Python relay.
+/// The key and headers are never logged.
 fn voice_key_active(key: &str) -> bool {
-    // Sans adresse configurée, ce serveur ne connaît aucun service de
-    // comptes externe : les clés lv_ sont refusées, les siennes suffisent.
+    // Without a configured address, this server knows no external
+    // account service: lv_ keys are refused, its own suffice.
     let Ok(url) = std::env::var("VOICE_VERIFY_URL") else {
         return false;
     };
@@ -156,8 +155,8 @@ fn voice_key_active(key: &str) -> bool {
     }
 }
 
-/// La voix engage des notes : il faut le droit de déposer et au moins un
-/// espace où le faire (une clé d'API « lecture » ne porte que des limites d'espace).
+/// Voice commits notes: the right to deposit and at least one
+/// space to do so are required (a "read" API key only carries space limits).
 fn may_voice(auth: &KeyAuth) -> bool {
     auth.has_deposit_right()
         && auth
@@ -166,8 +165,8 @@ fn may_voice(auth: &KeyAuth) -> bool {
             .is_none_or(|grants| grants.iter().any(|grant| grant.write || grant.deposit))
 }
 
-/// Gérer les clés vocales, ou dire où part le son (moteur distant), engage tout
-/// le compte : il faut un droit d'écriture sans limite d'espace.
+/// Managing voice keys, or telling where sound goes (remote engine), commits the whole
+/// account: a write right without space limit is required.
 fn may_manage(auth: &KeyAuth) -> bool {
     auth.has_write_right() && auth.spaces.is_none()
 }
@@ -197,7 +196,7 @@ fn task_status_json(task: &VoiceTask) -> Value {
     })
 }
 
-// Dépôt par morceaux -------------------------------------------------------
+// Chunked upload -----------------------------------------------------------
 
 pub async fn upload_start(
     State(app): State<App>,
@@ -280,9 +279,9 @@ pub async fn upload_start(
     .into_response()
 }
 
-/// Un morceau : le corps binaire est posé à l'offset demandé. Seul l'offset
-/// qui prolonge exactement le fichier est accepté : un envoi interrompu
-/// reprend en demandant l'offset courant (409 sinon).
+/// A chunk: the binary body is placed at the requested offset. Only the offset
+/// that exactly extends the file is accepted: an interrupted upload
+/// resumes by asking for the current offset (409 otherwise).
 pub async fn upload_chunk(
     State(app): State<App>,
     AxumPath((id, offset)): AxumPath<(String, i64)>,
@@ -320,8 +319,8 @@ pub async fn upload_chunk(
     let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) else {
         return err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "écriture impossible");
     };
-    // Un envoi repris au même offset ne doit pas dupliquer d octets : on
-    // repart de la taille attendue avant d ajouter le morceau.
+    // An upload resumed at the same offset must not duplicate bytes: we
+    // start from the expected size before adding the chunk.
     if file.set_len(expected as u64).is_err() {
         return err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "écriture impossible");
     };
@@ -333,7 +332,7 @@ pub async fn upload_chunk(
         .into_response()
 }
 
-/// État d'un dépôt : l'offset où reprendre.
+/// Status of an upload: the offset to resume from.
 pub async fn upload_status(
     State(app): State<App>,
     AxumPath(id): AxumPath<String>,
@@ -465,10 +464,10 @@ pub async fn task_cancel(
     Json(json!({ "task_id": id, "status": "cancelled" })).into_response()
 }
 
-// Réglages du compte ------------------------------------------------------
+// Account settings ---------------------------------------------------------
 
-/// Les clés vocales `lv_` du compte : liste sans hash ni clé en clair.
-/// Une clé lv_ elle-même n'y a pas accès : elle transcrit, elle ne gère pas.
+/// The account `lv_` voice keys: list without hash nor plaintext key.
+/// An lv_ key itself has no access there: it transcribes, it does not manage.
 pub async fn keys_list(State(app): State<App>, headers: HeaderMap) -> Response {
     let Some(auth) = auth(&app, &headers) else {
         return err(StatusCode::UNAUTHORIZED, "unauthorized", "clé API absente, invalide, expirée ou révoquée");
@@ -486,8 +485,8 @@ pub async fn keys_list(State(app): State<App>, headers: HeaderMap) -> Response {
     Json(json!({ "keys": keys })).into_response()
 }
 
-/// Crée une clé vocale `lv_` : la clé en clair est renvoyée une seule fois.
-/// `days` absent : la clé n'expire pas. `deposit` absent : dictée seule.
+/// Creates an `lv_` voice key: the plaintext key is returned only once.
+/// `days` absent: the key does not expire. `deposit` absent: dictation only.
 pub async fn keys_create(
     State(app): State<App>,
     headers: HeaderMap,
@@ -515,8 +514,8 @@ pub async fn keys_create(
     Json(json!({ "key": key, "shown_once": true, "deposit": deposit })).into_response()
 }
 
-/// Change le droit d'une clé vocale : `{"deposit": true}` pour la dictée et le
-/// dépôt de notes, `false` pour la dictée seule.
+/// Changes a voice key right: `{"deposit": true}` for dictation and note
+/// deposit, `false` for dictation only.
 pub async fn keys_set_deposit(
     State(app): State<App>,
     headers: HeaderMap,
@@ -549,7 +548,7 @@ pub async fn keys_set_deposit(
     }
 }
 
-/// Révoque une clé vocale : elle cesse immédiatement de transcrire.
+/// Revokes a voice key: it immediately stops transcribing.
 pub async fn keys_revoke(
     State(app): State<App>,
     headers: HeaderMap,
@@ -598,7 +597,7 @@ fn settings_json(s: &VoiceSettings) -> Value {
         "threads": s.threads,
         "keep_audio": s.keep_audio,
         "remote_base": s.remote_base,
-        // Le secret du moteur distant n'est jamais renvoyé.
+        // The remote engine secret is never returned.
         "remote_key_set": s.remote_key.is_some(),
     })
 }
@@ -657,7 +656,7 @@ pub async fn settings_set(
     Json(settings_json(&settings)).into_response()
 }
 
-// Compatibilité OpenAI ----------------------------------------------------
+// OpenAI compatibility -----------------------------------------------------
 
 pub async fn models(State(app): State<App>, headers: HeaderMap) -> Response {
     if auth(&app, &headers).is_none() {
@@ -672,7 +671,7 @@ pub async fn models(State(app): State<App>, headers: HeaderMap) -> Response {
     .into_response()
 }
 
-/// Un champ textuel d'un corps multipart, trouvé par `name=`.
+/// A text field of a multipart body, found by `name=`.
 fn multipart_field(body: &[u8], boundary: &str, name: &str) -> Option<String> {
     let marker = format!("--{boundary}");
     let text = String::from_utf8_lossy(body);
@@ -688,8 +687,8 @@ fn multipart_field(body: &[u8], boundary: &str, name: &str) -> Option<String> {
     None
 }
 
-/// Le fichier d'un corps multipart (première partie avec un `filename=`),
-/// renvoyé brut : le texte peut être binaire.
+/// The file of a multipart body (first part with a `filename=`),
+/// returned raw: the text may be binary.
 fn multipart_file(body: &[u8], boundary: &str) -> Option<Vec<u8>> {
     let marker = format!("--{boundary}").into_bytes();
     let mut start = 0;
@@ -731,8 +730,8 @@ fn boundary_of(headers: &HeaderMap) -> Option<String> {
     None
 }
 
-/// La route synchrone du relais, servie telle quelle : fichiers courts,
-/// réponse `{"text": ...}` identique, même limite de 25 Mo.
+/// The relay synchronous route, served as is: short files,
+/// identical `{"text": ...}` response, same 25 MB limit.
 pub async fn transcriptions(
     State(app): State<App>,
     headers: HeaderMap,
@@ -753,7 +752,7 @@ pub async fn transcriptions(
     let Some(file) = multipart_file(&body, &boundary) else {
         return err(StatusCode::BAD_REQUEST, "bad_request", "fichier audio absent");
     };
-    // La dictée suit les réglages du compte ; la requête garde le dernier mot.
+    // Dictation follows the account settings; the request keeps the last word.
     let settings = app.store.read().voice_settings(&caller.account).unwrap_or_default();
     let language = multipart_field(&body, &boundary, "language").or_else(|| settings.language.clone());
     let prompt = multipart_field(&body, &boundary, "prompt").or_else(|| prompt_of(&settings));
@@ -772,10 +771,10 @@ pub async fn transcriptions(
 
 // Moteur ------------------------------------------------------------------
 
-/// Convertit en 16 kHz mono avec ffmpeg, hors réseau et plafonné en durée.
+/// Converts to 16 kHz mono with ffmpeg, offline and capped in duration.
 fn convert(src: &std::path::Path) -> Result<PathBuf, String> {
     let dst = src.with_extension("convert-16k.wav");
-    // La priorite est reglee par le service (Nice=10) : nice plantait sous le bac a sable systemd.
+    // Priority is set by the service (Nice=10): nice failed in the systemd sandbox.
     let output = std::process::Command::new("ffmpeg")
         .args([
             "-nostdin",
@@ -807,13 +806,13 @@ fn convert(src: &std::path::Path) -> Result<PathBuf, String> {
 
 fn prompt_of(settings: &VoiceSettings) -> Option<String> {
     settings.vocabulary.as_ref().map(|v| {
-        // Le vocabulaire du compte arrive au moteur comme amorce, comme le
-        // relais le faisait en ligne de commande.
+        // The account vocabulary arrives at the engine as a prompt, like the
+        // relay did on the command line.
         format!("Dictée en français. Vocabulaire : {v}")
     })
 }
 
-/// Transcrit : renvoie (texte, segments horodatés).
+/// Transcribes: returns (text, timestamped segments).
 fn transcribe_local(
     _settings: &VoiceSettings,
     path: &std::path::Path,
@@ -954,7 +953,7 @@ fn convert_and_transcribe(
     result
 }
 
-fn horodatage(seconds: f64) -> String {
+fn timestamp(seconds: f64) -> String {
     let total = seconds as i64;
     format!("{:02}:{:02}", total / 60, total % 60)
 }
@@ -967,23 +966,23 @@ fn note_body(task: &VoiceTask, segments: &[(f64, f64, String)], engine_label: &s
         chrono::Local::now().format("%d/%m/%Y %H:%M")
     ));
     if let Some((_, last, _)) = segments.last() {
-        body.push_str(&format!("- **Durée** : {}\n", horodatage(*last)));
+        body.push_str(&format!("- **Durée** : {}\n", timestamp(*last)));
     }
     body.push_str(&format!("- **Moteur** : {engine_label}\n\n## Transcription\n\n"));
     if segments.is_empty() {
         body.push_str("_(aucune parole détectée)_\n");
     } else {
         for (start, _, text) in segments {
-            body.push_str(&format!("[{}] {}\n", horodatage(*start), text));
+            body.push_str(&format!("[{}] {}\n", timestamp(*start), text));
         }
     }
     body
 }
 
-/// Le travailleur : une tâche à la fois, en tâche de fond, reprise après
-/// redémarrage (les tâches `running` orphelines repartent en file).
+/// The worker: one task at a time, in the background, resumed after
+/// restart (orphaned `running` tasks go back to the queue).
 pub fn spawn_worker(app: App) {
-    // Avant le premier pas : ce qui est « en cours » ici vient d'un arrêt.
+    // Before the first step: what is "in progress" here comes from a stop.
     let requeued = app.store.lock().unwrap_or_else(|e| e.into_inner()).voice_tasks_requeue_running();
     if let Err(e) = requeued {
         eprintln!("voice: {e}");
@@ -1003,17 +1002,17 @@ pub fn spawn_worker(app: App) {
         .expect("thread voix");
 }
 
-/// Un pas du travailleur, exposé pour les tests et le CLI : traite une tâche
-/// de la file, ou rend la main (false) quand il ny en a pas.
+/// One worker step, exposed for tests and the CLI: processes one task
+/// from the queue, or returns (false) when there is none.
 pub fn worker_step(app: &App) -> Result<bool, String> {
     run_one(app)
 }
 
-/// Traite une tâche, ou rend la main quand la file est vide.
+/// Processes a task, or returns when the queue is empty.
 fn run_one(app: &App) -> Result<bool, String> {
     let queued = app.store.read().voice_tasks_queued().map_err(|e| e.to_string())?;
-    // Une mémoire verrouillée ne peut pas recevoir sa note : sa tâche attend le déverrouillage et
-    // laisse passer celles des autres comptes.
+    // A locked memory cannot receive its note: its task waits for unlock and
+    // lets tasks of other accounts pass.
     let Some(task) = queued.into_iter().find(|task| app.memory(&task.account).is_some()) else {
         return Ok(false);
     };
@@ -1033,10 +1032,10 @@ fn run_one(app: &App) -> Result<bool, String> {
     }
     let settings = app.store.read().voice_settings(&task.account).unwrap_or_default();
     if app.store.read().voice_task(&task.id).ok().flatten().map(|t| t.status) != Some("running".to_string()) {
-        return Ok(true); // annulée pendant la préparation
+        return Ok(true); // cancelled during preparation
     }
-    // Une conversion refusée ne doit pas laisser la tâche « running » à
-    // jamais : elle passe à « error » avec ce que ffmpeg a dit, et la file
+    // A refused conversion must not leave the task "running" forever:
+    // it moves to "error" with what ffmpeg said, and the queue
     // continue.
     let converted = match convert(&source) {
         Ok(converted) => converted,
@@ -1052,7 +1051,7 @@ fn run_one(app: &App) -> Result<bool, String> {
     };
     if app.store.read().voice_task(&task.id).ok().flatten().map(|t| t.status) != Some("running".to_string()) {
         let _ = std::fs::remove_file(&converted);
-        return Ok(true); // annulée pendant la conversion
+        return Ok(true); // cancelled during conversion
     }
     let language = settings.language.clone();
     let prompt = prompt_of(&settings);
@@ -1078,7 +1077,7 @@ fn run_one(app: &App) -> Result<bool, String> {
             return Ok(true);
         }
     };
-    let segments = segments_nettoyes(&segments);
+    let segments = clean_segments(&segments);
     if segments.is_empty() {
         app.store
             .lock()
@@ -1088,7 +1087,7 @@ fn run_one(app: &App) -> Result<bool, String> {
         return Ok(true);
     }
     if app.store.read().voice_task(&task.id).ok().flatten().map(|t| t.status) != Some("running".to_string()) {
-        return Ok(true); // annulée pendant la transcription
+        return Ok(true); // cancelled during transcription
     }
     let body = note_body(&task, &segments, &engine_label);
     let note_id = crate::compat::new_id();
@@ -1103,7 +1102,7 @@ fn run_one(app: &App) -> Result<bool, String> {
         replaces: None,
     };
     let payload = serde_json::to_value(payload).map_err(|e| e.to_string())?;
-    // La note va dans la mémoire du compte, celle que lisent le site et les assistants.
+    // The note goes into the account memory, the one read by the site and assistants.
     let created = match app.memory(&task.account) {
         Some(mut memory) => memory
             .append(&task.account, &task.space, arcula_core::EventKind::NoteCreated, "voice", payload)
@@ -1131,7 +1130,7 @@ fn run_one(app: &App) -> Result<bool, String> {
     Ok(true)
 }
 
-// Registre des routes, monté par lib.rs.
+// Route registry, mounted by lib.rs.
 pub fn routes() -> axum::Router<App> {
     use axum::routing::{get, post, put};
     axum::Router::new()
@@ -1157,11 +1156,11 @@ pub fn routes() -> axum::Router<App> {
 }
 
 
-// Repris de l ancien MemCP (hemcp-bridge, crates/bridge/src/whisper.rs) :
-// Whisper invente du texte sur un silence ou un bruit (« Sous-titrage
-// Société Radio-Canada », amara.org). Un segment qui ne porte que ces
-// phrases, une ligne sans mot et la meme phrase repetee en boucle sont
-// ecartes avant d ecrire la note.
+// Taken from the former MemCP (hemcp-bridge, crates/bridge/src/whisper.rs):
+// Whisper invents text on silence or noise (captioning credits, amara.org). A segment
+// carrying only these phrases, a line without a word and the same phrase
+// repeated in a loop are
+// dropped before writing the note.
 
 const PARASITES: [&str; 8] = [
     "sous-titr",
@@ -1174,10 +1173,10 @@ const PARASITES: [&str; 8] = [
     "sous titres par",
 ];
 
-/// Le texte n est fait que de phrases inventees : une fois chaque phrase
-/// connue (et ce qui la suit sur sa ligne) retiree, il ne reste que de la
-/// ponctuation. « Penser a verifier les sous-titres du film » est de la
-/// parole, et reste.
+/// The text is made only of invented phrases: once each known phrase
+/// (and what follows it on its line) is removed, only punctuation
+/// remains. A real sentence such as "Remember to check the film subtitles"
+/// is speech, and stays.
 fn parasite(text: &str) -> bool {
     let low = text.to_lowercase();
     if !PARASITES.iter().any(|p| low.contains(p)) {
@@ -1194,10 +1193,10 @@ fn parasite(text: &str) -> bool {
     })
 }
 
-/// Le texte sans ce que Whisper invente : une ligne qui n est qu une phrase
-/// inventee, une ligne sans mot (« . . . . »), et la meme phrase dite
-/// plusieurs fois de suite (une boucle du modele) gardee une fois.
-fn nettoyer(text: &str) -> String {
+/// The text without what Whisper invents: a line that is only an invented
+/// phrase, a line without a word ("..."), and the same phrase said
+/// several times in a row (a model loop) kept once.
+fn clean(text: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     for line in text.lines().map(str::trim) {
         if line.chars().filter(|c| c.is_alphanumeric()).count() == 0 || parasite(line) {
@@ -1223,8 +1222,8 @@ fn nettoyer(text: &str) -> String {
 ")
 }
 
-/// Applique le nettoyage aux segments horodates avant la note.
-fn segments_nettoyes(segments: &[(f64, f64, String)]) -> Vec<(f64, f64, String)> {
+/// Applies cleaning to timestamped segments before the note.
+fn clean_segments(segments: &[(f64, f64, String)]) -> Vec<(f64, f64, String)> {
     segments
         .iter()
         .filter(|(_, _, t)| !parasite(t) && t.chars().filter(|c| c.is_alphanumeric()).count() > 0)
@@ -1238,7 +1237,7 @@ mod tests {
 
 
     #[test]
-    fn hallucinations_ecartees_et_boucle_gardee_une_fois() {
+    fn hallucinations_dropped_and_loop_kept_once() {
         let raw = "Bonjour a tous.
 Sous-titrage ST 501
 Sous-titrage ST 501
@@ -1248,21 +1247,21 @@ On commence.
 Merci d'avoir regarde cette video !
 Oui.";
         assert_eq!(
-            nettoyer(raw),
+            clean(raw),
             "Bonjour a tous.
 On commence.
 Oui."
         );
-        assert_eq!(nettoyer("Sous-titrage Societe Radio-Canada
+        assert_eq!(clean("Sous-titrage Societe Radio-Canada
 . . ."), "");
         assert_eq!(
-            nettoyer("Penser a verifier les sous-titres du film"),
+            clean("Penser a verifier les sous-titres du film"),
             "Penser a verifier les sous-titres du film"
         );
     }
 
     #[test]
-    fn phrases_inventees_distinguees_de_la_parole() {
+    fn invented_phrases_told_apart_from_speech() {
         for t in [
             "Sous-titrage Societe Radio-Canada",
             "Sous-titres realises par la communaute d'Amara.org",
@@ -1275,22 +1274,22 @@ Oui."
     }
 
     #[test]
-    fn segments_filtres_avant_la_note() {
+    fn segments_filtered_before_the_note() {
         let segments = vec![
             (0.0, 2.0, "Bonjour.".to_string()),
             (2.0, 4.0, "Sous-titrage Societe Radio-Canada".to_string()),
             (4.0, 6.0, "...".to_string()),
         ];
-        let kept = segments_nettoyes(&segments);
+        let kept = clean_segments(&segments);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].2, "Bonjour.");
     }
 
     #[test]
-    fn horodatage_forme_mmss() {
-        assert_eq!(horodatage(0.0), "00:00");
-        assert_eq!(horodatage(65.4), "01:05");
-        assert_eq!(horodatage(3600.0), "60:00");
+    fn timestamp_is_mmss() {
+        assert_eq!(timestamp(0.0), "00:00");
+        assert_eq!(timestamp(65.4), "01:05");
+        assert_eq!(timestamp(3600.0), "60:00");
     }
 
     #[test]
@@ -1329,7 +1328,7 @@ Oui."
     }
 
     #[test]
-    fn multipart_champs_et_fichier() {
+    fn multipart_fields_and_file() {
         let boundary = "B";
         let mut body: Vec<u8> = Vec::new();
         body.extend_from_slice(b"--B\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nfr\r\n");
@@ -1343,7 +1342,7 @@ Oui."
     }
 
     #[test]
-    fn limite_detectee_depuis_content_type() {
+    fn limit_detected_from_content_type() {
         let mut headers = HeaderMap::new();
         headers.insert(
             header::CONTENT_TYPE,
@@ -1357,7 +1356,7 @@ Oui."
 
 use arcula_core::KeyScope;
 
-fn outil(
+fn tool_schema(
     name: &str,
     description: &str,
     properties: Value,
@@ -1373,7 +1372,7 @@ fn outil(
 
 pub fn tools() -> Vec<Value> {
     vec![
-        outil(
+        tool_schema(
             "voice_upload_start",
             "Ouvre un dépôt d'audio pour transcription asynchrone (jusqu'à 2 Go). Ensuite, envoie les morceaux en HTTP brut : PUT {adresse de ce serveur MCP}/voice/upload/{task_id}/{offset} avec la même autorisation Bearer que cette connexion, morceaux de chunk_size octets à partir de 0 ; un envoi interrompu reprend à l'offset renvoyé. Puis POST .../voice/upload/{task_id}/finish. Une note markdown horodatée est déposée dans l'espace quand la transcription est finie ; l'audio est supprimé, sauf réglage du compte.",
             json!({
@@ -1383,19 +1382,19 @@ pub fn tools() -> Vec<Value> {
             }),
             &["title", "size_bytes"],
         ),
-        outil(
+        tool_schema(
             "voice_task",
             "État d'un dépôt vocal : statut (uploading, queued, running, done, error, cancelled), progression, erreur éventuelle, note produite.",
             json!({ "task_id": { "type": "string" } }),
             &["task_id"],
         ),
-        outil(
+        tool_schema(
             "voice_tasks",
             "Liste les derniers dépôts vocaux du compte, du plus récent au plus ancien.",
             json!({}),
             &[],
         ),
-        outil(
+        tool_schema(
             "voice_settings",
             "Lit ou règle la transcription du compte : engine (local ou remote), model (moteur distant seulement), language (code langue ou auto), vocabulary (mots propres transmis au moteur comme amorce), threads (sans effet, gardé pour les anciens clients), keep_audio (garder l'audio après transcription), remote_base et remote_key (moteur distant compatible OpenAI). Sans argument : lecture. Le secret du moteur n'est jamais renvoyé.",
             json!({
@@ -1525,8 +1524,8 @@ fn tool_settings(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Strin
         .read()
         .voice_settings(&auth.account)
         .map_err(|e| e.to_string())?;
-    let écrit = !args.as_object().map(|o| o.is_empty()).unwrap_or(true);
-    if écrit {
+    let written = !args.as_object().map(|o| o.is_empty()).unwrap_or(true);
+    if written {
         if !may_voice(auth) {
             return Err("forbidden_scope : cette clé n'a pas le droit de changer les réglages".to_string());
         }
@@ -1539,15 +1538,15 @@ fn tool_settings(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Strin
             }
             settings.engine = engine.to_string();
         }
-        for (champ, cible) in [
+        for (field, target) in [
             ("model", 0),
             ("language", 1),
             ("vocabulary", 2),
             ("remote_base", 3),
         ] {
-            if let Some(v) = args.get(champ) {
+            if let Some(v) = args.get(field) {
                 let value = v.as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-                match cible {
+                match target {
                     0 => settings.model = value,
                     1 => settings.language = value,
                     2 => settings.vocabulary = value,

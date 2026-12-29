@@ -45,7 +45,7 @@ $('#status').textContent=msg('Chargement…','Loading…');
 let rows=[], sort=null, filters={}, picked=new Set(), history=[], busy=Promise.resolve();
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const say=(text,bad)=>{const s=$('#status');s.textContent=text;s.className=bad?'bad':''};
-// Les écritures passent une par une, dans l'ordre des gestes.
+// Writes pass one by one, in the order of actions.
 const run=task=>busy=busy.then(task).catch(e=>say(e.message,true));
 
 function parse(col,text){
@@ -73,11 +73,11 @@ function field(col,value,label){
   i.dataset.col=col.name;i.setAttribute('aria-label',label);
   if(col.kind==='bool') i.checked=value===true; else i.value=value??'';
   if(col.kind==='number'||col.kind==='integer') i.inputMode='decimal';
-  // Liste de choix : les valeurs déjà saisies dans la colonne.
+   // Choice list: values already entered in the column.
   if(col.kind==='text') i.setAttribute('list','choix-'+COLS.indexOf(col));
   return i;
 }
-// En lecture seule, du texte qui passe à la ligne plutôt que des champs grisés et coupés.
+// In read-only mode, text that wraps rather than greyed and cut fields.
 function shown(col,value){
   if(value==null) return '';
   if(col.kind==='bool') return value?msg('Oui','Yes'):'';
@@ -145,7 +145,7 @@ async function insert(list){
   finally{if(done.length){history.push(async()=>{for(const id of done){await arcula.call('retire',{row:id});rows=rows.filter(r=>r.id!==id)}});body()}}
   say(msg(`${rowsLabel(done.length)} ajoutée${done.length>1?'s':''}.`,`${rowsLabel(done.length)} added.`));
 }
-// Une annulation vise la dernière version de la ligne, même modifiée plusieurs fois.
+// An undo targets the last version of the row, even modified several times.
 const latest=new Map(), current=id=>{while(latest.has(id))id=latest.get(id);return rows.find(r=>r.id===id)};
 async function edit(id,values){
   const row=current(id), before=row.values, next=await change(row,values);
@@ -183,7 +183,7 @@ $('#retire').onclick=e=>{
 };
 $('#undo').onclick=()=>run(async()=>{const back=history.pop();if(!back)return;await back();picked.clear();body();say(msg('Annulé.','Undone.'))});
 
-// Texte collé ou fichier : en-têtes reconnus, sinon colonnes à partir de celle visée.
+// Pasted text or file: recognized headers, otherwise columns starting from the targeted one.
 function table(text){
   const first=text.slice(0,text.indexOf('\n')+1||text.length);
   const sep=first.includes('\t')?'\t':first.split(';').length>first.split(',').length?';':',';

@@ -112,7 +112,7 @@ pub struct App {
     pub tpm_paths: TpmPaths,
     /// Guarded spaces for personal data, from the ARCULA_GUARD environment.
     pub guard: crate::guard::ContentGuard,
-    /// Ecritures deja rejouees par le tampon frontal (idempotence).
+    /// Writes already replayed by the front buffer (idempotence).
     pub replay: Arc<replay::Ledger>,
 }
 
@@ -672,7 +672,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
             headers.insert(header::CONTENT_SECURITY_POLICY, value);
         }
     }
-    // Contenu d'une page applicative : sa propre politique, plus stricte, et aucun nonce.
+    // Content of an application page: its own policy, stricter, and no nonce.
     if isolated {
         headers.remove(header::X_FRAME_OPTIONS);
         let policy = if downloads { apps::downloads_csp() } else { apps::ISOLATED_CSP.to_string() };
@@ -704,8 +704,8 @@ async fn healthz() -> axum::Json<serde_json::Value> {
     axum::Json(serde_json::json!({ "status": "ok", "service": "arcula", "watchdog": watchdog::report() }))
 }
 
-/// CORS pour les clients web des assistants (claude.ai) sur les points d'entree OAuth et MCP.
-/// L'origine est reprise telle quelle si elle est dans la liste, jamais `*` : les requetes portent Authorization.
+/// CORS for assistants web clients (claude.ai) on the OAuth and MCP entry points.
+/// The origin is echoed as is if it is in the list, never `*`: requests carry Authorization.
 async fn cors(request: Request, next: Next) -> Response {
     const ALLOWED: [&str; 1] = ["https://claude.ai"];
     let path = request.uri().path().to_string();
@@ -756,9 +756,9 @@ async fn cors(request: Request, next: Next) -> Response {
     response
 }
 
-/// Refuse qu'une base de compte (`<instance>/accounts/<id>/arcula.db`) serve de base d'instance :
-/// l'ouvrir comme telle créerait en silence un compte imbriqué (`accounts/<id>/accounts/<id>`)
-/// avec une copie des données.
+/// Refuses an account database (`<instance>/accounts/<id>/arcula.db`) as an instance database:
+/// opening it as such would silently create a nested account (`accounts/<id>/accounts/<id>`)
+/// with a copy of the data.
 pub fn refuse_account_database(path: &std::path::Path) -> Result<(), String> {
     let full = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let is_named = full.file_name().and_then(|n| n.to_str()) == Some("arcula.db");

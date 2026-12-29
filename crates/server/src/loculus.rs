@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Connexion par un compte Loculus (OpenID Connect, PKCE).
+//! Sign-in with a Loculus account (OpenID Connect, PKCE).
 //!
-//! Le compte Loculus ne remplace pas l'acces local (mot de passe, passkey, cle) : il s'y ajoute.
-//! Un compte Loculus n'ouvre une memoire que s'il y est lie : par une reprise (la memoire existante
-//! d'un compte, autorisee par une invitation) ou par la creation d'une memoire neuve.
+//! The Loculus account does not replace local access (password, passkey, key): it adds to it.
+//! A Loculus account only opens a memory if linked to it: by a claim (the existing memory
+//! of an account, authorized by an invitation) or by creating a new memory.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -23,14 +23,14 @@ use crate::App;
 
 struct Cfg {
     issuer: String,
-    /// Adresse interne du moteur d'identite (boucle locale) : evite le DNS et le NAT.
+    /// Internal identity engine address (loopback): avoids DNS and NAT.
     backend: String,
     client_id: String,
     client_secret: String,
     /// Public address list (`ARCULA_PUBLIC_URL`): one address or several, separated by commas.
     public: String,
-    compte_url: String,
-    compte_key: String,
+    account_url: String,
+    account_key: String,
 }
 
 /// Return address registered at the identity provider, for the host the visitor came through.
@@ -52,15 +52,15 @@ fn cfg() -> Option<&'static Cfg> {
             public,
             client_id: read("ARCULA_LOCULUS_CLIENT_ID_FILE")?,
             client_secret: read("ARCULA_LOCULUS_CLIENT_SECRET_FILE")?,
-            compte_url: std::env::var("ARCULA_LOCULUS_COMPTE_URL").ok()?,
-            compte_key: read("ARCULA_LOCULUS_COMPTE_KEY_FILE")?,
+            account_url: std::env::var("ARCULA_LOCULUS_COMPTE_URL").ok()?,
+            account_key: read("ARCULA_LOCULUS_COMPTE_KEY_FILE")?,
             issuer,
         })
     })
     .as_ref()
 }
 
-/// Adresse de gestion du compte Loculus (réglable, sinon déduite de l'adresse du moteur d'identité).
+/// Loculus account management address (configurable, otherwise deduced from the identity engine address).
 pub fn account_url() -> Option<String> {
     if let Ok(url) = std::env::var("ARCULA_LOCULUS_ACCOUNT_URL") {
         if url.starts_with("https://") {
@@ -70,7 +70,7 @@ pub fn account_url() -> Option<String> {
     derive_account_url(&cfg()?.issuer)
 }
 
-/// Exemple : l adresse du moteur d identité https://id.exemple.test donne https://exemple.test/compte/.
+/// Example: the identity engine address https://id.example.test gives https://example.test/compte/.
 pub(crate) fn derive_account_url(issuer: &str) -> Option<String> {
     let rest = issuer.strip_prefix("https://id.")?;
     let host = rest.split('/').next().filter(|h| !h.is_empty())?;
@@ -81,7 +81,7 @@ pub fn enabled() -> bool {
     cfg().is_some()
 }
 
-/// Bouton de connexion, vide si Loculus n'est pas configure.
+/// Sign-in button, empty if Loculus is not configured.
 pub fn button_html(next: &str) -> String {
     button_html_in_language(next, crate::i18n::Language::French)
 }
@@ -130,7 +130,7 @@ fn random() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 
-/// Page de retour lue dans la requête (`next=`), limitée à un chemin local ; sinon `/app`.
+/// Return page read from the request (`next=`), limited to a local path; otherwise `/app`.
 pub(crate) fn next_from_query(raw: Option<&str>) -> String {
     let Some(raw) = raw else { return "/app".to_string() };
     for pair in raw.split('&') {
@@ -197,8 +197,8 @@ fn cookie_state(headers: &HeaderMap) -> String {
     cookie_value(headers, "arcula_lstate")
 }
 
-/// Une personne connectee par Loculus qui n'a pas encore de memoire : la creation n'a lieu que si elle
-/// la demande elle-meme (bouton), jamais en silence.
+/// A person signed in through Loculus who has no memory yet: creation only happens if they
+/// ask for it themselves (button), never silently.
 struct Ticket {
     sub: String,
     email: String,
@@ -214,7 +214,7 @@ fn tickets() -> &'static Mutex<HashMap<String, Ticket>> {
 
 enum Resolved {
     Account(String),
-    /// Aucune memoire liee : proposer d'en creer une.
+    /// No linked memory: offer to create one.
     Offer(Option<i64>),
 }
 
@@ -383,7 +383,7 @@ fn exchange(c: &Cfg, code: &str, verifier: &str, nonce: &str, redirect_uri: &str
     let payload = id_token.split('.').nth(1).ok_or("jeton d'identité invalide")?;
     let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).map_err(|_| "jeton d'identité invalide")?;
     let claims: Value = serde_json::from_slice(&raw).map_err(|_| "jeton d'identité invalide")?;
-    // Le jeton vient directement du point d'echange, en TLS ou en boucle locale : on controle son contenu.
+    // The token comes straight from the exchange endpoint, over TLS or loopback: we check its content.
     if claims["iss"].as_str() != Some(c.issuer.as_str()) {
         return Err("émetteur inattendu".into());
     }
@@ -416,8 +416,8 @@ fn verified_email(claims: &Value) -> String {
 }
 
 fn entitlements(c: &Cfg, sub: &str) -> Vec<(i64, String, String)> {
-    let url = format!("{}/internal/entitlements/{}", c.compte_url, encode(sub));
-    let Ok(mut r) = agent().get(&url).header("X-Internal-Key", &c.compte_key).call() else { return Vec::new() };
+    let url = format!("{}/internal/entitlements/{}", c.account_url, encode(sub));
+    let Ok(mut r) = agent().get(&url).header("X-Internal-Key", &c.account_key).call() else { return Vec::new() };
     let Ok(v) = r.body_mut().read_json::<Value>() else { return Vec::new() };
     v["entitlements"]
         .as_array()
@@ -431,10 +431,10 @@ fn entitlements(c: &Cfg, sub: &str) -> Vec<(i64, String, String)> {
 }
 
 fn consume(c: &Cfg, id: i64) {
-    let _ = agent().post(&format!("{}/internal/entitlements/{}/consume", c.compte_url, id)).header("X-Internal-Key", &c.compte_key).send_empty();
+    let _ = agent().post(&format!("{}/internal/entitlements/{}/consume", c.account_url, id)).header("X-Internal-Key", &c.account_key).send_empty();
 }
 
-/// Nom neutre pour une memoire neuve : jamais tire de l'adresse e-mail (non verifiee par ce service).
+/// Neutral name for a new memory: never drawn from the email address (not verified by this service).
 fn fresh_account_name(store: &arcula_core::Store) -> String {
     loop {
         let name = format!("membre-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
@@ -444,13 +444,13 @@ fn fresh_account_name(store: &arcula_core::Store) -> String {
     }
 }
 
-/// Une reprise est permise sauf si elle vise le compte proprietaire sans confirmation locale
-/// (`scribe account allow-claim <compte>`, valable une fois).
+/// A claim is allowed unless it targets the owner account without local confirmation
+/// (`scribe account allow-claim <compte>`, valid once).
 ///
-/// Pour un compte qui n'est pas le proprietaire, aucun second facteur n'est demande ici : le droit `claim`
-/// n'est cree que par l'administration du service de comptes (invitation en ligne de commande), il est
-/// lie a l'identite Loculus (dont l'authentification, passkey ou mot de passe, se fait chez Loculus),
-/// a usage unique, limite dans le temps, et une memoire ne peut etre liee qu'a un seul compte Loculus.
+/// For an account that is not the owner, no second factor is requested here: the `claim` right
+/// is only created by the account service administration (command-line invitation), it is
+/// linked to the Loculus identity (whose authentication, passkey or password, happens at Loculus),
+/// single-use, time-limited, and a memory can be linked to only one Loculus account.
 pub(crate) fn claim_allowed(store: &arcula_core::Store, target: &str) -> bool {
     let is_owner = store.owner().ok().flatten().as_deref() == Some(target);
     if !is_owner {
@@ -459,8 +459,8 @@ pub(crate) fn claim_allowed(store: &arcula_core::Store, target: &str) -> bool {
     store.setting(&format!("loculus_claim_ok:{target}")).ok().flatten().as_deref() == Some("ok")
 }
 
-/// Trouve la memoire liee a ce compte Loculus. Une reprise (`claim`) est une autorisation donnee d'avance
-/// par invitation ; une memoire neuve, elle, n'est jamais creee ici : elle est proposee (voir `create`).
+/// Finds the memory linked to this Loculus account. A claim (`claim`) is an authorization given in advance
+/// by invitation; a new memory, however, is never created here: it is offered (see `create`).
 fn resolve_account(app: &App, c: &Cfg, who: &Identity) -> Result<Resolved, String> {
     {
         let store = app.store.lock().map_err(|_| "base indisponible")?;
@@ -474,7 +474,7 @@ fn resolve_account(app: &App, c: &Cfg, who: &Identity) -> Result<Resolved, Strin
         let email = (!who.email.is_empty()).then_some(who.email.as_str());
         match kind.as_str() {
             "claim" if crate::site::valid_account(&target) => {
-                // Reprise : la memoire existante ne peut etre liee qu'a un seul compte Loculus.
+                // Claim: the existing memory can be linked to only one Loculus account.
                 if store.account_identity(&target).map_err(|e| e.to_string())?.is_some() {
                     continue;
                 }
@@ -498,9 +498,9 @@ fn resolve_account(app: &App, c: &Cfg, who: &Identity) -> Result<Resolved, Strin
     Ok(Resolved::Offer(new_right))
 }
 
-/// Page de passage apres une connexion : le cookie de session est SameSite=Strict, donc non envoye tant que
-/// la navigation vient d'un autre site (le retour de Loculus). Le rafraichissement lance depuis cette page
-/// est interne au site et emporte la session : la demande d'origine reprend.
+/// Transition page after a sign-in: the session cookie is SameSite=Strict, so not sent while
+/// navigation comes from another site (the Loculus return). The refresh started from this page
+/// is internal to the site and carries the session: the original request resumes.
 fn passage(
     app: &App,
     token: &str,
@@ -636,8 +636,8 @@ pub async fn callback(State(app): State<App>, headers: HeaderMap, Query(q): Quer
     response
 }
 
-/// Creation d'une memoire neuve, uniquement sur demande expresse de la personne (bouton) et seulement
-/// pour une identite Loculus verifiee par ce serveur (billet a usage unique, lie a un cookie).
+/// Creation of a new memory, only at the person express request (button) and only
+/// for a Loculus identity verified by this server (single-use ticket, tied to a cookie).
 pub async fn create(State(app): State<App>, headers: HeaderMap, axum::extract::Form(form): axum::extract::Form<HashMap<String, String>>) -> Response {
     let language = Language::negotiate(&headers);
     let Some(c) = cfg() else {
@@ -708,11 +708,11 @@ pub async fn create(State(app): State<App>, headers: HeaderMap, axum::extract::F
     response
 }
 
-/// Demande a l'ecran de compte un lien d'invitation pour une nouvelle personne (nouvelle memoire, isolee).
+/// Asks the account screen for an invitation link for a new person (new memory, isolated).
 pub fn create_invitation(email: Option<&str>, by: &str) -> Result<String, String> {
     let c = cfg().ok_or("Loculus n'est pas activé sur cette instance")?;
-    let mut r = agent().post(&format!("{}/internal/invitations", c.compte_url))
-        .header("X-Internal-Key", &c.compte_key)
+    let mut r = agent().post(&format!("{}/internal/invitations", c.account_url))
+        .header("X-Internal-Key", &c.account_key)
         .send_json(serde_json::json!({"email": email, "days": 7, "note": format!("invité depuis Scribe par {by}")}))
         .map_err(|e| format!("service de comptes injoignable ({e})"))?;
     let v: Value = r.body_mut().read_json().map_err(|_| "réponse illisible".to_string())?;

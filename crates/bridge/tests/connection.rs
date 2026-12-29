@@ -5,7 +5,7 @@
 use std::net::SocketAddr;
 
 use arcula_core::Store;
-use bridge::connexion::{self, Access, Failure};
+use bridge::connection::{self, Access, Failure};
 use bridge::{Config, Outbox};
 use serde_json::json;
 
@@ -97,8 +97,8 @@ fn browser(url: &str, response: &[(&str, &str)]) -> String {
 const YES: [(&str, &str); 2] = [("decision", "allow"), ("scope_deposit", "yes")];
 
 fn signed_in(base: &str) -> Access {
-    let request = connexion::start(base, RETURN_URL).unwrap();
-    connexion::finish(&request, &browser(&request.url, &YES), NOW).unwrap()
+    let request = connection::start(base, RETURN_URL).unwrap();
+    connection::finish(&request, &browser(&request.url, &YES), NOW).unwrap()
 }
 
 #[test]
@@ -124,15 +124,15 @@ fn browser_opens_access_and_an_audio_leaves() {
 #[test]
 fn a_deny_is_a_deny() {
     let (_dir, _app, base, _) = server();
-    let request = connexion::start(&base, RETURN_URL).unwrap();
+    let request = connection::start(&base, RETURN_URL).unwrap();
     let reply = browser(&request.url, &[("decision", "deny")]);
-    assert_eq!(connexion::finish(&request, &reply, NOW), Err(Failure::Denied));
+    assert_eq!(connection::finish(&request, &reply, NOW), Err(Failure::Denied));
 }
 
 #[test]
 fn access_without_deposit_right_is_not_kept() {
     let (_dir, app, base, _) = server();
-    let request = connexion::start(&base, RETURN_URL).unwrap();
+    let request = connection::start(&base, RETURN_URL).unwrap();
     // The consent page only hands back the rights the application asked for, so the narrow code
     // is made here instead: an older server, or one that goes wrong, can still answer with a
     // grant that does not carry the one right this app lives on.
@@ -150,30 +150,30 @@ fn access_without_deposit_right_is_not_kept() {
         .oauth_create_code(&param("client_id"), "alice", RETURN_URL, "read", &param("code_challenge"), 60)
         .unwrap();
     let reply = format!("{RETURN_URL}?code={code}&state={}", param("state"));
-    assert_eq!(connexion::finish(&request, &reply, NOW), Err(Failure::NoDeposit));
+    assert_eq!(connection::finish(&request, &reply, NOW), Err(Failure::NoDeposit));
 }
 
 #[test]
 fn response_to_another_request_is_refused() {
     let (_dir, _app, base, _) = server();
-    let one = connexion::start(&base, RETURN_URL).unwrap();
-    let other = connexion::start(&base, RETURN_URL).unwrap();
+    let one = connection::start(&base, RETURN_URL).unwrap();
+    let other = connection::start(&base, RETURN_URL).unwrap();
     let reply = browser(&one.url, &YES);
-    assert_eq!(connexion::finish(&other, &reply, NOW), Err(Failure::Mismatch));
+    assert_eq!(connection::finish(&other, &reply, NOW), Err(Failure::Mismatch));
     // The code is still good for the one that asked, and only once.
-    assert!(connexion::finish(&one, &reply, NOW).is_ok());
-    assert_eq!(connexion::finish(&one, &reply, NOW), Err(Failure::Mismatch));
+    assert!(connection::finish(&one, &reply, NOW).is_ok());
+    assert_eq!(connection::finish(&one, &reply, NOW), Err(Failure::Mismatch));
 }
 
 #[test]
 fn access_renews_before_expiring() {
     let (_dir, _app, base, _) = server();
     let access = signed_in(&base);
-    assert_eq!(connexion::renew(&access, false, NOW + 60), Ok(None));
-    let fresh = connexion::renew(&access, false, NOW + 3000).unwrap().unwrap();
+    assert_eq!(connection::renew(&access, false, NOW + 60), Ok(None));
+    let fresh = connection::renew(&access, false, NOW + 3000).unwrap().unwrap();
     assert_ne!(fresh.bearer, access.bearer);
     assert_eq!(fresh.expires_at, NOW + 3000 + 3600);
-    let forced = connexion::renew(&fresh, true, NOW + 3001).unwrap().unwrap();
+    let forced = connection::renew(&fresh, true, NOW + 3001).unwrap().unwrap();
     assert_ne!(forced.bearer, fresh.bearer);
 }
 
@@ -181,24 +181,24 @@ fn access_renews_before_expiring() {
 fn signing_out_ends_access_on_the_server() {
     let (_dir, _app, base, _) = server();
     let access = signed_in(&base);
-    connexion::revoke(&access);
-    assert_eq!(connexion::renew(&access, true, NOW), Err(Failure::Ended));
-    assert_eq!(connexion::with_key(&base, &access.bearer), Err(Failure::Key));
+    connection::revoke(&access);
+    assert_eq!(connection::renew(&access, true, NOW), Err(Failure::Ended));
+    assert_eq!(connection::with_key(&base, &access.bearer), Err(Failure::Key));
 }
 
 #[test]
 fn server_says_which_account_it_is() {
     let (_dir, _app, base, key) = server();
     let access = signed_in(&base);
-    assert_eq!(connexion::account(&access).as_deref(), Ok("alice"));
-    let key = connexion::with_key(&base, &key).unwrap();
-    assert_eq!(connexion::account(&key).as_deref(), Ok("alice"));
-    connexion::revoke(&access);
-    assert_eq!(connexion::account(&access), Err(Failure::Key));
+    assert_eq!(connection::account(&access).as_deref(), Ok("alice"));
+    let key = connection::with_key(&base, &key).unwrap();
+    assert_eq!(connection::account(&key).as_deref(), Ok("alice"));
+    connection::revoke(&access);
+    assert_eq!(connection::account(&access), Err(Failure::Key));
     let far = Access { server: "http://127.0.0.1:1".into(), ..key.clone() };
-    assert_eq!(connexion::account(&far), Err(Failure::Unreachable));
+    assert_eq!(connection::account(&far), Err(Failure::Unreachable));
     let site = serve(axum::Router::new().fallback(|| async { "<html>" }));
-    assert_eq!(connexion::account(&Access { server: site, ..key }), Err(Failure::NotScribe));
+    assert_eq!(connection::account(&Access { server: site, ..key }), Err(Failure::NotScribe));
 }
 
 #[test]
@@ -210,12 +210,12 @@ fn access_follows_service_to_its_new_address() {
         refresh: Some("r".into()),
         expires_at: NOW,
     };
-    let fresh = connexion::moved(&old).unwrap();
+    let fresh = connection::moved(&old).unwrap();
     assert_eq!(fresh, Access { server: "https://scribe.loculus.dev".into(), ..old });
     // Once there, or anywhere else, it stays.
-    assert_eq!(connexion::moved(&fresh), None);
+    assert_eq!(connection::moved(&fresh), None);
     let elsewhere = Access { server: "https://scribe.example.net".into(), ..fresh };
-    assert_eq!(connexion::moved(&elsewhere), None);
+    assert_eq!(connection::moved(&elsewhere), None);
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn only_the_servers_word_ends_an_access() {
         expires_at: 0,
     };
     assert_eq!(
-        connexion::renew(&access("http://127.0.0.1:1".into()), false, NOW),
+        connection::renew(&access("http://127.0.0.1:1".into()), false, NOW),
         Err(Failure::Unreachable)
     );
     // A proxy with a page of its own, or a server that restarts.
@@ -236,21 +236,21 @@ fn only_the_servers_word_ends_an_access() {
         let base = serve(axum::Router::new().fallback(move || async move {
             (axum::http::StatusCode::from_u16(status).unwrap(), "<html>")
         }));
-        assert_eq!(connexion::renew(&access(base), false, NOW), Err(Failure::Server));
+        assert_eq!(connection::renew(&access(base), false, NOW), Err(Failure::Server));
     }
 }
 
 #[test]
 fn key_says_what_is_wrong() {
     let (_dir, _app, base, key) = server();
-    let access = connexion::with_key(&format!(" {base}/ "), &format!("{key}\n")).unwrap();
+    let access = connection::with_key(&format!(" {base}/ "), &format!("{key}\n")).unwrap();
     assert_eq!(access.server, base);
     assert_eq!(access.bearer, key);
-    assert_eq!(connexion::renew(&access, false, NOW), Ok(None));
-    assert_eq!(connexion::with_key(&base, "mauvaise"), Err(Failure::Key));
-    assert_eq!(connexion::with_key("http://127.0.0.1:1", "k"), Err(Failure::Unreachable));
-    assert_eq!(connexion::with_key("http://scribe.example.net", "k"), Err(Failure::Address));
-    assert_eq!(connexion::with_key("", "k"), Err(Failure::Address));
+    assert_eq!(connection::renew(&access, false, NOW), Ok(None));
+    assert_eq!(connection::with_key(&base, "mauvaise"), Err(Failure::Key));
+    assert_eq!(connection::with_key("http://127.0.0.1:1", "k"), Err(Failure::Unreachable));
+    assert_eq!(connection::with_key("http://scribe.example.net", "k"), Err(Failure::Address));
+    assert_eq!(connection::with_key("", "k"), Err(Failure::Address));
 
     let dictation = serve(axum::Router::new().fallback(|| async {
         (
@@ -258,15 +258,15 @@ fn key_says_what_is_wrong() {
             axum::Json(json!({ "error": { "code": "dictation_only", "message": "x" } })),
         )
     }));
-    assert_eq!(connexion::with_key(&dictation, "lv_x"), Err(Failure::DictationOnly));
+    assert_eq!(connection::with_key(&dictation, "lv_x"), Err(Failure::DictationOnly));
 
     // A site that is not a Scribe server, whether it says 200 or 404.
     for status in [200u16, 404] {
         let site = serve(axum::Router::new().fallback(move || async move {
             (axum::http::StatusCode::from_u16(status).unwrap(), "<html>")
         }));
-        assert_eq!(connexion::with_key(&site, "k"), Err(Failure::NotScribe));
-        assert_eq!(connexion::start(&site, RETURN_URL).err(), Some(Failure::NotScribe));
+        assert_eq!(connection::with_key(&site, "k"), Err(Failure::NotScribe));
+        assert_eq!(connection::start(&site, RETURN_URL).err(), Some(Failure::NotScribe));
     }
 }
 

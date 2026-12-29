@@ -631,7 +631,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
     crate::rules::inject_views(app, &auth.account, &mut state);
     let access = Access { app, auth, state: &state, tool: name };
     let account = auth.account.as_str();
-    // The « Tâches » tables come from the cards, not from the journal: read here, written by card_*.
+    // The Tasks tables come from the cards, not from the journal: read here, written by card_*.
     let tasks = match name {
         "base_list" | "base_rows" | "base_add" | "base_drop" => {
             let allowed = |space: &str| access.can_read(space);

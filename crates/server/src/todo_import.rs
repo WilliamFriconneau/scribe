@@ -1,51 +1,51 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Reprise d'un fichier de to-do markdown en cartes : **les lignes ouvertes seulement**.
-//! Un coffre neuf dédié reçoit ces lignes, sans toucher au fichier ni aux lignes cochées :
-//! un tableau qui démarre avec 57 cartes « Fait » montre l'archive, pas le travail.
-//! Un fichier n'est jamais modifié : il reste la source, et l'import peut être effacé d'un
-//! bloc puisque le coffre est dédié.
+//! Turning a markdown to-do file into cards: **open lines only**.
+//! A new dedicated vault receives these lines, without touching the file or checked lines:
+//! a board starting with 57 "Done" cards shows the archive, not the work.
+//! A file is never modified: it stays the source, and the import can be deleted in one
+//! block since the vault is dedicated.
 
 use arcula_core::CardState;
 
-/// Longueur qu'une carte accepte pour son intitulé, en octets (la même que le cœur).
+/// Length a card accepts for its title, in bytes (the same as the core).
 const TITLE_MAX: usize = 300;
 
-/// Une ligne ouverte du fichier, telle qu'elle est écrite.
+/// An open line of the file, as written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenLine {
-    /// La section `## …` sous laquelle elle se trouve.
+    /// The `## ...` section under which it is located.
     pub section: String,
-    /// Le texte de la ligne, sans la case ni les espaces de bord.
+    /// The line text, without the checkbox nor edge spaces.
     pub text: String,
-    /// Les puces indentées qui suivent : le détail de la ligne, gardé entier.
+    /// The indented bullets that follow: the line detail, kept whole.
     pub details: Vec<String>,
-    /// Le numéro de ligne dans le fichier, pour retrouver l'origine.
+    /// The line number in the file, to find the origin.
     pub number: usize,
 }
 
 impl OpenLine {
-    /// L'état et la raison de blocage que la section donne à cette ligne.
-    /// Une section inconnue donne « à faire » sans blocage : aucune ligne n'est perdue.
+    /// The state and block reason the section gives this line.
+    /// An unknown section gives "to do" without block: no line is lost.
     pub fn state(&self) -> (CardState, Option<&'static str>) {
         let section = self.section.to_lowercase();
         if section.contains("attente mac") {
-            (CardState::AFaire, Some("Mac"))
+            (CardState::Todo, Some("Mac"))
         } else if section.contains("attend validation") {
-            (CardState::AFaire, Some("Attend validation"))
+            (CardState::Todo, Some("Attend validation"))
         } else if section.contains("en cours") {
-            (CardState::EnCours, None)
+            (CardState::InProgress, None)
         } else {
-            (CardState::AFaire, None)
+            (CardState::Todo, None)
         }
     }
 
-    /// L'intitulé de la carte : le texte de la ligne, coupé au dernier mot entier quand il
-    /// dépasse la longueur qu'une carte accepte. Le texte entier reste dans le corps.
+    /// The card title: the line text, cut at the last whole word when it
+    /// exceeds the length a card accepts. The whole text stays in the body.
     pub fn title(&self) -> String {
         if self.text.len() <= TITLE_MAX {
             return self.text.clone();
         }
-        // La place du « … » de coupe compte dans la limite.
+        // The room taken by the "..." cut mark counts in the limit.
         let mut cut = TITLE_MAX - '…'.len_utf8();
         while !self.text.is_char_boundary(cut) {
             cut -= 1;
@@ -56,8 +56,8 @@ impl OpenLine {
         title
     }
 
-    /// Le corps de la carte : le texte entier s'il a fallu couper l'intitulé, puis le détail
-    /// de la ligne, puis son origine. Rien de la ligne n'est perdu.
+    /// The card body: the whole text if the title had to be cut, then the detail
+    /// of the line, then its origin. Nothing from the line is lost.
     pub fn body(&self, source: &str) -> String {
         let mut body = String::new();
         if self.text.len() > TITLE_MAX {
@@ -76,8 +76,8 @@ impl OpenLine {
     }
 }
 
-/// Les lignes ouvertes (`- [ ]`) d'un fichier de to-do, dans l'ordre du fichier.
-/// Les lignes cochées (`- [x]`) ne sont pas reprises : elles restent dans le fichier.
+/// Open lines (`- [ ]`) of a to-do file, in file order.
+/// Checked lines (`- [x]`) are not taken: they stay in the file.
 pub fn open_lines(markdown: &str) -> Vec<OpenLine> {
     let mut out: Vec<OpenLine> = Vec::new();
     let mut section = String::new();
@@ -88,7 +88,7 @@ pub fn open_lines(markdown: &str) -> Vec<OpenLine> {
             section = line.trim_start_matches("## ").trim().to_string();
             continue;
         }
-        // Une puce indentée est le détail de la ligne ouverte qui la précède.
+        // An indented bullet is the detail of the open line before it.
         if let Some(detail) = indented(line) {
             if let Some(last) = out.last_mut() {
                 last.details.push(detail);
@@ -102,7 +102,7 @@ pub fn open_lines(markdown: &str) -> Vec<OpenLine> {
     out
 }
 
-/// `- [ ] texte` ou `* [ ] texte`, en début de ligne seulement.
+/// `- [ ] text` or `* [ ] text`, at line start only.
 fn open_item(line: &str) -> Option<String> {
     for marker in ["- [ ] ", "- [ ]", "* [ ] "] {
         if let Some(rest) = line.strip_prefix(marker) {
@@ -115,7 +115,7 @@ fn open_item(line: &str) -> Option<String> {
     None
 }
 
-/// `  - texte` : une puce indentée, gardée telle quelle comme détail.
+/// `  - text`: an indented bullet, kept as is as detail.
 fn indented(line: &str) -> Option<String> {
     let trimmed = line.trim_start();
     if !(line.starts_with("  ") || line.starts_with('\t')) {
@@ -126,16 +126,16 @@ fn indented(line: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
-/// Ce que l'import a réellement écrit, pour la preuve rendue à la personne.
+/// What the import actually wrote, for the proof returned to the person.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Written {
     pub vault: String,
     pub titles: Vec<String>,
 }
 
-/// Crée le coffre demandé s'il n'existe pas encore, puis une carte par ligne ouverte, dans
-/// l'ordre du fichier : même intitulé, même corps, l'état et le blocage que donne la section.
-/// Rien d'autre n'est touché, et le fichier n'est jamais modifié.
+/// Creates the requested vault if it does not exist yet, then one card per open line, in
+/// file order: same title, same body, the state and block given by the section.
+/// Nothing else is touched, and the file is never modified.
 pub fn write(
     store: &mut arcula_core::Store,
     account: &str,
@@ -152,7 +152,7 @@ pub fn write(
         store.append(account, vault, arcula_core::EventKind::SpaceCreated, "import", serde_json::json!({ "label": vault }))?;
     }
     let writer = arcula_core::Writer::Person(account);
-    // Tout est préparé avant d'écrire : une seule fournée, donc toutes les cartes ou aucune.
+    // Everything is prepared before writing: a single batch, so all cards or none.
     let prepared: Vec<(String, String)> =
         lines.iter().map(|line| (line.title(), line.body(source))).collect();
     let cards: Vec<(arcula_core::NewCard<'_>, Vec<arcula_core::Dependency>)> = prepared
@@ -174,7 +174,7 @@ pub fn write(
     let ids = store.card_add_many(account, &cards, "import", now)?;
     for (line, id) in lines.iter().zip(&ids) {
         let (state, blocked) = line.state();
-        if state != arcula_core::CardState::AFaire {
+        if state != arcula_core::CardState::Todo {
             store.card_move(account, id, state, writer, now)?;
         }
         if let Some(reason) = blocked {
@@ -188,7 +188,7 @@ pub fn write(
 mod tests {
     use super::*;
 
-    const FICHIER: &str = "\
+    const SOURCE: &str = "\
 # Projet
 
 ## Prêt (sans Mac)
@@ -213,11 +213,11 @@ mod tests {
 ";
 
     #[test]
-    fn seules_les_lignes_ouvertes_sont_reprises_et_aucune_n_est_perdue() {
-        let lines = open_lines(FICHIER);
-        let titres: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    fn only_open_lines_are_taken_and_none_is_lost() {
+        let lines = open_lines(SOURCE);
+        let titles: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
         assert_eq!(
-            titres,
+            titles,
             [
                 "Première ligne ouverte",
                 "Compiler sur la machine",
@@ -233,35 +233,35 @@ mod tests {
     }
 
     #[test]
-    fn chaque_section_donne_son_etat_et_son_blocage() {
-        let lines = open_lines(FICHIER);
-        assert_eq!(lines[0].state(), (CardState::AFaire, None));
-        assert_eq!(lines[1].state(), (CardState::AFaire, Some("Mac")));
-        assert_eq!(lines[2].state(), (CardState::EnCours, None));
-        assert_eq!(lines[3].state(), (CardState::AFaire, Some("Attend validation")));
-        assert_eq!(lines[4].state(), (CardState::AFaire, None), "section inconnue : à faire, rien de perdu");
+    fn each_section_gives_its_state_and_block() {
+        let lines = open_lines(SOURCE);
+        assert_eq!(lines[0].state(), (CardState::Todo, None));
+        assert_eq!(lines[1].state(), (CardState::Todo, Some("Mac")));
+        assert_eq!(lines[2].state(), (CardState::InProgress, None));
+        assert_eq!(lines[3].state(), (CardState::Todo, Some("Attend validation")));
+        assert_eq!(lines[4].state(), (CardState::Todo, None), "section inconnue : à faire, rien de perdu");
     }
 
     #[test]
-    fn le_corps_garde_le_detail_et_l_origine() {
-        let lines = open_lines(FICHIER);
+    fn the_body_keeps_the_detail_and_the_origin() {
+        let lines = open_lines(SOURCE);
         let body = lines[0].body("Shared/todo/todo.md");
         assert!(body.starts_with("son détail, gardé\nun autre détail\n\n"), "{body}");
         assert!(body.ends_with("Repris de Shared/todo/todo.md, ligne 4, section « Prêt (sans Mac) »."), "{body}");
-        // Une ligne sans détail garde quand même son origine.
+        // A line without detail still keeps its origin.
         assert!(lines[1].body("f.md").starts_with("Repris de f.md, ligne 10"), "{}", lines[1].body("f.md"));
     }
 
     #[test]
-    fn le_coffre_et_les_cartes_portent_les_intitules_exacts_du_fichier() {
+    fn the_vault_and_cards_carry_the_exact_titles_of_the_file() {
         let dir = tempfile::tempdir().unwrap();
         let mut store = arcula_core::Store::open(dir.path().join("arcula.db")).unwrap();
         store.create_account("alice", None).unwrap();
-        let lines = open_lines(FICHIER);
+        let lines = open_lines(SOURCE);
         let written = write(&mut store, "alice", "Projet", "f.md", &lines, 1_700_000_000).unwrap();
         assert_eq!(written.vault, "Projet");
         assert_eq!(written.titles, lines.iter().map(|l| l.text.clone()).collect::<Vec<_>>());
-        // Le coffre existe, et il porte exactement une carte par ligne ouverte.
+        // The vault exists, and it carries exactly one card per open line.
         let state = store.state().unwrap();
         assert!(state.spaces.contains_key(&("alice".to_string(), "Projet".to_string())));
         let cards = store.cards("alice", Some("Projet"), 1_700_000_000).unwrap();
@@ -273,15 +273,15 @@ mod tests {
         assert!(shown.contains(&("Compiler sur la machine".to_string(), "a_faire", Some("Mac".to_string()))));
         assert!(shown.contains(&("En cours, reprise du 24/12".to_string(), "en_cours", None)));
         assert!(shown.contains(&("Attend un accord".to_string(), "a_faire", Some("Attend validation".to_string()))));
-        // Le fichier n'est pas touché et le corps garde l'origine.
+        // The file is not touched and the body keeps the origin.
         let card = store.cards("alice", Some("Projet"), 1_700_000_000).unwrap();
         assert!(card.iter().any(|c| c.title == "Première ligne ouverte" && c.body.contains("ligne 4")));
     }
 
     #[test]
-    fn une_ligne_trop_longue_donne_un_intitule_coupe_et_le_texte_entier_dans_le_corps() {
-        // Le fichier réel de to-do a des lignes de plusieurs milliers de signes : une carte
-        // n'accepte que 300 octets d'intitulé, et rien de la ligne ne doit être perdu.
+    fn an_overlong_line_gives_a_cut_title_and_the_whole_text_in_the_body() {
+        // The real to-do file has lines of several thousand characters: a card
+        // accepts only 300 bytes of title, and nothing from the line must be lost.
         let longue = format!("Décision du 24/12 : {}", "un motif de plus, ".repeat(60));
         let markdown = format!("## En cours\n- [ ] {longue}\n");
         let lines = open_lines(&markdown);
@@ -295,14 +295,14 @@ mod tests {
     }
 
     #[test]
-    fn une_ligne_courte_garde_son_intitule_entier_et_un_corps_sans_doublon() {
+    fn a_short_line_keeps_its_whole_title_and_a_body_without_duplicate() {
         let lines = open_lines("- [ ] Court\n");
         assert_eq!(lines[0].title(), "Court");
         assert!(!lines[0].body("f.md").starts_with("Court"), "pas de doublon quand rien n'est coupé");
     }
 
     #[test]
-    fn le_texte_est_garde_tel_quel_sans_etre_reécrit() {
+    fn the_text_is_kept_as_is_without_being_rewritten() {
         let markdown = "- [ ] « guillemets », accents, `code` et 12 h 35 — tout reste\n";
         let lines = open_lines(markdown);
         assert_eq!(lines.len(), 1);

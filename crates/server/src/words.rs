@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Libellés lisibles en français : colonnes, espaces et dates, jamais le nom brut.
+//! Readable labels: columns, spaces and dates, never the raw name.
 
-/// Mots écrits sans accent (ou en anglais) dans un nom de colonne ou d'espace.
+/// Words written without accents (or in English) in a column or space name.
 const WORDS: &[(&str, &str)] = &[
     ("activite", "activité"), ("categorie", "catégorie"),
     ("debut", "début"), ("declencheur", "déclencheur"), ("depense", "dépense"),
@@ -59,7 +59,7 @@ const WORDS: &[(&str, &str)] = &[
     ("tache", "tâche"), ("taches", "tâches"), ("telephone", "téléphone"),
 ];
 
-/// Derniers mots d'un nom qui sont une unité : « sommeil_h » devient « Sommeil (h) ».
+/// Last words of a name that are a unit: "sleep_h" becomes "Sleep (h)".
 const UNITS: &[&str] = &["h", "min", "s", "ms", "g", "kg", "m", "km", "cm", "mm", "w", "eur", "kcal", "pct"];
 
 /// Un nom technique rendu lisible.
@@ -106,12 +106,12 @@ fn parts(text: &str) -> Option<(&str, usize, u32)> {
     (1..=12).contains(&month).then_some((&text[..4], month - 1, day))
 }
 
-/// « 2026-01-15 » devient « 15 janv. 2026 » ; tout autre texte reste tel quel.
+/// "2026-01-15" becomes a readable date; any other text stays as is.
 pub fn date(text: &str) -> String {
     parts(text).map_or_else(|| text.to_string(), |(y, m, d)| format!("{d} {} {y}", MONTHS[m]))
 }
 
-/// La même sans l'année, pour l'axe d'un graphique.
+/// The same without the year, for a chart axis.
 pub fn short_date(text: &str) -> String {
     parts(text).map_or_else(|| text.to_string(), |(_, m, d)| format!("{d} {}", MONTHS[m]))
 }

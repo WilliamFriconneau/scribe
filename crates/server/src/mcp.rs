@@ -26,15 +26,15 @@ pub async fn describe(State(app): State<App>, headers: HeaderMap) -> Json<Value>
     }))
 }
 
-/// GET /mcp : sans jeton, 401 avec le defi OAuth (c'est ce qui lance la connexion chez le client) ;
-/// avec jeton, ce transport n'ouvre pas de flux serveur : 405.
-/// Authentification sur un fil bloquant : jamais d'acces a la base sur un fil de l'executeur.
+/// GET /mcp: without a token, 401 with the OAuth challenge (that is what starts sign-in at the client);
+/// with a token, this transport opens no server stream: 405.
+/// Authentication on a blocking thread: never database access on an executor thread.
 async fn auth_blocking(app: &App, headers: &HeaderMap) -> Option<KeyAuth> {
     let (app, headers) = (app.clone(), headers.clone());
     tokio::task::spawn_blocking(move || auth_from(&app, &headers)).await.ok().flatten()
 }
 
-/// Plafond de duree d'une requete MCP avant de repondre « occupe » (le client reessaie).
+/// Maximum duration of an MCP request before answering "busy" (the client retries).
 pub const REQUEST_LIMIT: std::time::Duration = std::time::Duration::from_secs(25);
 
 pub fn busy_response() -> Response {
@@ -102,10 +102,10 @@ pub async fn handle(
         }
     };
 
-    // Une lecture lente peut etre abandonnee (« occupe », le client reessaie sans risque). Une
-    // ecriture ne l'est jamais a 25 s : le travail continue en arriere-plan et peut aboutir, donc
-    // repondre « occupe » ferait reessayer l'agent et creerait des doublons. On attend plus
-    // longtemps, et passe ce delai on dit la verite : le resultat est inconnu.
+    // A slow read can be abandoned ("busy", the client retries safely). A
+    // write never is at 25 s: the work continues in the background and may succeed, so
+    // answering "busy" would make the agent retry and create duplicates. We wait longer,
+    // and past that delay we tell the truth: the result is unknown.
     let read_only = is_read_only_request(&request);
     let limit = if read_only { REQUEST_LIMIT } else { WRITE_LIMIT };
     let id = request.get("id").cloned().unwrap_or(Value::Null);
@@ -124,11 +124,11 @@ pub async fn handle(
     }
 }
 
-/// Plafond d'attente d'une ecriture avant de repondre « resultat inconnu ».
+/// Maximum wait for a write before answering "unknown result".
 pub const WRITE_LIMIT: std::time::Duration = std::time::Duration::from_secs(110);
 
-/// `true` pour un appel d'outil de lecture seule (ou une methode sans effet) : seul cas ou l'on
-/// peut abandonner l'attente sans risque.
+/// `true` for a read-only tool call (or a method with no effect): the only case where
+/// the wait can be abandoned safely.
 pub fn is_read_only_request(request: &Value) -> bool {
     match request.get("method").and_then(Value::as_str) {
         Some("tools/call") => request
@@ -369,8 +369,8 @@ fn require_write_space(auth: &KeyAuth, space: &str) -> Result<(), Failure> {
     }
 }
 
-/// Appelle un outil depuis une page web (même verrou, mêmes contrôles qu'un appel MCP).
-/// Renvoie la valeur, ou le détail de l'erreur en clair.
+/// Calls a tool from a web page (same lock, same checks as an MCP call).
+/// Returns the value, or the error detail in plain text.
 pub(crate) fn run_tool(app: &App, auth: &KeyAuth, name: &str, arguments: Value) -> Result<Value, String> {
     let result = call_tool(app, auth, &json!({"name": name, "arguments": arguments}));
     let body = result["content"][0]["text"].as_str().unwrap_or("");
@@ -867,17 +867,17 @@ fn todo(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failure> {
         })
         .collect();
     let notes_count = notes.len();
-    // Les taches (cartes) du meme espace, dans la meme liste : un assistant qui lit `todo`
-    // voit les cartes, et la carte garde son identifiant pour la cocher.
-    let taches = crate::cards::open_tasks(&store, auth, space, arcula_core::now());
-    let taches_count = taches.len();
-    notes.extend(taches);
+    // The tasks (cards) of the same space, in the same list: an assistant that reads `todo`
+    // sees the cards, and the card keeps its identifier to check it.
+    let tasks = crate::cards::open_tasks(&store, auth, space, arcula_core::now());
+    let tasks_count = tasks.len();
+    notes.extend(tasks);
     Ok(json!({
         "space": space,
         "todo": notes,
-        "count": notes_count + taches_count,
+        "count": notes_count + tasks_count,
         "notes": notes_count,
-        "taches": taches_count,
+        "taches": tasks_count,
     }))
 }
 

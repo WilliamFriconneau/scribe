@@ -55,7 +55,7 @@ fn a_frozen_agent_loses_its_card_and_the_relay_is_kept() {
     let id = store.card_add("alice", &card("jardin", "Semer"), "alice", 0).unwrap();
     let first = token(store.card_claim("alice", &id, "agent-a", 0).unwrap());
     let held = store.card("alice", &id, 1).unwrap().unwrap();
-    assert_eq!(held.state, CardState::EnCours);
+    assert_eq!(held.state, CardState::InProgress);
     assert_eq!(held.holder.unwrap().agent, "agent-a");
     // Same name without the token: refused, only one claim at a time.
     assert!(matches!(store.card_claim("alice", &id, "agent-a", 2).unwrap(), Claim::Held(_)));
@@ -71,15 +71,15 @@ fn a_frozen_agent_loses_its_card_and_the_relay_is_kept() {
         other => panic!("{other:?}"),
     };
     let lost = Writer::Agent { name: "agent-a", token: Some(&first) };
-    assert_eq!(store.card_move("alice", &id, CardState::Fait, lost, late + 1).unwrap(), Moved::Lost);
+    assert_eq!(store.card_move("alice", &id, CardState::Done, lost, late + 1).unwrap(), Moved::Lost);
     let other = Writer::Agent { name: "agent-c", token: None };
     assert!(matches!(
-        store.card_move("alice", &id, CardState::Fait, other, late + 1).unwrap(),
+        store.card_move("alice", &id, CardState::Done, other, late + 1).unwrap(),
         Moved::Held(_)
     ));
     assert!(!store.card_release("alice", &id, &first, late + 1).unwrap());
     let owner = Writer::Agent { name: "agent-b", token: Some(&second) };
-    assert_eq!(store.card_move("alice", &id, CardState::Fait, owner, late + 2).unwrap(), Moved::Done);
+    assert_eq!(store.card_move("alice", &id, CardState::Done, owner, late + 2).unwrap(), Moved::Done);
     assert!(matches!(store.card_claim("alice", &id, "agent-c", late + 3).unwrap(), Claim::Done));
     assert_eq!(actions(&store, &id), ["created", "claimed", "claimed", "moved"]);
 }
@@ -106,11 +106,11 @@ fn release_person_move_comments_and_account_separation() {
     assert!(store.card_add("alice", &card("jardin", "  "), "alice", 0).is_err());
     let held = token(store.card_claim("alice", &id, "agent-a", 1).unwrap());
     assert!(store.card_release("alice", &id, &held, 2).unwrap());
-    assert_eq!(store.card("alice", &id, 2).unwrap().unwrap().state, CardState::AFaire);
+    assert_eq!(store.card("alice", &id, 2).unwrap().unwrap().state, CardState::Todo);
 
     token(store.card_claim("alice", &id, "agent-a", 3).unwrap());
     let person = Writer::Person("alice");
-    assert_eq!(store.card_move("alice", &id, CardState::Fait, person, 4).unwrap(), Moved::Done);
+    assert_eq!(store.card_move("alice", &id, CardState::Done, person, 4).unwrap(), Moved::Done);
     assert!(store.card("alice", &id, 4).unwrap().unwrap().holder.is_none());
     store.card_comment("alice", &id, "alice", "Fait avant la pluie", 5).unwrap();
     assert_eq!(store.card_comments("alice", &id).unwrap().len(), 1);

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Le travail bloquant d'une requete (verrou du store, Argon2, fichiers) ne doit pas retenir un
-//! fil de l'executeur : sinon le chien de garde voit un executeur fige et tue le service.
+//! Blocking work of a request (store lock, Argon2, files) must not hold an
+//! executor thread: otherwise the watchdog sees a frozen executor and kills the service.
 
 use std::future::Future;
 
 use axum::{extract::Request, middleware::Next, response::Response};
 use tokio::runtime::{Handle, RuntimeFlavor};
 
-/// Deroule `future` en cedant le fil de l'executeur a chaque tour (`block_in_place`) : les autres
-/// taches continuent, meme si le gestionnaire attend un verrou. Une attente (`await`) ne retient
-/// aucun fil. Sans executeur multi-fils (tests a un seul fil), la tache est deroulee telle quelle.
+/// Runs `future` while yielding the executor thread at each turn (`block_in_place`): other
+/// tasks continue, even if the manager waits for a lock. A wait (`await`) holds
+/// no thread. Without a multi-thread executor (single-thread tests), the task is run as is.
 pub async fn off_executor<F: Future>(future: F) -> F::Output {
     if Handle::current().runtime_flavor() != RuntimeFlavor::MultiThread {
         return future.await;

@@ -433,7 +433,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
     }
 }
 
-/// Stores a content under its hash in `dir` (used by the synchronisation).
+/// Stores a content under its hash in `dir` (used by the synchronization).
 pub fn store_blob(dir: &std::path::Path, sha: &str, bytes: &[u8]) -> Result<(), String> {
     if !valid_sha(sha) {
         return Err("empreinte invalide".to_string());

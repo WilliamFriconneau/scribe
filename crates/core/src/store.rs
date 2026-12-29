@@ -340,9 +340,9 @@ enum UseKind {
     VoiceKey,
 }
 
-/// Dernieres utilisations de cles/jetons, gardees en memoire : l'authentification n'ecrit jamais
-/// dans la base (une ecriture + fsync par appel bloquait le chemin d'authentification quand le
-/// disque ralentissait). `flush_key_uses` les ecrit en lot, au plus une fois par minute et par cle.
+/// Latest key/token uses, kept in memory: authentication never writes to the database
+/// in the database (one write + fsync per call blocked the authentication path when the
+/// disk slowed down). `flush_key_uses` writes them in batches, at most once a minute per key.
 struct PendingUse {
     at: i64,
     written: bool,
@@ -559,8 +559,8 @@ pub struct KeyAuth {
     pub workouts: bool,
 }
 
-/// Une session telle que la page « Mes appareils » la montre. Le jeton n'y est
-/// jamais : seul un doigté court permet de désigner la session à fermer.
+/// A session as the "My devices" page shows it. The token is not there
+/// ever: only a short fingerprint allows designating the session to close.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct SessionInfo {
     pub id: String,
@@ -574,8 +574,8 @@ fn session_fingerprint(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes())[..8])
 }
 
-/// Réglages de transcription d'un compte. Le vocabulaire personnel vit ici,
-/// en base, jamais dans une ligne de commande ni dans le code.
+/// Transcription settings of an account. The personal vocabulary lives here,
+/// in the database, never in a command line or in the code.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct VoiceSettings {
     pub engine: String,
@@ -585,13 +585,13 @@ pub struct VoiceSettings {
     pub threads: i64,
     pub keep_audio: bool,
     pub remote_base: Option<String>,
-    /// Secret du moteur distant : jamais journalisé, jamais renvoyé tel quel.
+    /// Remote engine secret: never logged, never returned as is.
     pub remote_key: Option<String>,
 }
 
-/// Un compte sans réglages enregistrés part sur quatre fils, comme la colonne
-/// `threads` de la base. Un zéro par défaut sortait de la plage du champ
-/// (1 à 16) et le navigateur refusait alors d'envoyer tout le formulaire.
+/// An account with no saved settings starts on four threads, like the database
+/// column `threads`. A default zero fell outside the field range
+/// (1 to 16) and the browser then refused to send the whole form.
 impl Default for VoiceSettings {
     fn default() -> Self {
         Self {
@@ -607,7 +607,7 @@ impl Default for VoiceSettings {
     }
 }
 
-/// Une tâche de transcription asynchrone.
+/// An asynchronous transcription task.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct VoiceTask {
     pub id: String,
@@ -763,7 +763,7 @@ pub struct KeyInfo {
     pub workouts: bool,
 }
 
-/// Une cle vocale `lv_` telle qu'elle est listee : jamais le hash ni la cle.
+/// A voice key `lv_` as listed: never the hash nor the key.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct VoiceKeyInfo {
     pub id: i64,
@@ -776,8 +776,8 @@ pub struct VoiceKeyInfo {
     pub deposit: bool,
 }
 
-/// Une cle vocale a importer depuis un service de comptes externe : le hash
-/// deja calcule (SHA-256 hexa) voyage tel quel, la cle en clair n'existe plus.
+/// A voice key to import from an external account service: the hash
+/// already computed (SHA-256 hex) travels as is, the plaintext key no longer exists.
 #[derive(Clone, Debug)]
 pub struct VoiceKeyImport {
     pub owner: String,
@@ -987,15 +987,15 @@ impl Store {
             "deposit",
             "ALTER TABLE voice_keys ADD COLUMN deposit INTEGER NOT NULL DEFAULT 1",
         )?;
-        // Une tâche peut revenir : la colonne dit à quel rythme, rien si elle ne revient pas.
+        // A task may come back: the column says at what rate, nothing if it does not come back.
         ensure_column(
             &conn,
             "cards",
             "repeats",
             "ALTER TABLE cards ADD COLUMN repeats TEXT",
         )?;
-        // Une session se souvient de sa derniere utilisation et de l appareil qui
-        // l a ouverte : la page « Mes appareils » ne peut rien dire sans cela.
+        // A session remembers its last use and the device that
+        // opened it: the devices page cannot say anything without that.
         for (column, ddl) in [
             ("last_used_at", "ALTER TABLE sessions ADD COLUMN last_used_at INTEGER"),
             ("agent", "ALTER TABLE sessions ADD COLUMN agent TEXT"),
@@ -1138,9 +1138,9 @@ impl Store {
         self.recovery_code_hashes_younger_than(account, RECOVERY_CODE_TTL)
     }
 
-    /// Codes encore utilisables : non consommés et créés depuis moins de `ttl` secondes.
-    /// Un code plus vieux n'ouvre plus rien, il ne le fait pas savoir : même refus qu'un
-    /// mauvais code.
+    /// Codes still usable: unconsumed and created less than `ttl` seconds ago.
+    /// An older code opens nothing anymore, without saying so: same refusal as an
+    /// wrong code.
     pub fn recovery_code_hashes_younger_than(&self, account: &str, ttl: i64) -> Result<Vec<String>> {
         let mut statement = self.conn.prepare(
             "SELECT code_hash FROM recovery_codes
@@ -1557,7 +1557,7 @@ impl Store {
         Ok(false)
     }
 
-    /// Compte Scribe lie a un identifiant Loculus (le `sub` du jeton d'identite).
+    /// Scribe account linked to a Loculus identifier (the `sub` of the identity token).
     pub fn identity_account(&self, sub: &str) -> Result<Option<String>> {
         self.conn
             .query_row("SELECT account FROM identities WHERE sub = ?1", params![sub], |row| row.get(0))
@@ -1565,7 +1565,7 @@ impl Store {
             .map_err(Error::from)
     }
 
-    /// Identifiant Loculus lie a un compte, s'il y en a un.
+    /// Loculus identifier linked to an account, if any.
     pub fn account_identity(&self, account: &str) -> Result<Option<String>> {
         self.conn
             .query_row("SELECT sub FROM identities WHERE account = ?1", params![account], |row| row.get(0))
@@ -1573,7 +1573,7 @@ impl Store {
             .map_err(Error::from)
     }
 
-    /// Lie un identifiant Loculus a un compte. Refuse si l'un ou l'autre est deja lie.
+    /// Links a Loculus identifier to an account. Refuses if either one is already linked.
     pub fn bind_identity(&self, sub: &str, account: &str, email: Option<&str>) -> Result<()> {
         if self.account_identity(account)?.is_some() {
             return Err(Error::Invalid("account already linked".into()));
@@ -1631,8 +1631,8 @@ impl Store {
         Ok((key, key_id))
     }
 
-    /// Ecrit en lot les dates de derniere utilisation notees en memoire. Appele hors du chemin
-    /// d'authentification, par une tache de fond. Renvoie le nombre de lignes ecrites.
+    /// Writes in batches the last-use dates kept in memory. Called outside the
+    /// authentication path, by a background task. Returns the number of written rows.
     pub fn flush_key_uses(&self) -> Result<usize> {
         let batch: Vec<(UseKind, String, i64)> = {
             let mut map = pending_uses().lock().unwrap_or_else(|e| e.into_inner());
@@ -1739,9 +1739,9 @@ impl Store {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Error::from)
     }
 
-    /// Cree une cle vocale `lv_` : seul le hash SHA-256 est stocke, la cle en
-    /// clair est renvoyee une seule fois. `days` a None : la cle n'expire pas.
-    /// `deposit` : la cle depose aussi des notes ; sinon elle transcrit seulement.
+    /// Creates a voice key `lv_`: only the SHA-256 hash is stored, the plaintext key
+    /// is returned once. `days` at None: the key does not expire.
+    /// `deposit`: the key also deposits notes; otherwise it only transcribes.
     pub fn voice_key_create(&self, owner: &str, name: &str, days: Option<i64>, deposit: bool) -> Result<String> {
         let name = name.trim();
         let name = if name.is_empty() { "cle vocale" } else { name };
@@ -1755,8 +1755,8 @@ impl Store {
         Ok(key)
     }
 
-    /// Change le droit d'une cle vocale encore valable : dictee seule, ou dictee
-    /// et depot de notes. Faux quand la cle est inconnue ou deja revoquee.
+    /// Changes the right of a voice key still valid: dictation only, or dictation
+    /// and note deposit. False when the key is unknown or already revoked.
     pub fn voice_key_set_deposit(&self, owner: &str, id: i64, deposit: bool) -> Result<bool> {
         let changed = self.conn.execute(
             "UPDATE voice_keys SET deposit = ?3 WHERE owner = ?1 AND id = ?2 AND revoked_at IS NULL",
@@ -1765,8 +1765,8 @@ impl Store {
         Ok(changed > 0)
     }
 
-    /// Vrai quand cette cle vocale, tenue par ce serveur, peut deposer des notes.
-    /// Une cle inconnue ne le peut pas.
+    /// True when this voice key, held by this server, can deposit notes.
+    /// An unknown key cannot.
     pub fn voice_key_may_deposit(&self, key: &str) -> Result<bool> {
         if !key.starts_with("lv_") || key.len() > 80 {
             return Ok(false);
@@ -1782,7 +1782,7 @@ impl Store {
         Ok(deposit.unwrap_or(false))
     }
 
-    /// Les cles vocales d'un proprietaire, sans le hash ni la cle.
+    /// The voice keys of an owner, without the hash nor the key.
     pub fn voice_keys_list(&self, owner: &str) -> Result<Vec<VoiceKeyInfo>> {
         let mut statement = self.conn.prepare(
             "SELECT id, name, created_at, expires_at, revoked_at, last_used_at, deposit
@@ -1802,7 +1802,7 @@ impl Store {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Error::from)
     }
 
-    /// Revoque une cle vocale : une cle revoquee ou deja expiree reste refusee.
+    /// Revokes a voice key: a revoked or already expired key stays refused.
     pub fn voice_key_revoke(&self, owner: &str, id: i64) -> Result<bool> {
         let changed = self.conn.execute(
             "UPDATE voice_keys SET revoked_at = ?3 WHERE owner = ?1 AND id = ?2 AND revoked_at IS NULL",
@@ -1811,9 +1811,9 @@ impl Store {
         Ok(changed > 0)
     }
 
-    /// Verifie une cle vocale localement : active si le hash existe et qu'elle
-    /// n'est ni revoquee ni expiree. Renvoie son proprietaire, note la derniere
-    /// utilisation. Jamais la cle ni le hash hors de la base.
+    /// Checks a voice key locally: active if the hash exists and it
+    /// is neither revoked nor expired. Returns its owner, records the last
+    /// use. Never the key nor the hash outside the database.
     pub fn voice_key_local_active(&self, key: &str) -> Result<Option<String>> {
         if !key.starts_with("lv_") || key.len() > 80 {
             return Ok(None);
@@ -1828,16 +1828,16 @@ impl Store {
                 |row| row.get(0),
             )
             .optional()?;
-        // La derniere utilisation est notee en memoire, ecrite en lot : ce
-        // chemin passe par un lecteur en lecture seule, il n ecrit jamais.
+        // The last use is noted in memory, written in batches: this
+        // path goes through a read-only reader, it never writes.
         if owner.is_some() {
             note_use(UseKind::VoiceKey, &hash);
         }
         Ok(owner)
     }
 
-    /// Une cle vocale connue de cette base, active ou non : revoquee ou expiree ici, elle ne doit pas
-    /// repasser par le service de comptes (qui ignore la revocation faite ici).
+    /// A voice key known to this database, active or not: revoked or expired here, it must not
+    /// go back through the account service (which ignores revocation done here).
     pub fn voice_key_known(&self, key: &str) -> Result<bool> {
         if !key.starts_with("lv_") || key.len() > 80 {
             return Ok(false);
@@ -1853,10 +1853,10 @@ impl Store {
         Ok(found.is_some())
     }
 
-    /// Importe des cles vocales depuis un service de comptes externe, hash par
-    /// hash : les cles valables restent valables, les revoquees et expirees
-    /// restent refusees. Idempotent : une cle deja presente est ignoree.
-    /// Renvoie (importees, ignorees).
+    /// Imports voice keys from an external account service, hash by
+    /// hash: valid keys stay valid, revoked and expired
+    /// ones stay refused. Idempotent: a key already present is ignored.
+    /// Returns (imported, skipped).
     pub fn voice_keys_import(&self, rows: &[VoiceKeyImport]) -> Result<(usize, usize)> {
         let mut imported = 0;
         let mut skipped = 0;
@@ -2247,7 +2247,7 @@ impl Store {
             .map_err(Error::from)
     }
 
-    /// Supprime les clients enregistres avant `older_than` qui n'ont jamais obtenu ni code ni jeton.
+    /// Deletes clients registered before `older_than` that never obtained a code or token.
     pub fn oauth_purge_unused_clients(&self, older_than: i64) -> Result<usize> {
         self.conn
             .execute(
@@ -2268,8 +2268,8 @@ impl Store {
         Ok(changed)
     }
 
-    /// Revoke one client's tokens for an account (the account page "retirer
-    /// l'accès" button).
+    /// Revoke one client's tokens for an account (the account page revoke-access
+    /// button).
     pub fn oauth_revoke_client(&self, account: &str, client_id: &str) -> Result<usize> {
         let changed = self.conn.execute(
             "UPDATE oauth_tokens SET revoked_at = ?3
@@ -2486,7 +2486,7 @@ impl Store {
 
     /// The writes of one note, oldest first: time, actor and body of each
     /// creation or update event that carries this note id.
-    // Voix : réglages de transcription et file de tâches, persistés en base.
+    // Voice: transcription settings and task queue, persisted in the database.
 
     pub fn voice_settings(&self, account: &str) -> Result<VoiceSettings> {
         let row = self
@@ -2619,7 +2619,7 @@ impl Store {
         Ok(())
     }
 
-    /// Les tâches en file, la plus ancienne d'abord.
+    /// Queued tasks, oldest first.
     /// Tasks left "running" by a server that stopped go back to the queue.
     pub fn voice_tasks_requeue_running(&self) -> Result<usize> {
         Ok(self.conn.execute(
@@ -3388,7 +3388,7 @@ mod tests {
                 std::thread::spawn(move || {
                     let mut failures = 0;
                     for n in 0..60 {
-                        // Une connexion neuve par ecriture, comme le serveur pour chaque requete.
+                        // A fresh connection per write, like the server for each request.
                         let mut store = Store::open(&path).unwrap();
                         let title = format!("w{worker}-{n}");
                         if store.append("alice", "inbox", EventKind::NoteCreated, "test", payload(&title)).is_err() {
