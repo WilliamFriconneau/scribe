@@ -116,14 +116,14 @@ pub fn normalize_base(api: Api, base_url: &str) -> Result<String, String> {
         base = "https://api.anthropic.com".into();
     }
     if !(base.starts_with("https://") || base.starts_with("http://")) {
-        return Err("The address must start with https:// (or http:// for a local server).".into());
+        return Err("L'adresse doit commencer par https:// (ou http:// pour un serveur local).".into());
     }
     if base.chars().any(|c| c.is_whitespace() || c.is_control()) || base.contains('?') || base.contains('#') {
-        return Err("The address contains forbidden characters.".into());
+        return Err("L'adresse contient des caractères non permis.".into());
     }
     let authority = base.split_once("://").map(|(_, rest)| rest.split('/').next().unwrap_or("")).unwrap_or("");
     if host_of(&base).is_none() || authority.contains('@') {
-        return Err("The address is not valid (missing server name or credentials in the address).".into());
+        return Err("L'adresse n'est pas valide (nom de serveur absent ou identifiant dans l'adresse).".into());
     }
     Ok(base)
 }
@@ -154,7 +154,7 @@ pub enum ListError {
 impl ListError {
     pub fn message(&self) -> String {
         match self {
-            ListError::Refused(code) => format!("the server refuses this key (HTTP {code})"),
+            ListError::Refused(code) => format!("le serveur refuse cette clé (HTTP {code})"),
             ListError::Other(text) => text.clone(),
         }
     }
@@ -171,7 +171,7 @@ fn agent() -> ureq::Agent {
 fn status_error(code: u16) -> ListError {
     match code {
         401 | 403 => ListError::Refused(code),
-        404 | 405 => ListError::Other(format!("this server has no model list at this address (HTTP {code})")),
+        404 | 405 => ListError::Other(format!("ce serveur n'a pas de liste de modèles à cette adresse (HTTP {code})")),
         429 => ListError::Other("HTTP 429 (trop de requêtes)".into()),
         _ => ListError::Other(format!("HTTP {code}")),
     }
@@ -207,12 +207,12 @@ fn fetch_page(api: Api, url: &str, secret: &str) -> Result<(Vec<String>, Option<
         .with_config()
         .limit(4 * 1024 * 1024)
         .read_json()
-        .map_err(|_| ListError::Other("unexpected response (not a model list)".into()))?;
+        .map_err(|_| ListError::Other("réponse inattendue (ce n'est pas une liste de modèles)".into()))?;
     let items = value
         .get("data")
         .and_then(|data| data.as_array())
         .or_else(|| value.get("models").and_then(|data| data.as_array()))
-        .ok_or_else(|| ListError::Other("unexpected response (no \"data\" field)".into()))?;
+        .ok_or_else(|| ListError::Other("réponse inattendue (pas de champ « data »)".into()))?;
     let ids: Vec<String> = items
         .iter()
         .filter_map(|item| item.get("id").or_else(|| item.get("name")).and_then(|id| id.as_str()))

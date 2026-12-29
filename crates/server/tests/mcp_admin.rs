@@ -154,7 +154,7 @@ async fn memory_key_neither_lists_nor_calls_admin_tools() {
     assert!(error["message"]
         .as_str()
         .unwrap()
-        .contains("Outil réservé aux clés d'administration"));
+        .contains("Tool reserved for administration keys"));
     assert!(!error["guide"].as_array().unwrap().is_empty());
 }
 
