@@ -87,7 +87,7 @@ const main = h("main", { id: "main", class: "main", tabindex: -1 }, h("div", { c
 const homeLink = h("a", { href: "#/", class: "switch-link" }, "Home");
 const memoryLink = h("a", { href: "#/", class: "switch-link" }, "Memory");
 const nav = h("nav", { class: "switch", "aria-label": "Scribe sections" }, homeLink, memoryLink);
-const connectionsLink = h("a", { href: "#/", class: "btn btn-quiet" }, "Connections");
+const connectionsLink = h("a", { href: "#/", id: "nav-connections", class: "btn btn-quiet" }, "Connections");
 const settingsLink = h("a", { href: `${memUrl}/account`, class: "btn btn-quiet" }, "Settings");
 const header = h("header", { class: "header" },
   menuBtn,

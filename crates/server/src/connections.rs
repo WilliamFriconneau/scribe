@@ -35,6 +35,9 @@ pub(crate) enum Status {
     Idle,
     Error,
     Revoked,
+    /// Switched off by its owner (an MCP server).
+    #[allow(dead_code)]
+    Disabled,
 }
 
 impl Status {
@@ -44,6 +47,7 @@ impl Status {
             Status::Idle => "idle",
             Status::Error => "error",
             Status::Revoked => "revoked",
+            Status::Disabled => "disabled",
         }
     }
 
@@ -53,6 +57,7 @@ impl Status {
             Status::Idle => i18n::GRAPH_ST_IDLE,
             Status::Error => i18n::GRAPH_ST_ERROR,
             Status::Revoked => i18n::GRAPH_ST_REVOKED,
+            Status::Disabled => i18n::GRAPH_ST_DISABLED,
         })
     }
 
@@ -63,6 +68,7 @@ impl Status {
             Status::Idle => "○",
             Status::Error => "▲",
             Status::Revoked => "✕",
+            Status::Disabled => "⏸",
         }
     }
 }
@@ -74,6 +80,8 @@ pub(crate) enum NodeKind {
     Storage,
     Markdown,
     Provider,
+    #[allow(dead_code)]
+    Mcp,
 }
 
 impl NodeKind {
@@ -84,6 +92,7 @@ impl NodeKind {
             NodeKind::Storage => i18n::GRAPH_KIND_STORAGE,
             NodeKind::Markdown => i18n::GRAPH_KIND_MARKDOWN,
             NodeKind::Provider => i18n::GRAPH_KIND_PROVIDER,
+            NodeKind::Mcp => i18n::GRAPH_KIND_MCP,
         })
     }
 }
@@ -114,7 +123,7 @@ pub(crate) struct Node {
 }
 
 impl Node {
-    fn new(id: String, side: Side, kind: NodeKind, label: String, status: Status) -> Self {
+    pub(crate) fn new(id: String, side: Side, kind: NodeKind, label: String, status: Status) -> Self {
         Node {
             id,
             side,
@@ -144,13 +153,15 @@ pub(crate) struct Edge<'a> {
 #[derive(Debug, Default)]
 pub(crate) struct Model {
     pub(crate) nodes: Vec<Node>,
+    /// The registry of MCP servers (#265) is available: the chooser offers it, and its nodes exist.
+    pub(crate) mcp_enabled: bool,
 }
 
 impl Model {
     /// Revoked connections go last on their side, the rest keeps its order.
     pub(crate) fn new(mut nodes: Vec<Node>) -> Self {
         nodes.sort_by_key(|node| node.status == Status::Revoked);
-        Model { nodes }
+        Model { nodes, mcp_enabled: false }
     }
 
     pub(crate) fn side(&self, side: Side) -> Vec<&Node> {
@@ -367,7 +378,13 @@ pub(crate) fn gather(app: &App, account: &str, language: Language) -> Model {
             nodes.push(node);
         }
     }
-    Model::new(nodes)
+    #[cfg(feature = "bots")]
+    let mcp_enabled = crate::connections_mcp::collect(app, account, language, &mut nodes);
+    #[cfg(not(feature = "bots"))]
+    let mcp_enabled = false;
+    let mut model = Model::new(nodes);
+    model.mcp_enabled = mcp_enabled;
+    model
 }
 
 fn human_size(bytes: u64) -> String {
@@ -447,7 +464,7 @@ fn panel(node: &Node, model: &Model, language: Language) -> String {
         kind = node.kind.label(language),
         close = language.text(i18n::GRAPH_CLOSE_PANEL),
         actions = node.actions,
-        relation = relation(node, model, language),
+        relation = if node.kind == NodeKind::Mcp { String::new() } else { relation(node, model, language) },
     )
 }
 
@@ -533,8 +550,14 @@ fn client_chooser(language: Language) -> String {
     format!("<p class=\"muted\">{}</p><ul class=\"choices\">{items}</ul>", language.text(i18n::GRAPH_CHOOSE_INTRO_IN))
 }
 
-fn source_chooser(owner: bool, language: Language) -> String {
+fn source_chooser(owner: bool, mcp: bool, language: Language) -> String {
     let mut items = String::new();
+    #[cfg(feature = "bots")]
+    if mcp {
+        items.push_str(&crate::connections_mcp::chooser_item(language));
+    }
+    #[cfg(not(feature = "bots"))]
+    let _ = mcp;
     for (name, hint, href) in [
         (i18n::GRAPH_KIND_PROVIDER, i18n::GRAPH_CHOOSE_PROVIDER_HINT, "/providers"),
         (i18n::GRAPH_KIND_MARKDOWN, i18n::GRAPH_CHOOSE_MARKDOWN_HINT, "/storage"),
@@ -551,6 +574,10 @@ fn source_chooser(owner: bool, language: Language) -> String {
         }
     }
     for planned in PLANNED {
+        // The registry of MCP servers exists: its entry is the enabled one above.
+        if mcp && planned.ticket == 265 {
+            continue;
+        }
         let ticket = language.format(i18n::GRAPH_TICKET, &[("ref", &format!("#{}", planned.ticket))]);
         items.push_str(&format!(
             "<li><button type=\"button\" class=\"choice\" disabled data-planned=\"{n}\"><span class=\"c-name\">{name} <span class=\"badge\">{planned}</span></span><span class=\"muted\">{ticket}</span></button> \
@@ -618,7 +645,7 @@ fn table(model: &Model, language: Language) -> String {
 }
 
 fn legend(language: Language) -> String {
-    let items: String = [Status::Connected, Status::Idle, Status::Error, Status::Revoked]
+    let items: String = [Status::Connected, Status::Idle, Status::Error, Status::Revoked, Status::Disabled]
         .into_iter()
         .map(|status| {
             format!(
@@ -637,6 +664,16 @@ fn legend(language: Language) -> String {
     )
 }
 
+#[cfg(feature = "bots")]
+fn mcp_script(model: &Model, language: Language) -> String {
+    if model.mcp_enabled { crate::connections_mcp::script(language) } else { String::new() }
+}
+
+#[cfg(not(feature = "bots"))]
+fn mcp_script(_model: &Model, _language: Language) -> String {
+    String::new()
+}
+
 /// The map, its panels, the two choosers and the plain list.
 pub(crate) fn render(app: &App, account: &str, language: Language) -> String {
     let model = gather(app, account, language);
@@ -648,8 +685,14 @@ pub(crate) fn render_model(model: &Model, owner: bool, language: Language) -> St
     let choosers = format!(
         "{}{}",
         window("ajouter-client", language.text(i18n::GRAPH_CHOOSE_IN), &client_chooser(language), language),
-        window("ajouter-source", language.text(i18n::GRAPH_CHOOSE_OUT), &source_chooser(owner, language), language),
+        window("ajouter-source", language.text(i18n::GRAPH_CHOOSE_OUT), &source_chooser(owner, model.mcp_enabled, language), language),
     );
+    #[cfg(feature = "bots")]
+    let choosers = if model.mcp_enabled {
+        format!("{choosers}{}", crate::connections_mcp::dialog(language))
+    } else {
+        choosers
+    };
     format!(
         "<style>{CSS}</style>\
 <section class=\"conn-graph\" id=\"conn-graph\" aria-labelledby=\"conn-graph-h\">\
@@ -658,7 +701,7 @@ pub(crate) fn render_model(model: &Model, owner: bool, language: Language) -> St
 <svg class=\"conn-edges\" aria-hidden=\"true\" focusable=\"false\"></svg>\
 {out}<div class=\"conn-centre\"><div class=\"hub\" id=\"conn-hub\">Scribe</div></div>{inbound}</div>\
 {legend}<div class=\"conn-panels\" id=\"conn-panels\">{panels}</div></section>\
-{table}{choosers}<script>{SCRIPT}</script>",
+{table}{choosers}<script>{SCRIPT}</script>{mcp_script}",
         title = language.text(i18n::GRAPH_TITLE),
         hint = language.text(i18n::GRAPH_HINT),
         aria = language.text(i18n::GRAPH_MAP_ARIA),
@@ -666,6 +709,7 @@ pub(crate) fn render_model(model: &Model, owner: bool, language: Language) -> St
         inbound = column(model, Side::Clients, language),
         legend = legend(language),
         table = table(model, language),
+        mcp_script = mcp_script(model, language),
     )
 }
 
@@ -699,13 +743,16 @@ const CSS: &str = r#"
 .s-idle, .edge.s-idle, .m-idle { stroke: var(--line-strong); }
 .s-error, .edge.s-error, .m-error { stroke: var(--bad); }
 .s-revoked, .edge.s-revoked, .m-revoked { stroke: var(--muted); }
+.s-disabled, .edge.s-disabled, .m-disabled { stroke: var(--muted); }
+.edge.s-disabled, .swatch.s-disabled path { stroke-dasharray: 10 4 2 4; }
+.node[data-status="disabled"] { border-left-color: var(--muted); border-left-style: double; }
 .edge.s-idle, .swatch.s-idle path { stroke-dasharray: 7 6; }
 .edge.s-error, .swatch.s-error path { stroke-dasharray: 2 5; stroke-linecap: round; stroke-width: 3.5; }
 .edge.s-revoked, .swatch.s-revoked path { stroke-dasharray: 1 6 12 6; }
 .swatch { width: 2.6rem; height: .6rem; flex: none; }
 .swatch path { fill: none; stroke-width: 2.5; }
 .mark-fill { stroke-width: 0; }
-.mk-connected { fill: var(--ok); } .mk-idle { fill: var(--line-strong); } .mk-error { fill: var(--bad); } .mk-revoked { fill: var(--muted); }
+.mk-connected { fill: var(--ok); } .mk-idle { fill: var(--line-strong); } .mk-error { fill: var(--bad); } .mk-revoked { fill: var(--muted); } .mk-disabled { fill: var(--muted); }
 .edge-sign { stroke-width: 2.5; stroke-linecap: round; fill: none; }
 .conn-legend { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; padding: 0; margin: .5rem 0 .2rem; }
 .conn-legend li { display: flex; align-items: center; gap: .4rem; }
@@ -773,7 +820,7 @@ const SCRIPT: &str = r#"
     var box = map.getBoundingClientRect(), hubBox = hub.getBoundingClientRect();
     svg.setAttribute("viewBox", "0 0 " + box.width + " " + box.height);
     var defs = make("defs", {});
-    ["connected", "idle", "error", "revoked"].forEach(function (status) { arrow(defs, status); });
+    ["connected", "idle", "error", "revoked", "disabled"].forEach(function (status) { arrow(defs, status); });
     svg.appendChild(defs);
     var hubY = hubBox.top + hubBox.height / 2 - box.top;
     if (narrow.matches) {
@@ -966,7 +1013,7 @@ mod tests {
     fn the_planned_types_are_the_four_tickets_and_none_is_a_node() {
         let tickets: Vec<u32> = PLANNED.iter().map(|p| p.ticket).collect();
         assert_eq!(tickets, [264, 265, 270, 268]);
-        let html = source_chooser(true, Language::English);
+        let html = source_chooser(true, false, Language::English);
         assert_eq!(html.matches("disabled data-planned").count(), 4);
         for ticket in tickets {
             assert!(html.contains(&format!("issues/{ticket}\"")), "link to #{ticket}");
@@ -979,9 +1026,9 @@ mod tests {
 
     #[test]
     fn the_chooser_leaves_instance_settings_to_the_owner() {
-        let owner = source_chooser(true, Language::English);
+        let owner = source_chooser(true, false, Language::English);
         assert!(owner.contains("href=\"/providers\"") && owner.contains("href=\"/storage\""));
-        let guest = source_chooser(false, Language::English);
+        let guest = source_chooser(false, false, Language::English);
         assert!(!guest.contains("href=\"/providers\"") && guest.contains("Instance owner only"));
     }
 

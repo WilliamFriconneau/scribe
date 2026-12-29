@@ -2,6 +2,8 @@
 pub mod admin;
 mod assistants;
 mod connections;
+#[cfg(feature = "bots")]
+mod connections_mcp;
 pub mod base_copy;
 pub mod bases;
 #[cfg(feature = "bots")]

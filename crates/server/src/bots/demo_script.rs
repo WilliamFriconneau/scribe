@@ -27,6 +27,7 @@
 //! | `escalate`, `parent`, `master` | ask the parent |
 //! | `sibling`, `other`, `another` | ask a space outside the subtree, through the common ancestor |
 //! | `slow`, `error`, `tools` | the built-in fixtures of the same name |
+//! | `mcp`, `mcp <server> <tool> {json}` | list, or call, a tool of an MCP server granted to the branch (#265) |
 //!
 //! Several widget words give several widgets in one turn. Anything else gets the
 //! default fixture, which lists what to try.
@@ -61,6 +62,27 @@ pub enum Plan {
     Prompts(Vec<String>),
     /// Hand a question to another space through the delegation engine.
     Delegate { target: String, question: String },
+    /// Call a tool of a granted MCP server (`mcp <server> <tool> {json}`, #265). The arguments are
+    /// the JSON that followed, or the reason it could not be read.
+    Mcp { server: String, tool: String, args: Result<serde_json::Value, String> },
+    /// List the MCP tools granted to the branch (`mcp`).
+    McpHelp,
+}
+
+/// `mcp`, `mcp <server> <tool>` and `mcp <server> <tool> {json}`: the first word decides.
+fn mcp_plan(text: &str) -> Option<Plan> {
+    let mut parts = text.trim().splitn(4, char::is_whitespace).map(str::trim).filter(|part| !part.is_empty());
+    if !parts.next()?.eq_ignore_ascii_case("mcp") {
+        return None;
+    }
+    let (Some(server), Some(tool)) = (parts.next(), parts.next()) else { return Some(Plan::McpHelp) };
+    let rest = text.trim().splitn(4, char::is_whitespace).nth(3).unwrap_or("").trim();
+    let args = if rest.is_empty() {
+        Ok(serde_json::json!({}))
+    } else {
+        serde_json::from_str(rest).map_err(|_| "The arguments are not valid JSON.".to_string())
+    };
+    Some(Plan::Mcp { server: server.to_string(), tool: tool.to_string(), args })
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -91,6 +113,9 @@ const KINDS: &[(&str, &[&str])] = &[
 /// `labels` maps a space to its label, so that a person can name a space by
 /// either; only spaces of `tree` are ever chosen.
 pub fn plan(text: &str, actor: &str, tree: &Tree, label_of: &dyn Fn(&str) -> String) -> Plan {
+    if let Some(plan) = mcp_plan(text) {
+        return plan;
+    }
     let found = words(text);
     // A delegated bot answers its question and does not reply to the content.
     if text == QUESTION {
@@ -238,6 +263,23 @@ mod tests {
             assert_ne!(demo.select(text).name, "default", "{text}");
         }
         assert_eq!(demo.select("default-reply").name, "default");
+    }
+
+    #[test]
+    fn the_mcp_command_is_read_from_the_first_word() {
+        assert_eq!(plan_for("mcp", "garden"), Plan::McpHelp);
+        assert_eq!(plan_for("MCP fake", "garden"), Plan::McpHelp);
+        assert_eq!(
+            plan_for("mcp fake echo {\"text\": \"a b\"}", "garden"),
+            Plan::Mcp { server: "fake".into(), tool: "echo".into(), args: Ok(serde_json::json!({ "text": "a b" })) }
+        );
+        assert_eq!(
+            plan_for("mcp fake echo", "garden"),
+            Plan::Mcp { server: "fake".into(), tool: "echo".into(), args: Ok(serde_json::json!({})) }
+        );
+        assert!(matches!(plan_for("mcp fake echo {oops", "garden"), Plan::Mcp { args: Err(_), .. }));
+        // Only the first word: a sentence that mentions it is an ordinary message.
+        assert_eq!(prompts("what is mcp"), ["default-reply"]);
     }
 
     #[test]
