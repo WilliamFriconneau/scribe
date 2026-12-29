@@ -283,7 +283,7 @@ struct RootView: View {
         #if DEBUG
         .onAppear {
             // The trial looks at both appearances on one machine.
-            if let name = UserDefaults.standard.string(forKey: "apparence") {
+            if let name = UserDefaults.standard.string(forKey: "appearance") {
                 NSApplication.shared.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
             }
         }

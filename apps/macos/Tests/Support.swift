@@ -30,7 +30,7 @@ class Trial: XCTestCase {
         app.launchArguments = [
             "-AppleLanguages", english ? "(en)" : "(fr)",
             "-AppleLocale", english ? "en_US" : "fr_FR",
-            "-apparence", dark ? "dark" : "light",
+            "-appearance", dark ? "dark" : "light",
             "-serveur-par-defaut", try variable("SCRIBE_BASE"),
             "-ApplePersistenceIgnoreState", "YES",
         ]
