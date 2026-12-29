@@ -36,6 +36,11 @@ jobs:
           done
       - name: The app's own deposit tests, against a Scribe server that runs here
         run: cargo test --locked -p bridge
+      - name: The rules that need no screen
+        working-directory: apps/macos
+        run: |
+          swiftc Sources/Detection.swift Regles/main.swift -o "$RUNNER_TEMP/regles" && "$RUNNER_TEMP/regles"
+          swiftc Sources/Synchro.swift Regles/synchro/main.swift -o "$RUNNER_TEMP/synchro" && "$RUNNER_TEMP/synchro"
       - name: Build the app
         run: sh apps/macos/build-app.sh
       - name: The signature of the app holds

@@ -13,6 +13,13 @@ audio="$banc/reunion.wav"
 reunions="$banc/Mes reunions"
 mkdir "$reunions"
 for qui in fr-clair fr-sombre en-clair en-sombre; do mkdir -p "$banc/$qui/Mes notes"; done
+# What another Mac left in the shared folder: one choice to take, one to ask.
+for qui in fr-clair en-sombre; do
+  mkdir "$banc/icloud-$qui"
+  cat >"$banc/icloud-$qui/reglages.json" <<'JSON'
+{"version":1,"reglages":{"proposer-les-appels":{"oui":false,"quand":100},"enregistrer-tout-seul":{"oui":true,"quand":100}}}
+JSON
+done
 ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:duration=120" -ar 48000 -ac 2 "$audio"
 
 # What the other side says in the meetings of the trial, and a small speech
@@ -59,6 +66,18 @@ xcrun xcresulttool export attachments --path build/essai.xcresult --output-path 
 if [ "$fin" -ne 0 ]; then
   grep -E "error:|Test Case|\*\* TEST" build/essai.log | tail -40 >&2
   exit "$fin"
+fi
+
+# The other Mac's file came back whole, and the copy before it is kept.
+if [ -z "${SCRIBE_SEULEMENT:-}" ] || [ "${SCRIBE_SEULEMENT:-}" = Synchronisation ]; then
+  for qui in fr-clair en-sombre; do
+    partage="$banc/icloud-$qui"
+    for clef in proposer-les-appels enregistrer-tout-seul garder-l-audio icone-barre-des-menus app-ignor; do
+      grep -q "$clef" "$partage/reglages.json" || { echo "réglage absent du fichier partagé : $clef ($qui)" >&2; cat "$partage/reglages.json" >&2; exit 1; }
+    done
+    [ -f "$partage/reglages.precedent.json" ] || { echo "pas de copie précédente ($qui)" >&2; exit 1; }
+  done
+  echo "== Ok : les réglages partagés =="
 fi
 
 # One class alone was asked for: its own result is the answer.

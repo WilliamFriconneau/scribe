@@ -4,6 +4,10 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## App Mac 0.2.0
+
+- Réglages › iCloud : les choix sur les réunions (proposer, enregistrer seul, garder l’audio, icône, apps surveillées) sont copiés dans iCloud Drive et repris sur vos autres Mac ; le plus récent gagne, « Restaurer » reprend l’état d’avant, et rien de moins protecteur ne s’applique sans confirmation sur le Mac. Ni notes ni accès dans ce fichier.
+
 ## 0.1.93
 
 - Suivi : un dépôt privé s’ouvre quand la clé GitHub en lecture seule du serveur est posée dans `code/github.token`, sans changer les dépôts publics.

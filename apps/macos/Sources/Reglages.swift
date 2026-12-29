@@ -7,7 +7,7 @@ import AppKit
 
 /// The settings' two pages.
 enum Page: String {
-    case stockage, serveur
+    case stockage, serveur, iCloud
 
     static let choisie = "page-des-réglages"
 }
@@ -27,6 +27,10 @@ struct RéglagesView: View {
             }
             Tab("Serveur", systemImage: "server.rack", value: Page.serveur) {
                 PageServeur()
+                    .modifier(PageDeRéglages())
+            }
+            Tab("iCloud", systemImage: "icloud", value: Page.iCloud) {
+                PageICloud()
                     .modifier(PageDeRéglages())
             }
         }
