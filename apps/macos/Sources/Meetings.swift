@@ -77,7 +77,7 @@ struct MeetingsPage: View {
                 Toggle("Afficher Scribe dans la barre des menus", isOn: $menuBar)
                 LabeledContent("Apps surveillées") {
                     Menu(watchedLabel) {
-                        ForEach(CallApp.showAll) { app in
+                        ForEach(CallApp.all) { app in
                             Toggle(app.name, isOn: watchedBinding(app))
                         }
                     }
@@ -156,9 +156,9 @@ struct MeetingsPage: View {
     }
 
     private var watchedLabel: String {
-        let n = CallApp.showAll.count - ignoredApps.count
-        return n == CallApp.showAll.count
-            ? String(localized: "Toutes") : String(localized: "\(n) sur \(CallApp.showAll.count)")
+        let n = CallApp.all.count - ignoredApps.count
+        return n == CallApp.all.count
+            ? String(localized: "Toutes") : String(localized: "\(n) sur \(CallApp.all.count)")
     }
 
     private func watchedBinding(_ app: CallApp) -> Binding<Bool> {

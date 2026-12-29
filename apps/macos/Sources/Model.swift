@@ -36,7 +36,7 @@ final class Model: ObservableObject {
 
     var busy: Bool { loaded != nil }
 
-    static var size: String { bytes.formatted(.byteCount(style: .queue)) }
+    static var size: String { bytes.formatted(.byteCount(style: .file)) }
 
     // MARK: The model
 
