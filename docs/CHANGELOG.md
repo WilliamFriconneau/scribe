@@ -4,6 +4,11 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## 0.1.96
+
+- Explorer on a phone with large text: the bottom tab bar, the add button and the sort line stay on one line; note and table previews are no longer cut through a line.
+- Phone list: a folder says it is a folder.
+
 ## 0.1.95
 
 - Explorer: files, tables and dashboards can be renamed, moved to another folder (with who will have access, and a way back), moved to the trash and restored, keeping their identifier and content.
