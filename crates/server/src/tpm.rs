@@ -30,13 +30,13 @@ const DROPIN_NAME: &str = "10-tpm.conf";
 pub enum TpmError {
     #[error("TPM indisponible : {0}")]
     Unavailable(String),
-    #[error("scellement TPM impossible : {0}")]
+    #[error("TPM sealing failed: {0}")]
     Seal(String),
-    #[error("descellement TPM impossible : {0}")]
+    #[error("TPM unsealing failed: {0}")]
     Unseal(String),
-    #[error("argument invalide : {0}")]
+    #[error("invalid argument: {0}")]
     Invalid(String),
-    #[error("entrée/sortie : {0}")]
+    #[error("I/O: {0}")]
     Io(#[from] std::io::Error),
 }
 
@@ -211,7 +211,7 @@ pub fn reenroll(tpm: &dyn Tpm, paths: &TpmPaths, passphrase: &str) -> Result<(),
 pub fn unseal(tpm: &dyn Tpm, paths: &TpmPaths) -> Result<Vec<u8>, TpmError> {
     let blob = std::fs::read(paths.credential()).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
-            TpmError::Unseal("aucun enrôlement TPM".into())
+            TpmError::Unseal("no TPM enrollment".into())
         } else {
             TpmError::Io(error)
         }
@@ -359,15 +359,15 @@ fn run_creds(args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("systemd-creds introuvable : {error}"))?;
+        .map_err(|error| format!("systemd-creds not found: {error}"))?;
     if let Some(bytes) = input {
         let mut stdin = child
             .stdin
             .take()
-            .ok_or_else(|| "entrée systemd-creds indisponible".to_string())?;
+            .ok_or_else(|| "systemd-creds input unavailable".to_string())?;
         stdin
             .write_all(bytes)
-            .map_err(|error| format!("envoi à systemd-creds impossible : {error}"))?;
+            .map_err(|error| format!("cannot send to systemd-creds: {error}"))?;
         // Drop closes the pipe so systemd-creds can finish.
     }
     let output = child
@@ -387,7 +387,7 @@ fn tpm_availability() -> (bool, String) {
         _ => {
             return (
                 false,
-                "systemd-creds est absent : systemd 250 ou plus récent est nécessaire.".into(),
+                "systemd-creds is missing: systemd 250 or newer is required.".into(),
             )
         }
     }
@@ -395,11 +395,11 @@ fn tpm_availability() -> (bool, String) {
         Ok(output) if output.status.success() => (true, String::new()),
         Ok(_) => (
             false,
-            "Aucune puce TPM 2.0 utilisable n'a été détectée sur cette machine.".into(),
+            "No usable TPM 2.0 chip was detected on this machine.".into(),
         ),
         Err(_) => (
             false,
-            "systemd-analyze est absent : impossible de détecter le TPM.".into(),
+            "systemd-analyze is missing: cannot detect the TPM.".into(),
         ),
     }
 }
@@ -408,7 +408,7 @@ fn tpm_availability() -> (bool, String) {
 fn tpm_availability() -> (bool, String) {
     (
         false,
-        "Le déverrouillage automatique par TPM n'est disponible que sous Linux.".into(),
+        "Automatic unlock through the TPM is only available on Linux.".into(),
     )
 }
 
@@ -469,7 +469,7 @@ impl Tpm for FakeTpm {
         let blob = format!("fake-tpm:{id}").into_bytes();
         self.sealed
             .lock()
-            .map_err(|_| TpmError::Seal("verrou empoisonné".into()))?
+            .map_err(|_| TpmError::Seal("poisoned lock".into()))?
             .insert(blob.clone(), secret.to_vec());
         Ok(blob)
     }
@@ -477,14 +477,14 @@ impl Tpm for FakeTpm {
     fn unseal(&self, _name: &str, blob: &[u8]) -> Result<Vec<u8>, TpmError> {
         if self.fail_unseal {
             return Err(TpmError::Unseal(
-                "le TPM a refusé de desceller la clé".into(),
+                "the TPM refused to unseal the key".into(),
             ));
         }
         self.sealed
             .lock()
-            .map_err(|_| TpmError::Unseal("verrou empoisonné".into()))?
+            .map_err(|_| TpmError::Unseal("poisoned lock".into()))?
             .get(blob)
             .cloned()
-            .ok_or_else(|| TpmError::Unseal("credential TPM inconnu".into()))
+            .ok_or_else(|| TpmError::Unseal("unknown TPM credential".into()))
     }
 }

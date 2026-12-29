@@ -5,7 +5,7 @@ title: Scribe
 # Scribe
 
 Personal memory, on your server. An event log is the single
-source; storages (SQLite, Markdown, Drive) are copies of it.
+source; storages (SQLite, Markdown) are copies of it.
 
 - [Installing on Linux](install-linux.md)
 - [Installing on macOS or Windows](install-desktop.md)

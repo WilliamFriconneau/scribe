@@ -12,7 +12,7 @@ struct Args {
     /// Listen addresses, comma-separated.
     #[arg(long, env = "ARCULA_BUFFER_LISTEN", default_value = "127.0.0.1:8791")]
     listen: String,
-    /// Adresse de Scribe.
+    /// Scribe address.
     #[arg(long, env = "ARCULA_BUFFER_UPSTREAM", default_value = "127.0.0.1:8792")]
     upstream: String,
     /// Queue folder (never inside a repository).

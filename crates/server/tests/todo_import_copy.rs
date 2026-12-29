@@ -119,7 +119,7 @@ fn the_command_imports_into_a_copy_and_returns_the_count_and_titles() {
     let output = import(&dir.join("instance-arcula.db"), &copy, &file, false);
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let report = String::from_utf8_lossy(&output.stdout).to_string();
-    assert!(report.contains("5 cartes dans le coffre « Projet »"), "{report}");
+    assert!(report.contains("5 cards in the vault \"Projet\""), "{report}");
     for title in TITLES {
         assert!(report.contains(&format!("- {title}")), "{title} missing from: {report}");
     }
@@ -155,7 +155,7 @@ fn dry_run_returns_the_report_without_writing_anything() {
     let output = import(&dir.join("instance-arcula.db"), &source, &file, true);
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let report = String::from_utf8_lossy(&output.stdout).to_string();
-    assert!(report.contains("5 lignes ouvertes"), "{report}");
+    assert!(report.contains("5 open lines"), "{report}");
     assert_eq!(std::fs::read(&source).unwrap(), before, "nothing written: identical base");
     let state = Store::open(&source).unwrap();
     assert!(state.cards("alice", Some("Projet"), 1_700_000_001).unwrap().is_empty());
