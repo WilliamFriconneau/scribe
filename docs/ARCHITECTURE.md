@@ -11,11 +11,11 @@ never modified by hand. Statuses are: active, superseded, retired, confirmed sta
 
 ## Storages are projections
 
-A storage (SQLite, Markdown folder, Google Drive) does not hold the truth.
+A storage (SQLite, Markdown folder) does not hold the truth.
 It receives the state and reflects it. A change made in a storage (editing
-in Obsidian, adding to a Doc) first becomes an event, then propagates.
+in Obsidian) first becomes an event, then propagates.
 On conflict, the last write wins and the old version stays in the
-history: never two truths.
+history: never two truths. Google Drive is a planned storage, not available yet (see the [roadmap](ROADMAP.md)).
 
 ## Access
 

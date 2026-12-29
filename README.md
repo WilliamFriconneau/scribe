@@ -5,8 +5,8 @@ that is written, exposes that memory to an assistant over MCP (HTTP and STDIO), 
 shows it in a local web page.
 
 A single memory state is authoritative: the event log. Storages (SQLite
-database, Markdown folder, Drive) are only projections of it: they show the
-same memory, each with its own limits.
+database, Markdown folder) are only projections of it: they show the
+same memory, each with its own limits. Google Drive is planned, not available yet.
 
 Scribe is free software under **AGPL-3.0-only**. See [LICENSE](LICENSE).
 
