@@ -17,7 +17,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::error::Result;
 
 /// Version written by [`migrate_up`].
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 const UP: &str = r#"
 CREATE TABLE IF NOT EXISTS bots_schema_version (version INTEGER NOT NULL);
@@ -89,6 +89,22 @@ CREATE INDEX IF NOT EXISTS bot_audit_by_bot ON bot_audit (account, space, id);
 -- A settling widget action is recorded once: the unique index makes a replay fail atomically.
 CREATE UNIQUE INDEX IF NOT EXISTS bot_audit_widget_settled
     ON bot_audit (account, space, subject) WHERE kind = 'widget_settled';
+-- Native tickets (#216) are the cards, seen through the bots module. This table only adds what a
+-- card has no column for: the version of optimistic concurrency, the hold that tells `waiting` and
+-- `needs_you` apart from a plain card, the open question, the parent ticket and the tickets waited
+-- on. A card with no row here is a ticket at version 0 (see `tickets.rs`); the `cards` table is
+-- untouched, so the card views and the previous version of the server keep working.
+CREATE TABLE IF NOT EXISTS ticket_meta (
+    card_id TEXT PRIMARY KEY,
+    account TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+    hold TEXT CHECK (hold IS NULL OR hold IN ('waiting', 'needs_you')),
+    question TEXT,
+    parent_id TEXT,
+    waits_on TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(waits_on)),
+    created_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ticket_meta_by_parent ON ticket_meta (account, parent_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS bot_messages_fts USING fts5(
     content,
     content = 'bot_messages',
@@ -114,6 +130,7 @@ DROP TRIGGER IF EXISTS bot_messages_fts_update;
 DROP TRIGGER IF EXISTS bot_messages_fts_delete;
 DROP TRIGGER IF EXISTS bot_messages_fts_insert;
 DROP TABLE IF EXISTS bot_messages_fts;
+DROP TABLE IF EXISTS ticket_meta;
 DROP TABLE IF EXISTS bot_audit;
 DROP TABLE IF EXISTS bot_settings;
 DROP TABLE IF EXISTS bot_messages;
@@ -141,7 +158,7 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
                     params![SCHEMA_VERSION],
                 )?;
             }
-            // Version 2 only adds a table (`bot_audit`), created above.
+            // Versions 2 and 3 only add tables (`bot_audit`, `ticket_meta`), created above.
             Some(found) if found < SCHEMA_VERSION => {
                 conn.execute("UPDATE bots_schema_version SET version = ?1", params![SCHEMA_VERSION])?;
             }
