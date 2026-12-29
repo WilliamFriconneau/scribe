@@ -277,6 +277,16 @@ async fn a_folder_is_renamed_moved_and_only_trashed_when_empty() {
 }
 
 #[tokio::test]
+async fn a_folder_says_it_is_one_in_the_list() {
+    let site = site().await;
+    put(&site, "shelf", "plan.txt", "text/plain", "a plan").await;
+    let list = site.page("/app/explorer/house?v=liste").await;
+    assert!(list.contains("<span class=\"xp-detail\">Folder · 1 item</span>"), "{list}");
+    let grid = site.page("/app/explorer/house").await;
+    assert!(grid.contains("<span class=\"xp-detail\">1 item</span>"), "{grid}");
+}
+
+#[tokio::test]
 async fn another_account_and_another_folder_change_nothing() {
     let site = site().await;
     let id = put(&site, "shelf", "plan.txt", "text/plain", "a plan").await;

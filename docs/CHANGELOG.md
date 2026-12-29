@@ -4,6 +4,11 @@ Une section par version, la plus récente en haut. Une ligne par changement visi
 personne qui utilise Scribe. La note de version GitHub renvoie à ce fichier au lieu de le
 recopier.
 
+## 0.1.96
+
+- Explorer on a phone with large text: the bottom tab bar, the add button and the sort line stay on one line; note and table previews are no longer cut through a line.
+- Phone list: a folder says it is a folder.
+
 ## Mac app 0.2.0
 
 - Settings › iCloud: the meeting choices (suggest, record on its own, keep the audio, icon, watched apps) are copied to iCloud Drive and picked up on your other Macs; the latest one wins, “Restore” brings back the previous state, and nothing that protects less is applied without confirmation on that Mac. Neither notes nor sign-in details go into that file.

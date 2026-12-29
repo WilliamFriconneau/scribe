@@ -1340,7 +1340,12 @@ fn render(tree: &TreeData, space: &str, view: &View, mut all: Vec<Item>, switch:
             // A folder opens at once; anything else is first shown, then opened.
             let href = if item.class == "folder" { item.href.clone() } else { here(&item.key) };
             let date = item.at.map(|at| page_date(at, language)).unwrap_or_else(|| "—".to_string());
-            let detail = if item.class == "folder" { item.size.clone() } else { date.clone() };
+            // In the phone list the kind badge is hidden: a folder with a cover picture would read as an image.
+            let detail = match item.class {
+                "folder" if view.list() => format!("{} · {}", item.kind, item.size),
+                "folder" => item.size.clone(),
+                _ => date.clone(),
+            };
             out.push_str(&format!(
                 "<li><a class=\"k-{}\" href=\"{}\"{}>{}<span class=\"xp-name\" title=\"{name}\">{name}</span><span class=\"xp-kind\">{}</span><span class=\"xp-when\">{}</span><span class=\"xp-size\">{}</span><span class=\"xp-detail\">{}</span></a></li>",
                 item.class,
@@ -1520,7 +1525,7 @@ const CSS: &str = r#"
   .xp .cm-switch a { display: inline-flex; align-items: center; min-height: 42px; padding: 0 .8rem; font-size: .95rem; }
   .xp .cm-switch a[aria-current] { background: var(--md-secondary-container); color: var(--md-on-primary-container); }
   .xp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .6rem; }
-  .xp-tools form { flex: 1 1 8rem; margin: 0; min-width: 0; }
+  .xp-tools form { flex: 1 1 min(8rem, 30vw); margin: 0; min-width: 0; }
   .xp-tools input[type=search] { width: 100%; box-sizing: border-box; min-height: 44px; margin: 0; }
   .xp-seg { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
   .xp-seg a { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
@@ -1528,7 +1533,10 @@ const CSS: &str = r#"
   .xp-sort { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; margin: .5rem 0; font-size: .85rem; color: var(--muted); }
   .xp-sort > span:first-child { margin-right: .3rem; }
   .xp-sort a { display: inline-flex; gap: .25rem; align-items: center; min-height: 44px; padding: 0 .6rem; border-radius: 999px; }
-  .xp-total { flex-basis: 100%; }
+  .xp-total { flex-basis: 100%; font-size: .85rem; }
+  /* Measured in its own text size: large text drops the visible label so the four orders keep one line. */
+  .xp-sort { container-type: inline-size; }
+  @container (width <= 22em) { .xp .xp-sort > span:first-child { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
   .xp ul.xp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: .7rem; }
   .xp-grid li { min-width: 0; }
   .xp-grid a { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: .3rem; height: 100%; box-sizing: border-box; padding: .4rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
@@ -1546,6 +1554,11 @@ const CSS: &str = r#"
   .xp .obj-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .4rem; padding: .12rem 0; border-bottom: 1px solid var(--line); }
   .xp .obj-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .xp .obj-row.head { font-weight: 700; }
+  /* Previews show whole lines and whole rows: a row that does not fit goes to a column outside the frame. */
+  .xp .xp-grid .obj-table, .xp .xp-panel .obj-table { display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; column-gap: 2rem; }
+  .xp .xp-grid .obj-row, .xp .xp-panel .obj-row { width: 100%; }
+  .xp .xp-grid .xp-text > span, .xp .xp-panel .xp-text > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+  .xp .xp-panel .xp-text > span { -webkit-line-clamp: 7; }
   .xp-name { font-size: .875rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Dans une tuile, le nom occupe deux lignes entieres plutot qu'une ligne coupee. */
   .xp-grid .xp-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
@@ -1590,12 +1603,21 @@ const CSS: &str = r#"
     .xp ul.xp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .xp-add span { display: none; }
     .xp-add { padding: 0; }
+    /* Large text: the sort orders and the small previews stop growing where they would wrap or be cut. */
+    .xp-sort { gap: 0; font-size: min(.85rem, max(13.6px, 5.2vw)); }
+    .xp .xp-sort a { padding: 0 min(.6rem, 8px); }
+    .xp .xp-grid .xp-text { padding: 6px 8px; font-size: min(.75rem, 12px); }
+    .xp .xp-grid .obj-table { font-size: min(.6875rem, 11px); }
+    .xp .xp-grid .obj-row { padding: 1px 0; line-height: 1.35; }
+    .xp .xp-grid .obj-row > span:nth-child(n+3) { display: none; }
+    .xp .xp-grid .xp-text > span { -webkit-line-clamp: 4; }
     .xp-rows a { grid-template-columns: 2.6rem minmax(0, 1fr); row-gap: 0; }
     .xp .xp-rows .xp-visual { grid-row: 1 / 3; }
     .xp-rows .xp-kind { display: none; }
     .xp-rows .xp-detail { display: block; grid-column: 2; }
     .xp-panel { position: fixed; inset: 0; z-index: 40; overflow-y: auto; border: 0; border-radius: 0; background: var(--bg); padding: .8rem 1rem 2rem; }
   }
+  @media (width <= 340px) { .xp .xp-grid .xp-text > span { -webkit-line-clamp: 3; } }
 "#;
 
 #[cfg(test)]
