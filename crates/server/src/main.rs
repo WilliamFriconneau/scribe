@@ -943,6 +943,11 @@ async fn serve(
     if addresses.is_empty() {
         addresses.push("127.0.0.1:8791".to_string());
     }
+    #[cfg(feature = "bots")]
+    {
+        let bots = arcula_server::bots::BotsConfig::from_env();
+        tracing::info!(enabled = bots.enabled, "bots module compiled in");
+    }
     let app = arcula_server::app_at(store, public, path);
     // At boot, a TPM-sealed passphrase also unlocks any account memory whose
     // keyring accepts it. Without a TPM the site keeps asking for the

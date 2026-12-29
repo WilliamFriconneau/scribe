@@ -3,6 +3,8 @@ pub mod admin;
 mod assistants;
 pub mod base_copy;
 pub mod bases;
+#[cfg(feature = "bots")]
+pub mod bots;
 pub mod buffer;
 pub mod cards;
 mod card_board;
