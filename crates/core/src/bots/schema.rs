@@ -1,0 +1,386 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Tables of the bots module, versioned on their own.
+//!
+//! They live in the account database, next to the cards, and the journal ignores
+//! them. A space has no table of its own (spaces are a projection of the journal),
+//! so a bot is keyed by `(account, space)` like a card board, and the link to a
+//! live space is checked by the code that creates the bot, not by a foreign key.
+//!
+//! Every row of a bot points at its bot with a foreign key that restricts
+//! deletion: a bot with history is retired (`retired_at`), never deleted.
+//!
+//! [`migrate_up`] is idempotent. [`migrate_down`] is its inverse and destroys
+//! all bot data; the rest of the database is left untouched.
+
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::error::Result;
+
+/// Version written by [`migrate_up`].
+pub const SCHEMA_VERSION: i64 = 1;
+
+const UP: &str = r#"
+CREATE TABLE IF NOT EXISTS bots_schema_version (version INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS bots (
+    account TEXT NOT NULL,
+    space TEXT NOT NULL CHECK (length(trim(space)) > 0),
+    instructions TEXT NOT NULL DEFAULT '',
+    inherits INTEGER NOT NULL DEFAULT 1 CHECK (inherits IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    retired_at INTEGER,
+    PRIMARY KEY (account, space)
+);
+CREATE TABLE IF NOT EXISTS bot_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    space TEXT NOT NULL,
+    parent_run_id INTEGER REFERENCES bot_runs (id) ON DELETE RESTRICT,
+    state TEXT NOT NULL DEFAULT 'queued'
+        CHECK (state IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
+    provider TEXT NOT NULL CHECK (length(provider) > 0),
+    model TEXT,
+    input_tokens INTEGER CHECK (input_tokens IS NULL OR input_tokens >= 0),
+    output_tokens INTEGER CHECK (output_tokens IS NULL OR output_tokens >= 0),
+    error TEXT,
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    finished_at INTEGER,
+    CHECK (finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at),
+    FOREIGN KEY (account, space) REFERENCES bots (account, space) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS bot_runs_by_bot ON bot_runs (account, space, id);
+CREATE TABLE IF NOT EXISTS bot_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    space TEXT NOT NULL,
+    run_id INTEGER REFERENCES bot_runs (id) ON DELETE RESTRICT,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system', 'tool')),
+    content TEXT NOT NULL,
+    events TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(events)),
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (account, space) REFERENCES bots (account, space) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS bot_messages_by_bot ON bot_messages (account, space, id);
+CREATE TABLE IF NOT EXISTS bot_settings (
+    account TEXT NOT NULL,
+    space TEXT NOT NULL,
+    provider TEXT CHECK (provider IS NULL OR length(provider) > 0),
+    model TEXT,
+    effort TEXT,
+    context_tokens INTEGER CHECK (context_tokens IS NULL OR context_tokens > 0),
+    budget_tokens INTEGER CHECK (budget_tokens IS NULL OR budget_tokens >= 0),
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (account, space),
+    FOREIGN KEY (account, space) REFERENCES bots (account, space) ON DELETE RESTRICT
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS bot_messages_fts USING fts5(
+    content,
+    content = 'bot_messages',
+    content_rowid = 'id',
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS bot_messages_fts_insert AFTER INSERT ON bot_messages BEGIN
+    INSERT INTO bot_messages_fts (rowid, content) VALUES (new.id, new.content);
+END;
+CREATE TRIGGER IF NOT EXISTS bot_messages_fts_delete AFTER DELETE ON bot_messages BEGIN
+    INSERT INTO bot_messages_fts (bot_messages_fts, rowid, content)
+        VALUES ('delete', old.id, old.content);
+END;
+CREATE TRIGGER IF NOT EXISTS bot_messages_fts_update AFTER UPDATE OF content ON bot_messages BEGIN
+    INSERT INTO bot_messages_fts (bot_messages_fts, rowid, content)
+        VALUES ('delete', old.id, old.content);
+    INSERT INTO bot_messages_fts (rowid, content) VALUES (new.id, new.content);
+END;
+"#;
+
+const DOWN: &str = r#"
+DROP TRIGGER IF EXISTS bot_messages_fts_update;
+DROP TRIGGER IF EXISTS bot_messages_fts_delete;
+DROP TRIGGER IF EXISTS bot_messages_fts_insert;
+DROP TABLE IF EXISTS bot_messages_fts;
+DROP TABLE IF EXISTS bot_settings;
+DROP TABLE IF EXISTS bot_messages;
+DROP TABLE IF EXISTS bot_runs;
+DROP TABLE IF EXISTS bots;
+DROP TABLE IF EXISTS bots_schema_version;
+"#;
+
+/// Create the bot tables, or leave them as they are. Safe to call on every open.
+pub fn migrate_up(conn: &Connection) -> Result<()> {
+    // Already installed: no write lock, so a normal open stays a read.
+    if version(conn)? == Some(SCHEMA_VERSION) {
+        return Ok(());
+    }
+    conn.execute_batch("BEGIN IMMEDIATE")?;
+    let outcome = (|| -> Result<()> {
+        conn.execute_batch(UP)?;
+        let version: Option<i64> = conn
+            .query_row("SELECT version FROM bots_schema_version LIMIT 1", [], |row| row.get(0))
+            .optional()?;
+        if version.is_none() {
+            conn.execute(
+                "INSERT INTO bots_schema_version (version) VALUES (?1)",
+                params![SCHEMA_VERSION],
+            )?;
+        }
+        Ok(())
+    })();
+    finish(conn, outcome)
+}
+
+/// Remove every bot table, trigger and index. Destroys all bot data and nothing else.
+pub fn migrate_down(conn: &Connection) -> Result<()> {
+    conn.execute_batch("BEGIN IMMEDIATE")?;
+    let outcome = conn.execute_batch(DOWN).map_err(Into::into);
+    finish(conn, outcome)
+}
+
+/// Version of the bot tables, or `None` when they are not installed.
+pub fn version(conn: &Connection) -> Result<Option<i64>> {
+    let present: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'bots_schema_version'",
+        [],
+        |row| row.get(0),
+    )?;
+    if present == 0 {
+        return Ok(None);
+    }
+    Ok(conn
+        .query_row("SELECT version FROM bots_schema_version LIMIT 1", [], |row| row.get(0))
+        .optional()?)
+}
+
+fn finish(conn: &Connection, outcome: Result<()>) -> Result<()> {
+    match outcome {
+        Ok(()) => conn.execute_batch("COMMIT").map_err(Into::into),
+        Err(error) => {
+            let _ = conn.execute_batch("ROLLBACK");
+            Err(error)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::ErrorCode;
+
+    fn db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        migrate_up(&conn).unwrap();
+        conn
+    }
+
+    fn bot(conn: &Connection, space: &str) {
+        conn.execute(
+            "INSERT INTO bots (account, space, created_at, updated_at) VALUES ('a', ?1, 1, 1)",
+            params![space],
+        )
+        .unwrap();
+    }
+
+    fn constraint(result: rusqlite::Result<usize>) -> bool {
+        matches!(
+            result,
+            Err(rusqlite::Error::SqliteFailure(error, _)) if error.code == ErrorCode::ConstraintViolation
+        )
+    }
+
+    fn tables(conn: &Connection) -> Vec<String> {
+        let mut statement = conn
+            .prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name")
+            .unwrap();
+        let rows = statement.query_map([], |row| row.get::<_, String>(0)).unwrap();
+        rows.map(|row| row.unwrap()).collect()
+    }
+
+    #[test]
+    fn up_is_idempotent_and_versioned() {
+        let conn = db();
+        let before = tables(&conn);
+        migrate_up(&conn).unwrap();
+        assert_eq!(tables(&conn), before);
+        assert_eq!(version(&conn).unwrap(), Some(SCHEMA_VERSION));
+        let rows: i64 = conn
+            .query_row("SELECT count(*) FROM bots_schema_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(rows, 1);
+    }
+
+    #[test]
+    fn down_removes_everything_and_is_idempotent() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE cards (id TEXT PRIMARY KEY);").unwrap();
+        let untouched = tables(&conn);
+        migrate_up(&conn).unwrap();
+        assert!(tables(&conn).len() > untouched.len());
+        migrate_down(&conn).unwrap();
+        assert_eq!(tables(&conn), untouched);
+        assert_eq!(version(&conn).unwrap(), None);
+        migrate_down(&conn).unwrap();
+        migrate_up(&conn).unwrap();
+        assert_eq!(version(&conn).unwrap(), Some(SCHEMA_VERSION));
+    }
+
+    #[test]
+    fn a_bot_is_unique_per_account_and_space() {
+        let conn = db();
+        bot(&conn, "work");
+        assert!(constraint(conn.execute(
+            "INSERT INTO bots (account, space, created_at, updated_at) VALUES ('a', 'work', 2, 2)",
+            [],
+        )));
+        // The same space name in another account is another bot.
+        conn.execute(
+            "INSERT INTO bots (account, space, created_at, updated_at) VALUES ('b', 'work', 2, 2)",
+            [],
+        )
+        .unwrap();
+        assert!(constraint(conn.execute(
+            "INSERT INTO bots (account, space, created_at, updated_at) VALUES ('a', '  ', 2, 2)",
+            [],
+        )));
+        assert!(constraint(conn.execute(
+            "INSERT INTO bots (account, space, inherits, created_at, updated_at) VALUES ('a', 'x', 2, 2, 2)",
+            [],
+        )));
+    }
+
+    #[test]
+    fn rows_need_a_bot_and_keep_it() {
+        let conn = db();
+        let message = "INSERT INTO bot_messages (account, space, role, content, created_at)
+                       VALUES ('a', 'work', 'user', 'hello', 1)";
+        assert!(constraint(conn.execute(message, [])));
+        bot(&conn, "work");
+        conn.execute(message, []).unwrap();
+        assert!(constraint(conn.execute("DELETE FROM bots WHERE space = 'work'", [])));
+        assert!(constraint(conn.execute(
+            "INSERT INTO bot_settings (account, space, updated_at) VALUES ('a', 'ghost', 1)",
+            [],
+        )));
+    }
+
+    #[test]
+    fn message_values_are_checked() {
+        let conn = db();
+        bot(&conn, "work");
+        let insert = |role: &str, events: &str| {
+            conn.execute(
+                "INSERT INTO bot_messages (account, space, role, content, events, created_at)
+                 VALUES ('a', 'work', ?1, 'text', ?2, 1)",
+                params![role, events],
+            )
+        };
+        insert("user", "[]").unwrap();
+        insert("tool", r#"[{"kind":"call"}]"#).unwrap();
+        assert!(constraint(insert("robot", "[]")));
+        assert!(constraint(insert("user", "not json")));
+    }
+
+    #[test]
+    fn runs_are_checked_and_chained() {
+        let conn = db();
+        bot(&conn, "work");
+        let run = |state: &str, provider: &str, started: Option<i64>, finished: Option<i64>| {
+            conn.execute(
+                "INSERT INTO bot_runs (account, space, state, provider, created_at, started_at, finished_at)
+                 VALUES ('a', 'work', ?1, ?2, 1, ?3, ?4)",
+                params![state, provider, started, finished],
+            )
+        };
+        run("queued", "demo", None, None).unwrap();
+        run("succeeded", "demo", Some(5), Some(5)).unwrap();
+        assert!(constraint(run("paused", "demo", None, None)));
+        assert!(constraint(run("queued", "", None, None)));
+        assert!(constraint(run("failed", "demo", Some(9), Some(8))));
+        assert!(constraint(conn.execute(
+            "INSERT INTO bot_runs (account, space, parent_run_id, provider, created_at)
+             VALUES ('a', 'work', 999, 'demo', 1)",
+            [],
+        )));
+        assert!(constraint(conn.execute(
+            "INSERT INTO bot_runs (account, space, provider, input_tokens, created_at)
+             VALUES ('a', 'work', 'demo', -1, 1)",
+            [],
+        )));
+        // A run with children cannot be deleted.
+        conn.execute(
+            "INSERT INTO bot_runs (account, space, parent_run_id, provider, created_at)
+             VALUES ('a', 'work', 1, 'demo', 1)",
+            [],
+        )
+        .unwrap();
+        assert!(constraint(conn.execute("DELETE FROM bot_runs WHERE id = 1", [])));
+    }
+
+    #[test]
+    fn settings_are_checked_and_one_per_bot() {
+        let conn = db();
+        bot(&conn, "work");
+        let set = |provider: Option<&str>, context: Option<i64>, budget: Option<i64>| {
+            conn.execute(
+                "INSERT OR REPLACE INTO bot_settings
+                    (account, space, provider, context_tokens, budget_tokens, updated_at)
+                 VALUES ('a', 'work', ?1, ?2, ?3, 1)",
+                params![provider, context, budget],
+            )
+        };
+        set(None, None, None).unwrap();
+        set(Some("demo"), Some(8000), Some(0)).unwrap();
+        assert!(constraint(set(Some(""), None, None)));
+        assert!(constraint(set(None, Some(0), None)));
+        assert!(constraint(set(None, None, Some(-1))));
+        let rows: i64 = conn
+            .query_row("SELECT count(*) FROM bot_settings", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(rows, 1);
+    }
+
+    fn search(conn: &Connection, query: &str) -> Vec<String> {
+        let mut statement = conn
+            .prepare(
+                "SELECT m.content FROM bot_messages_fts f JOIN bot_messages m ON m.id = f.rowid
+                 WHERE bot_messages_fts MATCH ?1 AND m.account = 'a' AND m.space = 'work'
+                 ORDER BY m.id",
+            )
+            .unwrap();
+        let rows = statement.query_map([query], |row| row.get::<_, String>(0)).unwrap();
+        rows.map(|row| row.unwrap()).collect()
+    }
+
+    #[test]
+    fn the_index_follows_inserts_updates_and_deletes() {
+        let conn = db();
+        bot(&conn, "work");
+        let add = |content: &str| {
+            conn.execute(
+                "INSERT INTO bot_messages (account, space, role, content, created_at)
+                 VALUES ('a', 'work', 'user', ?1, 1)",
+                params![content],
+            )
+            .unwrap();
+        };
+        add("The deployment finished late");
+        add("Réunion préparée pour demain");
+        assert_eq!(search(&conn, "deployment"), ["The deployment finished late"]);
+        // Accents do not matter on either side.
+        assert_eq!(search(&conn, "reunion").len(), 1);
+        assert_eq!(search(&conn, "préparée").len(), 1);
+        conn.execute(
+            "UPDATE bot_messages SET content = 'Rollback done' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        assert!(search(&conn, "deployment").is_empty());
+        assert_eq!(search(&conn, "rollback"), ["Rollback done"]);
+        conn.execute("DELETE FROM bot_messages WHERE id = 1", []).unwrap();
+        assert!(search(&conn, "rollback").is_empty());
+        let check = conn.execute_batch(
+            "INSERT INTO bot_messages_fts (bot_messages_fts) VALUES ('integrity-check');",
+        );
+        assert!(check.is_ok());
+    }
+}
