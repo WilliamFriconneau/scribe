@@ -125,18 +125,18 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Reprendre les lignes ouvertes d'un fichier de to-do markdown en cartes, dans un
-    /// coffre dédié (le fichier n'est jamais modifié ; `--dry-run` montre sans écrire).
+    /// Turn the open lines of a markdown to-do file into cards, in a dedicated
+    /// vault (the file is never modified; `--dry-run` shows without writing).
     TodoImport {
         file: PathBuf,
         #[arg(long)]
         account: String,
         #[arg(long)]
         vault: String,
-        /// Montrer le compte et les intitulés sans rien écrire.
+        /// Show the count and the titles without writing anything.
         #[arg(long)]
         dry_run: bool,
-        /// Base du compte à ouvrir (par défaut `<instance>/accounts/<compte>/arcula.db`) ; sert à essayer sur une copie.
+        /// Account database to open (default `<instance>/accounts/<account>/arcula.db`); use it to try on a copy.
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
     },
@@ -156,7 +156,7 @@ enum Command {
         key: String,
         #[arg(long)]
         dry_run: bool,
-        /// Base du compte à ouvrir (par défaut `<instance>/accounts/<compte>/arcula.db`) ; sert à simuler sur une copie.
+        /// Account database to open (default `<instance>/accounts/<account>/arcula.db`); use it to simulate on a copy.
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
     },
@@ -185,7 +185,7 @@ enum Command {
         /// Bring back the rows retired by --retire-old (instead of migrating).
         #[arg(long)]
         restore_old: bool,
-        /// Base du compte à ouvrir (par défaut `<instance>/accounts/<compte>/arcula.db`) ; sert à simuler sur une copie.
+        /// Account database to open (default `<instance>/accounts/<account>/arcula.db`); use it to simulate on a copy.
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
     },
@@ -244,9 +244,9 @@ enum AccountCmd {
         #[arg(long)]
         email: Option<String>,
     },
-    /// Autorise, une seule fois, la reprise d'un compte existant par un compte Loculus.
+    /// Allow, once, an existing account to be taken over by a Loculus account.
     AllowClaim { id: String },
-    /// Donne (ou retire avec --remove) les droits d'administration de l'instance.
+    /// Grant (or remove with --remove) the instance administration rights.
     Admin {
         id: String,
         #[arg(long)]
@@ -302,16 +302,16 @@ enum KeyCmd {
         account: String,
         #[arg(long)]
         label: Option<String>,
-        /// Comma-separated space grants: `space` (lecture + écriture), `space:deposit` (écriture sans lecture), `space:read` (lecture seule).
+        /// Comma-separated space grants: `space` (read + write), `space:deposit` (write without read), `space:read` (read only).
         #[arg(long)]
         spaces: Option<String>,
-        /// `memory` (mémoire seulement), `admin` ou `health` (dépôt de relevés `vitals_day`, `symptom` et `status_period` seulement, exige --spaces). Par défaut : `memory` avec --spaces, `admin` sinon.
+        /// `memory` (memory only), `admin` or `health` (deposit of `vitals_day`, `symptom` and `status_period` records only, requires --spaces). Default: `memory` with --spaces, `admin` otherwise.
         #[arg(long)]
         scope: Option<String>,
-        /// Durée de validité en jours (sans valeur : la clé n'expire pas).
+        /// Validity in days (no value: the key does not expire).
         #[arg(long)]
         expires_days: Option<u32>,
-        /// La clé `health` peut aussi déposer des séances de sport (kind `workout`). Refusé sans cette option.
+        /// The `health` key may also deposit workouts (kind `workout`). Refused without this option.
         #[arg(long)]
         workouts: bool,
     },

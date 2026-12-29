@@ -7,27 +7,27 @@ use arcula_server::buffer::{router, Buffer, Config};
 use clap::Parser;
 
 #[derive(Parser)]
-#[command(name = "arcula-buffer", about = "Tampon frontal de Scribe : met les ecritures en attente quand Scribe est indisponible")]
+#[command(name = "arcula-buffer", about = "Scribe front buffer: queues writes while Scribe is unavailable")]
 struct Args {
-    /// Adresses d'ecoute, separees par des virgules.
+    /// Listen addresses, comma-separated.
     #[arg(long, env = "ARCULA_BUFFER_LISTEN", default_value = "127.0.0.1:8791")]
     listen: String,
     /// Adresse de Scribe.
     #[arg(long, env = "ARCULA_BUFFER_UPSTREAM", default_value = "127.0.0.1:8792")]
     upstream: String,
-    /// Dossier de la file (jamais dans un depot).
+    /// Queue folder (never inside a repository).
     #[arg(long, env = "ARCULA_BUFFER_DIR", default_value = "/var/lib/arcula-buffer")]
     dir: PathBuf,
-    /// Taille maximale de la file, en Mo.
+    /// Maximum queue size, in MB.
     #[arg(long, env = "ARCULA_BUFFER_MAX_MB", default_value_t = 5120)]
     max_mb: u64,
-    /// Age maximal de la plus ancienne ecriture en attente, en heures.
+    /// Maximum age of the oldest queued write, in hours.
     #[arg(long, env = "ARCULA_BUFFER_MAX_HOURS", default_value_t = 168)]
     max_hours: u64,
-    /// Delai de reponse de Scribe pour une ecriture, en secondes.
+    /// How long Scribe has to answer a write, in seconds.
     #[arg(long, env = "ARCULA_BUFFER_FORWARD_SECS", default_value_t = 30)]
     forward_secs: u64,
-    /// Commande d'alerte (sh -c).
+    /// Alert command (sh -c).
     #[arg(long, env = "ARCULA_BUFFER_ALERT_CMD")]
     alert_cmd: Option<String>,
 }
