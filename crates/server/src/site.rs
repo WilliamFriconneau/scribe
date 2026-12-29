@@ -687,10 +687,10 @@ const SHELL_CSS: &str = r#"
     .find { flex: 1 1 auto; }
     .find input, .acct-menu a, .acct-out { min-height: 2.75rem; }
     nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; height: auto; z-index: 20; justify-content: space-around; gap: 0; padding: .3rem .45rem calc(.3rem + env(safe-area-inset-bottom)); background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); border-top: 1px solid var(--line); }
-    nav.tabs { flex-wrap: wrap; }
-    /* Large text: labels stop growing where the five tabs would no longer fit on one line. */
-    nav.tabs a { flex: 1 1 auto; flex-direction: column; gap: .15rem; padding: .25rem 2px; min-height: 3rem; font-size: min(.68rem, max(11px, 3.1vw)); font-weight: 550; justify-content: center; text-align: center; line-height: 1.15; white-space: nowrap; overflow-wrap: normal; }
-    nav.tabs a .ic { width: 1.45rem; height: 1.45rem; stroke-width: 1.9; }
+    /* Large text: the five tabs stay on one line (icons and labels stop growing); if they still do not fit, the bar scrolls sideways. */
+    nav.tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    nav.tabs a { flex: 1 0 auto; flex-direction: column; gap: .15rem; padding: .25rem 2px; min-height: min(3rem, 56px); font-size: min(.68rem, max(11px, 3.1vw)); font-weight: 550; justify-content: center; text-align: center; line-height: 1.15; white-space: nowrap; overflow-wrap: normal; }
+    nav.tabs a .ic { width: min(1.45rem, 26px); height: min(1.45rem, 26px); stroke-width: 1.9; }
     nav.tabs a[aria-current="page"] { color: var(--accent); }
     nav.tabs a[aria-current="page"]::after { display: none; }
     main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
