@@ -1533,7 +1533,10 @@ const CSS: &str = r#"
   .xp-sort { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; margin: .5rem 0; font-size: .85rem; color: var(--muted); }
   .xp-sort > span:first-child { margin-right: .3rem; }
   .xp-sort a { display: inline-flex; gap: .25rem; align-items: center; min-height: 44px; padding: 0 .6rem; border-radius: 999px; }
-  .xp-total { flex-basis: 100%; }
+  .xp-total { flex-basis: 100%; font-size: .85rem; }
+  /* Measured in its own text size: large text drops the visible label so the four orders keep one line. */
+  .xp-sort { container-type: inline-size; }
+  @container (width <= 22em) { .xp .xp-sort > span:first-child { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
   .xp ul.xp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: .7rem; }
   .xp-grid li { min-width: 0; }
   .xp-grid a { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: .3rem; height: 100%; box-sizing: border-box; padding: .4rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
@@ -1600,8 +1603,8 @@ const CSS: &str = r#"
     .xp ul.xp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .xp-add span { display: none; }
     .xp-add { padding: 0; }
-    /* Large text: the sort line and the small previews stop growing where they would wrap or be cut. */
-    .xp-sort { gap: 0; font-size: min(.85rem, max(13.6px, 3.6vw)); }
+    /* Large text: the sort orders and the small previews stop growing where they would wrap or be cut. */
+    .xp-sort { gap: 0; font-size: min(.85rem, max(13.6px, 5.2vw)); }
     .xp .xp-sort a { padding: 0 min(.6rem, 8px); }
     .xp .xp-grid .xp-text { padding: 6px 8px; font-size: min(.75rem, 12px); }
     .xp .xp-grid .obj-table { font-size: min(.6875rem, 11px); }
