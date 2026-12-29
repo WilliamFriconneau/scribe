@@ -1614,6 +1614,7 @@ const CSS: &str = r#"
     .xp .xp-grid .obj-row { padding: 1px 0; line-height: 1.35; }
     .xp .xp-grid .obj-row > span:nth-child(n+3) { display: none; }
     .xp .xp-grid .xp-text > span { -webkit-line-clamp: 4; }
+    .xp .xp-kind { font-size: min(.6875rem, 11px); white-space: nowrap; }
     .xp-rows a { grid-template-columns: min(2.6rem, 48px) minmax(0, 1fr); row-gap: 0; }
     /* Large text: a long name wraps (three lines at most) instead of being cut to one. */
     .xp-rows .xp-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
@@ -1623,6 +1624,8 @@ const CSS: &str = r#"
     .xp-trash button, .xp-bin button.small, .xp-done button.small { min-height: 44px; }
     .xp-panel { position: fixed; inset: 0; z-index: 40; overflow-y: auto; border: 0; border-radius: 0; background: var(--bg); padding: .8rem 1rem 2rem; }
   }
+  /* Large text: one card per row, so names, table headers and the type badge have room. */
+  @media (width <= 24rem) { .xp ul.xp-grid { grid-template-columns: minmax(0, 1fr); } }
   @media (width <= 340px) { .xp .xp-grid .xp-text > span { -webkit-line-clamp: 3; } }
 "#;
 
