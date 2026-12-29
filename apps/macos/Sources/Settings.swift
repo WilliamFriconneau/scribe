@@ -259,8 +259,8 @@ private struct ServerPage: View {
 
     private func signOut() {
         failure = nil
-        session.confirmSignOut()
-        uploads.confirmSignOut()
+        session.signOut()
+        uploads.leave()
         // A folder in use stays in use.
         guard !folderOnly else { return }
         AppSettings.reset()

@@ -315,7 +315,7 @@ struct ServerView: View {
     var body: some View {
         Group {
             if audios.isEmpty {
-                ChooseFileView(continuation: String(localized: "Scribe en fera une note écrite, que vous pourrez ouvrir ici dès qu’elle est prête."), isMainWindow: !session.ended) { choose() }
+                ChooseFileView(details: String(localized: "Scribe en fera une note écrite, que vous pourrez ouvrir ici dès qu’elle est prête."), isMainWindow: !session.ended) { choose() }
             } else {
                 List(audios, selection: $uploads.selection) { file in
                     UploadRow(file: file, delete: { remove([file]) })
