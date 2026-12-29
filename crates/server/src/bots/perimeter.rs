@@ -62,6 +62,11 @@ impl Tree {
         Tree { parent }
     }
 
+    /// Every space of the account, by name.
+    pub fn spaces(&self) -> impl Iterator<Item = &String> {
+        self.parent.keys()
+    }
+
     pub fn contains(&self, space: &str) -> bool {
         self.parent.contains_key(space)
     }

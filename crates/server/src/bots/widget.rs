@@ -16,7 +16,7 @@ pub const MAX_PROPS_BYTES: usize = 16 * 1024;
 /// Largest serialized `values` of one action.
 pub const MAX_VALUES_BYTES: usize = 8 * 1024;
 
-pub const TICKET_STATES: [&str; 3] = ["open", "in_progress", "done"];
+pub const TICKET_STATES: [&str; 6] = ["open", "in_progress", "waiting", "needs_you", "needs_review", "done"];
 
 fn text<'a>(props: &'a Value, key: &str, max: usize) -> Result<&'a str, String> {
     let value = props.get(key).and_then(Value::as_str).ok_or_else(|| format!("field `{key}` is missing"))?;
@@ -58,7 +58,12 @@ pub fn validate(kind: &str, props: &Value) -> Result<(), String> {
             }
         }
         "ticket" => {
-            props.get("ticket_id").and_then(Value::as_i64).ok_or("`ticket_id` is missing")?;
+            // A ticket is a card: its id is text. A number is accepted for the old demo cards.
+            match props.get("ticket_id") {
+                Some(Value::String(id)) if !id.is_empty() && id.len() <= 64 => {}
+                Some(Value::Number(number)) if number.is_i64() => {}
+                _ => return Err("`ticket_id` is missing".into()),
+            }
             text(props, "title", 240)?;
             if !TICKET_STATES.contains(&text(props, "state", 20)?) {
                 return Err("unknown ticket state".into());
@@ -189,7 +194,9 @@ pub fn check_action(stored: &Value, action: &str, values: &Value, now: i64) -> R
     }
     // A widget that carries a version (an approval bound to a ticket version, for
     // instance) only accepts an action that names that same version.
-    if let Some(expected) = props.get("version") {
+    // A ticket widget is the exception: its version is checked against the live ticket by the
+    // ticket service, because the stored props are a snapshot taken when the widget was sent.
+    if let Some(expected) = props.get("version").filter(|_| kind != "ticket") {
         if values.get("version") != Some(expected) {
             return Err(Refused::new("stale", "This component is out of date."));
         }
@@ -227,13 +234,12 @@ pub fn check_action(stored: &Value, action: &str, values: &Value, now: i64) -> R
             patch: None,
             feedback: Feedback::Notice("action-denied"),
         }),
+        // The ticket service decides what an action does; this only checks its shape, and the
+        // patch and the sentence below are replaced by the resolved ticket.
         ("ticket", "claim") => {
-            if props.get("state").and_then(Value::as_str) == Some("done") {
-                return Err(Refused::new("invalid", "The ticket is already done."));
-            }
             Ok(Accepted {
                 settling,
-                values: json!({}),
+                values: with_version(json!({}), &values),
                 result: "Claimed: the ticket is now in progress.".into(),
                 patch: Some(json!({ "claimed": true, "state": "in_progress" })),
                 feedback: Feedback::None,
@@ -246,7 +252,7 @@ pub fn check_action(stored: &Value, action: &str, values: &Value, now: i64) -> R
             }
             Ok(Accepted {
                 settling,
-                values: json!({ "text": comment }),
+                values: with_version(json!({ "text": comment }), &values),
                 result: "Comment added.".into(),
                 patch: Some(json!({ "comment": comment })),
                 feedback: Feedback::None,
@@ -259,7 +265,7 @@ pub fn check_action(stored: &Value, action: &str, values: &Value, now: i64) -> R
             }
             Ok(Accepted {
                 settling,
-                values: json!({ "state": state }),
+                values: with_version(ticket_state_values(state, &values), &values),
                 result: format!("State: {state}."),
                 patch: Some(json!({ "state": state })),
                 feedback: Feedback::None,
@@ -284,6 +290,29 @@ pub fn check_action(stored: &Value, action: &str, values: &Value, now: i64) -> R
         }),
         _ => Err(unknown()),
     }
+}
+
+/// A ticket action keeps the version the widget showed: the ticket service compares it.
+fn with_version(mut clean: Value, values: &Value) -> Value {
+    if let (Some(version), Some(map)) = (values.get("version").filter(|v| v.is_i64()), clean.as_object_mut()) {
+        map.insert("version".into(), version.clone());
+    }
+    clean
+}
+
+/// The values of a ticket state change: the state and what some states need.
+fn ticket_state_values(state: &str, values: &Value) -> Value {
+    let mut clean = json!({ "state": state });
+    for key in ["question", "result"] {
+        if let Some(text) = values.get(key).and_then(Value::as_str) {
+            clean[key] = json!(text.chars().take(600).collect::<String>());
+        }
+    }
+    if let Some(ids) = values.get("waiting_on").and_then(Value::as_array) {
+        let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).take(5).collect();
+        clean["waiting_on"] = json!(ids);
+    }
+    clean
 }
 
 fn check_form(props: &Value, values: &Value) -> Result<Map<String, Value>, Refused> {
@@ -424,5 +453,12 @@ mod tests {
         assert!(check_action(&ticket, "comment", &json!({"text":"x".repeat(601)}), 1).is_err());
         assert!(check_action(&ticket, "state", &json!({"state":"nope"}), 1).is_err());
         assert!(check_action(&ticket, "state", &json!({"state":"done"}), 1).is_ok());
+        assert!(check_action(&ticket, "state", &json!({"state":"needs_you"}), 1).is_ok());
+        // The version of a ticket widget is checked on the live ticket, not on the stored props.
+        let versioned = stored("ticket", json!({"ticket_id":"abc","title":"t","state":"open","version":3}));
+        assert!(check_action(&versioned, "claim", &json!({"version":9}), 1).is_ok());
+        assert!(validate("ticket", &json!({"ticket_id":"abc","title":"t","state":"waiting"})).is_ok());
+        assert!(validate("ticket", &json!({"ticket_id":"","title":"t","state":"open"})).is_err());
+        assert!(validate("ticket", &json!({"ticket_id":"a","title":"t","state":"blocked"})).is_err());
     }
 }

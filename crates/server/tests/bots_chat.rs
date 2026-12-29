@@ -619,6 +619,113 @@ async fn events_that_point_outside_the_perimeter_never_reach_the_client_or_the_s
     assert_eq!(kinds.iter().filter(|k| *k == "widget_refused").count(), 1);
 }
 
+// ---- tickets (#216) ------------------------------------------------------------------------
+
+/// A card made by hand with a known id, so that a provider can name it.
+fn card_in(rig: &Rig, id: &str, space: &str, title: &str) {
+    account_db(rig, "alice")
+        .execute(
+            "INSERT INTO cards (id, account, space, title, rank, created_at, updated_at) VALUES (?1, 'alice', ?2, ?3, 1, 5, 5)",
+            params![id, space, title],
+        )
+        .unwrap();
+}
+
+fn holder_of(rig: &Rig, id: &str) -> Option<String> {
+    account_db(rig, "alice")
+        .query_row("SELECT agent FROM card_claims WHERE card_id = ?1", [id], |row| row.get(0))
+        .ok()
+}
+
+#[tokio::test]
+async fn ticket_widget_actions_change_the_real_ticket_and_return_its_state() {
+    let rig = rig().await;
+    let mut socket = connect(&rig, "garden").await;
+    let widget = first_widget(&mut socket, "a ticket", "ticket").await;
+    let id = widget["id"].as_str().unwrap().to_string();
+    let ticket = widget["props"]["ticket_id"].as_str().expect("a real ticket id").to_string();
+    assert_eq!(widget["props"]["state"], "open");
+    assert_eq!(widget["props"]["version"], 1);
+    assert_eq!(widget["props"]["space"], "garden");
+    // The demo bot made the ticket through a typed tool call, which the server ran.
+    let stored = rig.app.memory("alice").unwrap().ticket_open_counts("alice").unwrap();
+    assert_eq!(stored.get("garden"), Some(&1));
+
+    let frames = act(&mut socket, &id, "claim", json!({})).await;
+    let echo = of_type(&frames, "widget_action")[0];
+    assert_eq!(echo["ok"], true, "{echo}");
+    assert_eq!((echo["patch"]["state"].clone(), echo["patch"]["claimed"].clone()), (json!("in_progress"), json!(true)));
+    assert_eq!(echo["patch"]["version"], 2);
+    assert_eq!(holder_of(&rig, &ticket).as_deref(), Some("alice"));
+
+    let frames = act(&mut socket, &id, "comment", json!({ "text": "Started" })).await;
+    let echo = of_type(&frames, "widget_action")[0];
+    assert_eq!(echo["patch"]["comments"][0]["text"], "Started");
+
+    // A stale version is refused and changes nothing.
+    let frames = act(&mut socket, &id, "state", json!({ "state": "needs_review", "version": 1 })).await;
+    let echo = of_type(&frames, "widget_action")[0];
+    assert_eq!(echo["ok"], false);
+    assert!(echo["error"].as_str().unwrap().contains("changed"), "{echo}");
+    let frames = act(&mut socket, &id, "state", json!({ "state": "needs_review", "version": 2 })).await;
+    let echo = of_type(&frames, "widget_action")[0];
+    assert_eq!((echo["ok"].clone(), echo["patch"]["state"].clone(), echo["patch"]["version"].clone()), (json!(true), json!("needs_review"), json!(3)));
+    // needs_you without a question is refused by the service, with the field.
+    let frames = act(&mut socket, &id, "state", json!({ "state": "needs_you" })).await;
+    let echo = of_type(&frames, "widget_action")[0];
+    assert_eq!((echo["ok"].clone(), echo["field"].clone()), (json!(false), json!("question")));
+    let journal = rig.app.memory("alice").unwrap().card_history("alice", &ticket).unwrap();
+    let moves = journal.iter().filter(|e| e.action == "ticket_moved").count();
+    assert_eq!(moves, 2, "claim and needs_review are journaled: {journal:?}");
+}
+
+#[tokio::test]
+async fn ticket_tools_run_inside_the_perimeter_of_the_bot() {
+    let outside = "0000000000000000000000000000beef";
+    let fixtures = json!([
+        { "name": "default", "steps": [{ "step": "text", "chunks": ["fine "] }] },
+        { "name": "table", "trigger": "show-table", "steps": [
+            { "step": "tool", "id": "a", "name": "ticket_create", "input": { "title": "Prune the hedge" }, "result": "mine" },
+            { "step": "tool", "id": "b", "name": "ticket_create", "input": { "title": "Leak", "space": "projects" }, "result": "mine" },
+            { "step": "tool", "id": "c", "name": "ticket_claim", "input": { "ticket": outside }, "result": "mine" },
+            { "step": "tool", "id": "d", "name": "ticket_list", "input": {}, "result": "mine" },
+            { "step": "tool", "id": "e", "name": "ticket_create", "input": { "title": "x", "state": "done" }, "result": "mine" },
+            { "step": "tool", "id": "f", "name": "ticket_delete", "input": {}, "result": "mine" },
+            { "step": "widget", "id": "w", "kind": "ticket", "props": { "ticket_id": outside, "title": "t", "state": "open" } },
+            { "step": "text", "chunks": ["Done."] }
+        ] }
+    ]);
+    let rig = rig_with(Runtime::session().with_chat_provider(provider_from(fixtures))).await;
+    card_in(&rig, outside, "house", "Not for the garden");
+    card_in(&rig, "0000000000000000000000000000f00d", "garden", "Already here");
+    let mut socket = connect(&rig, "garden").await;
+    let frames = ask(&mut socket, "show me a table").await;
+    let results: Vec<(String, bool, String)> = of_type(&frames, "tool_result")
+        .iter()
+        .map(|f| (f["id"].as_str().unwrap().to_string(), f["is_error"].as_bool().unwrap(), f["content"].as_str().unwrap().to_string()))
+        .collect();
+    let by = |id: &str| results.iter().find(|r| r.0 == id).unwrap_or_else(|| panic!("{id}: {results:?}"));
+    // Its own space: created, and the result is the server's, not the provider's.
+    assert!(!by("a").1 && by("a").2.contains("Prune the hedge"), "{results:?}");
+    // A space outside never runs: the event is refused before it is forwarded.
+    assert!(!results.iter().any(|r| r.0 == "b"), "{results:?}");
+    // A ticket outside answers like a missing one, and is journaled.
+    assert!(by("c").1 && by("c").2.contains("not_found"), "{results:?}");
+    assert!(holder_of(&rig, outside).is_none());
+    assert!(has_audit(&rig, "garden", "ticket_denied"));
+    // The list holds the tickets of the garden only.
+    assert!(by("d").2.contains("Prune the hedge") && by("d").2.contains("Already here") && !by("d").2.contains("Not for the garden"), "{results:?}");
+    // Unknown fields and unknown tools are refused with a message.
+    assert!(by("e").1 && by("f").1);
+    // A widget that names a ticket outside is not drawn.
+    assert!(of_type(&frames, "widget").is_empty());
+    assert!(!serde_json::to_string(&frames).unwrap().contains("Not for the garden"));
+    assert!(has_audit(&rig, "garden", "widget_refused") && has_audit(&rig, "garden", "event_denied"));
+    // Nothing was made in the other space.
+    let counts = rig.app.memory("alice").unwrap().ticket_open_counts("alice").unwrap();
+    assert_eq!((counts.get("garden"), counts.get("projects")), (Some(&2), None));
+}
+
 // ---- cancellation --------------------------------------------------------------------------
 
 #[tokio::test]

@@ -117,6 +117,8 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
         return unavailable();
     };
     let spaces = visible(&replayed, account);
+    // Unfinished tickets per space; a space shows its own and those of the spaces below it.
+    let open = store.ticket_open_counts(account).unwrap_or_default();
     let mut children: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
     for (name, parent) in &spaces {
         // A parent that is retired or unknown does not hide its children: they become roots.
@@ -130,17 +132,18 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
     let roots = children.get(&None).cloned().unwrap_or_default();
     let mut nodes: Vec<Value> = roots
         .iter()
-        .filter_map(|name| node(name, account, &replayed, &children, &bots, &settings, &mut seen))
+        .filter_map(|name| node(name, account, &replayed, &children, &bots, &settings, &open, &mut seen))
         .collect();
     // A cycle of parents leads to no root: each space left out becomes one, so all appear.
     for name in spaces.keys() {
         if !seen.contains(name) {
-            nodes.extend(node(name, account, &replayed, &children, &bots, &settings, &mut seen));
+            nodes.extend(node(name, account, &replayed, &children, &bots, &settings, &open, &mut seen));
         }
     }
     Json(json!({ "tree": nodes })).into_response()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn node(
     name: &str,
     account: &str,
@@ -148,6 +151,7 @@ fn node(
     children: &BTreeMap<Option<String>, Vec<String>>,
     bots: &BTreeMap<String, BotRow>,
     settings: &BTreeMap<String, SettingsRow>,
+    open: &BTreeMap<String, usize>,
     seen: &mut BTreeSet<String>,
 ) -> Option<Value> {
     // A loop in the parent links would otherwise never end.
@@ -160,17 +164,19 @@ fn node(
         .get(&Some(name.to_string()))
         .into_iter()
         .flatten()
-        .filter_map(|child| node(child, account, memory, children, bots, settings, seen))
+        .filter_map(|child| node(child, account, memory, children, bots, settings, open, seen))
         .collect();
+    let tickets_open: u64 = open.get(name).copied().unwrap_or(0) as u64
+        + kids.iter().filter_map(|kid| kid["tickets_open"].as_u64()).sum::<u64>();
     Some(json!({
         "id": name,
         "label": label_of(memory, account, name),
         "has_bot": has_bot,
         "provider": setting.and_then(|s| s.provider.clone()),
         "model": setting.and_then(|s| s.model.clone()),
-        // Not stored yet: templates (#219) and tickets (#216) come later.
+        // Not stored yet: templates (#219) come later.
         "template": Value::Null,
-        "tickets_open": Value::Null,
+        "tickets_open": tickets_open,
         "children": kids,
     }))
 }
