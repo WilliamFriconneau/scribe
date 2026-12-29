@@ -24,6 +24,7 @@ mod demo_script;
 mod engine;
 pub mod memory_guard;
 pub mod memory_session;
+pub mod mcp;
 mod perimeter;
 pub mod provider;
 pub mod provider_config;

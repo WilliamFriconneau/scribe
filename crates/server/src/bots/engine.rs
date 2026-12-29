@@ -25,6 +25,8 @@ use super::provider::{
     CancelToken, Event, ProviderError, Session, SessionRequest, StopReason, Turn, UserMessage,
 };
 use super::tickets::{self, Ctx};
+
+mod mcp_turn;
 use super::widget;
 use arcula_core::tickets::Actor;
 use crate::App;
@@ -378,6 +380,8 @@ impl Engine {
             }
         }
         self.audit(space, None, "widget_action", widget_id, json!({ "action": clip(action, 40), "kind": kind }));
+        // An approval that was asked for an MCP tool call is answered by running (or dropping) that call.
+        let mcp = if kind == "approval" { self.mcp_claim(&store, space, widget_id, action) } else { None };
         drop(store);
 
         let mut frame = json!({
@@ -388,6 +392,7 @@ impl Engine {
             frame["patch"] = patch.clone();
         }
         let input = match accepted.feedback {
+            _ if mcp.is_some() => mcp.map(Input::Mcp),
             widget::Feedback::UserText(text) => Some(Input::Text(text)),
             widget::Feedback::Notice(notice) => Some(Input::Prompt(notice.to_string())),
             widget::Feedback::None => None,
@@ -436,6 +441,7 @@ impl Engine {
             Input::Nothing => Outcome::default(),
             Input::Text(text) => self.drive(space, &text, &scope).await,
             Input::Prompt(prompt) => self.prompts(space, vec![prompt], &scope).await,
+            Input::Mcp(resume) => self.mcp_resume(space, resume, &scope).await,
         };
         let (stop, end, error) = if outcome.cancelled {
             ("cancelled", RunEnd::Cancelled, None)
@@ -482,6 +488,8 @@ impl Engine {
             match plan {
                 Plan::Prompts(list) => self.prompts(actor, list, scope).await,
                 Plan::Delegate { target, question } => self.delegate(actor, &target, &question, scope).await,
+                Plan::Mcp { server, tool, args } => self.mcp_call(actor, scope, &server, &tool, args).await,
+                Plan::McpHelp => self.mcp_help(actor, scope),
             }
         })
     }
@@ -851,6 +859,8 @@ pub enum Input {
     Prompt(String),
     /// Only the echo of an action.
     Nothing,
+    /// The answer of the person to the approval of an MCP tool call (#265).
+    Mcp(mcp_turn::Resume),
 }
 
 /// Replace `$space` in the strings of the props of a demo widget.

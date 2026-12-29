@@ -16,6 +16,13 @@ path = "src/main.rs"
 name = "arcula-buffer"
 path = "src/bin_buffer.rs"
 
+# Test fixture of the MCP registry (#265): a tiny STDIO MCP server. Built with the `bots` feature only.
+[[bin]]
+name = "scribe-fake-mcp"
+path = "tests/support/fake_mcp.rs"
+required-features = ["bots"]
+test = false
+
 [dependencies]
 arcula-core = { path = "../core" }
 axum = { workspace = true }

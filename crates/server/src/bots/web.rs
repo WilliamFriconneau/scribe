@@ -43,7 +43,7 @@ pub struct Shell;
 /// Content-Security-Policy of the workspace: same-origin files only, no inline script.
 pub const SHELL_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
     img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; \
-    form-action 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'";
+    form-action 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self'; object-src 'none'";
 
 struct Asset {
     path: &'static str,
@@ -65,6 +65,7 @@ const PNG: &str = "image/png";
 const ASSETS: &[Asset] = &[
     asset!("index.html", "text/html; charset=utf-8"),
     asset!("app.css", "text/css; charset=utf-8"),
+    Asset { path: "shell.css", kind: "text/css; charset=utf-8", bytes: crate::mem::SHELL_TOKENS.as_bytes() },
     asset!("manifest.webmanifest", "application/manifest+json"),
     asset!("sw.js", JS),
     asset!("icon.svg", "image/svg+xml"),
@@ -138,8 +139,9 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
             get(providers::get).patch(providers::update).delete(providers::delete),
         )
         .route("/api/bots/v1/providers/{id}/test", post(providers::test))
-        .route("/api/bots/v1/{*rest}", any(api::unknown))
-        .layer(middleware::from_fn_with_state(state.clone(), guard));
+        .route("/api/bots/v1/{*rest}", any(api::unknown));
+    // The registry of MCP servers (#265, #270) has its own routes; they sit behind the same guard.
+    let api = super::mcp::routes::mount(api).layer(middleware::from_fn_with_state(state.clone(), guard));
     router.merge(api).with_state(state)
 }
 
@@ -153,11 +155,11 @@ async fn home(State(state): State<BotsState>, request: Request) -> Response {
         return refuse(&state, refusal);
     }
     if auth.ambient() && auth.identify(&state.app, headers).is_none() {
-        let target = match request.uri().query() {
-            Some(query) => format!("/mem?{query}"),
-            None => "/mem?next=%2F".to_string(),
-        };
-        return Redirect::to(&target).into_response();
+        // Always carry a `next`: the page asked for when it is a valid local path,
+        // `/` otherwise. Other parameters (a proxy adds its own on return) are
+        // dropped: forwarding them used to lose the way back to the workspace.
+        let next = crate::loculus::requested_next(request.uri().query()).unwrap_or_else(|| "/".to_string());
+        return Redirect::to(&format!("/mem?next={}", crate::loculus::encode(&next))).into_response();
     }
     shell_response(ASSETS[0].kind, ASSETS[0].bytes, "no-store")
 }

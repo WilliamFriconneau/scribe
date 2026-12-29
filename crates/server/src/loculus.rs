@@ -132,16 +132,15 @@ fn random() -> String {
 
 /// Return page read from the request (`next=`), limited to a local path; otherwise `/app`.
 pub(crate) fn next_from_query(raw: Option<&str>) -> String {
-    let Some(raw) = raw else { return "/app".to_string() };
-    for pair in raw.split('&') {
-        if let Some(value) = pair.strip_prefix("next=") {
-            return match decode(value) {
-                Some(next) => safe_next(&next),
-                None => "/app".to_string(),
-            };
-        }
-    }
-    "/app".to_string()
+    requested_next(raw).unwrap_or_else(|| "/app".to_string())
+}
+
+/// The return page asked for in a query string, only when it is a valid local path.
+pub(crate) fn requested_next(raw: Option<&str>) -> Option<String> {
+    raw?.split('&')
+        .find_map(|pair| pair.strip_prefix("next="))
+        .and_then(decode)
+        .and_then(|next| valid_next(&next))
 }
 
 fn decode(value: &str) -> Option<String> {
@@ -169,15 +168,17 @@ fn decode(value: &str) -> Option<String> {
 }
 
 pub(crate) fn safe_next(next: &str) -> String {
+    valid_next(next).unwrap_or_else(|| "/app".to_string())
+}
+
+/// A same-origin relative path: one leading slash, no second slash or backslash,
+/// no control or white space, bounded length. Anything else is refused.
+pub(crate) fn valid_next(next: &str) -> Option<String> {
     let mut chars = next.chars();
     let first_ok = chars.next() == Some('/');
     let second_ok = !matches!(chars.next(), Some('/') | Some('\\'));
     let clean = next.chars().all(|c| !c.is_control() && !c.is_whitespace() && c != '\\');
-    if first_ok && second_ok && clean && next.len() < 2000 {
-        next.to_string()
-    } else {
-        "/app".to_string()
-    }
+    (first_ok && second_ok && clean && next.len() < 2000).then(|| next.to_string())
 }
 
 fn cookie_value(headers: &HeaderMap, name: &str) -> String {
@@ -328,7 +329,7 @@ pub async fn start(
         }
         p.insert(
             state.clone(),
-            Pending { nonce: nonce.clone(), verifier, redirect_uri: redirect_uri.clone(), next: safe_next(q.get("next").map(String::as_str).unwrap_or("/app")), expires: t + 600 },
+            Pending { nonce: nonce.clone(), verifier, redirect_uri: redirect_uri.clone(), next: crate::site::landing(&app, q.get("next").map(String::as_str)), expires: t + 600 },
         );
     }
     let app_name = clean_app_name(q.get("app").map(String::as_str).unwrap_or(""));

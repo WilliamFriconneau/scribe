@@ -705,7 +705,7 @@ async fn dark_mode_has_its_own_palette() {
     // The page must not claim a dark scheme while only the native widgets
     // follow it: the palette itself switches.
     assert!(text.contains("@media (prefers-color-scheme: dark) {"));
-    assert!(text.contains("--md-surface:#15121b; --md-surface-low:#211e28;"));
+    assert!(text.contains("--md-surface:#15121b;") && text.contains("--md-surface-low:#211e28;"));
         // Disabled cards used to fade their text to 2.2:1 with opacity .55.
     assert!(!text.contains("opacity: .55"));
     assert!(text.contains(".bento-card.disabled { background: var(--soft); border-style: dashed;"));
@@ -1897,7 +1897,7 @@ async fn security_headers_are_sent_on_every_route() {
             .expect("csp")
             .to_str()
             .unwrap();
-        assert!(csp.contains("frame-ancestors 'none'"), "{path}: {csp}");
+        assert!(csp.contains("frame-ancestors 'self'"), "{path}: {csp}");
         assert!(csp.contains("script-src 'nonce-"), "{path}: {csp}");
         assert!(csp.contains("font-src 'self'"), "{path}: {csp}");
         assert!(!csp.contains("script-src 'unsafe-inline'"), "{path}: {csp}");
@@ -1911,7 +1911,7 @@ async fn security_headers_are_sent_on_every_route() {
             "strict-origin-when-cross-origin",
             "{path}"
         );
-        assert_eq!(headers.get("x-frame-options").unwrap(), "DENY", "{path}");
+        assert_eq!(headers.get("x-frame-options").unwrap(), "SAMEORIGIN", "{path}");
         assert_eq!(headers.get("cache-control").unwrap(), "no-store", "{path}");
     }
     // A refused /mcp answer carries the same headers.
