@@ -17,6 +17,9 @@ use crate::i18n::{self, Language};
 use crate::site::{current_account, escape, external_base, page, FLASH_COOKIE};
 use crate::App;
 
+/// What a page shown inside the workspace pane leaves out: its list of spaces.
+const EMBED_STYLE: &str = "<style>.tree-wrap{display:none}.mem{display:block}main,main:has(.mem){padding-top:1rem}</style></head>";
+
 pub const NAV_MARKER: &str = "<!--arcula-nav-->";
 const SIDE_OPEN: &str = "<!--arcula-side-open-->";
 const SIDE_CLOSE: &str = "<!--arcula-side-close-->";
@@ -127,6 +130,7 @@ fn nav_html(
     query: &str,
     language: Language,
     note_creation: bool,
+    workspace: bool,
 ) -> String {
     // Daily tabs. Account, Connections and Administration live in the account bubble.
     let tabs_list: [(&str, &str, &str); 5] = [
@@ -201,11 +205,12 @@ fn nav_html(
         r##"<a class="skip" href="#contenu">{skip}</a>
 <header class="top">
   <div class="bar">
-    <a class="brand" href="/app">{logo}<span>Loculus Scribe</span></a>
+    <a class="brand" href="{brand_href}">{logo}<span>Loculus Scribe</span></a>
     <nav class="tabs" aria-label="{menu_label}">{tabs}</nav>
     <form class="find" role="search" method="get" action="/app/search">
       <input type="search" name="q" value="{query}" placeholder="{search_placeholder}" aria-label="{search_label}" enterkeyhint="search">
     </form>
+    <button type="button" class="theme-btn" data-theme-toggle data-auto="{theme_auto}" data-light="{theme_light}" data-dark="{theme_dark}" data-aria="{theme_aria}"></button>
     {create}
     <details class="acct"{acct_current}>
       <summary aria-label="{my_account} ({account})"><span class="avatar">{initial}</span></summary>
@@ -218,6 +223,11 @@ fn nav_html(
   </div>
 </header>"##,
         skip = language.text(i18n::SKIP),
+        brand_href = if workspace { "/" } else { "/app" },
+        theme_auto = language.text(i18n::THEME_AUTO),
+        theme_light = language.text(i18n::THEME_LIGHT),
+        theme_dark = language.text(i18n::THEME_DARK),
+        theme_aria = language.text(i18n::THEME_ARIA),
         search_placeholder = language.text(i18n::SEARCH_PLACEHOLDER),
         search_label = language.text(i18n::SEARCH_LABEL),
         my_account = language.text(i18n::NAV_MY_ACCOUNT),
@@ -292,6 +302,7 @@ pub async fn nav_middleware(State(app): State<App>, request: Request, next: Next
     // The pages are served under `/mem`; the navigation knows them by their short path.
     let path = crate::mem::logical_path(request.uri().path()).to_string();
     let home = request.extensions().get::<crate::mem::HomeLink>().is_some();
+    let embedded = crate::mem::is_embedded(&request);
     let headers: HeaderMap = request.headers().clone();
     let query = if path == "/app/search" {
         axum::extract::Query::<HashMap<String, String>>::try_from_uri(request.uri())
@@ -319,7 +330,7 @@ pub async fn nav_middleware(State(app): State<App>, request: Request, next: Next
         return Response::from_parts(parts, Body::from(raw));
     }
     let language = Language::from_response(&parts.headers);
-    let (menu, side) = match current_account(&app, &headers) {
+    let (menu, side) = match current_account(&app, &headers).filter(|_| !embedded) {
         Some(account) => {
             let (admin, linked) = app
                 .store
@@ -336,6 +347,7 @@ pub async fn nav_middleware(State(app): State<App>, request: Request, next: Next
                 nav_html(
                     &account, admin, linked, &path, &query, language,
                     parts.extensions.get::<NoteCreationAvailable>().is_some(),
+                    home,
                 ),
                 side_nav(&path, admin, linked, language),
             )
@@ -343,15 +355,26 @@ pub async fn nav_middleware(State(app): State<App>, request: Request, next: Next
         None => (String::new(), None),
     };
     let (open, close) = side.unwrap_or_default();
+    // The same Home / Memory switch as the workspace, with Memory current.
     let home_link = home.then(|| {
-        format!(r#"<a class="home-link" href="/">{}</a>"#, language.text(i18n::HOME_WORKSPACE))
+        format!(
+            r#"<nav class="switch" aria-label="{}"><a class="switch-link" href="/">{}</a><a class="switch-link" href="{}/app" aria-current="page">{}</a></nav>"#,
+            language.text(i18n::SHELL_SECTIONS),
+            language.text(i18n::HOME_WORKSPACE),
+            crate::mem::PREFIX,
+            language.text(i18n::MEMORY),
+        )
     });
     let menu = crate::mem::decorate_nav(&menu, home_link.as_deref());
     let open = crate::mem::decorate_nav(&open, None);
     parts.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(
         parts,
-        Body::from(text.replace(NAV_MARKER, &menu).replace(SIDE_OPEN, &open).replace(SIDE_CLOSE, &close)),
+        Body::from({
+            let page = text.replace(NAV_MARKER, &menu).replace(SIDE_OPEN, &open).replace(SIDE_CLOSE, &close);
+            // In the workspace the tree of spaces is the workspace's own: the pane follows its selection.
+            if embedded { page.replacen("</head>", EMBED_STYLE, 1) } else { page }
+        }),
     )
 }
 
