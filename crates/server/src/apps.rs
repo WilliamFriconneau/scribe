@@ -157,11 +157,11 @@ pub async fn table_api(State(app): State<App>, headers: HeaderMap, Path((space, 
     let language = Language::negotiate(&headers);
     let refuse = |status: StatusCode, text: &str| (status, Json(json!({ "error": text }))).into_response();
     if !csrf_ok(&headers, request["csrf"].as_str().unwrap_or("")) {
-        eprintln!("apps: refus table_api /app/{space}/{id} : csrf absent ou different");
+        eprintln!("apps: refused table_api /app/{space}/{id}: csrf missing or different");
         return refuse(StatusCode::FORBIDDEN, language.text(i18n::TABLE_SESSION_EXPIRED));
     }
     let Some(account) = current_account(&app, &headers) else {
-        eprintln!("apps: refus table_api /app/{space}/{id} : session inconnue");
+        eprintln!("apps: refused table_api /app/{space}/{id}: unknown session");
         return refuse(StatusCode::FORBIDDEN, language.text(i18n::TABLE_SESSION_EXPIRED))
     };
     let Some(base) = live_base(&app, &account, &space, &id, language) else { return refuse(StatusCode::NOT_FOUND, language.text(i18n::TABLE_NOT_FOUND)) };
@@ -210,7 +210,7 @@ fn answer(language: Language, done: Result<Value, String>) -> Response {
     match done {
         Ok(done) => Json(done).into_response(),
         Err(detail) => {
-            eprintln!("arcula: page, opération refusée : {detail}");
+            eprintln!("arcula: page, operation refused: {detail}");
             // A refused deposit says why: the file is too big, or its kind is not
             // accepted. The technical detail (the file name) stays in the journal.
             let error = if detail.starts_with(REFUSED_TOO_BIG) {
@@ -629,11 +629,11 @@ pub async fn files_api(
         (status, Json(json!({ "error": language.text(label) }))).into_response()
     };
     if !csrf_ok(&headers, request["csrf"].as_str().unwrap_or("")) {
-        eprintln!("apps: refus files_api /fichiers/{space} : csrf absent ou different");
+        eprintln!("apps: refused files_api /fichiers/{space}: csrf missing or different");
         return refuse(StatusCode::FORBIDDEN, i18n::TABLE_SESSION_EXPIRED);
     }
     let Some(account) = current_account(&app, &headers) else {
-        eprintln!("apps: refus files_api /fichiers/{space} : session inconnue");
+        eprintln!("apps: refused files_api /fichiers/{space}: unknown session");
         return refuse(StatusCode::FORBIDDEN, i18n::TABLE_SESSION_EXPIRED);
     };
     let op = request["op"].as_str().unwrap_or("");
@@ -804,11 +804,11 @@ fn operate(app: &App, auth: &KeyAuth, space: &str, op: &str, args: &Value) -> Re
         }
         "update" => {
             row_here(&text("row"))?;
-            run("base_update", json!({ "row": text("row"), "values": args["values"], "reason": "Modifié depuis une page" }))
+            run("base_update", json!({ "row": text("row"), "values": args["values"], "reason": "Edited from a page" }))
         }
         "retire" => {
             row_here(&text("row"))?;
-            run("base_retire", json!({ "row": text("row"), "reason": "Retiré depuis une page" }))
+            run("base_retire", json!({ "row": text("row"), "reason": "Removed from a page" }))
         }
         // Files deposited in the space: read and rendered in base64, never served as is.
         "files" => {
@@ -840,7 +840,7 @@ fn operate(app: &App, auth: &KeyAuth, space: &str, op: &str, args: &Value) -> Re
         }
         "retire_file" => {
             file_here(&text("id"))?;
-            run("file_retire", json!({ "id": text("id"), "reason": "Retiré depuis une page" }))
+            run("file_retire", json!({ "id": text("id"), "reason": "Removed from a page" }))
         }
         _ => Err("Opération inconnue.".to_string()),
     }
@@ -849,11 +849,11 @@ fn operate(app: &App, auth: &KeyAuth, space: &str, op: &str, args: &Value) -> Re
 pub async fn api(State(app): State<App>, headers: HeaderMap, Path((space, id)): Path<(String, String)>, Json(request): Json<Value>) -> Response {
     let refuse = |status: StatusCode, text: &str| (status, Json(json!({ "error": text }))).into_response();
     if !csrf_ok(&headers, request["csrf"].as_str().unwrap_or("")) {
-        eprintln!("apps: refus api /app/{space}/{id} : csrf absent ou different");
+        eprintln!("apps: refused api /app/{space}/{id}: csrf missing or different");
         return refuse(StatusCode::FORBIDDEN, "Session expirée. Rechargez la page.");
     }
     let Some(account) = current_account(&app, &headers) else {
-        eprintln!("apps: refus api /app/{space}/{id} : session inconnue");
+        eprintln!("apps: refused api /app/{space}/{id}: unknown session");
         return refuse(StatusCode::FORBIDDEN, "Session expirée. Rechargez la page.")
     };
     if find(&app, &account, &id).filter(|(p, _)| p.space == space).is_none() {

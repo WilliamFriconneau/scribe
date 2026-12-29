@@ -6362,7 +6362,7 @@ async fn read_models(
     match tokio::task::spawn_blocking(move || crate::providers::list_models(api, &listing, &key)).await {
         Ok(Ok(models)) => Ok((base_url, models)),
         Ok(Err(crate::providers::ListError::Refused(code))) => {
-            eprintln!("arcula: fournisseur: clé refusée (HTTP {code})");
+            eprintln!("arcula: provider: key refused (HTTP {code})");
             Err((
                 true,
                 language.format(i18n::PROVIDER_KEY_REJECTED, &[("code", &code.to_string())]),
@@ -6370,7 +6370,7 @@ async fn read_models(
         }
         Ok(Err(other)) => {
             let text = other.message();
-            eprintln!("arcula: fournisseur: liste des modèles indisponible : {text}");
+            eprintln!("arcula: provider: model list unavailable: {text}");
             Err((
                 false,
                 match language {
@@ -6449,7 +6449,7 @@ pub async fn providers_add(
     let cipher = match crate::providers::encrypt_checked(&dir, form.key.trim()) {
         Ok(cipher) => cipher,
         Err(cause) => {
-            eprintln!("arcula: fournisseur {name}: clé non chiffrée : {cause}");
+            eprintln!("arcula: provider {name}: key not encrypted: {cause}");
             return provider_problem(
                 language,
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -6471,7 +6471,7 @@ pub async fn providers_add(
     match outcome {
         Ok(()) => Redirect::to("/providers").into_response(),
         Err(cause) => {
-            eprintln!("arcula: fournisseur {name}: enregistrement impossible : {cause}");
+            eprintln!("arcula: provider {name}: registration failed: {cause}");
             provider_problem(
                 language,
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -7316,7 +7316,7 @@ pub(crate) fn unavailable() -> Response {
 #[track_caller]
 fn localized_unavailable(language: Language) -> Response {
     let place = std::panic::Location::caller();
-    eprintln!("arcula: stockage indisponible ({}:{})", place.file(), place.line());
+    eprintln!("arcula: storage unavailable ({}:{})", place.file(), place.line());
     let title = language.text(i18n::SERVICE_UNAVAILABLE_TITLE);
     let body = format!(
         "<h1>{title}</h1><p>{}</p><p><a href=\"/\">{}</a></p>",
