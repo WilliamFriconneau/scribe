@@ -174,7 +174,7 @@ class Essai: XCTestCase {
 
     /// A click on the question fails when the desktop widgets are under it:
     /// essai.sh closes it, and the click stays for a run without that script.
-    private func fermer(_ question: XCUIElement) {
+    func fermer(_ question: XCUIElement) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString("scribe-essai:fermer-la-question", forType: .string)
         let limite = Date().addingTimeInterval(10)
