@@ -55,16 +55,16 @@ cd "$ici"
 xcodegen generate
 rm -rf build/essai.xcresult build/captures
 # macOS can still ask for the real microphone while the app reads back its own
-# recordings, and XCUITest cannot click that question over the desktop widgets:
-# it then stays up and every later trial fails. Closing it allows nothing and
-# records no answer. The trials answer their own questions within seconds (the
-# sign-in consent, for one): only a question still up after 20 s is closed.
+# recordings, and XCUITest cannot click that question over the desktop widgets.
+# The trial that sees its refusal button says so on the pasteboard, and the
+# question is closed here: nothing is allowed and no answer is recorded. Any
+# other question, the sign-in consent for one, stays for the trials to answer.
+printf '' | pbcopy
 while :; do
-  if pgrep -x UserNotificationCenter >/dev/null 2>&1; then vu=$((${vu:-0} + 1)); else vu=0; fi
-  if [ "$vu" -ge 20 ]; then
+  if [ "$(pbpaste 2>/dev/null)" = "scribe-essai:fermer-la-question" ]; then
     pkill -x UserNotificationCenter 2>/dev/null &&
       echo "question système fermée sans réponse à $(date -u +%T)" >&2
-    vu=0
+    printf '' | pbcopy
   fi
   sleep 1
 done &
