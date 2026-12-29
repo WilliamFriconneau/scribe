@@ -1615,10 +1615,13 @@ const CSS: &str = r#"
     .xp .xp-grid .obj-row > span:nth-child(n+3) { display: none; }
     .xp .xp-grid .xp-text > span { -webkit-line-clamp: 4; }
     .xp .xp-kind { font-size: min(.6875rem, 11px); white-space: nowrap; }
-    .xp-rows a { grid-template-columns: 2.6rem minmax(0, 1fr); row-gap: 0; }
+    .xp-rows a { grid-template-columns: min(2.6rem, 48px) minmax(0, 1fr); row-gap: 0; }
+    /* Large text: a long name wraps (three lines at most) instead of being cut to one. */
+    .xp-rows .xp-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
     .xp .xp-rows .xp-visual { grid-row: 1 / 3; }
     .xp-rows .xp-kind { display: none; }
     .xp-rows .xp-detail { display: block; grid-column: 2; }
+    .xp-trash button, .xp-bin button.small, .xp-done button.small { min-height: 44px; }
     .xp-panel { position: fixed; inset: 0; z-index: 40; overflow-y: auto; border: 0; border-radius: 0; background: var(--bg); padding: .8rem 1rem 2rem; }
   }
   /* Large text: one card per row, so names, table headers and the type badge have room. */

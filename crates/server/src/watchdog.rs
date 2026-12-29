@@ -111,7 +111,7 @@ fn verdict(result: &Result<Duration, Failure>, streak: &AtomicU64) -> bool {
         Err(Failure::Read) => {
             FAILURES.fetch_add(1, Ordering::Relaxed);
             let count = streak.fetch_add(1, Ordering::Relaxed) + 1;
-            eprintln!("watchdog: lecture de sonde trop lente ({count} de suite)");
+            eprintln!("watchdog: probe read too slow ({count} in a row)");
             count < READ_FAILS_MAX
         }
         Err(Failure::Runtime) => {

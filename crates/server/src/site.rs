@@ -686,11 +686,11 @@ const SHELL_CSS: &str = r#"
     .brand span { display: none; }
     .find { flex: 1 1 auto; }
     .find input, .acct-menu a, .acct-out { min-height: 2.75rem; }
-    nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; height: auto; z-index: 20; justify-content: space-around; gap: 0; padding: .3rem .45rem calc(.3rem + env(safe-area-inset-bottom)); background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); border-top: 1px solid var(--line); }
-    nav.tabs { flex-wrap: wrap; }
-    /* Large text: labels stop growing where the five tabs would no longer fit on one line. */
-    nav.tabs a { flex: 1 1 auto; flex-direction: column; gap: .15rem; padding: .25rem 2px; min-height: 3rem; font-size: min(.68rem, max(11px, 3.1vw)); font-weight: 550; justify-content: center; text-align: center; line-height: 1.15; white-space: nowrap; overflow-wrap: normal; }
-    nav.tabs a .ic { width: 1.45rem; height: 1.45rem; stroke-width: 1.9; }
+    nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; height: auto; z-index: 20; justify-content: space-around; gap: 0; padding: .3rem .45rem calc(.3rem + env(safe-area-inset-bottom)); background: var(--surface); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); border-top: 1px solid var(--line); }
+    /* Large text: the five tabs stay on one line (icons and labels stop growing); if they still do not fit, the bar scrolls sideways. */
+    nav.tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    nav.tabs a { flex: 1 0 auto; flex-direction: column; gap: .15rem; padding: .25rem 2px; min-height: min(3rem, 56px); font-size: min(.68rem, max(11px, 3.1vw)); font-weight: 550; justify-content: center; text-align: center; line-height: 1.15; white-space: nowrap; overflow-wrap: normal; }
+    nav.tabs a .ic { width: min(1.45rem, 26px); height: min(1.45rem, 26px); stroke-width: 1.9; }
     nav.tabs a[aria-current="page"] { color: var(--accent); }
     nav.tabs a[aria-current="page"]::after { display: none; }
     main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
@@ -702,11 +702,11 @@ const SHELL_CSS: &str = r#"
   ul.rowlist li > a { display: flex; align-items: center; gap: .85rem; padding: .8rem 1rem; min-height: 44px; color: var(--ink); text-decoration: none; }
   ul.rowlist li > a:hover { background: var(--soft); }
   ul.rowlist li > a::after { content: "›"; margin-left: auto; color: var(--muted); font-size: 1.3rem; line-height: 1; }
-  .rl-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.1rem; height: 2.1rem; border-radius: 9px; background: var(--hl); color: var(--accent); flex: none; }
+  .rl-icon { display: inline-flex; align-items: center; justify-content: center; width: min(2.1rem, 40px); height: min(2.1rem, 40px); border-radius: 9px; background: var(--hl); color: var(--accent); flex: none; }
   .rl-icon .ic { width: 1.1rem; height: 1.1rem; }
   .rl-text { display: grid; min-width: 0; line-height: 1.35; }
   .rl-text strong { font-weight: 600; }
-  .rl-text span { font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rl-text span { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
   ul.rowlist li.muted { padding: 1rem; }
   /* List and table links: target at least 24 px (44 px on phone). Without priority, class styles keep control. */
   :where(main li > a:first-child, main td > a:first-child) { display: inline-block; padding: .2rem 0; }
@@ -1117,12 +1117,12 @@ const SHELL_CSS: &str = r#"
     .tree-drawer summary::after { content: ""; width: .5rem; height: .5rem; margin-left: auto; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .12s; flex: none; }
     .tree-drawer[open] summary::after { transform: rotate(-135deg); }
     /* Compact counters: two small rows instead of large cards. */
-    .stats { grid-template-columns: repeat(2, 1fr); gap: .5rem; margin: 1.1rem 0; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 1.1rem 0; }
     .stat { flex-direction: row; align-items: center; gap: .6rem; padding: .55rem .7rem; }
     .stat strong { font-size: 1.3rem; margin-top: 0; }
     .stat-ico { width: 1.9rem; height: 1.9rem; border-radius: .65rem; }
     .stat-ico .ic { width: 1.05rem; height: 1.05rem; }
-    .stat-lbl { font-size: .78rem; line-height: 1.2; }
+    .stat-lbl { font-size: .78rem; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
   }
   /* Phone: header on two low bands. Logo, search and sign-out on the first;
      scrolling ribbon menu on the second (the last visible tab is cut, showing there is more), to leave content on the first screen. */
@@ -6370,7 +6370,7 @@ async fn read_models(
     match tokio::task::spawn_blocking(move || crate::providers::list_models(api, &listing, &key)).await {
         Ok(Ok(models)) => Ok((base_url, models)),
         Ok(Err(crate::providers::ListError::Refused(code))) => {
-            eprintln!("arcula: fournisseur: clé refusée (HTTP {code})");
+            eprintln!("arcula: provider: key refused (HTTP {code})");
             Err((
                 true,
                 language.format(i18n::PROVIDER_KEY_REJECTED, &[("code", &code.to_string())]),
@@ -6378,7 +6378,7 @@ async fn read_models(
         }
         Ok(Err(other)) => {
             let text = other.message();
-            eprintln!("arcula: fournisseur: liste des modèles indisponible : {text}");
+            eprintln!("arcula: provider: model list unavailable: {text}");
             Err((
                 false,
                 match language {
@@ -6457,7 +6457,7 @@ pub async fn providers_add(
     let cipher = match crate::providers::encrypt_checked(&dir, form.key.trim()) {
         Ok(cipher) => cipher,
         Err(cause) => {
-            eprintln!("arcula: fournisseur {name}: clé non chiffrée : {cause}");
+            eprintln!("arcula: provider {name}: key not encrypted: {cause}");
             return provider_problem(
                 language,
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -6479,7 +6479,7 @@ pub async fn providers_add(
     match outcome {
         Ok(()) => Redirect::to("/providers").into_response(),
         Err(cause) => {
-            eprintln!("arcula: fournisseur {name}: enregistrement impossible : {cause}");
+            eprintln!("arcula: provider {name}: registration failed: {cause}");
             provider_problem(
                 language,
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -7324,7 +7324,7 @@ pub(crate) fn unavailable() -> Response {
 #[track_caller]
 fn localized_unavailable(language: Language) -> Response {
     let place = std::panic::Location::caller();
-    eprintln!("arcula: stockage indisponible ({}:{})", place.file(), place.line());
+    eprintln!("arcula: storage unavailable ({}:{})", place.file(), place.line());
     let title = language.text(i18n::SERVICE_UNAVAILABLE_TITLE);
     let body = format!(
         "<h1>{title}</h1><p>{}</p><p><a href=\"/\">{}</a></p>",

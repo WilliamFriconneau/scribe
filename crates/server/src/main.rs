@@ -395,17 +395,17 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 AccountCmd::AllowClaim { id } => {
                     if !store.account_exists(&id)? {
-                        return Err(format!("compte inconnu : {id}").into());
+                        return Err(format!("unknown account: {id}").into());
                     }
                     store.set_setting(&format!("loculus_claim_ok:{id}"), "ok")?;
-                    println!("reprise de {id} autorisee une fois");
+                    println!("takeover of {id} allowed once");
                 }
                 AccountCmd::Admin { id, remove } => {
                     if !store.account_exists(&id)? {
-                        return Err(format!("compte inconnu : {id}").into());
+                        return Err(format!("unknown account: {id}").into());
                     }
                     store.set_admin(&id, !remove)?;
-                    println!("{id} : administrateur = {}", !remove);
+                    println!("{id}: administrator = {}", !remove);
                 }
             }
         }
@@ -431,7 +431,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 })
             })?
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("lecture des cles : {e}"))?;
+            .map_err(|e| format!("reading the keys: {e}"))?;
         let now = arcula_core::now();
         let active = rows
             .iter()
@@ -442,9 +442,9 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             .iter()
             .filter(|r| r.revoked_at.is_none() && r.expires_at.map_or(false, |e| e <= now))
             .count();
-        println!("source : {} cles ({} actives, {} revoquees, {} expirees)", rows.len(), active, revoked, expired);
+        println!("source: {} keys ({} active, {} revoked, {} expired)", rows.len(), active, revoked, expired);
         if dry_run {
-            println!("essai : rien n'est ecrit");
+            println!("dry run: nothing is written");
             return Ok(());
         }
         let (imported, skipped) = store.voice_keys_import(&rows)?;
@@ -454,7 +454,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             .filter(|k| k.revoked_at.is_none() && k.expires_at.map_or(true, |e| e > now))
             .count();
         println!(
-            "cible : {} importees, {} ignorees (deja presentes) ; {} cles au total pour ce proprietaire, {} actives",
+            "target: {} imported, {} skipped (already present); {} keys in total for this owner, {} active",
             imported, skipped, list.len(), active_after
         );
     }
@@ -493,7 +493,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                         (None, None) => Change::Show,
                     };
                     let spaces = arcula_server::key_spaces::change(&mut store, &path, &account, &key, change)?;
-                    println!("{key} : {}", spaces.as_deref().unwrap_or("tous les espaces"));
+                    println!("{key}: {}", spaces.as_deref().unwrap_or("all spaces"));
                 }
                 KeyCmd::Create { account, label, spaces, scope, expires_days, workouts } => {
                     let spaces = match spaces.as_deref() {
@@ -505,12 +505,12 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                         Some("admin") => "admin",
                         Some("health") => {
                             if spaces.is_none() {
-                                return Err("la portée health exige --spaces (un espace en écriture)".into());
+                                return Err("the health scope requires --spaces (one space with write access)".into());
                             }
                             "health"
                         }
                         Some(other) => {
-                            return Err(format!("portée inconnue : {other} (memory, admin ou health)").into())
+                            return Err(format!("unknown scope: {other} (memory, admin or health)").into())
                         }
                         None if spaces.is_some() => "memory",
                         None => "admin",
@@ -522,7 +522,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                         expires_days.map(|days| arcula_core::now() + i64::from(days) * 86400);
                     let (key, key_id) = store.create_key_full(
                         &account,
-                        label.as_deref().unwrap_or("clé"),
+                        label.as_deref().unwrap_or("key"),
                         scope,
                         expires_at,
                         spaces.as_deref(),
@@ -540,16 +540,16 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                         .collect();
                     let info = match found.as_slice() {
                         [info] => info,
-                        [] => return Err(format!("aucune clé active « {key} »").into()),
+                        [] => return Err(format!("no active key \"{key}\"").into()),
                         several => {
                             let ids: Vec<&str> = several.iter().map(|info| info.key_id.as_str()).collect();
-                            return Err(format!("plusieurs clés « {key} », donner l'identifiant : {}", ids.join(", ")).into());
+                            return Err(format!("several keys \"{key}\", give the identifier: {}", ids.join(", ")).into());
                         }
                     };
                     if !store.set_key_workouts(&account, &info.key_id, !remove)? {
-                        return Err(format!("la clé « {} » n'a pas la portée health", info.name).into());
+                        return Err(format!("the key \"{}\" does not have the health scope", info.name).into());
                     }
-                    println!("{} : séances {}", info.name, if remove { "refusées" } else { "acceptées" });
+                    println!("{}: workouts {}", info.name, if remove { "refused" } else { "accepted" });
                 }
             }
         }
@@ -560,7 +560,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Command::Mcp { account } => {
             let store = Store::open(&path)?;
             if !store.account_exists(&account)? {
-                return Err(format!("compte inconnu : {account}").into());
+                return Err(format!("unknown account: {account}").into());
             }
             arcula_server::stdio::run(store, &account, path.clone())?;
         }
@@ -643,8 +643,8 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 let text = arcula_server::cli::text_of(&result);
                 let value: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
                 println!(
-                    "{} : {} notes, {} todo, {} instructions, {} états, {} rêvées, {} santé, {} bases ({} lignes), {} tableaux, {} octets",
-                    value.get("scope").and_then(|v| v.as_str()).unwrap_or("mémoire"),
+                    "{}: {} notes, {} todo, {} instructions, {} states, {} dreams, {} health, {} bases ({} rows), {} dashboards, {} bytes",
+                    value.get("scope").and_then(|v| v.as_str()).unwrap_or("memory"),
                     value.get("notes").and_then(|v| v.as_u64()).unwrap_or(0),
                     value.get("todo").and_then(|v| v.as_u64()).unwrap_or(0),
                     value.get("instructions").and_then(|v| v.as_u64()).unwrap_or(0),
@@ -683,7 +683,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Command::SyncImport { path: export, account, dry_run } => {
-            let mut store = Store::open(&path).map_err(|e| format!("base illisible : {e}"))?;
+            let mut store = Store::open(&path).map_err(|e| format!("unreadable database: {e}"))?;
             let blobs = path.parent().map(|dir| dir.join("blobs"));
             let mut last = None;
             for attempt in 0..4 {
@@ -715,19 +715,19 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let source = file.display().to_string();
             let lines = arcula_server::todo_import::open_lines(&markdown);
             let titles: Vec<String> = if dry_run {
-                println!("{} lignes ouvertes, rien écrit (--dry-run)", lines.len());
+                println!("{} open lines, nothing written (--dry-run)", lines.len());
                 lines.iter().map(|line| line.text.clone()).collect()
             } else {
                 // Like `base-copy`: the instance database with `--db`, the account one opened here.
                 let account_dir = path.parent().unwrap_or_else(|| std::path::Path::new(".")).join("accounts").join(&account);
                 if arcula_server::keyring::Keyring::path(&account_dir).exists() {
-                    return Err("compte chiffré : l'import en ligne de commande n'est pas pris en charge".into());
+                    return Err("encrypted account: command-line import is not supported".into());
                 }
                 let target = account_db.unwrap_or_else(|| account_dir.join("arcula.db"));
                 if !target.exists() {
                     return Err(format!("base du compte introuvable : {}", target.display()).into());
                 }
-                let mut store = Store::open(&target).map_err(|e| format!("base illisible : {e}"))?;
+                let mut store = Store::open(&target).map_err(|e| format!("unreadable database: {e}"))?;
                 let written = arcula_server::todo_import::write(
                     &mut store,
                     &account,
@@ -736,7 +736,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     &lines,
                     arcula_core::now(),
                 )?;
-                println!("{} cartes dans le coffre « {} »", written.titles.len(), written.vault);
+                println!("{} cards in the vault \"{}\"", written.titles.len(), written.vault);
                 written.titles
             };
             for title in &titles {
@@ -749,13 +749,13 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             }
             let account_dir = path.parent().unwrap_or_else(|| std::path::Path::new(".")).join("accounts").join(&account);
             if arcula_server::keyring::Keyring::path(&account_dir).exists() {
-                return Err("compte chiffré : la copie en ligne de commande n'est pas prise en charge".into());
+                return Err("encrypted account: command-line copy is not supported".into());
             }
             let target = account_db.unwrap_or_else(|| account_dir.join("arcula.db"));
             if !target.exists() {
                 return Err(format!("base du compte introuvable : {}", target.display()).into());
             }
-            let mut store = Store::open(&target).map_err(|e| format!("base illisible : {e}"))?;
+            let mut store = Store::open(&target).map_err(|e| format!("unreadable database: {e}"))?;
             let options = arcula_server::base_copy::CopyOptions {
                 account: &account,
                 from: &from,
@@ -778,13 +778,13 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             }
             let account_dir = path.parent().unwrap_or_else(|| std::path::Path::new(".")).join("accounts").join(&account);
             if arcula_server::keyring::Keyring::path(&account_dir).exists() {
-                return Err("compte chiffré : la migration en ligne de commande n'est pas prise en charge".into());
+                return Err("encrypted account: command-line migration is not supported".into());
             }
             let target = account_db.unwrap_or_else(|| account_dir.join("arcula.db"));
             if !target.exists() {
                 return Err(format!("base du compte introuvable : {}", target.display()).into());
             }
-            let mut store = Store::open(&target).map_err(|e| format!("base illisible : {e}"))?;
+            let mut store = Store::open(&target).map_err(|e| format!("unreadable database: {e}"))?;
             let blobs = account_dir.join("blobs");
             let options = arcula_server::health::migrate::Options {
                 account: &account,
@@ -805,7 +805,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Command::SpaceCounts { account } => {
-            let store = Store::open(&path).map_err(|e| format!("base illisible : {e}"))?;
+            let store = Store::open(&path).map_err(|e| format!("unreadable database: {e}"))?;
             let state = store.state()?;
             let mut out: std::collections::BTreeMap<String, serde_json::Value> = Default::default();
             for ((owner, space), _) in state.spaces.iter() {
@@ -850,7 +850,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     .map(|at| at.format("%H:%M").to_string())
                     .unwrap_or_else(|| expires_at.to_string());
                 tracing::info!(expires_at, "onboarding window opened");
-                println!("fenêtre ouverte jusqu'à {deadline}");
+                println!("window open until {deadline}");
             }
         },
         Command::Service { cmd } => match cmd {
@@ -884,18 +884,18 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     let passphrase = arcula_server::cli::read_new_passphrase()?;
                     verify_passphrase(&path, &passphrase)?;
                     tpm::enroll(&tpm, &tpm_paths, &passphrase)?;
-                    println!("Déverrouillage automatique activé : la base se déverrouille seule au démarrage.");
+                    println!("Automatic unlock enabled: the database unlocks by itself at startup.");
                 }
                 TpmCmd::Disable => {
                     tpm::disable(&tpm_paths)?;
-                    println!("Déverrouillage automatique désactivé : la base reste chiffrée et se déverrouille avec la phrase de passe.");
+                    println!("Automatic unlock disabled: the database stays encrypted and unlocks with the passphrase.");
                 }
                 TpmCmd::Reenroll => {
                     require_encrypted(&path)?;
                     let passphrase = arcula_server::cli::read_new_passphrase()?;
                     verify_passphrase(&path, &passphrase)?;
                     tpm::reenroll(&tpm, &tpm_paths, &passphrase)?;
-                    println!("Nouvel enrôlement TPM enregistré.");
+                    println!("New TPM enrollment recorded.");
                 }
             }
         }
@@ -906,13 +906,13 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             match Store::detect_storage(&path)? {
                 StorageKind::SqlCipher => {}
                 StorageKind::Sqlite => {
-                    return Err("Cette base n'est pas chiffrée : rien à déverrouiller.".into())
+                    return Err("This database is not encrypted: nothing to unlock.".into())
                 }
             }
             let passphrase = arcula_server::cli::read_passphrase("Phrase de passe : ")?;
             let store = Store::open_with_key(&path, &passphrase)
-                .map_err(|_| "Phrase de passe incorrecte ou base illisible.")?;
-            println!("Base déverrouillée.");
+                .map_err(|_| "Wrong passphrase or unreadable database.")?;
+            println!("Database unlocked.");
             serve(store, bind, public, path.clone()).await?;
         }
         Command::Verify => {
@@ -1009,7 +1009,7 @@ async fn serve(
         }));
     }
     if arcula_server::watchdog::start(app.store.clone()) {
-        println!("Chien de garde systemd arme");
+        println!("systemd watchdog armed");
     }
     arcula_server::watchdog::ready();
     for handle in handles {
@@ -1042,7 +1042,7 @@ fn open_database(path: &Path) -> Result<Store, Box<dyn std::error::Error>> {
             match tpm::unseal_passphrase(&SystemTpm, &tpm_paths) {
                 Ok(passphrase) => Ok(Store::open_with_key(path, &passphrase)?),
                 Err(_) => Err(
-                    "Base chiffrée verrouillée. Lancez `scribe unlock` pour saisir la phrase de passe."
+                    "Encrypted database locked. Run `scribe unlock` to enter the passphrase."
                         .into(),
                 ),
             }
@@ -1054,7 +1054,7 @@ fn require_encrypted(path: &Path) -> Result<(), String> {
     if Store::is_encrypted(path) {
         Ok(())
     } else {
-        Err("La base n'est pas chiffrée : activez d'abord le stockage chiffré SQLCipher."
+        Err("The database is not encrypted: enable SQLCipher encrypted storage first."
             .to_string())
     }
 }
@@ -1062,22 +1062,22 @@ fn require_encrypted(path: &Path) -> Result<(), String> {
 fn verify_passphrase(path: &Path, passphrase: &str) -> Result<(), String> {
     Store::open_with_key(path, passphrase)
         .map(|_| ())
-        .map_err(|_| "Phrase de passe incorrecte ou base illisible.".to_string())
+        .map_err(|_| "Wrong passphrase or unreadable database.".to_string())
 }
 
 fn print_tpm_status(status: &tpm::Status) {
     if status.available {
-        println!("TPM 2.0 : disponible");
+        println!("TPM 2.0: available");
     } else {
-        println!("TPM 2.0 : indisponible");
+        println!("TPM 2.0: unavailable");
         if let Some(reason) = &status.reason {
-            println!("Raison : {reason}");
+            println!("Reason: {reason}");
         }
     }
     if status.enrolled {
-        println!("Enrôlement : actif — se déverrouille seule au démarrage");
+        println!("Enrollment: active, unlocks by itself at startup");
     } else {
-        println!("Enrôlement : inactif — verrouillée après chaque redémarrage");
+        println!("Enrollment: inactive, locked after each restart");
     }
     println!("Credential : {}", status.credential_path);
     if let Some(at) = status.enrolled_at {
@@ -1085,9 +1085,9 @@ fn print_tpm_status(status: &tpm::Status) {
             .map(|at| at.with_timezone(&chrono::Local))
             .map(|at| at.format("%Y-%m-%d %H:%M").to_string())
             .unwrap_or_else(|| at.to_string());
-        println!("Enrôlé le : {when}");
+        println!("Enrolled on: {when}");
     }
     if let Some(error) = &status.last_error {
-        println!("Dernière erreur de descellement : {error}");
+        println!("Last unsealing error: {error}");
     }
 }
