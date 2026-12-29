@@ -54,8 +54,8 @@ fn reject(reason: &'static str, message: impl Into<String>) -> Reject {
 pub(super) struct Entry {
     pub id: String,
     pub status_type: String,
-    pub debut: DateTime<Utc>,
-    pub fin: Option<DateTime<Utc>>,
+    pub start: DateTime<Utc>,
+    pub end: Option<DateTime<Utc>>,
     pub retire: bool,
     pub source: String,
     pub at: DateTime<Utc>,
@@ -119,9 +119,9 @@ fn check_type(status_type: &str) -> Result<(), Reject> {
     }
 }
 
-fn check_period(debut: &DateTime<Utc>, fin: &Option<DateTime<Utc>>) -> Result<(), Reject> {
-    match fin {
-        Some(fin) if fin < debut => Err(reject("fin_before_debut", "fin is before debut")),
+fn check_period(start: &DateTime<Utc>, end: &Option<DateTime<Utc>>) -> Result<(), Reject> {
+    match end {
+        Some(end) if end < start => Err(reject("fin_before_debut", "fin is before debut")),
         _ => Ok(()),
     }
 }
@@ -154,15 +154,15 @@ pub(super) fn entry_of(record: &Record, source: &str, now: i64) -> Result<Entry,
     let required = |key: &str| text(key)?.ok_or_else(|| reject("missing_field", format!("{key} is required")));
     let status_type = required("type")?;
     check_type(status_type)?;
-    let debut = parse_start(required("debut")?, "debut")?;
-    let fin = text("fin")?.map(|fin| parse_instant(fin, "fin")).transpose()?;
-    check_period(&debut, &fin)?;
+    let start = parse_start(required("debut")?, "debut")?;
+    let end = text("fin")?.map(|end| parse_instant(end, "fin")).transpose()?;
+    check_period(&start, &end)?;
     let retire = match record.data.get("retire") {
         None => false,
         Some(value) => value.as_bool().ok_or_else(|| reject("bad_field_type", "retire must be true or false"))?,
     };
     let at = parse_modified(required("modifie_le")?, now)?;
-    Ok(Entry { id: record.id.clone(), status_type: status_type.to_owned(), debut, fin, retire, source: source.to_owned(), at })
+    Ok(Entry { id: record.id.clone(), status_type: status_type.to_owned(), start, end, retire, source: source.to_owned(), at })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -269,9 +269,9 @@ fn row_of(entry: &Entry) -> Map<String, Value> {
     let mut row = Map::new();
     row.insert("id".into(), entry.id.clone().into());
     row.insert("type".into(), entry.status_type.clone().into());
-    row.insert("debut".into(), stamp(&entry.debut).into());
-    if let Some(fin) = &entry.fin {
-        row.insert("fin".into(), stamp(fin).into());
+    row.insert("debut".into(), stamp(&entry.start).into());
+    if let Some(end) = &entry.end {
+        row.insert("fin".into(), stamp(end).into());
     }
     row.insert("source".into(), entry.source.clone().into());
     row.insert("modifie_le".into(), stamp(&entry.at).into());
@@ -375,8 +375,8 @@ pub(super) fn run(
 
 /// Whether the period covers an instant, cancelled or not: started, and not yet ended.
 fn covers(row: &Map<String, Value>, at: &DateTime<Utc>) -> bool {
-    let Some(debut) = row_instant(row, "debut") else { return false };
-    debut <= *at && row_instant(row, "fin").is_none_or(|fin| *at < fin)
+    let Some(start) = row_instant(row, "debut") else { return false };
+    start <= *at && row_instant(row, "fin").is_none_or(|end| *at < end)
 }
 
 /// Whether the status holds at an instant: not cancelled, started, and not yet ended.
@@ -386,8 +386,8 @@ fn active_at(row: &Map<String, Value>, at: &DateTime<Utc>) -> bool {
 
 /// Whether the period meets `[from, to)`; a missing bound is open.
 fn overlaps(row: &Map<String, Value>, from: Option<&DateTime<Utc>>, to: Option<&DateTime<Utc>>) -> bool {
-    let Some(debut) = row_instant(row, "debut") else { return false };
-    to.is_none_or(|to| debut < *to) && from.is_none_or(|from| row_instant(row, "fin").is_none_or(|fin| fin > *from))
+    let Some(start) = row_instant(row, "debut") else { return false };
+    to.is_none_or(|to| start < *to) && from.is_none_or(|from| row_instant(row, "fin").is_none_or(|end| end > *from))
 }
 
 fn status_rows(state: &State, account: &str, space: &str) -> Vec<Map<String, Value>> {
@@ -602,16 +602,16 @@ fn agent_entry(state: &State, auth: &KeyAuth, space: &str, args: &Value, ending:
     let kept = |key: &str| stored.as_ref().and_then(|row| row.get(key)).and_then(Value::as_str);
     let status_type = text_arg(args, "type").or(kept("type")).unwrap_or("malade").to_owned();
     check_type(&status_type).map_err(refused)?;
-    let debut = match text_arg(args, "debut").or(kept("debut")) {
+    let start = match text_arg(args, "debut").or(kept("debut")) {
         Some(text) => parse_start(text, "debut").map_err(refused)?,
         None => clock(),
     };
-    let fin = match text_arg(args, "fin") {
+    let end = match text_arg(args, "fin") {
         Some(text) => Some(parse_instant(text, "fin").map_err(refused)?),
         None if ending => Some(clock()),
         None => kept("fin").map(|text| parse_instant(text, "fin")).transpose().map_err(refused)?,
     };
-    check_period(&debut, &fin).map_err(refused)?;
+    check_period(&start, &end).map_err(refused)?;
     let retire = args
         .get("retire")
         .and_then(Value::as_bool)
@@ -621,7 +621,7 @@ fn agent_entry(state: &State, auth: &KeyAuth, space: &str, args: &Value, ending:
         Some(text) => parse_modified(text, now).map_err(refused)?,
         None => clock(),
     };
-    Ok(Entry { id, status_type, debut, fin, retire, source: "agent".into(), at })
+    Ok(Entry { id, status_type, start, end, retire, source: "agent".into(), at })
 }
 
 /// A bound of a reading: a date alone is the start of the day, or its end for an upper bound.
@@ -786,12 +786,12 @@ mod tests {
         row_of(entry)
     }
 
-    fn entry(fin: Option<&str>, retire: bool, modified: &str) -> Entry {
+    fn entry(end: Option<&str>, retire: bool, modified: &str) -> Entry {
         Entry {
             id: ID.into(),
             status_type: "malade".into(),
-            debut: at("2026-01-05T08:00:00Z"),
-            fin: fin.map(at),
+            start: at("2026-01-05T08:00:00Z"),
+            end: end.map(at),
             retire,
             source: "agent".into(),
             at: at(modified),
@@ -835,9 +835,9 @@ mod tests {
     #[test]
     fn a_record_is_checked_field_by_field() {
         let parsed = entry_of(&record(ID, good()), "app", NOW).unwrap();
-        assert_eq!((parsed.status_type.as_str(), parsed.source.as_str(), parsed.fin, parsed.retire), ("malade", "app", None, false));
+        assert_eq!((parsed.status_type.as_str(), parsed.source.as_str(), parsed.end, parsed.retire), ("malade", "app", None, false));
         let day = entry_of(&record(ID, json!({ "type": "malade", "debut": "2026-01-05", "modifie_le": "2026-01-05T08:00:00Z" })), "agent", NOW).unwrap();
-        assert_eq!(stamp(&day.debut), "2026-01-04T23:00:00Z");
+        assert_eq!(stamp(&day.start), "2026-01-04T23:00:00Z");
         let with = |change: &dyn Fn(&mut Value), id: &str, source: &str| {
             let mut data = good();
             change(&mut data);

@@ -2657,7 +2657,9 @@ fn note_feed_batch(
 pub struct NoteFeedQuery {
     before: Option<String>,
     fragment: Option<String>,
-    vue: Option<String>,
+    /// Internal field: keeps the query parameter name `vue`.
+    #[serde(rename = "vue")]
+    view: Option<String>,
 }
 
 pub async fn app_home(
@@ -2690,7 +2692,7 @@ pub async fn app_home(
         Some((at.parse().ok()?, seq.parse().ok()?))
     });
     let tree = crate::ui::TreeData::build(&state, &account);
-    let view = FeedView::parse(query.vue.as_deref());
+    let view = FeedView::parse(query.view.as_deref());
     let mut everything: Vec<&arcula_core::Note> = state
         .notes
         .values()
@@ -5147,9 +5149,9 @@ pub async fn space_page(
         ("note", i18n::NOTES, counts.notes),
         ("todo", i18n::TODO, counts.todo),
         ("instructions", i18n::INSTRUCTIONS, counts.instructions),
-        ("etat", i18n::STATES, counts.etat),
-        ("reve", i18n::DREAMS, counts.reve),
-        ("sante", i18n::HEALTH_DATA, counts.sante),
+        ("etat", i18n::STATES, counts.state),
+        ("reve", i18n::DREAMS, counts.dreams),
+        ("sante", i18n::HEALTH_DATA, counts.health),
     ];
     if !pinned.is_empty() {
         content.push_str(&format!(
@@ -7738,7 +7740,7 @@ fn voice_keys_section(app: &App, account: &str, language: Language, csrf: &str) 
     let mut list = String::new();
     for key in &keys {
         let active = key.revoked_at.is_none() && key.expires_at.map_or(true, |e| e > now);
-        let etat = if key.revoked_at.is_some() {
+        let state = if key.revoked_at.is_some() {
             language.text(i18n::VOICE_KEY_REVOKED)
         } else if active {
             language.text(i18n::VOICE_KEY_ACTIVE)
@@ -7749,7 +7751,7 @@ fn voice_keys_section(app: &App, account: &str, language: Language, csrf: &str) 
             .expires_at
             .map(|e| date_fr(e))
             .unwrap_or_else(|| language.text(i18n::VOICE_KEY_NEVER).into());
-        let utilisée = key
+        let used = key
             .last_used_at
             .map(|u| language.format(i18n::VOICE_KEY_USED_ON, &[("date", &date_fr(u))]))
             .unwrap_or_default();
@@ -7773,8 +7775,8 @@ fn voice_keys_section(app: &App, account: &str, language: Language, csrf: &str) 
                 &[
                     ("created", &date_fr(key.created_at)),
                     ("expires", &expire),
-                    ("used", &utilisée),
-                    ("state", etat),
+                    ("used", &used),
+                    ("state", state),
                 ],
             ),
             action
@@ -7799,7 +7801,7 @@ mod date_fr_tests {
     use super::*;
 
     #[test]
-    fn une_cle_creee_apres_minuit_porte_le_jour_de_paris() {
+    fn a_key_created_after_midnight_carries_the_paris_day() {
         // 2026-12-21 23 h 39 UTC, donc le 22 à 00 h 39 à Paris.
         assert_eq!(date_fr(1_797_896_343), "22/12/2026");
         // 2026-12-21 12 h 00 UTC, le même jour des deux côtés.

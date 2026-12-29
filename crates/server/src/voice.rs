@@ -954,7 +954,7 @@ fn convert_and_transcribe(
     result
 }
 
-fn horodatage(seconds: f64) -> String {
+fn timestamp(seconds: f64) -> String {
     let total = seconds as i64;
     format!("{:02}:{:02}", total / 60, total % 60)
 }
@@ -967,14 +967,14 @@ fn note_body(task: &VoiceTask, segments: &[(f64, f64, String)], engine_label: &s
         chrono::Local::now().format("%d/%m/%Y %H:%M")
     ));
     if let Some((_, last, _)) = segments.last() {
-        body.push_str(&format!("- **Durée** : {}\n", horodatage(*last)));
+        body.push_str(&format!("- **Durée** : {}\n", timestamp(*last)));
     }
     body.push_str(&format!("- **Moteur** : {engine_label}\n\n## Transcription\n\n"));
     if segments.is_empty() {
         body.push_str("_(aucune parole détectée)_\n");
     } else {
         for (start, _, text) in segments {
-            body.push_str(&format!("[{}] {}\n", horodatage(*start), text));
+            body.push_str(&format!("[{}] {}\n", timestamp(*start), text));
         }
     }
     body
@@ -1078,7 +1078,7 @@ fn run_one(app: &App) -> Result<bool, String> {
             return Ok(true);
         }
     };
-    let segments = segments_nettoyes(&segments);
+    let segments = clean_segments(&segments);
     if segments.is_empty() {
         app.store
             .lock()
@@ -1197,7 +1197,7 @@ fn parasite(text: &str) -> bool {
 /// Le texte sans ce que Whisper invente : une ligne qui n est qu une phrase
 /// inventee, une ligne sans mot (« . . . . »), et la meme phrase dite
 /// plusieurs fois de suite (une boucle du modele) gardee une fois.
-fn nettoyer(text: &str) -> String {
+fn clean(text: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     for line in text.lines().map(str::trim) {
         if line.chars().filter(|c| c.is_alphanumeric()).count() == 0 || parasite(line) {
@@ -1224,7 +1224,7 @@ fn nettoyer(text: &str) -> String {
 }
 
 /// Applique le nettoyage aux segments horodates avant la note.
-fn segments_nettoyes(segments: &[(f64, f64, String)]) -> Vec<(f64, f64, String)> {
+fn clean_segments(segments: &[(f64, f64, String)]) -> Vec<(f64, f64, String)> {
     segments
         .iter()
         .filter(|(_, _, t)| !parasite(t) && t.chars().filter(|c| c.is_alphanumeric()).count() > 0)
@@ -1238,7 +1238,7 @@ mod tests {
 
 
     #[test]
-    fn hallucinations_ecartees_et_boucle_gardee_une_fois() {
+    fn hallucinations_dropped_and_loop_kept_once() {
         let raw = "Bonjour a tous.
 Sous-titrage ST 501
 Sous-titrage ST 501
@@ -1248,21 +1248,21 @@ On commence.
 Merci d'avoir regarde cette video !
 Oui.";
         assert_eq!(
-            nettoyer(raw),
+            clean(raw),
             "Bonjour a tous.
 On commence.
 Oui."
         );
-        assert_eq!(nettoyer("Sous-titrage Societe Radio-Canada
+        assert_eq!(clean("Sous-titrage Societe Radio-Canada
 . . ."), "");
         assert_eq!(
-            nettoyer("Penser a verifier les sous-titres du film"),
+            clean("Penser a verifier les sous-titres du film"),
             "Penser a verifier les sous-titres du film"
         );
     }
 
     #[test]
-    fn phrases_inventees_distinguees_de_la_parole() {
+    fn invented_phrases_told_apart_from_speech() {
         for t in [
             "Sous-titrage Societe Radio-Canada",
             "Sous-titres realises par la communaute d'Amara.org",
@@ -1275,22 +1275,22 @@ Oui."
     }
 
     #[test]
-    fn segments_filtres_avant_la_note() {
+    fn segments_filtered_before_the_note() {
         let segments = vec![
             (0.0, 2.0, "Bonjour.".to_string()),
             (2.0, 4.0, "Sous-titrage Societe Radio-Canada".to_string()),
             (4.0, 6.0, "...".to_string()),
         ];
-        let kept = segments_nettoyes(&segments);
+        let kept = clean_segments(&segments);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].2, "Bonjour.");
     }
 
     #[test]
-    fn horodatage_forme_mmss() {
-        assert_eq!(horodatage(0.0), "00:00");
-        assert_eq!(horodatage(65.4), "01:05");
-        assert_eq!(horodatage(3600.0), "60:00");
+    fn timestamp_is_mmss() {
+        assert_eq!(timestamp(0.0), "00:00");
+        assert_eq!(timestamp(65.4), "01:05");
+        assert_eq!(timestamp(3600.0), "60:00");
     }
 
     #[test]
@@ -1329,7 +1329,7 @@ Oui."
     }
 
     #[test]
-    fn multipart_champs_et_fichier() {
+    fn multipart_fields_and_file() {
         let boundary = "B";
         let mut body: Vec<u8> = Vec::new();
         body.extend_from_slice(b"--B\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nfr\r\n");
@@ -1343,7 +1343,7 @@ Oui."
     }
 
     #[test]
-    fn limite_detectee_depuis_content_type() {
+    fn limit_detected_from_content_type() {
         let mut headers = HeaderMap::new();
         headers.insert(
             header::CONTENT_TYPE,
@@ -1357,7 +1357,7 @@ Oui."
 
 use arcula_core::KeyScope;
 
-fn outil(
+fn tool_schema(
     name: &str,
     description: &str,
     properties: Value,
@@ -1373,7 +1373,7 @@ fn outil(
 
 pub fn tools() -> Vec<Value> {
     vec![
-        outil(
+        tool_schema(
             "voice_upload_start",
             "Ouvre un dépôt d'audio pour transcription asynchrone (jusqu'à 2 Go). Ensuite, envoie les morceaux en HTTP brut : PUT {adresse de ce serveur MCP}/voice/upload/{task_id}/{offset} avec la même autorisation Bearer que cette connexion, morceaux de chunk_size octets à partir de 0 ; un envoi interrompu reprend à l'offset renvoyé. Puis POST .../voice/upload/{task_id}/finish. Une note markdown horodatée est déposée dans l'espace quand la transcription est finie ; l'audio est supprimé, sauf réglage du compte.",
             json!({
@@ -1383,19 +1383,19 @@ pub fn tools() -> Vec<Value> {
             }),
             &["title", "size_bytes"],
         ),
-        outil(
+        tool_schema(
             "voice_task",
             "État d'un dépôt vocal : statut (uploading, queued, running, done, error, cancelled), progression, erreur éventuelle, note produite.",
             json!({ "task_id": { "type": "string" } }),
             &["task_id"],
         ),
-        outil(
+        tool_schema(
             "voice_tasks",
             "Liste les derniers dépôts vocaux du compte, du plus récent au plus ancien.",
             json!({}),
             &[],
         ),
-        outil(
+        tool_schema(
             "voice_settings",
             "Lit ou règle la transcription du compte : engine (local ou remote), model (moteur distant seulement), language (code langue ou auto), vocabulary (mots propres transmis au moteur comme amorce), threads (sans effet, gardé pour les anciens clients), keep_audio (garder l'audio après transcription), remote_base et remote_key (moteur distant compatible OpenAI). Sans argument : lecture. Le secret du moteur n'est jamais renvoyé.",
             json!({
@@ -1525,8 +1525,8 @@ fn tool_settings(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Strin
         .read()
         .voice_settings(&auth.account)
         .map_err(|e| e.to_string())?;
-    let écrit = !args.as_object().map(|o| o.is_empty()).unwrap_or(true);
-    if écrit {
+    let written = !args.as_object().map(|o| o.is_empty()).unwrap_or(true);
+    if written {
         if !may_voice(auth) {
             return Err("forbidden_scope : cette clé n'a pas le droit de changer les réglages".to_string());
         }
@@ -1539,15 +1539,15 @@ fn tool_settings(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Strin
             }
             settings.engine = engine.to_string();
         }
-        for (champ, cible) in [
+        for (field, target) in [
             ("model", 0),
             ("language", 1),
             ("vocabulary", 2),
             ("remote_base", 3),
         ] {
-            if let Some(v) = args.get(champ) {
+            if let Some(v) = args.get(field) {
                 let value = v.as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-                match cible {
+                match target {
                     0 => settings.model = value,
                     1 => settings.language = value,
                     2 => settings.vocabulary = value,

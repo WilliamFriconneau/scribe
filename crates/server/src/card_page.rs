@@ -57,7 +57,9 @@ fn address(space: &str, card: &str) -> String {
 
 #[derive(Deserialize)]
 pub struct Said {
-    dit: Option<String>,
+    /// Internal field: keeps the query parameter name `dit`.
+    #[serde(rename = "dit")]
+    message: Option<String>,
 }
 
 pub(crate) async fn show(
@@ -99,7 +101,7 @@ pub(crate) async fn show(
         facts.join(" · "),
         badges(&store, &account, &card, language),
     );
-    let said = match said.dit.as_deref() {
+    let said = match said.message.as_deref() {
         Some("commentaire") => Some(i18n::TASKS_COMMENTED),
         Some("resultat") => Some(i18n::TASKS_RESULT_SAVED),
         _ => None,

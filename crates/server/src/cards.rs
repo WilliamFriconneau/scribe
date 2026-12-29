@@ -179,7 +179,7 @@ pub fn open_tasks(store: &Store, auth: &KeyAuth, space: &str, now: i64) -> Vec<V
     let cards = store.cards(&auth.account, Some(space), now).unwrap_or_default();
     cards
         .into_iter()
-        .filter(|card| card.state != CardState::Fait && auth.allows_space(&card.space))
+        .filter(|card| card.state != CardState::Done && auth.allows_space(&card.space))
         .map(|card| {
             let mut value = json!({
                 "id": card.id,
@@ -335,7 +335,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
                         .ok_or_else(|| invalid("to : a_faire, en_cours, a_controler ou fait"))?;
                     let result = opt(args, "result");
                     let (version, proof) = (opt(args, "version"), opt(args, "proof"));
-                    if to == CardState::Fait && result.is_none() && card.result.is_none() {
+                    if to == CardState::Done && result.is_none() && card.result.is_none() {
                         return Err(invalid("result : dire ce qui a été fait"));
                     }
                     if result.is_some() || version.is_some() || proof.is_some() {
@@ -343,7 +343,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value, now: i64) -> Result<
                     }
                     moved(store.card_move(account, id, to, writer, now).map_err(internal)?)?;
                     let mut done = json!({ "id": id, "state": to });
-                    if to == CardState::Fait {
+                    if to == CardState::Done {
                         if let Some((next, due)) = crate::card_repeat::after_done(&store, account, id, now) {
                             done["repeats"] = json!({ "id": next, "due": due });
                         }

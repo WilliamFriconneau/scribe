@@ -12,7 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use bridge::connexion;
+use bridge::connection;
 use serde_json::json;
 
 fn now() -> i64 {
@@ -24,7 +24,7 @@ fn now() -> i64 {
 
 /// Reads a C string; `None` on a null pointer, so a missing setting never
 /// crashes the app.
-fn texte(ptr: *const c_char) -> Option<String> {
+fn c_text(ptr: *const c_char) -> Option<String> {
     if ptr.is_null() {
         return None;
     }
@@ -45,7 +45,7 @@ pub extern "C" fn scribe_keep_audio(
     title: *const c_char,
 ) -> c_int {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let (Some(outbox), Some(path), Some(title)) = (texte(outbox), texte(path), texte(title))
+        let (Some(outbox), Some(path), Some(title)) = (c_text(outbox), c_text(path), c_text(title))
         else {
             return 2;
         };
@@ -75,7 +75,7 @@ pub extern "C" fn scribe_take_recording(
     title: *const c_char,
 ) -> c_int {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let (Some(outbox), Some(path), Some(title)) = (texte(outbox), texte(path), texte(title))
+        let (Some(outbox), Some(path), Some(title)) = (c_text(outbox), c_text(path), c_text(title))
         else {
             return 2;
         };
@@ -104,7 +104,7 @@ pub extern "C" fn scribe_flush(
     key: *const c_char,
 ) -> i64 {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let (Some(outbox), Some(server), Some(key)) = (texte(outbox), texte(server), texte(key))
+        let (Some(outbox), Some(server), Some(key)) = (c_text(outbox), c_text(server), c_text(key))
         else {
             return -1;
         };
@@ -113,7 +113,7 @@ pub extern "C" fn scribe_flush(
             key,
             outbox: PathBuf::from(outbox),
         };
-        config.flush(now()).map(|reste| reste as i64).unwrap_or(-1)
+        config.flush(now()).map(|rest| rest as i64).unwrap_or(-1)
     }));
     outcome.unwrap_or(-2)
 }
@@ -127,7 +127,7 @@ pub extern "C" fn scribe_follow(
     key: *const c_char,
 ) -> i64 {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let (Some(outbox), Some(server), Some(key)) = (texte(outbox), texte(server), texte(key))
+        let (Some(outbox), Some(server), Some(key)) = (c_text(outbox), c_text(server), c_text(key))
         else {
             return -1;
         };
@@ -145,8 +145,8 @@ pub extern "C" fn scribe_follow(
 /// Null when it cannot be read. The text goes back to [`scribe_text_free`].
 #[no_mangle]
 pub extern "C" fn scribe_outbox_items(outbox: *const c_char) -> *mut c_char {
-    rendre(|| {
-        let outbox = bridge::Outbox::open(PathBuf::from(texte(outbox)?)).ok()?;
+    hand_over(|| {
+        let outbox = bridge::Outbox::open(PathBuf::from(c_text(outbox)?)).ok()?;
         serde_json::to_string(&bridge::items(&outbox)).ok()
     })
 }
@@ -155,7 +155,7 @@ pub extern "C" fn scribe_outbox_items(outbox: *const c_char) -> *mut c_char {
 #[no_mangle]
 pub extern "C" fn scribe_outbox_remove(outbox: *const c_char, id: *const c_char) -> c_int {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let (Some(outbox), Some(id)) = (texte(outbox), texte(id)) else {
+        let (Some(outbox), Some(id)) = (c_text(outbox), c_text(id)) else {
             return 1;
         };
         bridge::Outbox::open(PathBuf::from(outbox))
@@ -166,7 +166,7 @@ pub extern "C" fn scribe_outbox_remove(outbox: *const c_char, id: *const c_char)
 }
 
 /// Opens a sign-in by the browser: `{"url", "pending"}`, or `{"error"}` in
-/// one word ([`bridge::connexion::Failure::code`]). `pending` goes back
+/// one word ([`bridge::connection::Failure::code`]). `pending` goes back
 /// whole to [`scribe_sign_in_finish`]; it holds a secret of this sign-in and
 /// stays in memory.
 #[no_mangle]
@@ -174,8 +174,8 @@ pub extern "C" fn scribe_sign_in_start(
     server: *const c_char,
     redirect: *const c_char,
 ) -> *mut c_char {
-    rendre(|| {
-        let outcome = connexion::start(&texte(server)?, &texte(redirect)?);
+    hand_over(|| {
+        let outcome = connection::start(&c_text(server)?, &c_text(redirect)?);
         Some(match outcome {
             Ok(pending) => json!({ "url": pending.url, "pending": json!(pending).to_string() }),
             Err(failure) => json!({ "error": failure.code() }),
@@ -191,9 +191,9 @@ pub extern "C" fn scribe_sign_in_finish(
     pending: *const c_char,
     callback: *const c_char,
 ) -> *mut c_char {
-    rendre(|| {
-        let pending: connexion::Pending = serde_json::from_str(&texte(pending)?).ok()?;
-        Some(accès(connexion::finish(&pending, &texte(callback)?, now()).map(Some)))
+    hand_over(|| {
+        let pending: connection::Pending = serde_json::from_str(&c_text(pending)?).ok()?;
+        Some(answer(connection::finish(&pending, &c_text(callback)?, now()).map(Some)))
     })
 }
 
@@ -201,7 +201,7 @@ pub extern "C" fn scribe_sign_in_finish(
 /// deposit, or `{"error"}`.
 #[no_mangle]
 pub extern "C" fn scribe_key_access(server: *const c_char, key: *const c_char) -> *mut c_char {
-    rendre(|| Some(accès(connexion::with_key(&texte(server)?, &texte(key)?).map(Some))))
+    hand_over(|| Some(answer(connection::with_key(&c_text(server)?, &c_text(key)?).map(Some))))
 }
 
 /// A fresh access when the one given is about to end, or whatever its age
@@ -209,9 +209,9 @@ pub extern "C" fn scribe_key_access(server: *const c_char, key: *const c_char) -
 /// when the old one still does, or `{"error"}`.
 #[no_mangle]
 pub extern "C" fn scribe_access_renew(access: *const c_char, force: c_int) -> *mut c_char {
-    rendre(|| {
-        let access: connexion::Access = serde_json::from_str(&texte(access)?).ok()?;
-        Some(accès(connexion::renew(&access, force != 0, now())))
+    hand_over(|| {
+        let access: connection::Access = serde_json::from_str(&c_text(access)?).ok()?;
+        Some(answer(connection::renew(&access, force != 0, now())))
     })
 }
 
@@ -219,18 +219,18 @@ pub extern "C" fn scribe_access_renew(access: *const c_char, force: c_int) -> *m
 /// old one: `{"access"}`, or `{}` when it did not move.
 #[no_mangle]
 pub extern "C" fn scribe_access_moved(access: *const c_char) -> *mut c_char {
-    rendre(|| {
-        let access: connexion::Access = serde_json::from_str(&texte(access)?).ok()?;
-        Some(accès(Ok(connexion::moved(&access))))
+    hand_over(|| {
+        let access: connection::Access = serde_json::from_str(&c_text(access)?).ok()?;
+        Some(answer(Ok(connection::moved(&access))))
     })
 }
 
 /// Whose access it is, asked to the server: `{"account"}` or `{"error"}`.
 #[no_mangle]
 pub extern "C" fn scribe_account(access: *const c_char) -> *mut c_char {
-    rendre(|| {
-        let access: connexion::Access = serde_json::from_str(&texte(access)?).ok()?;
-        Some(match connexion::account(&access) {
+    hand_over(|| {
+        let access: connection::Access = serde_json::from_str(&c_text(access)?).ok()?;
+        Some(match connection::account(&access) {
             Ok(account) => json!({ "account": account }),
             Err(failure) => json!({ "error": failure.code() }),
         }
@@ -243,8 +243,8 @@ pub extern "C" fn scribe_account(access: *const c_char) -> *mut c_char {
 #[no_mangle]
 pub extern "C" fn scribe_sign_out(access: *const c_char) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        if let Some(access) = texte(access).and_then(|a| serde_json::from_str(&a).ok()) {
-            connexion::revoke(&access);
+        if let Some(access) = c_text(access).and_then(|a| serde_json::from_str(&a).ok()) {
+            connection::revoke(&access);
         }
     }));
 }
@@ -253,7 +253,7 @@ pub extern "C" fn scribe_sign_out(access: *const c_char) {
 #[no_mangle]
 pub extern "C" fn scribe_outbox_leave(outbox: *const c_char) -> c_int {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let Some(outbox) = texte(outbox) else {
+        let Some(outbox) = c_text(outbox) else {
             return 1;
         };
         bridge::Outbox::open(PathBuf::from(outbox))
@@ -265,7 +265,7 @@ pub extern "C" fn scribe_outbox_leave(outbox: *const c_char) -> c_int {
 
 /// `access` travels as a text of its own: Swift keeps it whole, without
 /// having to know what is in it.
-fn accès(outcome: Result<Option<connexion::Access>, connexion::Failure>) -> String {
+fn answer(outcome: Result<Option<connection::Access>, connection::Failure>) -> String {
     match outcome {
         Ok(Some(access)) => json!({ "access": json!(access).to_string() }),
         Ok(None) => json!({}),
@@ -275,11 +275,11 @@ fn accès(outcome: Result<Option<connexion::Access>, connexion::Failure>) -> Str
 }
 
 /// Hands a text over, or null; a panic is null too.
-fn rendre(faire: impl FnOnce() -> Option<String>) -> *mut c_char {
-    catch_unwind(AssertUnwindSafe(faire))
+fn hand_over(run: impl FnOnce() -> Option<String>) -> *mut c_char {
+    catch_unwind(AssertUnwindSafe(run))
         .ok()
         .flatten()
-        .and_then(|texte| CString::new(texte).ok())
+        .and_then(|text| CString::new(text).ok())
         .map_or(std::ptr::null_mut(), CString::into_raw)
 }
 
@@ -295,7 +295,7 @@ pub extern "C" fn scribe_folder_keep(
     title: *const c_char,
 ) -> c_int {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let (Some(folder), Some(path), Some(title)) = (texte(folder), texte(path), texte(title))
+        let (Some(folder), Some(path), Some(title)) = (c_text(folder), c_text(path), c_text(title))
         else {
             return 2;
         };
@@ -326,7 +326,7 @@ pub extern "C" fn scribe_take_recording_to_folder(
     at: i64,
 ) -> c_int {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let (Some(folder), Some(path), Some(title)) = (texte(folder), texte(path), texte(title))
+        let (Some(folder), Some(path), Some(title)) = (c_text(folder), c_text(path), c_text(title))
         else {
             return 2;
         };
@@ -348,8 +348,8 @@ pub extern "C" fn scribe_take_recording_to_folder(
 /// cannot be read. The caller gives the text back to [`scribe_text_free`].
 #[no_mangle]
 pub extern "C" fn scribe_folder_notes(folder: *const c_char) -> *mut c_char {
-    rendre(|| {
-        let notes = bridge::Folder::open(texte(folder)?).ok()?.notes().ok()?;
+    hand_over(|| {
+        let notes = bridge::Folder::open(c_text(folder)?).ok()?.notes().ok()?;
         serde_json::to_string(&notes).ok()
     })
 }
@@ -369,7 +369,7 @@ pub extern "C" fn scribe_folder_write_text(
 ) -> c_int {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let (Some(folder), Some(note), Some(heard), Some(nothing)) =
-            (texte(folder), texte(note), texte(heard), texte(nothing))
+            (c_text(folder), c_text(note), c_text(heard), c_text(nothing))
         else {
             return 2;
         };
@@ -401,10 +401,10 @@ pub extern "C" fn scribe_transcribe(
     threads: u32,
     progress: Option<extern "C" fn(c_int)>,
 ) -> *mut c_char {
-    rendre(|| {
+    hand_over(|| {
         let heard = bridge::speech::transcribe(
-            PathBuf::from(texte(model)?).as_path(),
-            PathBuf::from(texte(pcm)?).as_path(),
+            PathBuf::from(c_text(model)?).as_path(),
+            PathBuf::from(c_text(pcm)?).as_path(),
             threads,
             move |percent| {
                 if let Some(progress) = progress {
@@ -435,20 +435,20 @@ mod tests {
 
     #[test]
     fn the_codes_scribe_keep_audio_answers() {
-        let dossiers = tempfile::tempdir().unwrap();
-        let outbox = CString::new(dossiers.path().join("outbox").to_str().unwrap()).unwrap();
+        let dirs = tempfile::tempdir().unwrap();
+        let outbox = CString::new(dirs.path().join("outbox").to_str().unwrap()).unwrap();
         let title = CString::new("Dictee").unwrap();
         // An empty file is its own answer: it is not an audio.
-        let vide = dossiers.path().join("vide.wav");
-        std::fs::write(&vide, b"").unwrap();
-        let chemin = CString::new(vide.to_str().unwrap()).unwrap();
+        let empty = dirs.path().join("vide.wav");
+        std::fs::write(&empty, b"").unwrap();
+        let path = CString::new(empty.to_str().unwrap()).unwrap();
         assert_eq!(
-            scribe_keep_audio(outbox.as_ptr(), chemin.as_ptr(), title.as_ptr()),
+            scribe_keep_audio(outbox.as_ptr(), path.as_ptr(), title.as_ptr()),
             1,
             "an empty file has its own code"
         );
         // A file that cannot be read is another failure, with its own code.
-        let absent = CString::new(dossiers.path().join("absent.wav").to_str().unwrap()).unwrap();
+        let absent = CString::new(dirs.path().join("absent.wav").to_str().unwrap()).unwrap();
         assert_eq!(
             scribe_keep_audio(outbox.as_ptr(), absent.as_ptr(), title.as_ptr()),
             2,
@@ -456,7 +456,7 @@ mod tests {
         );
         // A missing title is a failure too, not a crash.
         assert_eq!(
-            scribe_keep_audio(outbox.as_ptr(), chemin.as_ptr(), std::ptr::null()),
+            scribe_keep_audio(outbox.as_ptr(), path.as_ptr(), std::ptr::null()),
             2
         );
     }
@@ -477,32 +477,32 @@ mod tests {
         );
     }
 
-    fn lire(texte: *mut c_char) -> serde_json::Value {
-        assert!(!texte.is_null());
-        let lu = serde_json::from_str(unsafe { CStr::from_ptr(texte) }.to_str().unwrap()).unwrap();
-        unsafe { scribe_text_free(texte) };
-        lu
+    fn read_json(text: *mut c_char) -> serde_json::Value {
+        assert!(!text.is_null());
+        let parsed = serde_json::from_str(unsafe { CStr::from_ptr(text) }.to_str().unwrap()).unwrap();
+        unsafe { scribe_text_free(text) };
+        parsed
     }
 
     #[test]
     fn what_the_outbox_shows_and_lets_go() {
-        let dossiers = tempfile::tempdir().unwrap();
+        let dirs = tempfile::tempdir().unwrap();
         let c = |t: &str| CString::new(t).unwrap();
-        let outbox = c(dossiers.path().join("outbox").to_str().unwrap());
-        let audio = dossiers.path().join("a.wav");
+        let outbox = c(dirs.path().join("outbox").to_str().unwrap());
+        let audio = dirs.path().join("a.wav");
         std::fs::write(&audio, b"audio").unwrap();
-        let (chemin, titre) = (c(audio.to_str().unwrap()), c("Dictée"));
-        assert_eq!(scribe_keep_audio(outbox.as_ptr(), chemin.as_ptr(), titre.as_ptr()), 0);
-        let items = lire(scribe_outbox_items(outbox.as_ptr()));
+        let (path, title) = (c(audio.to_str().unwrap()), c("Dictée"));
+        assert_eq!(scribe_keep_audio(outbox.as_ptr(), path.as_ptr(), title.as_ptr()), 0);
+        let items = read_json(scribe_outbox_items(outbox.as_ptr()));
         assert_eq!(items[0]["title"], "Dictée");
         assert_eq!(items[0]["state"], "waiting");
         // Only an item of the outbox can be removed.
-        let ailleurs = c("../../a");
-        assert_eq!(scribe_outbox_remove(outbox.as_ptr(), ailleurs.as_ptr()), 1);
+        let elsewhere = c("../../a");
+        assert_eq!(scribe_outbox_remove(outbox.as_ptr(), elsewhere.as_ptr()), 1);
         assert!(audio.exists());
         let id = c(items[0]["id"].as_str().unwrap());
         assert_eq!(scribe_outbox_remove(outbox.as_ptr(), id.as_ptr()), 0);
-        assert_eq!(lire(scribe_outbox_items(outbox.as_ptr())), json!([]));
+        assert_eq!(read_json(scribe_outbox_items(outbox.as_ptr())), json!([]));
         assert!(audio.exists(), "the person's own file is never touched");
         assert!(scribe_outbox_items(std::ptr::null()).is_null());
     }
@@ -510,109 +510,109 @@ mod tests {
     #[test]
     fn the_answers_of_a_sign_in() {
         let c = |t: &str| CString::new(t).unwrap();
-        let (loin, clé) = (c("http://scribe.example.net"), c("k"));
-        let erreur = json!({ "error": "address" });
-        assert_eq!(lire(scribe_sign_in_start(loin.as_ptr(), clé.as_ptr())), erreur);
-        assert_eq!(lire(scribe_key_access(loin.as_ptr(), clé.as_ptr())), erreur);
-        assert!(scribe_sign_in_finish(clé.as_ptr(), clé.as_ptr()).is_null());
+        let (loin, key) = (c("http://scribe.example.net"), c("k"));
+        let error = json!({ "error": "address" });
+        assert_eq!(read_json(scribe_sign_in_start(loin.as_ptr(), key.as_ptr())), error);
+        assert_eq!(read_json(scribe_key_access(loin.as_ptr(), key.as_ptr())), error);
+        assert!(scribe_sign_in_finish(key.as_ptr(), key.as_ptr()).is_null());
         // A key does not end on its own, and a refused one is over.
-        let accès = c(r#"{"server":"https://scribe.example.net","bearer":"k"}"#);
-        assert_eq!(lire(scribe_access_renew(accès.as_ptr(), 0)), json!({}));
-        assert_eq!(lire(scribe_access_renew(accès.as_ptr(), 1)), json!({ "error": "ended" }));
-        assert!(scribe_access_renew(clé.as_ptr(), 0).is_null());
-        assert_eq!(lire(scribe_access_moved(accès.as_ptr())), json!({}));
-        let ancien = c(r#"{"server":"https://arcula.loculus.dev","bearer":"k"}"#);
-        let neuf = lire(scribe_access_moved(ancien.as_ptr()));
-        assert!(neuf["access"].as_str().unwrap().contains("https://scribe.loculus.dev"));
-        let muet = c(r#"{"server":"http://127.0.0.1:1","bearer":"k"}"#);
-        assert_eq!(lire(scribe_account(muet.as_ptr())), json!({ "error": "unreachable" }));
-        assert!(scribe_account(clé.as_ptr()).is_null());
+        let answer = c(r#"{"server":"https://scribe.example.net","bearer":"k"}"#);
+        assert_eq!(read_json(scribe_access_renew(answer.as_ptr(), 0)), json!({}));
+        assert_eq!(read_json(scribe_access_renew(answer.as_ptr(), 1)), json!({ "error": "ended" }));
+        assert!(scribe_access_renew(key.as_ptr(), 0).is_null());
+        assert_eq!(read_json(scribe_access_moved(answer.as_ptr())), json!({}));
+        let old = c(r#"{"server":"https://arcula.loculus.dev","bearer":"k"}"#);
+        let fresh = read_json(scribe_access_moved(old.as_ptr()));
+        assert!(fresh["access"].as_str().unwrap().contains("https://scribe.loculus.dev"));
+        let silent = c(r#"{"server":"http://127.0.0.1:1","bearer":"k"}"#);
+        assert_eq!(read_json(scribe_account(silent.as_ptr())), json!({ "error": "unreachable" }));
+        assert!(scribe_account(key.as_ptr()).is_null());
         scribe_sign_out(std::ptr::null());
         assert_eq!(scribe_outbox_leave(std::ptr::null()), 1);
     }
 
     #[test]
     fn the_codes_scribe_folder_keep_answers() {
-        let dossiers = tempfile::tempdir().unwrap();
+        let dirs = tempfile::tempdir().unwrap();
         let c = |p: PathBuf| CString::new(p.to_str().unwrap()).unwrap();
-        let racine = c(dossiers.path().to_path_buf());
-        let titre = CString::new("Dictée").unwrap();
-        std::fs::write(dossiers.path().join("a.wav"), b"audio").unwrap();
-        std::fs::write(dossiers.path().join("vide.wav"), b"").unwrap();
-        let garder = |racine: &CString, nom: &str| {
-            let chemin = c(dossiers.path().join(nom));
-            scribe_folder_keep(racine.as_ptr(), chemin.as_ptr(), titre.as_ptr())
+        let root = c(dirs.path().to_path_buf());
+        let title = CString::new("Dictée").unwrap();
+        std::fs::write(dirs.path().join("a.wav"), b"audio").unwrap();
+        std::fs::write(dirs.path().join("vide.wav"), b"").unwrap();
+        let keep = |root: &CString, name: &str| {
+            let path = c(dirs.path().join(name));
+            scribe_folder_keep(root.as_ptr(), path.as_ptr(), title.as_ptr())
         };
-        assert_eq!(garder(&racine, "a.wav"), 0);
-        assert_eq!(garder(&racine, "vide.wav"), 1);
-        assert_eq!(garder(&racine, "absent.wav"), 2);
-        assert_eq!(garder(&c(dossiers.path().join("ailleurs")), "a.wav"), 4);
+        assert_eq!(keep(&root, "a.wav"), 0);
+        assert_eq!(keep(&root, "vide.wav"), 1);
+        assert_eq!(keep(&root, "absent.wav"), 2);
+        assert_eq!(keep(&c(dirs.path().join("ailleurs")), "a.wav"), 4);
         assert_eq!(
-            scribe_folder_keep(std::ptr::null(), titre.as_ptr(), titre.as_ptr()),
+            scribe_folder_keep(std::ptr::null(), title.as_ptr(), title.as_ptr()),
             2
         );
 
-        let texte = scribe_folder_notes(racine.as_ptr());
-        assert!(!texte.is_null());
-        let lu: serde_json::Value =
-            serde_json::from_str(unsafe { CStr::from_ptr(texte) }.to_str().unwrap()).unwrap();
-        unsafe { scribe_text_free(texte) };
-        assert_eq!(lu.as_array().unwrap().len(), 1);
-        assert_eq!(lu[0]["title"], "Dictée");
-        assert!(lu[0]["created_at"].as_i64().unwrap() > 0);
-        assert!(lu[0]["path"].as_str().unwrap().ends_with("Dictée.md"));
-        assert!(lu[0]["audio"].as_str().unwrap().ends_with("Dictée.wav"));
+        let text = scribe_folder_notes(root.as_ptr());
+        assert!(!text.is_null());
+        let parsed: serde_json::Value =
+            serde_json::from_str(unsafe { CStr::from_ptr(text) }.to_str().unwrap()).unwrap();
+        unsafe { scribe_text_free(text) };
+        assert_eq!(parsed.as_array().unwrap().len(), 1);
+        assert_eq!(parsed[0]["title"], "Dictée");
+        assert!(parsed[0]["created_at"].as_i64().unwrap() > 0);
+        assert!(parsed[0]["path"].as_str().unwrap().ends_with("Dictée.md"));
+        assert!(parsed[0]["audio"].as_str().unwrap().ends_with("Dictée.wav"));
 
-        assert!(scribe_folder_notes(c(dossiers.path().join("ailleurs")).as_ptr()).is_null());
+        assert!(scribe_folder_notes(c(dirs.path().join("ailleurs")).as_ptr()).is_null());
         assert!(scribe_folder_notes(std::ptr::null()).is_null());
         unsafe { scribe_text_free(std::ptr::null_mut()) };
     }
 
     #[test]
     fn the_codes_scribe_take_recording_answers() {
-        let dossiers = tempfile::tempdir().unwrap();
+        let dirs = tempfile::tempdir().unwrap();
         let c = |p: std::path::PathBuf| CString::new(p.to_str().unwrap()).unwrap();
-        let outbox = c(dossiers.path().join("outbox"));
-        let titre = CString::new("Dictée").unwrap();
-        std::fs::create_dir_all(dossiers.path().join("enregistrements")).unwrap();
+        let outbox = c(dirs.path().join("outbox"));
+        let title = CString::new("Dictée").unwrap();
+        std::fs::create_dir_all(dirs.path().join("enregistrements")).unwrap();
         // Taken: same code as a keep, and the file leaves.
-        std::fs::write(dossiers.path().join("enregistrements/a.caf"), b"audio").unwrap();
-        let chemin = c(dossiers.path().join("enregistrements/a.caf"));
+        std::fs::write(dirs.path().join("enregistrements/a.caf"), b"audio").unwrap();
+        let path = c(dirs.path().join("enregistrements/a.caf"));
         assert_eq!(
-            scribe_take_recording(outbox.as_ptr(), chemin.as_ptr(), titre.as_ptr()),
+            scribe_take_recording(outbox.as_ptr(), path.as_ptr(), title.as_ptr()),
             0
         );
-        assert!(!dossiers.path().join("enregistrements/a.caf").exists());
+        assert!(!dirs.path().join("enregistrements/a.caf").exists());
         // The screen sees it as a recording: no original elsewhere.
-        let items = lire(scribe_outbox_items(outbox.as_ptr()));
+        let items = read_json(scribe_outbox_items(outbox.as_ptr()));
         assert_eq!(items[0]["recording"], true);
         // An empty file is its own answer.
-        std::fs::write(dossiers.path().join("enregistrements/vide.caf"), b"").unwrap();
-        let vide = c(dossiers.path().join("enregistrements/vide.caf"));
+        std::fs::write(dirs.path().join("enregistrements/vide.caf"), b"").unwrap();
+        let empty = c(dirs.path().join("enregistrements/vide.caf"));
         assert_eq!(
-            scribe_take_recording(outbox.as_ptr(), vide.as_ptr(), titre.as_ptr()),
+            scribe_take_recording(outbox.as_ptr(), empty.as_ptr(), title.as_ptr()),
             1
         );
         assert_eq!(
-            scribe_take_recording(outbox.as_ptr(), c(dossiers.path().join("absent")).as_ptr(), titre.as_ptr()),
+            scribe_take_recording(outbox.as_ptr(), c(dirs.path().join("absent")).as_ptr(), title.as_ptr()),
             2
         );
     }
 
     #[test]
     fn the_codes_scribe_take_recording_to_folder_answers() {
-        let dossiers = tempfile::tempdir().unwrap();
+        let dirs = tempfile::tempdir().unwrap();
         let c = |p: std::path::PathBuf| CString::new(p.to_str().unwrap()).unwrap();
-        let notes = dossiers.path().join("notes");
+        let notes = dirs.path().join("notes");
         std::fs::create_dir_all(&notes).unwrap();
         let folder = c(notes.clone());
-        let titre = CString::new("Dictée").unwrap();
-        let dir = dossiers.path().join("enregistrements");
+        let title = CString::new("Dictée").unwrap();
+        let dir = dirs.path().join("enregistrements");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.caf"), b"audio").unwrap();
-        let chemin = c(dir.join("a.caf"));
+        let path = c(dir.join("a.caf"));
         assert_eq!(
-            scribe_take_recording_to_folder(folder.as_ptr(), chemin.as_ptr(), titre.as_ptr(), 0),
+            scribe_take_recording_to_folder(folder.as_ptr(), path.as_ptr(), title.as_ptr(), 0),
             0
         );
         assert!(!dir.join("a.caf").exists());
@@ -620,23 +620,23 @@ mod tests {
         // The same name comes back: it was kept already, no second note.
         std::fs::write(dir.join("a.caf"), b"audio").unwrap();
         assert_eq!(
-            scribe_take_recording_to_folder(folder.as_ptr(), chemin.as_ptr(), titre.as_ptr(), 0),
+            scribe_take_recording_to_folder(folder.as_ptr(), path.as_ptr(), title.as_ptr(), 0),
             0
         );
-        let lu = lire(scribe_folder_notes(folder.as_ptr()));
-        assert_eq!(lu.as_array().unwrap().len(), 1, "one recording, one note");
+        let parsed = read_json(scribe_folder_notes(folder.as_ptr()));
+        assert_eq!(parsed.as_array().unwrap().len(), 1, "one recording, one note");
         // The folder away and the empty file keep their own codes.
         std::fs::write(dir.join("vide.caf"), b"").unwrap();
-        let vide = c(dir.join("vide.caf"));
+        let empty = c(dir.join("vide.caf"));
         assert_eq!(
-            scribe_take_recording_to_folder(folder.as_ptr(), vide.as_ptr(), titre.as_ptr(), 0),
+            scribe_take_recording_to_folder(folder.as_ptr(), empty.as_ptr(), title.as_ptr(), 0),
             1
         );
         assert_eq!(
             scribe_take_recording_to_folder(
-                c(dossiers.path().join("ailleurs")).as_ptr(),
-                chemin.as_ptr(),
-                titre.as_ptr(),
+                c(dirs.path().join("ailleurs")).as_ptr(),
+                path.as_ptr(),
+                title.as_ptr(),
                 0,
             ),
             4

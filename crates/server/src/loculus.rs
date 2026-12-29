@@ -29,8 +29,8 @@ struct Cfg {
     client_secret: String,
     /// Public address list (`ARCULA_PUBLIC_URL`): one address or several, separated by commas.
     public: String,
-    compte_url: String,
-    compte_key: String,
+    account_url: String,
+    account_key: String,
 }
 
 /// Return address registered at the identity provider, for the host the visitor came through.
@@ -52,8 +52,8 @@ fn cfg() -> Option<&'static Cfg> {
             public,
             client_id: read("ARCULA_LOCULUS_CLIENT_ID_FILE")?,
             client_secret: read("ARCULA_LOCULUS_CLIENT_SECRET_FILE")?,
-            compte_url: std::env::var("ARCULA_LOCULUS_COMPTE_URL").ok()?,
-            compte_key: read("ARCULA_LOCULUS_COMPTE_KEY_FILE")?,
+            account_url: std::env::var("ARCULA_LOCULUS_COMPTE_URL").ok()?,
+            account_key: read("ARCULA_LOCULUS_COMPTE_KEY_FILE")?,
             issuer,
         })
     })
@@ -416,8 +416,8 @@ fn verified_email(claims: &Value) -> String {
 }
 
 fn entitlements(c: &Cfg, sub: &str) -> Vec<(i64, String, String)> {
-    let url = format!("{}/internal/entitlements/{}", c.compte_url, encode(sub));
-    let Ok(mut r) = agent().get(&url).header("X-Internal-Key", &c.compte_key).call() else { return Vec::new() };
+    let url = format!("{}/internal/entitlements/{}", c.account_url, encode(sub));
+    let Ok(mut r) = agent().get(&url).header("X-Internal-Key", &c.account_key).call() else { return Vec::new() };
     let Ok(v) = r.body_mut().read_json::<Value>() else { return Vec::new() };
     v["entitlements"]
         .as_array()
@@ -431,7 +431,7 @@ fn entitlements(c: &Cfg, sub: &str) -> Vec<(i64, String, String)> {
 }
 
 fn consume(c: &Cfg, id: i64) {
-    let _ = agent().post(&format!("{}/internal/entitlements/{}/consume", c.compte_url, id)).header("X-Internal-Key", &c.compte_key).send_empty();
+    let _ = agent().post(&format!("{}/internal/entitlements/{}/consume", c.account_url, id)).header("X-Internal-Key", &c.account_key).send_empty();
 }
 
 /// Nom neutre pour une memoire neuve : jamais tire de l'adresse e-mail (non verifiee par ce service).
@@ -711,8 +711,8 @@ pub async fn create(State(app): State<App>, headers: HeaderMap, axum::extract::F
 /// Demande a l'ecran de compte un lien d'invitation pour une nouvelle personne (nouvelle memoire, isolee).
 pub fn create_invitation(email: Option<&str>, by: &str) -> Result<String, String> {
     let c = cfg().ok_or("Loculus n'est pas activé sur cette instance")?;
-    let mut r = agent().post(&format!("{}/internal/invitations", c.compte_url))
-        .header("X-Internal-Key", &c.compte_key)
+    let mut r = agent().post(&format!("{}/internal/invitations", c.account_url))
+        .header("X-Internal-Key", &c.account_key)
         .send_json(serde_json::json!({"email": email, "days": 7, "note": format!("invité depuis Scribe par {by}")}))
         .map_err(|e| format!("service de comptes injoignable ({e})"))?;
     let v: Value = r.body_mut().read_json().map_err(|_| "réponse illisible".to_string())?;

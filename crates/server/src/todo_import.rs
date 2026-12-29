@@ -29,13 +29,13 @@ impl OpenLine {
     pub fn state(&self) -> (CardState, Option<&'static str>) {
         let section = self.section.to_lowercase();
         if section.contains("attente mac") {
-            (CardState::AFaire, Some("Mac"))
+            (CardState::Todo, Some("Mac"))
         } else if section.contains("attend validation") {
-            (CardState::AFaire, Some("Attend validation"))
+            (CardState::Todo, Some("Attend validation"))
         } else if section.contains("en cours") {
-            (CardState::EnCours, None)
+            (CardState::InProgress, None)
         } else {
-            (CardState::AFaire, None)
+            (CardState::Todo, None)
         }
     }
 
@@ -174,7 +174,7 @@ pub fn write(
     let ids = store.card_add_many(account, &cards, "import", now)?;
     for (line, id) in lines.iter().zip(&ids) {
         let (state, blocked) = line.state();
-        if state != arcula_core::CardState::AFaire {
+        if state != arcula_core::CardState::Todo {
             store.card_move(account, id, state, writer, now)?;
         }
         if let Some(reason) = blocked {
@@ -188,7 +188,7 @@ pub fn write(
 mod tests {
     use super::*;
 
-    const FICHIER: &str = "\
+    const SOURCE: &str = "\
 # Projet
 
 ## Prêt (sans Mac)
@@ -213,11 +213,11 @@ mod tests {
 ";
 
     #[test]
-    fn seules_les_lignes_ouvertes_sont_reprises_et_aucune_n_est_perdue() {
-        let lines = open_lines(FICHIER);
-        let titres: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    fn only_open_lines_are_taken_and_none_is_lost() {
+        let lines = open_lines(SOURCE);
+        let titles: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
         assert_eq!(
-            titres,
+            titles,
             [
                 "Première ligne ouverte",
                 "Compiler sur la machine",
@@ -233,18 +233,18 @@ mod tests {
     }
 
     #[test]
-    fn chaque_section_donne_son_etat_et_son_blocage() {
-        let lines = open_lines(FICHIER);
-        assert_eq!(lines[0].state(), (CardState::AFaire, None));
-        assert_eq!(lines[1].state(), (CardState::AFaire, Some("Mac")));
-        assert_eq!(lines[2].state(), (CardState::EnCours, None));
-        assert_eq!(lines[3].state(), (CardState::AFaire, Some("Attend validation")));
-        assert_eq!(lines[4].state(), (CardState::AFaire, None), "section inconnue : à faire, rien de perdu");
+    fn each_section_gives_its_state_and_block() {
+        let lines = open_lines(SOURCE);
+        assert_eq!(lines[0].state(), (CardState::Todo, None));
+        assert_eq!(lines[1].state(), (CardState::Todo, Some("Mac")));
+        assert_eq!(lines[2].state(), (CardState::InProgress, None));
+        assert_eq!(lines[3].state(), (CardState::Todo, Some("Attend validation")));
+        assert_eq!(lines[4].state(), (CardState::Todo, None), "section inconnue : à faire, rien de perdu");
     }
 
     #[test]
-    fn le_corps_garde_le_detail_et_l_origine() {
-        let lines = open_lines(FICHIER);
+    fn the_body_keeps_the_detail_and_the_origin() {
+        let lines = open_lines(SOURCE);
         let body = lines[0].body("Shared/todo/todo.md");
         assert!(body.starts_with("son détail, gardé\nun autre détail\n\n"), "{body}");
         assert!(body.ends_with("Repris de Shared/todo/todo.md, ligne 4, section « Prêt (sans Mac) »."), "{body}");
@@ -253,11 +253,11 @@ mod tests {
     }
 
     #[test]
-    fn le_coffre_et_les_cartes_portent_les_intitules_exacts_du_fichier() {
+    fn the_vault_and_cards_carry_the_exact_titles_of_the_file() {
         let dir = tempfile::tempdir().unwrap();
         let mut store = arcula_core::Store::open(dir.path().join("arcula.db")).unwrap();
         store.create_account("alice", None).unwrap();
-        let lines = open_lines(FICHIER);
+        let lines = open_lines(SOURCE);
         let written = write(&mut store, "alice", "Projet", "f.md", &lines, 1_700_000_000).unwrap();
         assert_eq!(written.vault, "Projet");
         assert_eq!(written.titles, lines.iter().map(|l| l.text.clone()).collect::<Vec<_>>());
@@ -279,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn une_ligne_trop_longue_donne_un_intitule_coupe_et_le_texte_entier_dans_le_corps() {
+    fn an_overlong_line_gives_a_cut_title_and_the_whole_text_in_the_body() {
         // Le fichier réel de to-do a des lignes de plusieurs milliers de signes : une carte
         // n'accepte que 300 octets d'intitulé, et rien de la ligne ne doit être perdu.
         let longue = format!("Décision du 24/12 : {}", "un motif de plus, ".repeat(60));
@@ -295,14 +295,14 @@ mod tests {
     }
 
     #[test]
-    fn une_ligne_courte_garde_son_intitule_entier_et_un_corps_sans_doublon() {
+    fn a_short_line_keeps_its_whole_title_and_a_body_without_duplicate() {
         let lines = open_lines("- [ ] Court\n");
         assert_eq!(lines[0].title(), "Court");
         assert!(!lines[0].body("f.md").starts_with("Court"), "pas de doublon quand rien n'est coupé");
     }
 
     #[test]
-    fn le_texte_est_garde_tel_quel_sans_etre_reécrit() {
+    fn the_text_is_kept_as_is_without_being_rewritten() {
         let markdown = "- [ ] « guillemets », accents, `code` et 12 h 35 — tout reste\n";
         let lines = open_lines(markdown);
         assert_eq!(lines.len(), 1);

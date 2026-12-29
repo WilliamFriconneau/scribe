@@ -117,30 +117,33 @@ const CARD_TABLES: [&str; 6] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
 pub enum CardState {
-    AFaire,
-    EnCours,
-    AControler,
-    Fait,
+    #[serde(rename = "a_faire")]
+    Todo,
+    #[serde(rename = "en_cours")]
+    InProgress,
+    #[serde(rename = "a_controler")]
+    ToCheck,
+    #[serde(rename = "fait")]
+    Done,
 }
 
 impl CardState {
     pub fn as_str(self) -> &'static str {
         match self {
-            CardState::AFaire => "a_faire",
-            CardState::EnCours => "en_cours",
-            CardState::AControler => "a_controler",
-            CardState::Fait => "fait",
+            CardState::Todo => "a_faire",
+            CardState::InProgress => "en_cours",
+            CardState::ToCheck => "a_controler",
+            CardState::Done => "fait",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
         match value {
-            "a_faire" => Some(CardState::AFaire),
-            "en_cours" => Some(CardState::EnCours),
-            "a_controler" => Some(CardState::AControler),
-            "fait" => Some(CardState::Fait),
+            "a_faire" => Some(CardState::Todo),
+            "en_cours" => Some(CardState::InProgress),
+            "a_controler" => Some(CardState::ToCheck),
+            "fait" => Some(CardState::Done),
             _ => None,
         }
     }
@@ -260,7 +263,7 @@ fn card_row(row: &Row<'_>) -> rusqlite::Result<Card> {
         title: row.get(2)?,
         body: row.get(3)?,
         // La contrainte CHECK de la table garantit une des quatre valeurs.
-        state: CardState::parse(&state).unwrap_or(CardState::AFaire),
+        state: CardState::parse(&state).unwrap_or(CardState::Todo),
         rank: row.get(5)?,
         priority: row.get(6)?,
         assignee: row.get(7)?,
@@ -486,7 +489,7 @@ impl Store {
         let agent = required(agent, "agent", TITLE_MAX)?;
         let tx = self.card_tx()?;
         let (state, blocked) = live_card(&tx, account, id)?;
-        if state == CardState::Fait.as_str() {
+        if state == CardState::Done.as_str() {
             return Ok(Claim::Done);
         }
         if let Some(reason) = blocked {
@@ -611,7 +614,7 @@ impl Store {
             "UPDATE cards SET state = ?3, updated_at = ?4 WHERE account = ?1 AND id = ?2",
             params![account, id, to.as_str(), now],
         )?;
-        if to != CardState::EnCours {
+        if to != CardState::InProgress {
             tx.execute("DELETE FROM card_claims WHERE card_id = ?1", params![id])?;
         }
         record(&tx, account, id, now, actor, "moved", json!({ "from": from, "to": to.as_str() }))?;

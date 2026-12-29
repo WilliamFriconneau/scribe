@@ -869,15 +869,15 @@ fn todo(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failure> {
     let notes_count = notes.len();
     // Les taches (cartes) du meme espace, dans la meme liste : un assistant qui lit `todo`
     // voit les cartes, et la carte garde son identifiant pour la cocher.
-    let taches = crate::cards::open_tasks(&store, auth, space, arcula_core::now());
-    let taches_count = taches.len();
-    notes.extend(taches);
+    let tasks = crate::cards::open_tasks(&store, auth, space, arcula_core::now());
+    let tasks_count = tasks.len();
+    notes.extend(tasks);
     Ok(json!({
         "space": space,
         "todo": notes,
-        "count": notes_count + taches_count,
+        "count": notes_count + tasks_count,
         "notes": notes_count,
-        "taches": taches_count,
+        "taches": tasks_count,
     }))
 }
 

@@ -859,7 +859,7 @@ pub(crate) async fn page(
     AxumState(app): AxumState<App>,
     headers: HeaderMap,
     UrlPath(space): UrlPath<String>,
-    Query(asked): Query<Relu>,
+    Query(asked): Query<RereadQuery>,
 ) -> Response {
     let (account, tree) = match reader(&app, &headers, &space) {
         Ok(found) => found,
@@ -904,7 +904,7 @@ pub(crate) async fn page(
                 start(data.clone(), repository.clone());
             }
             let busy = now - kept.checked >= FRESH || reading(&data, repository);
-            out.push_str(&state(words, &folder, &csrf, &offered, &kept, busy, asked.relu.is_some(), now));
+            out.push_str(&state(words, &folder, &csrf, &offered, &kept, busy, asked.reread.is_some(), now));
             out.push_str(&format!(
                 "<p class=\"pg-repo foot\">{heading}</p><form class=\"pg-unlink\" method=\"post\" action=\"{folder}/suivi/relier\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"name\" value=\"\"><button class=\"secondary small\" type=\"submit\">{}</button></form>",
                 words.t("Délier le dépôt", "Unlink the repository")
@@ -930,9 +930,10 @@ fn back(space: &str, too_soon: bool) -> Response {
 
 /// What the page knows from its address: `relu=trop` after a click for which GitHub was not asked.
 #[derive(Deserialize)]
-pub(crate) struct Relu {
-    #[serde(default)]
-    relu: Option<String>,
+pub(crate) struct RereadQuery {
+    /// Internal field: keeps the query parameter name `relu`.
+    #[serde(default, rename = "relu")]
+    reread: Option<String>,
 }
 
 /// Link a folder to one of the server's repositories, or unlink it (empty name).
@@ -1034,7 +1035,7 @@ mod tests {
         // il ne crée, ne ferme, ne commente et ne coche rien. Cet essai le tient pour la suite.
         let source = include_str!("progress.rs");
         // Assembled so that this test does not find its own list in the file.
-        let verbes = [
+        let verbs = [
             concat!(".", "post("),
             concat!(".", "put("),
             concat!(".", "patch("),
@@ -1042,9 +1043,9 @@ mod tests {
             concat!("Method::", "POST"),
             concat!("Method::", "PUT"),
         ];
-        for verbe in verbes {
+        for verb in verbs {
             assert!(
-                !source.contains(verbe),
+                !source.contains(verb),
                 "la lecture d'un dépôt ne doit jamais écrire : {verbe} est apparu dans progress.rs"
             );
         }

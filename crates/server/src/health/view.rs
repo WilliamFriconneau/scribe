@@ -303,17 +303,17 @@ struct Span {
 
 fn span(row: &Row) -> Option<Span> {
     let zoned = |at: &str| at.len() > 19;
-    let debut = text(row, "debut");
-    let (_, start) = parse_instant(debut).ok()?;
-    let fin = text(row, "fin");
-    let end = match parse_instant(fin) {
-        Ok((_, end)) if zoned(fin) == zoned(debut) => end,
+    let start_text = text(row, "debut");
+    let (_, start) = parse_instant(start_text).ok()?;
+    let end_text = text(row, "fin");
+    let end = match parse_instant(end_text) {
+        Ok((_, end)) if zoned(end_text) == zoned(start_text) => end,
         _ => {
             let seconds = row.get("duree_min").and_then(Value::as_f64)? * 60.0;
             start + (seconds <= LONGEST_SESSION).then_some(seconds.round() as i64)?
         }
     };
-    (end > start).then_some(Span { start, end, zoned: zoned(debut) })
+    (end > start).then_some(Span { start, end, zoned: zoned(start_text) })
 }
 
 fn shared(a: Span, b: Span) -> i64 {

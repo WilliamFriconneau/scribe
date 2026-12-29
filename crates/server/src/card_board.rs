@@ -68,14 +68,14 @@ pub(crate) fn tree(state: &State, account: &str, root: &str) -> BTreeSet<String>
 
 pub(crate) fn column_label(state: CardState) -> i18n::Label {
     match state {
-        CardState::AFaire => i18n::TASKS_TO_DO,
-        CardState::EnCours => i18n::TASKS_DOING,
-        CardState::AControler => i18n::TASKS_TO_CHECK,
-        CardState::Fait => i18n::TASKS_DONE,
+        CardState::Todo => i18n::TASKS_TO_DO,
+        CardState::InProgress => i18n::TASKS_DOING,
+        CardState::ToCheck => i18n::TASKS_TO_CHECK,
+        CardState::Done => i18n::TASKS_DONE,
     }
 }
 
-pub(crate) const COLUMNS: [CardState; 4] = [CardState::AFaire, CardState::EnCours, CardState::AControler, CardState::Fait];
+pub(crate) const COLUMNS: [CardState; 4] = [CardState::Todo, CardState::InProgress, CardState::ToCheck, CardState::Done];
 
 /// Une tuile par coffre, pour la tête de la page des tableaux de bord.
 pub(crate) fn tiles(store: &Store, state: &State, account: &str, language: Language) -> String {
@@ -113,8 +113,9 @@ pub(crate) fn tiles(store: &Store, state: &State, account: &str, language: Langu
 /// Le dossier choisi sur le tableau, repris d'une adresse à la suivante.
 #[derive(Deserialize)]
 pub(crate) struct Folder {
-    #[serde(default)]
-    dossier: Option<String>,
+    /// Internal field: keeps the query parameter name `dossier`.
+    #[serde(default, rename = "dossier")]
+    folder: Option<String>,
 }
 
 /// Ce qu'un dossier choisi montre : lui et ses sous-dossiers ; l'espace du tableau, ses cartes sans dossier.
@@ -189,8 +190,8 @@ fn add_form(state: &State, account: &str, root: &str, spaces: &BTreeSet<String>,
 /// Où la carte peut aller : les colonnes montrées, sauf la sienne.
 fn controls(card: &Card, shown: &[CardState], language: Language) -> (String, String) {
     let title = escape(&card.title);
-    let done = card.state == CardState::Fait;
-    let next = if done { CardState::AFaire } else { CardState::Fait };
+    let done = card.state == CardState::Done;
+    let next = if done { CardState::Todo } else { CardState::Done };
     let check = format!(
         "<button class=\"kcheck\" name=\"to\" value=\"{}\" aria-pressed=\"{done}\" aria-label=\"{} : {title}\"><i></i></button>",
         next.as_str(),
@@ -244,7 +245,7 @@ pub(crate) fn badges(store: &Store, account: &str, card: &Card, language: Langua
         badges.push_str(&format!("<span class=\"kbadge\">{}</span>", language.text(i18n::TASKS_PRIORITY)));
     }
     // A done card is not blocked; the reason stays in its history and shows again if it reopens.
-    if let Some(reason) = card.blocked_reason.as_ref().filter(|_| card.state != CardState::Fait) {
+    if let Some(reason) = card.blocked_reason.as_ref().filter(|_| card.state != CardState::Done) {
         badges.push_str(&format!(
             "<span class=\"kbadge stop\">{} : {}</span>",
             language.text(i18n::TASKS_BLOCKED),
@@ -255,7 +256,7 @@ pub(crate) fn badges(store: &Store, account: &str, card: &Card, language: Langua
     if let Some(label) = card.repeats.as_deref().and_then(every) {
         badges.push_str(&format!("<span class=\"kbadge\">{}</span>", language.text(label)));
     }
-    if card.state != CardState::Fait && store.card_waiting_on(account, &card.id).is_ok_and(|ids| !ids.is_empty()) {
+    if card.state != CardState::Done && store.card_waiting_on(account, &card.id).is_ok_and(|ids| !ids.is_empty()) {
         badges.push_str(&format!("<span class=\"kbadge\">{}</span>", language.text(i18n::TASKS_WAITING)));
     }
     badges
@@ -309,7 +310,7 @@ pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMa
     // « À contrôler » ne sert qu'aux apps : la colonne n'apparaît que si elle a une carte.
     let shown: Vec<CardState> = COLUMNS
         .into_iter()
-        .filter(|column| *column != CardState::AControler || cards.iter().any(|card| card.state == *column))
+        .filter(|column| *column != CardState::ToCheck || cards.iter().any(|card| card.state == *column))
         .collect();
     // Un dossier inconnu, retiré ou d'un autre coffre : on montre tout.
     let folder = folder.filter(|space| spaces.contains(*space));
@@ -325,7 +326,7 @@ pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMa
     let csrf = csrf_token(headers);
     let moved = moved.and_then(|id| cards.iter().find(|card| card.id == id));
     // L'onglet ouvert au téléphone : la colonne de la carte qu'on vient de toucher, sinon la première.
-    let current = moved.map_or(CardState::AFaire, |card| card.state);
+    let current = moved.map_or(CardState::Todo, |card| card.state);
     let mut body = format!(
         "<p class=\"crumbs\"><a href=\"/app/dashboards\">{}</a> › {title}</p><div class=\"khead\"><h1>{title}</h1>{}</div>{chips}<div class=\"dgrid kanban\"><div class=\"kpick\" role=\"group\" aria-label=\"{}\">",
         language.text(i18n::DASHBOARDS),
@@ -345,13 +346,13 @@ pub(crate) fn page(store: &Store, account: &str, space: &str, headers: &HeaderMa
     body.push_str("</div>");
     for &column in &shown {
         let mut held: Vec<&Card> = cards.iter().filter(|card| card.state == column).collect();
-        if column == CardState::Fait {
+        if column == CardState::Done {
             held.sort_by_key(|card| std::cmp::Reverse(card.updated_at));
         } else {
             held.sort_by_key(|card| (std::cmp::Reverse(card.priority), card.created_at, card.rank));
         }
         let total = held.len();
-        if column == CardState::Fait {
+        if column == CardState::Done {
             held.truncate(DONE_SHOWN);
         }
         body.push_str(&format!(
@@ -425,11 +426,11 @@ pub(crate) async fn move_card(
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
     // La tâche revient : la suivante apparaît, avec la même consigne et une échéance avancée.
-    if to == CardState::Fait {
+    if to == CardState::Done {
         crate::card_repeat::after_done(&store, &account, &card.id, now);
     }
     let card_id = enc(&card.id);
-    let kept = filter.dossier.map_or_else(String::new, |folder| format!("&dossier={}", enc(&folder)));
+    let kept = filter.folder.map_or_else(String::new, |folder| format!("&dossier={}", enc(&folder)));
     Redirect::to(&format!("/app/dashboard/{}/{BOARD_ID}?carte={card_id}{kept}#c-{card_id}", enc(&space))).into_response()
 }
 
@@ -475,7 +476,7 @@ pub(crate) async fn add_card(
         Ok(card) => {
             let card = enc(&card);
             // La carte ajoutée reste visible : le filtre suit son dossier.
-            let kept = filter.dossier.map_or_else(String::new, |_| format!("&dossier={}", enc(folder)));
+            let kept = filter.folder.map_or_else(String::new, |_| format!("&dossier={}", enc(folder)));
             Redirect::to(&format!("/app/dashboard/{}/{BOARD_ID}?carte={card}&ajoutee=1{kept}#c-{card}", enc(&space))).into_response()
         }
         Err(arcula_core::Error::Invalid(_)) => {

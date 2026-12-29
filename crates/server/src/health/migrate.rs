@@ -537,12 +537,12 @@ pub fn migrate(store: &mut Store, o: &Options) -> Result<Value, String> {
         let projected = |name: &str, base: Option<&Base>| -> Value {
             let Some(base) = base else { return Value::Null };
             let removed = after_retired.get(name).copied().unwrap_or(0);
-            let actives = match name {
+            let active = match name {
                 SYMPTOMS => symptoms_after,
                 TRAINING_V2 => training_after.unwrap_or(base.active_count()),
                 _ => base.active_count() - removed,
             };
-            json!({ "actives": actives, "retirees": count(Some(base))["retirees"].as_u64().unwrap_or(0) as usize + removed })
+            json!({ "actives": active, "retirees": count(Some(base))["retirees"].as_u64().unwrap_or(0) as usize + removed })
         };
         for (name, base) in known {
             after.insert(name.to_owned(), if name == SYMPTOMS && base.is_none() { json!({ "actives": symptoms_after, "retirees": 0 }) } else { projected(name, base) });

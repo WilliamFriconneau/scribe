@@ -70,7 +70,7 @@ pub(crate) fn tables(
         let rows = held
             .into_iter()
             .map(|card| {
-                let done = card.state == CardState::Fait;
+                let done = card.state == CardState::Done;
                 let cells = [
                     json!(card.title),
                     json!(text(column_label(card.state))),
