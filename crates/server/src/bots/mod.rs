@@ -15,6 +15,7 @@
 mod api;
 mod auth;
 mod config;
+pub mod provider;
 mod web;
 
 pub use auth::{authorize, Authenticator, Identity, Intent, LocalTokenAuth, Refusal, Runtime, SessionAuth};
