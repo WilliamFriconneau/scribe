@@ -225,7 +225,7 @@ mod tests {
                 "Attend un accord",
                 "Une ligne dans une section inconnue",
             ],
-            "les cochées restent dans le fichier, les ouvertes sont toutes reprises"
+            "checked lines stay in the file, all open ones are taken"
         );
         assert_eq!(lines[0].details, ["son détail, gardé", "un autre détail"]);
         assert_eq!(lines[0].number, 4, "le numéro de la ligne d'origine");
@@ -247,9 +247,9 @@ mod tests {
         let lines = open_lines(SOURCE);
         let body = lines[0].body("Shared/todo/todo.md");
         assert!(body.starts_with("son détail, gardé\nun autre détail\n\n"), "{body}");
-        assert!(body.ends_with("Repris de Shared/todo/todo.md, ligne 4, section « Prêt (sans Mac) »."), "{body}");
+        assert!(body.ends_with("Taken from Shared/todo/todo.md, line 4, section \"Prêt (sans Mac)\"."), "{body}");
         // A line without detail still keeps its origin.
-        assert!(lines[1].body("f.md").starts_with("Repris de f.md, ligne 10"), "{}", lines[1].body("f.md"));
+        assert!(lines[1].body("f.md").starts_with("Taken from f.md, line 10"), "{}", lines[1].body("f.md"));
     }
 
     #[test]
@@ -265,7 +265,7 @@ mod tests {
         let state = store.state().unwrap();
         assert!(state.spaces.contains_key(&("alice".to_string(), "Projet".to_string())));
         let cards = store.cards("alice", Some("Projet"), 1_700_000_000).unwrap();
-        assert_eq!(cards.len(), lines.len(), "aucune ligne perdue, aucune carte inventée");
+        assert_eq!(cards.len(), lines.len(), "no line lost, no card invented");
         let shown: Vec<(String, &'static str, Option<String>)> = cards
             .iter()
             .map(|c| (c.title.clone(), c.state.as_str(), c.blocked_reason.clone()))
@@ -275,7 +275,7 @@ mod tests {
         assert!(shown.contains(&("Attend un accord".to_string(), "a_faire", Some("Attend validation".to_string()))));
         // The file is not touched and the body keeps the origin.
         let card = store.cards("alice", Some("Projet"), 1_700_000_000).unwrap();
-        assert!(card.iter().any(|c| c.title == "Première ligne ouverte" && c.body.contains("ligne 4")));
+        assert!(card.iter().any(|c| c.title == "Première ligne ouverte" && c.body.contains("line 4")));
     }
 
     #[test]
@@ -290,8 +290,8 @@ mod tests {
         assert!(title.ends_with('…'), "{title}");
         assert!(title.starts_with("Décision du 24/12 : un motif de plus"), "{title}");
         let body = lines[0].body("f.md");
-        assert!(body.starts_with(long_text.trim_end()), "le texte entier reste dans le corps");
-        assert!(body.contains("Repris de f.md, ligne 2"), "{body}");
+        assert!(body.starts_with(long_text.trim_end()), "the whole text stays in the body");
+        assert!(body.contains("Taken from f.md, line 2"), "{body}");
     }
 
     #[test]
