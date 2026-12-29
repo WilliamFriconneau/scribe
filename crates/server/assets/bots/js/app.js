@@ -3,22 +3,29 @@
 
 import { api, setToken, ApiError } from "./api.js";
 import { ChatConnection } from "./chat.js";
-import { h, text } from "./dom.js";
-import { ConfigPanel, TicketsPanel } from "./panels.js";
+import { h, text, list } from "./dom.js";
+import { ConfigPanel } from "./panels.js";
 import { TerminalPane } from "./terminal.js";
 import { applyTheme, getTheme, nextTheme } from "./theme.js";
 import { Transcript } from "./transcript.js";
 import { Tree } from "./tree.js";
 
 const memUrl = document.querySelector('meta[name="scribe-mem-url"]')?.content || "/mem";
-const TABS = [["chat", "Chat"], ["tickets", "Tickets"], ["config", "Config"], ["terminal", "Terminal"]];
+const TABS = [["chat", "Chat"], ["memory", "Memory"], ["files", "Files"], ["tickets", "Tickets"], ["config", "Config"], ["connections", "Connections"], ["terminal", "Terminal"]];
+// Pages of the memory interface shown in the right pane (same site, `?embed=1` leaves out their own navigation).
+const EMBEDS = {
+  memory: { path: (space) => `/app/space/${encodeURIComponent(space)}`, title: "Memory of this space", full: "Open the memory full page", perSpace: true },
+  files: { path: (space) => `/app/explorer/${encodeURIComponent(space)}`, title: "Folders, files and attachments of this space", full: "Open the files full page", perSpace: true },
+  tickets: { path: (space) => `/app/dashboard/${encodeURIComponent(space)}/taches`, title: "Tickets board of this space and its folders", full: "Open the board full page", perSpace: true },
+  connections: { path: () => "/connexions", title: "Connections", full: "Open the connections full page", perSpace: false },
+};
 const wide = window.matchMedia("(min-width: 69em)");
 
 const state = { space: null, tab: "chat", sideTab: "tickets", chat: null, online: navigator.onLine, link: "connecting", session: null };
 
 // ---- shell -----------------------------------------------------------------
 
-const themeBtn = h("button", { type: "button", class: "btn btn-quiet", id: "theme-btn" });
+const themeBtn = h("button", { type: "button", class: "theme-btn", id: "theme-btn", "data-theme-toggle": "" });
 const menuBtn = h("button", { type: "button", class: "btn btn-quiet menu-btn", "aria-expanded": "false", "aria-controls": "sidebar" }, "Spaces");
 const linkStatus = h("span", { class: "link-status", role: "status" });
 const crumbs = h("nav", { class: "crumbs", "aria-label": "Current space" });
@@ -35,12 +42,23 @@ const stopBtn = h("button", { type: "button", class: "btn", id: "stop-btn", text
 const composer = h("form", { class: "composer" }, input, stopBtn, sendBtn);
 const chatPane = h("section", { class: "pane pane-chat", id: "pane-chat", role: "tabpanel", "aria-labelledby": "tab-chat" }, log, composer);
 
-const ticketsRoot = h("div", {});
 const configRoot = h("div", {});
 const termRoot = h("div", { class: "term-root" });
+const frames = {};
+const embedPane = (id) => {
+  const spec = EMBEDS[id];
+  const link = h("a", { class: "embed-link", target: "_top" }, spec.full);
+  const frame = h("iframe", { class: "embed-frame", title: spec.title, loading: "lazy" });
+  frames[id] = { frame, link, key: "" };
+  return h("section", { class: "pane pane-side pane-embed", id: `pane-${id}`, role: "tabpanel", "aria-labelledby": `tab-${id}` },
+    h("div", { class: "embed-bar" }, link), frame);
+};
 const paneOf = {
   chat: chatPane,
-  tickets: h("section", { class: "pane pane-side", id: "pane-tickets", role: "tabpanel", "aria-labelledby": "tab-tickets" }, ticketsRoot),
+  memory: embedPane("memory"),
+  files: embedPane("files"),
+  connections: embedPane("connections"),
+  tickets: embedPane("tickets"),
   config: h("section", { class: "pane pane-side", id: "pane-config", role: "tabpanel", "aria-labelledby": "tab-config" }, configRoot),
   terminal: h("section", { class: "pane pane-side", id: "pane-terminal", role: "tabpanel", "aria-labelledby": "tab-terminal" }, termRoot),
 };
@@ -63,17 +81,18 @@ tablist.addEventListener("keydown", (e) => {
   if (to) { e.preventDefault(); setTab(to); tabEls[to].focus(); }
 });
 
-const workspace = h("div", { class: "workspace" }, tablist, paneOf.chat, paneOf.tickets, paneOf.config, paneOf.terminal);
+const workspace = h("div", { class: "workspace" }, tablist, ...TABS.map(([id]) => paneOf[id]));
 const main = h("main", { id: "main", class: "main", tabindex: -1 }, h("div", { class: "topbar" }, crumbs, linkStatus), banner, workspace);
 
-const nav = h("nav", { class: "switch", "aria-label": "Scribe sections" },
-  h("a", { href: "./", "aria-current": "page", class: "switch-link" }, "Home"),
-  h("a", { href: memUrl, class: "switch-link" }, "Memory"),
-  h("a", { href: `${memUrl}/connexions`, class: "switch-link", id: "nav-connections" }, "Connections"));
+const homeLink = h("a", { href: "#/", class: "switch-link" }, "Home");
+const memoryLink = h("a", { href: "#/", class: "switch-link" }, "Memory");
+const nav = h("nav", { class: "switch", "aria-label": "Scribe sections" }, homeLink, memoryLink);
+const connectionsLink = h("a", { href: "#/", id: "nav-connections", class: "btn btn-quiet" }, "Connections");
+const settingsLink = h("a", { href: `${memUrl}/account`, class: "btn btn-quiet" }, "Settings");
 const header = h("header", { class: "header" },
   menuBtn,
-  h("div", { class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true", text: "S" }), h("span", { class: "brand-name", text: "Scribe" })),
-  nav, themeBtn);
+  h("a", { class: "brand brand-link", href: "./" }, h("img", { src: "/logo.svg", alt: "", width: 28, height: 28 }), h("span", { class: "brand-name", text: "Loculus Scribe" })),
+  nav, h("span", { class: "header-links" }, connectionsLink, settingsLink), themeBtn);
 
 const root = document.getElementById("app");
 root.replaceChildren(
@@ -95,14 +114,28 @@ paintTheme();
 
 const transcript = new Transcript(log, {
   sendWidgetAction: (widget, action, values) => !!state.chat && state.chat.send({ type: "widget_action", widget, action, values }),
-  refreshTickets: () => tickets.load(state.space),
+  refreshTickets: () => refreshTickets(),
   onTurn: (active) => { stopBtn.hidden = !active; },
 });
 stopBtn.addEventListener("click", () => { state.chat?.send({ type: "cancel" }); });
-const tickets = new TicketsPanel(ticketsRoot, (n) => { ticketBadge.hidden = !n; ticketBadge.textContent = n; ticketBadge.setAttribute("aria-label", `${n} open`); });
+
+/** The board in the pane is the memory interface's own; the workspace only keeps the open count and
+ *  reloads the pane when a ticket changed (a widget action of the chat, for example). */
+async function refreshTickets() {
+  const space = state.space;
+  if (!space) return;
+  const f = frames.tickets;
+  if (f.key) { try { f.frame.contentWindow.location.reload(); } catch { f.key = ""; loadEmbed("tickets", EMBEDS.tickets, effectiveTab() === "tickets"); } }
+  try {
+    const data = await api.tickets(space, false);
+    if (state.space !== space) return;
+    const n = list(data.tickets).filter((t) => t.state !== "done").length;
+    ticketBadge.hidden = !n; ticketBadge.textContent = n; ticketBadge.setAttribute("aria-label", `${n} open`);
+  } catch { /* the badge keeps its last value */ }
+}
 const config = new ConfigPanel(configRoot);
 const terminal = new TerminalPane(termRoot);
-const tree = new Tree(treeEl, (id) => { location.hash = `#/s/${encodeURIComponent(id)}`; closeDrawer(); });
+const tree = new Tree(treeEl, (id) => { location.hash = hashFor(id, effectiveTab()); closeDrawer(); });
 
 // ---- tabs ------------------------------------------------------------------
 
@@ -114,6 +147,17 @@ function setTab(id) {
   state.tab = id;
   if (id !== "chat") state.sideTab = id;
   paintTabs();
+  writeHash();
+}
+
+/** The hash keeps the selected space and tab, so a reload or a shared link comes back to them. */
+function hashFor(space, tab) {
+  return `#/s/${encodeURIComponent(space)}${tab && tab !== "chat" ? `/${tab}` : ""}`;
+}
+function writeHash() {
+  if (!state.space) return;
+  const next = hashFor(state.space, effectiveTab());
+  if (location.hash !== next) history.replaceState(null, "", next);
 }
 
 function paintTabs() {
@@ -127,6 +171,8 @@ function paintTabs() {
     pane.hidden = id === "chat" ? !(wide.matches || eff === "chat") : id !== eff;
   }
   workspace.dataset.side = eff;
+  paintSwitch(eff);
+  for (const [id, spec] of Object.entries(EMBEDS)) loadEmbed(id, spec, eff === id);
   if (state.space) {
     if (eff === "terminal") terminal.start(state.space); // connects only if the server says so
     else terminal.stop();
@@ -134,6 +180,30 @@ function paintTabs() {
   }
 }
 wide.addEventListener("change", paintTabs);
+
+/** Point the pane at the page of the selected space; nothing is fetched while the tab is hidden. */
+function loadEmbed(id, spec, visible) {
+  const f = frames[id];
+  if (!state.space) return;
+  const base = `${memUrl}${spec.path(state.space)}`;
+  f.link.href = base;
+  const key = spec.perSpace ? state.space : "-";
+  if (visible && f.key !== key) {
+    f.key = key;
+    f.frame.src = `${base}?embed=1`;
+  }
+}
+
+function paintSwitch(eff) {
+  const inMemory = eff === "memory";
+  const space = state.space || "";
+  homeLink.href = space ? hashFor(space, "chat") : "#/";
+  memoryLink.href = space ? hashFor(space, "memory") : "#/";
+  connectionsLink.href = space ? hashFor(space, "connections") : "#/";
+  for (const [link, on] of [[homeLink, !inMemory], [memoryLink, inMemory]]) {
+    if (on) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+  }
+}
 
 // ---- drawer (narrow layout) --------------------------------------------------
 
@@ -185,7 +255,8 @@ function openSpace(id) {
   transcript.clear();
   transcript.empty("Loading conversation…");
   config.space = null;
-  tickets.load(id);
+  for (const [key, spec] of Object.entries(EMBEDS)) if (spec.perSpace) frames[key].key = "";
+  refreshTickets();
   paintTabs();
   loadHistory(id);
   state.link = "connecting";
@@ -231,11 +302,17 @@ input.addEventListener("input", grow);
 // ---- boot --------------------------------------------------------------------
 
 function route() {
-  const m = /^#\/s\/(.+)$/.exec(location.hash);
+  const m = /^#\/s\/([^/]+)(?:\/([a-z]+))?$/.exec(location.hash);
   const id = m ? decodeURIComponent(m[1]) : null;
-  if (id && tree.get(id)) { if (id !== state.space) openSpace(id); return; }
+  const tab = m && TABS.some(([t]) => t === m[2]) ? m[2] : "chat";
+  if (id && tree.get(id)) {
+    state.tab = tab;
+    if (tab !== "chat") state.sideTab = tab;
+    if (id !== state.space) openSpace(id); else paintTabs();
+    return;
+  }
   const first = tree.nodes?.[0];
-  if (first) { history.replaceState(null, "", `#/s/${encodeURIComponent(first.id)}`); openSpace(first.id); }
+  if (first) { history.replaceState(null, "", hashFor(first.id, "chat")); openSpace(first.id); }
 }
 window.addEventListener("hashchange", () => { if (tree.nodes) route(); });
 

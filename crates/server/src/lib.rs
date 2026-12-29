@@ -120,6 +120,9 @@ pub struct App {
     pub guard: crate::guard::ContentGuard,
     /// Writes already replayed by the front buffer (idempotence).
     pub replay: Arc<replay::Ledger>,
+    /// True when `/` is the bots workspace: it then is where a sign-in lands
+    /// when no other page was asked for.
+    pub workspace: bool,
 }
 
 /// How long a write waits for the account lock before answering "busy" (under the 10 s a
@@ -175,6 +178,7 @@ impl App {
             tpm_paths: TpmPaths::from_env(&data),
             guard: crate::guard::ContentGuard::from_env(),
             replay: Arc::new(replay::Ledger::open(None)),
+            workspace: false,
         }
     }
 }
@@ -245,6 +249,7 @@ pub fn app_full(
         tpm_paths,
         guard: crate::guard::ContentGuard::from_env(),
         replay: Arc::new(replay::Ledger::open(replay_path(&db_path_for_replay).as_deref())),
+        workspace: false,
     }
 }
 
@@ -462,7 +467,8 @@ fn memory_pages() -> Router<App> {
         .route("/app/files/{space}/api", post(apps::files_api).layer(axum::extract::DefaultBodyLimit::max(apps::MAX_BODY)))
 }
 
-fn assemble(app: App, home: Router<App>, home_on: bool) -> Router {
+fn assemble(mut app: App, home: Router<App>, home_on: bool) -> Router {
+    app.workspace = home_on;
     let pages = memory_pages();
     let router = machine_routes()
         .merge(home)
@@ -707,7 +713,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
     if let Ok(value) = header::HeaderValue::from_str(&format!(
         "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; \
          img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; \
-         base-uri 'none'; frame-ancestors 'none'; frame-src 'self'; object-src 'none'"
+         base-uri 'none'; frame-ancestors 'self'; frame-src 'self'; object-src 'none'"
     )) {
         headers.insert(header::CONTENT_SECURITY_POLICY, value);
     }
@@ -721,7 +727,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
     );
     headers.insert(
         header::X_FRAME_OPTIONS,
-        header::HeaderValue::from_static("DENY"),
+        header::HeaderValue::from_static("SAMEORIGIN"),
     );
     // The code map alone loads modules from this server, compiles WebAssembly and starts a worker.
     if let Some(scripts) = scripts {

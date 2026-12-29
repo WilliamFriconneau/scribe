@@ -3,6 +3,12 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Unreleased
+
+- Signing in always honours the page that was asked for (a same-origin path only), and `/` is the workspace once signed in; Home in the memory interface goes there.
+- One workspace: Memory, Files, Tickets and Connections show the selected space in the right pane, with one brand, one Home / Memory switch, one theme button and shared colours.
+- The tasks board has a list view next to the kanban, with a filter by state.
+
 ## 2.0.0
 
 - Bots: a new module, built with the `bots` feature and switched on with `ARCULA_BOTS`, lets each space have its own bots.

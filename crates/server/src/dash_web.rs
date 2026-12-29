@@ -32,6 +32,12 @@ pub struct DashQuery {
     /// Internal field: keeps the query parameter name `dossier`.
     #[serde(rename = "dossier")]
     folder: Option<String>,
+    /// Internal field: keeps the query parameter name `vue`.
+    #[serde(rename = "vue")]
+    view: Option<String>,
+    /// Internal field: keeps the query parameter name `etat`.
+    #[serde(rename = "etat")]
+    only: Option<String>,
 }
 
 fn not_found(headers: &HeaderMap) -> Response {
@@ -806,7 +812,7 @@ pub async fn dashboard_page(
     };
     if id == crate::card_board::BOARD_ID {
         let Some(store) = app.memory(&account) else { return unavailable() };
-        return crate::card_board::page(&store, &account, &space, &headers, query.card.as_deref(), query.added.is_some(), query.folder.as_deref()).unwrap_or_else(|| not_found(&headers));
+        return crate::card_board::page(&store, &account, &space, &headers, query.card.as_deref(), query.added.is_some(), query.folder.as_deref(), crate::card_board::View::parse(query.view.as_deref(), query.only.as_deref())).unwrap_or_else(|| not_found(&headers));
     }
     let broken = app
         .memory(&account)

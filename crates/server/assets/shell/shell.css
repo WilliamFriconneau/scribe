@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Colour, type and shape tokens shared by the memory pages (rendered by the
+   server) and the bots workspace. One source: edit here, both follow.
+   Light palette on :root; the dark one follows the system setting, or the
+   explicit data-theme attribute (the toggle wins in both directions). */
+@font-face { font-family: "Geist"; src: url("/font/geist.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+:root {
+  color-scheme: light;
+  --md-primary:#50418a;
+  --md-on-primary:#ffffff;
+  --md-primary-container:#e8ddff;
+  --md-on-primary-container:#22144b;
+  --md-secondary-container:#ebe4f4;
+  --md-surface:#fdf8ff;
+  --md-surface-low:#f7f3fa;
+  --md-surface-container:#efebf4;
+  --md-on-surface:#211e28;
+  --md-on-variant:#504b5a;
+  --md-outline:#7a7383;
+  --md-outline-variant:#cdc3d5;
+  --bg:var(--md-surface);
+  --surface:var(--md-surface-low);
+  --ink:var(--md-on-surface);
+  --muted:var(--md-on-variant);
+  --line:var(--md-outline-variant);
+  --line-strong:var(--md-outline);
+  --soft:var(--md-surface-container);
+  --accent:var(--md-primary);
+  --hl:rgba(80,65,138,.08);
+  --hl-ink:var(--md-primary);
+  --btn-ink:var(--md-on-primary);
+  --ok:#1a7f37;
+  --ok-soft:rgba(26,127,55,.12);
+  --bad:#ba1a1a;
+  --bad-soft:rgba(186,26,26,.10);
+  --warn:#b54708;
+  --coral:#7d5260;
+  --coral-soft:#ffd8e4;
+  --blue:#3e6a9f;
+  --blue-soft:rgba(62,106,159,.12);
+  --green:#2e7d4f;
+  --green-soft:rgba(46,125,79,.12);
+  --purple:#50418a;
+  --purple-soft:#e8ddff;
+  --grad-a:#50418a;
+  --grad-b:#7d5260;
+  --halo-1:transparent;
+  --halo-2:transparent;
+  --radius:16px;
+  --shadow:0 1px 2px rgba(33,30,40,.10), 0 1px 3px 1px rgba(33,30,40,.06);
+  --glass:rgba(253,248,255,.9);
+  /* Names used by the workspace shell, defined from the base palette. */
+  --text: var(--ink); --danger: var(--bad); --danger-soft: var(--bad-soft); --sidebar: var(--soft); --surface-2: var(--soft);
+  --accent-text: var(--btn-ink); --accent-soft: var(--hl); --link: var(--accent); --focus: var(--accent);
+  --bar: var(--blue); --bar-track: var(--soft); --add-bg: var(--ok-soft); --del-bg: var(--bad-soft);
+  --term-bg: #15181c; --term-fg: #e9ecef;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+  --md-primary:#d3bfff;
+  --md-on-primary:#38265f;
+  --md-primary-container:#44346f;
+  --md-on-primary-container:#eee3ff;
+  --md-secondary-container:#383042;
+  --md-surface:#15121b;
+  --md-surface-low:#211e28;
+  --md-surface-container:#2b2634;
+  --md-on-surface:#eee8f5;
+  --md-on-variant:#cdc3d5;
+  --md-outline:#968ea0;
+  --md-outline-variant:#4a4452;
+  --ok:#7fd99a;
+  --ok-soft:rgba(127,217,154,.14);
+  --bad:#ffb4ab;
+  --bad-soft:rgba(255,180,171,.12);
+  --warn:#f1cd7c;
+  --coral:#efb8c8;
+  --coral-soft:rgba(239,184,200,.16);
+  --blue:#a4c8f5;
+  --blue-soft:rgba(164,200,245,.14);
+  --green:#7fd99a;
+  --green-soft:rgba(127,217,154,.14);
+  --purple:#d3bfff;
+  --purple-soft:rgba(211,191,255,.16);
+  --grad-a:#d3bfff;
+  --grad-b:#efb8c8;
+  --hl:rgba(211,191,255,.14);
+  --shadow:none;
+  --glass:rgba(21,18,27,.9);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --md-primary:#d3bfff;
+  --md-on-primary:#38265f;
+  --md-primary-container:#44346f;
+  --md-on-primary-container:#eee3ff;
+  --md-secondary-container:#383042;
+  --md-surface:#15121b;
+  --md-surface-low:#211e28;
+  --md-surface-container:#2b2634;
+  --md-on-surface:#eee8f5;
+  --md-on-variant:#cdc3d5;
+  --md-outline:#968ea0;
+  --md-outline-variant:#4a4452;
+  --ok:#7fd99a;
+  --ok-soft:rgba(127,217,154,.14);
+  --bad:#ffb4ab;
+  --bad-soft:rgba(255,180,171,.12);
+  --warn:#f1cd7c;
+  --coral:#efb8c8;
+  --coral-soft:rgba(239,184,200,.16);
+  --blue:#a4c8f5;
+  --blue-soft:rgba(164,200,245,.14);
+  --green:#7fd99a;
+  --green-soft:rgba(127,217,154,.14);
+  --purple:#d3bfff;
+  --purple-soft:rgba(211,191,255,.16);
+  --grad-a:#d3bfff;
+  --grad-b:#efb8c8;
+  --hl:rgba(211,191,255,.14);
+  --shadow:none;
+  --glass:rgba(21,18,27,.9);
+}
+
+/* ---- shared navigation pieces: brand, Home/Memory switch, theme button ---- */
+.brand-link { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 650; text-decoration: none; color: var(--ink); }
+.brand-link img { width: 1.8rem; height: 1.8rem; image-rendering: pixelated; }
+.switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 0.125rem; background: var(--surface); flex: none; }
+.switch-link { padding: 0.375rem 0.875rem; border-radius: 999px; color: var(--ink); text-decoration: none; min-height: 2.25rem; display: inline-flex; align-items: center; font-size: 0.9375rem; }
+.switch-link[aria-current="page"] { background: var(--accent); color: var(--btn-ink); font-weight: 600; }
+.switch-link:not([aria-current]):hover { background: var(--soft); }
+.theme-btn { background: transparent; border: 1px solid transparent; color: var(--ink); border-radius: 0.5rem; min-height: 2.75rem; padding: 0.375rem 0.75rem; cursor: pointer; font: inherit; font-size: 0.9375rem; box-shadow: none; margin: 0; }
+.theme-btn:hover { background: var(--soft); filter: none; }
+@media (forced-colors: active) { .switch-link[aria-current="page"] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
