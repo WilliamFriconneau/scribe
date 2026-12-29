@@ -173,11 +173,21 @@ fn imported(dashboard: &Dashboard) -> Result<Value, Refusal> {
     serde_json::to_value(dashboard).map_err(failed)
 }
 
+/// Whether a manifest names this identifier anywhere.
+fn mentions(value: &Value, id: &str) -> bool {
+    match value {
+        Value::String(text) => text == id,
+        Value::Array(items) => items.iter().any(|item| mentions(item, id)),
+        Value::Object(fields) => fields.values().any(|item| mentions(item, id)),
+        _ => false,
+    }
+}
+
 /// The first dashboard of the folder that reads this table.
 fn reader_of(app: &App, account: &str, state: &State, space: &str, table: &str) -> Option<String> {
     crate::dashboards::manifests(app, account, state)
         .into_iter()
-        .find(|(_, at, _, manifest)| at == space && manifest.to_string().contains(table))
+        .find(|(_, at, _, manifest)| at == space && mentions(manifest, table))
         .map(|(_, _, title, _)| title)
 }
 
@@ -359,8 +369,7 @@ pub(super) fn move_to(app: &App, account: &str, space: &str, kind: Kind, id: &st
         Kind::Dashboard => {
             let found = live_board(&state, account, space, id)?;
             let reads = crate::dashboards::manifests(app, account, &state).into_iter().any(|(other, at, _, manifest)| {
-                let text = manifest.to_string();
-                other == id && at == space && state.live_bases(account).any(|b| b.space == space && text.contains(&b.id))
+                other == id && at == space && state.live_bases(account).any(|b| b.space == space && mentions(&manifest, &b.id))
             });
             if reads {
                 return Err(Refusal::UsesTables);

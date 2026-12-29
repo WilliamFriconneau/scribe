@@ -476,7 +476,7 @@ async fn listing(app: App, headers: HeaderMap, space: String, view: View) -> Res
         label: tree.label(&space).to_string(),
         destinations: destinations(&tree, &space)
             .into_iter()
-            .filter(|(id, _)| *id != parent && !tree.ancestors(id).iter().any(|above| *above == space))
+            .filter(|(id, _)| *id != parent && !tree.ancestors(id).contains(&space))
             .collect(),
         parent,
         csrf: csrf_token(&headers),
@@ -1469,7 +1469,7 @@ fn nothing_done(language: Language, space: &str, why: &Refusal) -> Response {
 }
 
 const CSS: &str = r#"
-  .xp-folder > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; }
+  .xp-folder > summary { cursor: pointer; padding: .65rem 0; line-height: 1.5; }
   .xp-folder > div { display: grid; gap: .25rem; max-width: 22rem; margin-bottom: .75rem; }
   .xp-folder form { margin: 0; }
   .xp-folder button { width: 100%; box-sizing: border-box; }
