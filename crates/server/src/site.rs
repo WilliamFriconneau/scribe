@@ -2061,6 +2061,14 @@ fn excerpt(text: &str) -> String {
     let flat = crate::md::to_plain(text);
     let mut short: String = flat.chars().take(140).collect();
     if flat.chars().count() > 140 {
+        // Cut at a word, not in the middle of one (a single very long word is still cut where it is).
+        let next_is_space = flat.chars().nth(140).is_some_and(char::is_whitespace);
+        if !next_is_space {
+            if let Some(at) = short.rfind(char::is_whitespace) {
+                short.truncate(at);
+            }
+        }
+        short.truncate(short.trim_end_matches(|c: char| c.is_whitespace() || c == ',' || c == ';' || c == ':').len());
         short.push('…');
     }
     short
@@ -7977,5 +7985,27 @@ fn clean_option(value: &str) -> Option<String> {
         None
     } else {
         Some(trimmed.to_string())
+    }
+}
+
+#[cfg(test)]
+mod excerpt_tests {
+    use super::excerpt;
+
+    #[test]
+    fn a_long_excerpt_ends_on_a_whole_word() {
+        let text = "alpha beta gamma delta ".repeat(12);
+        let short = excerpt(&text);
+        assert!(short.ends_with('…'), "{short}");
+        let body = short.trim_end_matches('…');
+        assert!(body.split(' ').all(|w| ["alpha", "beta", "gamma", "delta"].contains(&w)), "{short}");
+        assert!(short.chars().count() <= 141);
+    }
+
+    #[test]
+    fn a_short_excerpt_is_left_alone_and_one_long_word_is_still_cut() {
+        assert_eq!(excerpt("short text"), "short text");
+        let word = "x".repeat(200);
+        assert_eq!(excerpt(&word).chars().count(), 141);
     }
 }

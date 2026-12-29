@@ -1614,12 +1614,15 @@ const CSS: &str = r#"
     .xp .xp-grid .obj-row { padding: 1px 0; line-height: 1.35; }
     .xp .xp-grid .obj-row > span:nth-child(n+3) { display: none; }
     .xp .xp-grid .xp-text > span { -webkit-line-clamp: 4; }
+    .xp .xp-kind { font-size: min(.6875rem, 11px); white-space: nowrap; }
     .xp-rows a { grid-template-columns: 2.6rem minmax(0, 1fr); row-gap: 0; }
     .xp .xp-rows .xp-visual { grid-row: 1 / 3; }
     .xp-rows .xp-kind { display: none; }
     .xp-rows .xp-detail { display: block; grid-column: 2; }
     .xp-panel { position: fixed; inset: 0; z-index: 40; overflow-y: auto; border: 0; border-radius: 0; background: var(--bg); padding: .8rem 1rem 2rem; }
   }
+  /* Large text: one card per row, so names, table headers and the type badge have room. */
+  @media (width <= 24rem) { .xp ul.xp-grid { grid-template-columns: minmax(0, 1fr); } }
   @media (width <= 340px) { .xp .xp-grid .xp-text > span { -webkit-line-clamp: 3; } }
 "#;
 
