@@ -446,11 +446,15 @@ pub async fn connections_page(State(app): State<App>, headers: HeaderMap) -> Res
         r#"<h1>{title}</h1>
 <p class="muted">{intro} <a href="/brancher">{guides}</a></p>
 {saved_line}
+{graph}
+<h2>{guides_title}</h2>
 {assistants}
 {keys}
 {script}"#,
         intro = language.text(i18n::CONN_INTRO),
         guides = language.text(i18n::CONN_GUIDES),
+        graph = crate::connections::render(&app, &account, language),
+        guides_title = language.text(i18n::GRAPH_GUIDES_TITLE),
         assistants = crate::assistants::list(&app, &account, &external_base(&app, &headers), language),
         keys = crate::site::keys_section(&app, &account, language),
         script = crate::assistants::SCRIPT,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 pub mod admin;
 mod assistants;
+mod connections;
 pub mod base_copy;
 pub mod bases;
 #[cfg(feature = "bots")]

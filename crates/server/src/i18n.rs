@@ -1749,3 +1749,133 @@ pub(crate) const USAGE_AWAKE: Label = Label(
     "Empêchez la mise en veille automatique de cet ordinateur, sinon la mémoire ne répond plus.",
     "Turn off automatic sleep on this computer, or your memory stops answering.",
 );
+
+// Connections page: the map of what Scribe connects to and what connects to Scribe.
+pub(crate) const GRAPH_TITLE: Label = Label("Carte des connexions", "Connection map");
+pub(crate) const GRAPH_HINT: Label = Label(
+    "Choisissez un élément pour voir ses détails. Les flèches du clavier passent d'un élément à l'autre.",
+    "Choose an item to see its details. The arrow keys move between items.",
+);
+pub(crate) const GRAPH_MAP_ARIA: Label = Label(
+    "Carte des connexions : Scribe au centre, à gauche les sources et outils que Scribe utilise, à droite les clients qui utilisent Scribe. La liste complète suit.",
+    "Connection map: Scribe in the centre, the sources and tools Scribe uses on the left, the clients that use Scribe on the right. The full list follows.",
+);
+pub(crate) const GRAPH_OUT: Label = Label("Sources et outils", "Sources and tools");
+pub(crate) const GRAPH_IN: Label = Label("Clients", "Clients");
+pub(crate) const GRAPH_ADD: Label = Label("Ajouter", "Add");
+pub(crate) const GRAPH_ADD_OUT: Label = Label("Ajouter une source ou un outil", "Add a source or tool");
+pub(crate) const GRAPH_ADD_IN: Label = Label("Ajouter un client", "Add a client");
+pub(crate) const GRAPH_NONE_IN: Label = Label(
+    "Aucun client n'utilise encore Scribe.",
+    "No client uses Scribe yet.",
+);
+pub(crate) const GRAPH_NONE_OUT: Label = Label(
+    "Aucune source ni outil.",
+    "No source or tool.",
+);
+pub(crate) const GRAPH_MORE: Label = Label(
+    "+ {count} autre(s), dans la liste ci-dessous",
+    "+ {count} more, in the list below",
+);
+pub(crate) const GRAPH_ST_CONNECTED: Label = Label("Connecté", "Connected");
+pub(crate) const GRAPH_ST_IDLE: Label = Label("Inactif", "Idle");
+pub(crate) const GRAPH_ST_ERROR: Label = Label("En erreur", "Error");
+pub(crate) const GRAPH_ST_REVOKED: Label = Label("Révoqué", "Revoked");
+pub(crate) const GRAPH_LEGEND: Label = Label("Légende des liens", "Link legend");
+pub(crate) const GRAPH_LEGEND_IDLE: Label = Label(
+    "Inactif : jamais utilisé, ou pas depuis 30 jours.",
+    "Idle: never used, or not used for 30 days.",
+);
+pub(crate) const GRAPH_LEGEND_ERROR: Label = Label(
+    "En erreur : clé expirée, test échoué ou dernière synchronisation en échec.",
+    "Error: expired key, failed test or failed last synchronization.",
+);
+pub(crate) const GRAPH_KIND_KEY: Label = Label("Clé API", "API key");
+pub(crate) const GRAPH_KIND_APP: Label = Label("Assistant ou application", "Assistant or application");
+pub(crate) const GRAPH_KIND_STORAGE: Label = Label("Stockage", "Storage");
+pub(crate) const GRAPH_KIND_MARKDOWN: Label = Label("Dossier Markdown", "Markdown folder");
+pub(crate) const GRAPH_KIND_PROVIDER: Label = Label("Fournisseur de modèle", "Model provider");
+pub(crate) const GRAPH_DIR_OUT: Label = Label("Source ou outil", "Source or tool");
+pub(crate) const GRAPH_DIR_IN: Label = Label("Client", "Client");
+pub(crate) const GRAPH_NODE_ARIA: Label = Label(
+    "{name}, {kind}, {direction}, {status}",
+    "{name}, {kind}, {direction}, {status}",
+);
+pub(crate) const GRAPH_F_STATUS: Label = Label("État", "Status");
+pub(crate) const GRAPH_F_ACCESS: Label = Label("Accès", "Access");
+pub(crate) const GRAPH_F_LAST_USE: Label = Label("Dernier usage", "Last use");
+pub(crate) const GRAPH_F_ENDS: Label = Label("Fin de validité", "Ends");
+pub(crate) const GRAPH_F_CREATED: Label = Label("Créé", "Created");
+pub(crate) const GRAPH_F_ERROR: Label = Label("Dernière erreur", "Last error");
+pub(crate) const GRAPH_F_SIZE: Label = Label("Taille", "Size");
+pub(crate) const GRAPH_F_FOLDER: Label = Label("Dossier", "Folder");
+pub(crate) const GRAPH_F_LAST_SYNC: Label = Label("Dernière synchronisation", "Last synchronization");
+pub(crate) const GRAPH_F_ADDRESS: Label = Label("Adresse", "Address");
+pub(crate) const GRAPH_F_MODEL: Label = Label("Modèle", "Model");
+pub(crate) const GRAPH_NEVER: Label = Label("Jamais", "Never");
+pub(crate) const GRAPH_NO_END: Label = Label("Sans date de fin", "No end date");
+pub(crate) const GRAPH_EXPIRED: Label = Label("Expirée", "Expired");
+pub(crate) const GRAPH_SYNC_FILES: Label = Label("{files} fichier(s), {written} écrit(s)", "{files} file(s), {written} written");
+pub(crate) const GRAPH_SQLITE: Label = Label("Base SQLite", "SQLite database");
+pub(crate) const GRAPH_SQLCIPHER: Label = Label("Base SQLCipher (chiffrée)", "SQLCipher database (encrypted)");
+pub(crate) const GRAPH_SQLITE_LOCKED: Label = Label("La mémoire est verrouillée ou illisible.", "The memory is locked or unreadable.");
+pub(crate) const GRAPH_CLOSE_PANEL: Label = Label("Fermer les détails", "Close details");
+pub(crate) const GRAPH_CONFIRM: Label = Label("Cliquer à nouveau pour confirmer", "Click again to confirm");
+pub(crate) const GRAPH_REVOKE_KEY: Label = Label("Révoquer la clé", "Revoke the key");
+pub(crate) const GRAPH_SYNC_NOW: Label = Label("Synchroniser maintenant", "Synchronize now");
+pub(crate) const GRAPH_STORAGE_SETTINGS: Label = Label("Réglages du stockage", "Storage settings");
+pub(crate) const GRAPH_TEST_OK: Label = Label("Connexion vérifiée : {count} modèle(s).", "Connection checked: {count} model(s).");
+pub(crate) const GRAPH_TEST_FAILED: Label = Label("Le test a échoué.", "The test failed.");
+pub(crate) const GRAPH_CHOOSE_IN: Label = Label("Ajouter un client", "Add a client");
+pub(crate) const GRAPH_CHOOSE_OUT: Label = Label("Ajouter une source ou un outil", "Add a source or tool");
+pub(crate) const GRAPH_CHOOSE_INTRO_IN: Label = Label(
+    "Choisissez le type de connexion. Un assistant s'autorise lui-même ; une clé API sert aux outils qui n'ont pas d'écran de connexion.",
+    "Choose the type of connection. An assistant authorizes itself; an API key is for tools that have no sign-in screen.",
+);
+pub(crate) const GRAPH_CHOOSE_INTRO_OUT: Label = Label(
+    "Choisissez ce que Scribe doit utiliser. Les types prévus s'activeront quand leur fonction existera ; par exemple un serveur MCP de messagerie (mailCP).",
+    "Choose what Scribe should use. Planned types turn on when their feature exists, for example an MCP mail server (mailCP).",
+);
+pub(crate) const GRAPH_CHOOSE_KEY_HINT: Label = Label(
+    "Pour un script ou un outil sans écran de connexion",
+    "For a script or a tool with no sign-in screen",
+);
+pub(crate) const GRAPH_CHOOSE_PROVIDER_HINT: Label = Label(
+    "Un service de modèles (adresse, clé, modèle), testé avant d'être gardé",
+    "A model service (address, key, model), tested before it is kept",
+);
+pub(crate) const GRAPH_CHOOSE_MARKDOWN_HINT: Label = Label(
+    "Un dossier de fichiers Markdown tenu à jour avec la mémoire",
+    "A folder of Markdown files kept in step with the memory",
+);
+pub(crate) const GRAPH_OWNER_ONLY: Label = Label(
+    "Réservé au propriétaire de l'instance",
+    "Instance owner only",
+);
+pub(crate) const GRAPH_PLANNED: Label = Label("Prévu", "Planned");
+pub(crate) const GRAPH_TICKET: Label = Label("ticket {ref}", "ticket {ref}");
+pub(crate) const GRAPH_PLANNED_AGENTS: Label = Label("Fournisseurs d'agents", "Agent providers");
+pub(crate) const GRAPH_PLANNED_MCP: Label = Label("Serveurs MCP des agents", "MCP servers for agents");
+pub(crate) const GRAPH_PLANNED_GATEWAY: Label = Label("Passerelle MCP", "MCP gateway");
+pub(crate) const GRAPH_PLANNED_GITHUB: Label = Label("GitHub", "GitHub");
+pub(crate) const GRAPH_LIST_TITLE: Label = Label("Liste des connexions", "Connections list");
+pub(crate) const GRAPH_LIST_ARIA: Label = Label(
+    "Les mêmes connexions que la carte, sous forme de tableau",
+    "The same connections as the map, as a table",
+);
+pub(crate) const GRAPH_COL_NAME: Label = Label("Nom", "Name");
+pub(crate) const GRAPH_COL_TYPE: Label = Label("Type", "Type");
+pub(crate) const GRAPH_COL_ACTION: Label = Label("Détails", "Details");
+pub(crate) const GRAPH_DETAILS_OF: Label = Label("Détails de {name}", "Details of {name}");
+pub(crate) const GRAPH_GUIDES_TITLE: Label = Label(
+    "Guides et réglages, par assistant et par clé",
+    "Guides and settings, per assistant and per key",
+);
+pub(crate) const GRAPH_TOOLS_TITLE: Label = Label("Outils qu'il peut utiliser", "Tools it can use");
+pub(crate) const GRAPH_USED_BY_TITLE: Label = Label("Clients qui l'utilisent", "Clients that use it");
+pub(crate) const GRAPH_TOOLS_READ: Label = Label("outils de lecture", "read tools");
+pub(crate) const GRAPH_TOOLS_WRITE: Label = Label("outils d'écriture", "write tools");
+pub(crate) const GRAPH_GATEWAY_PLANNED: Label = Label(
+    "Prévu ({ref}) : un client branché pourra utiliser, par Scribe, les outils des sources, source par source et outil par outil. Lecture activée par défaut pour vos propres clients, écriture désactivée. Rien n'est réglable pour l'instant.",
+    "Planned ({ref}): a connected client will be able to use the tools of the sources through Scribe, source by source and tool by tool. Read on by default for your own clients, write off. Nothing can be set yet.",
+);
