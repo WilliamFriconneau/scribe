@@ -1614,7 +1614,9 @@ const CSS: &str = r#"
     .xp .xp-grid .obj-row { padding: 1px 0; line-height: 1.35; }
     .xp .xp-grid .obj-row > span:nth-child(n+3) { display: none; }
     .xp .xp-grid .xp-text > span { -webkit-line-clamp: 4; }
-    .xp-rows a { grid-template-columns: 2.6rem minmax(0, 1fr); row-gap: 0; }
+    .xp-rows a { grid-template-columns: min(2.6rem, 48px) minmax(0, 1fr); row-gap: 0; }
+    /* Large text: a long name wraps (three lines at most) instead of being cut to one. */
+    .xp-rows .xp-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
     .xp .xp-rows .xp-visual { grid-row: 1 / 3; }
     .xp-rows .xp-kind { display: none; }
     .xp-rows .xp-detail { display: block; grid-column: 2; }
