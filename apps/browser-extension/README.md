@@ -1,30 +1,30 @@
-# Extension de navigateur : réunions
+# Browser extension: meetings
 
-Dit qu’une réunion **Google Meet, Microsoft Teams ou Zoom** (dans le navigateur) commence, continue ou finit,
-avec son titre. Safari d’abord, puis Chrome ; Firefox plus tard.
+Reports when a **Google Meet, Microsoft Teams or Zoom** meeting (in the browser) starts, continues or ends,
+with its title. Safari first, then Chrome; Firefox later.
 
-**État : la détection seule.** Rien n’est encore envoyé à l’app du Mac : les messages restent en mémoire dans
-l’extension, et sa console en note le début et la fin, sans le titre.
+**Status: detection only.** Nothing is sent to the Mac app yet: messages stay in memory in
+the extension, and its console logs the start and end, without the title.
 
-## Ce qui est lu, et rien d’autre
+## What is read, and nothing else
 
-- la présence du bouton pour quitter l’appel ;
-- le titre de la réunion (jamais un code de réunion, un lien ou une adresse ; le titre par défaut de Zoom,
-  qui nomme l’hôte, est ignoré).
+- the presence of the button to leave the call;
+- the meeting title (never a meeting code, a link or an address; Zoom's default title,
+  which names the host, is ignored).
 
-Jamais les participants, la discussion ni les sous-titres. Rien n’est cliqué ni modifié dans la page.
-L’extension ne demande aucune autorisation (`permissions`) : elle n’agit que sur les sites listés dans
-`manifest.json`. Ces sites restent entièrement lisibles par une extension qui y agit : la limite ci-dessus
-tient au code, court et public, et à l’essai.
+Never the participants, the chat or the subtitles. Nothing is clicked or modified on the page.
+The extension requests no permission (`permissions`): it acts only on the sites listed in
+`manifest.json`. Those sites remain fully readable by an extension that acts on them: the limit above
+holds through the code, which is short and public, and through testing.
 
-Message préparé pour l’app : `version, browser, service, event` (`start`, `still`, `end`), `title, call`
-(numéro d’appel au hasard).
+Message prepared for the app: `version, browser, service, event` (`start`, `still`, `end`), `title, call`
+(random call number).
 
-## Essai
+## Testing
 
 ```sh
 cd scripts/e2e && npm ci && npx playwright install chromium webkit && node reunions.mjs
 ```
 
-Les pages sont **fictives** : les indices n’ont pas été essayés sur les vraies pages de Meet, Teams et Zoom.
-WebKit (le moteur de Safari) rejoue les scripts de page, pas l’extension installée dans Safari.
+The pages are **fictional**: the selectors have not been tried on the real Meet, Teams and Zoom pages.
+WebKit (the Safari engine) replays the page scripts, not the extension installed in Safari.

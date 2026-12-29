@@ -1,11 +1,11 @@
-# Sauvegarder et restaurer
+# Backing up and restoring
 
-La mémoire n'est pas dans un seul fichier : chaque compte a sa base, sous
-`accounts/<compte>/`. **Sauvegarde tout le dossier de données**, pas seulement
-`arcula.db`. Sous Linux avec le service : `/var/lib/arcula`. Pour macOS et
-Windows, voir [le guide](install-desktop.md).
+Memory is not in a single file: each account has its database, under
+`accounts/<account>/`. **Back up the whole data folder**, not only
+`arcula.db`. On Linux with the service: `/var/lib/arcula`. For macOS and
+Windows, see [the guide](install-desktop.md).
 
-## Sauvegarder
+## Backing up
 
 ```sh
 sudo systemctl stop arcula
@@ -14,22 +14,22 @@ sudo systemctl start arcula
 sudo tar tzf arcula-sauvegarde-$(date +%F).tgz | grep accounts/
 ```
 
-La dernière commande doit montrer la base de chaque compte.
+The last command must show each account's database.
 
-L'archive contient toute la mémoire en clair : conserve-la chiffrée, ailleurs que
-sur cette machine.
+The archive contains all memory in plaintext: keep it encrypted, somewhere
+other than this machine.
 
-Après une sauvegarde réussie et vérifiée, note-la : l'outil `status` affiche alors
-sa date (`last_backup_at`) au lieu de `null`.
+After a successful and verified backup, record it: the `status` tool then shows
+its date (`last_backup_at`) instead of `null`.
 
 ```sh
 sudo -u arcula scribe backup-done
 ```
 
-## Restaurer
+## Restoring
 
-Cela remplace la mémoire actuelle par celle de la sauvegarde. L'ancienne est mise
-de côté, pas effacée.
+This replaces current memory with the backup's. The old one is set
+aside, not erased.
 
 ```sh
 sudo systemctl stop arcula
@@ -39,4 +39,4 @@ sudo chown -R arcula:arcula /var/lib/arcula
 sudo systemctl start arcula
 ```
 
-La sauvegarde automatique vers un NAS (WebDAV) sera intégrée à l'application.
+Automatic backup to a NAS (WebDAV) will be built into the application.

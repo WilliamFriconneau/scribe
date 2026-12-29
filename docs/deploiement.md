@@ -1,96 +1,95 @@
-# Mettre en service une version
+# Deploying a version
 
-Cette procédure met en service un binaire Scribe sur le serveur, avec une
-sauvegarde vérifiée et un retour arrière automatique. Elle a servi pour la
-première fois le 20/12/2026 pour passer de 0.1.51 à 0.1.52.
+This procedure deploys a Scribe binary on the server, with a
+verified backup and automatic rollback. It was first used on 20/12/2026 to go from 0.1.51 to 0.1.52.
 
-## Ce que la mise en service doit garantir
+## What deployment must guarantee
 
-- **Aucune donnée perdue** : la base est copiée et la copie est vérifiée avant
-  le redémarrage, et le nombre d'événements est comparé avant et après.
-- **Retour arrière réel** : le binaire précédent et la copie de la base sont
-  gardés sous `/var/lib/arcula-release-backups/<version>-<horodatage>/`, et le
-  script restaure les deux si le service ne répond pas.
-- **Recette avant la bascule** : le nouveau binaire sert d'abord une base
-  jetable, sur un port séparé, et passe la recette avant de toucher à la
+- **No data lost**: the database is copied and the copy is verified before
+  restart, and the number of events is compared before and after.
+- **Real rollback**: the previous binary and the database copy are
+  kept under `/var/lib/arcula-release-backups/<version>-<timestamp>/`, and the
+  script restores both if the service does not respond.
+- **Smoke test before switching**: the new binary first serves a throwaway
+  database, on a separate port, and passes the smoke test before touching
   production.
-- **Retour arrière par Git** : la version en service correspond à un commit de
-  `main`, donc se défaire du code se fait par un `git revert`.
+- **Rollback through Git**: the version in service corresponds to a commit on
+  `main`, so undoing the code is done with `git revert`.
 
-## Préalables
+## Prerequisites
 
-1. `main` contient la version voulue (`Cargo.toml`) et sa CI est verte.
-2. Un worktree propre sur le commit de `main` :
+1. `main` contains the desired version (`Cargo.toml`) and its CI is green.
+2. A clean worktree on the `main` commit:
 
    ```sh
-   # dans le dossier de travail du serveur, hors du dépôt
-   cd <dossier-de-travail>/scribe
+   # in the server's work folder, outside the repository
+   cd <work-folder>/scribe
    git fetch origin
-   git worktree add ../wt-release-<version> -b release/<version> <sha-de-main>
+   git worktree add ../wt-release-<version> -b release/<version> <main-sha>
    cd ../wt-release-<version>
    cargo build --release --locked
    cargo test --release --locked
-   ./target/release/scribe --version   # doit afficher la version voulue
+   ./target/release/scribe --version   # must show the desired version
    ```
 
-## Étapes du script de mise en service
+## Deployment script steps
 
-Le script est gardé hors du dépôt, à côté du worktree, sous le nom
-`arcula-release-<version>-deploy.sh`. Il fait, dans l'ordre, et s'arrête à la
-première erreur :
+The script is kept outside the repository, next to the worktree, under the name
+`arcula-release-<version>-deploy.sh`. It does the following, in order, and stops at the
+first error:
 
-1. **Contrôles de départ** : le binaire construit et le binaire en service ont
-   les versions attendues, le service tourne, `/healthz` répond 200 en local
-   (`http://127.0.0.1:8791`) et en public (`https://scribe.loculus.dev`).
-2. **Sauvegarde restic** : `systemctl start sauvegarde-arcula.service`, puis
-   vérification que `~/.local/state/sauvegardes/arcula.ok` a moins de vingt
-   minutes. Une sauvegarde absente ou ancienne arrête la mise en service.
-3. **Binaire précédent et copie SQLite** : `install` du binaire courant dans le
-   dossier de sauvegarde, puis copie de chaque base par l'API de sauvegarde
-   SQLite (`PRAGMA integrity_check` et nombre d'événements identiques). Les
-   copies appartiennent à `arcula:arcula`.
-4. **Recette du nouveau binaire sur une base jetable** : `serve --bind
-   127.0.0.1:8899 --db /tmp/arcula-smoke-<version>/arcula.db`, puis la recette
-   (`arcula-release-018-smoke.py`, paramétrée par la version) crée un compte,
-   une clé, un espace et une base, écrit deux événements, rejoue les mêmes
-   identifiants et compte un refus. La production n'est pas touchée.
-5. **Mise en service** : `install` du nouveau binaire à côté du binaire courant,
-   `mv` atomique, `systemctl restart arcula`, `/healthz` en local puis en
-   public, version et service vérifiés. Un `trap` arme le retour arrière.
-6. **Contrôle des données et des pages** : nombre d'événements identique avant
-   et après, pages `/app`, `/app?lang=fr` et `/app?lang=en` en 200.
-7. **Stabilité** : cinq contrôles de `/healthz` espacés de deux secondes.
+1. **Starting checks**: the built binary and the deployed binary have
+   the expected versions, the service is running, `/healthz` answers 200 locally
+   (`http://127.0.0.1:8791`) and publicly (`https://scribe.loculus.dev`).
+2. **Restic backup**: `systemctl start sauvegarde-arcula.service`, then
+   verify that `~/.local/state/sauvegardes/arcula.ok` is less than twenty
+   minutes old. A missing or old backup stops the deployment.
+3. **Previous binary and SQLite copy**: `install` the current binary in the
+   backup folder, then copy each database through the SQLite backup API
+   (`PRAGMA integrity_check` and identical event count). The
+   copies belong to `arcula:arcula`.
+4. **Smoke test of the new binary on a throwaway database**: `serve --bind
+   127.0.0.1:8899 --db /tmp/arcula-smoke-<version>/arcula.db`, then the smoke test
+   (`arcula-release-018-smoke.py`, parameterized by version) creates an account,
+   a key, a space and a base, writes two events, replays the same
+   credentials and expects a denial. Production is not touched.
+5. **Deployment**: `install` the new binary next to the current binary,
+   atomic `mv`, `systemctl restart arcula`, `/healthz` locally then
+   publicly, version and service checked. A `trap` arms rollback.
+6. **Data and page checks**: identical event count before
+   and after, pages `/app`, `/app?lang=fr` and `/app?lang=en` return 200.
+7. **Stability**: five `/healthz` checks two seconds apart.
 
-## Retour arrière
+## Rollback
 
-Le script le fait seul si une étape de la mise en service échoue : il arrête le
-service, remet le binaire précédent, restaure les bases depuis la copie
-vérifiée, redémarre et vérifie `/healthz` en local et en public ainsi que la
-version. Si ce retour arrière ne vérifie pas ses propres contrôles, le script
-sort en code 2 et il faut intervenir à la main.
+The script does it alone if a deployment step fails: it stops the
+service, puts the previous binary back, restores the databases from the verified
+copy, restarts and checks `/healthz` locally and publicly as well as the
+version. If this rollback fails its own checks, the script
+exits with code 2 and manual intervention is required.
 
-À la main, dans l'ordre :
+By hand, in order:
 
 ```sh
 sudo systemctl stop arcula
-sudo install -m 755 /var/lib/arcula-release-backups/<version>-<horodatage>/arcula /usr/local/bin/arcula
+sudo install -m 755 /var/lib/arcula-release-backups/<version>-<timestamp>/arcula /usr/local/bin/arcula
 sudo python3 - <<'PY'
-# restaure chaque arcula.db depuis le dossier db/ de la sauvegarde
+# restore each arcula.db from the backup's db/ folder
 PY
 sudo chown -R arcula:arcula /var/lib/arcula
 sudo systemctl start arcula
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8791/healthz
 ```
 
-## Après la mise en service
+## After deployment
 
-- Taguer : `git tag v<version> <sha>` puis `git push origin v<version>`. Le workflow
-  `Release` crée la release GitHub et y joint les programmes prêts à l'emploi
-  (Linux, macOS, Windows) avec leurs sommes de contrôle ; vérifier qu'ils y sont,
-  puis compléter les notes avec `gh release edit`.
-  Une version en service doit toujours avoir son tag, sinon la prochaine
-  personne ne sait plus quel code tourne.
-- Noter la version, l'horodatage et le dossier de sauvegarde dans la todo du
-  projet.
-- Le service ne doit être mis en service qu'en dehors des heures d'usage
-  intense quand c'est possible : un redémarrage coupe les requêtes en cours.
+- Tag: `git tag v<version> <sha>` then `git push origin v<version>`. The
+  `Release` workflow creates the GitHub release and attaches the ready-to-use
+  programs (Linux, macOS, Windows) with their checksums; verify they are there,
+  then complete the notes with `gh release edit`.
+  A deployed version must always have its tag, otherwise the next
+  person no longer knows what code is running.
+- Record the version, timestamp and backup folder in the project's
+  todo.
+- The service should be deployed outside peak usage hours when possible:
+  a restart cuts requests in progress.

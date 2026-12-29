@@ -1,23 +1,23 @@
-# Installer sous Linux
+# Installing on Linux
 
-Sous macOS et Windows, voir [Installer sur macOS ou Windows](install-desktop.md).
+On macOS and Windows, see [Installing on macOS or Windows](install-desktop.md).
 
-## Ce que c'est
+## What it is
 
-Scribe (la commande s’appelle `scribe`, l’ancienne `arcula` reste un alias) est un serveur : l'ordinateur qui l'héberge doit rester allumé pour que
-la mémoire soit disponible. L'installation par défaut n'ouvre aucun port vers
-l'extérieur ; le serveur écoute sur `127.0.0.1`.
+Scribe (the command is `scribe`; the old `arcula` remains an alias) is a server: the computer hosting it must stay on for
+memory to be available. The default installation opens no port to the
+outside; the server listens on `127.0.0.1`.
 
-Il faut un Linux 64 bits pour processeur Intel ou AMD (x86_64), avec systemd :
-Debian 12 ou plus récent, Ubuntu 22.04 ou plus récent, Arch. Il n'y a pas encore
-de programme pour les processeurs ARM (Raspberry Pi).
+It requires 64-bit Linux for Intel or AMD processors (x86_64), with systemd:
+Debian 12 or newer, Ubuntu 22.04 or newer, Arch. There is not yet
+a program for ARM processors (Raspberry Pi).
 
-## Télécharger et installer
+## Downloading and installing
 
-Des programmes prêts à l'emploi sont publiés pour Linux, macOS et Windows : ni
-Git ni Rust à installer. Sur la page des versions (Releases) du dépôt, prends
-l'archive `scribe-<version>-x86_64-linux.tar.gz` (le fichier `.sha256` de même
-nom permet de vérifier le téléchargement), puis :
+Ready-to-use programs are published for Linux, macOS and Windows: no
+Git or Rust to install. On the repository's releases page, take
+the archive `scribe-<version>-x86_64-linux.tar.gz` (the `.sha256` file with the same
+name lets you check the download), then:
 
 ```sh
 sha256sum -c scribe-<version>-x86_64-linux.tar.gz.sha256
@@ -26,102 +26,102 @@ cd scribe-<version>-x86_64-linux
 sudo ARCULA_BIN=./scribe sh install-linux.sh
 ```
 
-Pour compiler toi-même (développement) : `cargo build --release`, puis
+To build it yourself (development): `cargo build --release`, then
 `sudo ARCULA_BIN=./target/release/scribe sh scripts/install-linux.sh`.
 
-Le script :
+The script:
 
-1. crée un utilisateur système `arcula` ;
-2. installe les commandes `scribe` et `arcula` (alias) dans `/usr/local/bin` ;
-3. crée la base dans `/var/lib/arcula` ;
-4. installe et démarre un service systemd : démarrage au boot, redémarrage seul.
+1. creates an `arcula` system user;
+2. installs the `scribe` and `arcula` (alias) commands in `/usr/local/bin`;
+3. creates the database in `/var/lib/arcula`;
+4. installs and starts a systemd service: starts at boot, restarts by itself.
 
-## Premier lancement
+## First run
 
-Ouvre <http://127.0.0.1:8791> sur cet ordinateur : la page crée le premier compte,
-qui devient propriétaire, et affiche une clé d'accès une seule fois. Garde-la
-dans ton gestionnaire de mots de passe.
+Open <http://127.0.0.1:8791> on this computer: the page creates the first account,
+which becomes owner, and shows an access key only once. Keep it
+in your password manager.
 
-La machine n'a pas d'écran ? Depuis ton ordinateur, ouvre un tunnel puis la même
-adresse dans ton navigateur :
+The machine has no screen? From your computer, open a tunnel then the same
+address in your browser:
 
 ```sh
-ssh -L 8791:127.0.0.1:8791 ton-utilisateur@adresse-de-la-machine
+ssh -L 8791:127.0.0.1:8791 your-user@machine-address
 ```
 
-## Laisser la machine allumée
+## Keeping the machine on
 
-Une machine en veille ne répond plus. Sur un serveur sans écran, il n'y a en
-général rien à faire. Sur un ordinateur de bureau ou un portable, désactive la
-mise en veille automatique dans les réglages d'énergie, ou :
+A sleeping machine no longer answers. On a headless server, there is in
+general nothing to do. On a desktop or laptop, disable
+automatic sleep in the energy settings, or:
 
 ```sh
 sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
-# pour revenir en arrière : la même ligne avec « unmask »
+# to go back: the same line with "unmask"
 ```
 
-## Premier compte en ligne de commande (facultatif)
+## First account on the command line (optional)
 
 ```sh
 sudo -u arcula scribe account create alice --email alice@example.com
 sudo -u arcula scribe key create alice --label mon-assistant
 ```
 
-La clé n'est affichée qu'une fois. Garde-la. Les commandes qui touchent à la
-mémoire (`account`, `key`, `onboarding`) se lancent avec `sudo -u arcula`.
+The key is shown only once. Keep it. Commands that touch
+memory (`account`, `key`, `onboarding`) are run with `sudo -u arcula`.
 
-## Ecouter sur le réseau local
+## Listening on the local network
 
-Par défaut, seul l'ordinateur lui-même peut se connecter. Pour autoriser le
-réseau local :
+By default, only the computer itself can connect. To allow the
+local network:
 
 ```sh
 sudo systemctl edit arcula.service
-# ajouter :
+# add:
 # [Service]
 # ExecStart=
 # ExecStart=/usr/local/bin/scribe serve --bind 0.0.0.0:8791
 sudo systemctl daemon-reload && sudo systemctl restart arcula
 ```
 
-Ne fais cela que sur un réseau de confiance : le site et `/mcp` n'ont alors que
-la protection de la clé.
+Only do this on a trusted network: the site and `/mcp` then have only
+the key as protection.
 
-## Donner une adresse publique
+## Giving a public address
 
-Pour que les assistants en ligne joignent le serveur, il lui faut une adresse
-HTTPS : voir [Avec un nom de domaine](domaine.md) ou
-[Avec Tailscale](tailscale.md), qui ne demandent pas de compte Loculus.
+For online assistants to reach the server, it needs an HTTPS address: see
+[With a domain name](domaine.md) or
+[With Tailscale](tailscale.md), which do not require a Loculus account.
 
-## Vérifier
+## Checking
 
 ```sh
 systemctl status arcula
 curl http://127.0.0.1:8791/healthz
 ```
 
-Si le service ne démarre pas : `sudo journalctl -u arcula -n 30`.
+If the service does not start: `sudo journalctl -u arcula -n 30`.
 
-## Mettre à jour
+## Updating
 
-Fais d'abord une [sauvegarde](backup.md). Télécharge la nouvelle archive,
-décompresse-la et, depuis son dossier, rejoue la même commande :
+First make a [backup](backup.md). Download the new archive,
+unzip it and, from its folder, run the same command again:
 
 ```sh
 sudo ARCULA_BIN=./scribe sh install-linux.sh
 scribe --version
 ```
 
-La mémoire et tes réglages (`systemctl edit`) sont conservés.
+Memory and your settings (`systemctl edit`) are kept.
 
-## Ensuite
+## Next
 
-[Sauvegarder](backup.md) · [Désinstaller](uninstall.md) ·
-[Brancher un assistant](connect-assistant.md)
+[Backing up](backup.md) · [Uninstalling](uninstall.md) ·
+[Connecting an assistant](connect-assistant.md)
 
-## Déverrouillage automatique par TPM
+## Automatic unlock through TPM
 
-Avec une base SQLCipher et une puce TPM 2.0, le service peut se déverrouiller
-seul au démarrage. Voir [tpm.md](tpm.md) : `scribe tpm status`, `enroll`,
-`disable`, `reenroll`, et `scribe unlock` en secours. Scribe ne modifie ni le
-démarrage, ni le chargeur, ni LUKS.
+With a SQLCipher database and a TPM 2.0 chip, the service can unlock
+itself at startup. See [tpm.md](tpm.md): `scribe tpm status`, `enroll`,
+`disable`, `reenroll`, and `scribe unlock` as a rescue. Scribe modifies neither
+boot, nor the bootloader, nor LUKS.

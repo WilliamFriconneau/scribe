@@ -1,24 +1,27 @@
-# Préparer l'import d'un relevé bancaire
+# Preparing the import of a bank statement
 
-`classer_releve.py` transforme un export bancaire (.xlsx ou CSV) en un CSV par catégorie, au format que l'import de la page Finances sait lire (`Date;Libellé;Montant`, montants signés).
+`classer_releve.py` turns a bank export (.xlsx or CSV) into one CSV per category, in the format
+that the Finances page import can read (`Date;Libellé;Montant`, signed amounts).
 
-- Les transferts internes (vers l'épargne, entre comptes) sont écartés : ce ne sont pas des dépenses.
-- Les catégories viennent de `regles-categories.json` (règles génériques). Les règles propres à une personne (commerces locaux, noms, comptes) restent dans un fichier hors dépôt, passé avec `--regles-perso`, de la même forme (`interne` et `categories`).
-- L'import de la page applique une seule catégorie par passage : un passage par fichier produit.
+- Internal transfers (to savings, between accounts) are excluded: they are not expenses.
+- Categories come from `regles-categories.json` (generic rules). Person-specific rules (local shops,
+  names, accounts) stay in a file outside the repository, passed with `--regles-perso`, with the same shape
+  (`interne` and `categories`).
+- The page import applies one category per pass: one pass per produced file.
 
-Test : `python3 -m unittest test_classer_releve.py` dans ce dossier.
+Test: `python3 -m unittest test_classer_releve.py` in this folder.
 
-## Catalogue d’exercices de Robustus
+## Robustus exercise catalogue
 
-`catalogue_exercices.py` prépare une banque à partir de trois fichiers JSON locaux.
+`catalogue_exercices.py` prepares a base from three local JSON files.
 
-- `--ancien` reçoit les colonnes typées de la banque et toutes ses lignes sous `{"columns": [...], "rows": [...]}`. Chaque ligne contient `values` et, si disponibles, `id` et `created_at`.
-- `--wger` reçoit l’instantané intégral d’[exerciseinfo](https://wger.de/api/v2/exerciseinfo/?limit=1000). Le script privilégie une traduction française créditée, puis une traduction anglaise créditée. La source et la licence de la fiche et de son texte sont conservées.
-- `--free-exercise-db` reçoit [exercises.json](https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json). Le jeu complète wger avec les noms absents. Ses lignes portent le crédit du jeu de données et la licence [Unlicense](https://github.com/yuhonas/free-exercise-db/blob/main/LICENSE).
-- `--sortie` crée le fichier de préparation. Les images et vidéos restent dans leurs sources.
+- `--ancien` receives the typed columns of the base and all its rows under `{"columns": [...], "rows": [...]}`. Each row contains `values` and, if available, `id` and `created_at`.
+- `--wger` receives the full snapshot of [exerciseinfo](https://wger.de/api/v2/exerciseinfo/?limit=1000). The script prefers a credited French translation, then a credited English translation. The source and license of the entry and its text are kept.
+- `--free-exercise-db` receives [exercises.json](https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json). The dataset completes wger with missing names. Its rows carry the dataset credit and the [Unlicense](https://github.com/yuhonas/free-exercise-db/blob/main/LICENSE) license.
+- `--sortie` creates the preparation file. Images and videos remain in their sources.
 
-Les rapprochements se font sur un nom unique après normalisation. La copie garde le nom, les réglages et l’état actif de chaque ligne d’origine. Le rapport compte les lignes sans rapprochement unique. Les vérifier dans la copie avant le chargement. Les liens source et licence restent dans les colonnes typées avec l’attribution.
+Matching is done on a unique name after normalization. The copy keeps the name, settings and active state of each original row. The report counts rows without a unique match. Check them in the copy before loading. Source and license links remain in the typed columns with attribution.
 
-Pour une instance de recette, `--charger URL_MCP --espace ESPACE --cle-fichier FICHIER` crée puis remplit la banque par lots. Si « Banque d’exercices » existe déjà avec les anciennes colonnes, utiliser `--nom "Banque d'exercices (avec crédits)"` pour garder la banque d’origine disponible. La page préfère la banque avec crédits quand les deux existent. Un second chargement du même instantané ne crée pas de doublons.
+For a test instance, `--charger URL_MCP --espace ESPACE --cle-fichier FICHIER` creates then fills the base in batches. If "Banque d'exercices" ("Exercise base") already exists with the old columns, use `--nom "Banque d'exercices (avec crédits)"` to keep the original base available. The page prefers the base with credits when both exist. A second load of the same snapshot creates no duplicates.
 
-La recette `scripts/e2e/apps.mjs` charge un petit catalogue d’essai, puis vérifie la migration de 20 lignes, la recherche, les filtres et les crédits. Pour rejouer avec les jeux publics, définir `ROBUSTUS_CATALOGUE_SNAPSHOTS` vers un dossier avec `wger.json` et `free-exercise-db.json`. `SHOTS` conserve les captures 390 × 844.
+The `scripts/e2e/apps.mjs` smoke test loads a small test catalogue, then checks the migration of 20 rows, search, filters and credits. To replay with the public datasets, set `ROBUSTUS_CATALOGUE_SNAPSHOTS` to a folder with `wger.json` and `free-exercise-db.json`. `SHOTS` keeps the 390 × 844 captures.

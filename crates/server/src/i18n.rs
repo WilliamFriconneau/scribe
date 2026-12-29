@@ -1573,16 +1573,16 @@ pub(crate) const USAGE_DEVICES: Label = Label(
     "From my other devices",
 );
 pub(crate) const USAGE_DEVICES_TEXT: Label = Label(
-    "Installez Tailscale (un réseau privé gratuit pour un usage personnel) sur cet ordinateur et sur l’autre appareil. Les assistants en ligne comme Claude ou ChatGPT sur le web ne passent pas par là. <a href=\"https://github.com/WilliamFriconneau/scribe/blob/main/docs/tailscale.md\">Les étapes</a>.",
-    "Install Tailscale (a private network) on this computer and on the other device. Online assistants such as Claude or ChatGPT on the web cannot use it. <a href=\"https://github.com/WilliamFriconneau/scribe/blob/main/docs/tailscale.md\">Steps (in French)</a>.",
+    "Installez Tailscale (un réseau privé gratuit pour un usage personnel) sur cet ordinateur et sur l’autre appareil. Les assistants en ligne comme Claude ou ChatGPT sur le web ne passent pas par là. <a href=\"https://github.com/WilliamFriconneau/scribe/blob/main/docs/tailscale.fr.md\">Les étapes</a>.",
+    "Install Tailscale (a private network) on this computer and on the other device. Online assistants such as Claude or ChatGPT on the web cannot use it. <a href=\"https://github.com/WilliamFriconneau/scribe/blob/main/docs/tailscale.md\">Steps</a>.",
 );
 pub(crate) const USAGE_ONLINE: Label = Label(
     "Avec un assistant en ligne",
     "With an online assistant",
 );
 pub(crate) const USAGE_ONLINE_TEXT: Label = Label(
-    "Il faut un nom de domaine, une box qui transmet les connexions à cet ordinateur et le HTTPS. Ce que l’assistant lit dans votre mémoire est envoyé à son fournisseur. <a href=\"https://github.com/WilliamFriconneau/scribe/blob/main/docs/domaine.md\">Les étapes</a>.",
-    "You need a domain name, a router that forwards connections to this computer, and HTTPS. Whatever the assistant reads from your memory is sent to its provider. <a href=\"https://github.com/WilliamFriconneau/scribe/blob/main/docs/domaine.md\">Steps (in French)</a>.",
+    "Il faut un nom de domaine, une box qui transmet les connexions à cet ordinateur et le HTTPS. Ce que l’assistant lit dans votre mémoire est envoyé à son fournisseur. <a href=\"https://github.com/WilliamFriconneau/scribe/blob/main/docs/domaine.fr.md\">Les étapes</a>.",
+    "You need a domain name, a router that forwards connections to this computer, and HTTPS. Whatever the assistant reads from your memory is sent to its provider. <a href=\"https://github.com/WilliamFriconneau/scribe/blob/main/docs/domaine.md\">Steps</a>.",
 );
 pub(crate) const USAGE_AWAKE: Label = Label(
     "Empêchez la mise en veille automatique de cet ordinateur, sinon la mémoire ne répond plus.",

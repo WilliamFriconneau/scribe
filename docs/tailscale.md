@@ -1,59 +1,59 @@
-# Se connecter avec Tailscale
+# Connecting with Tailscale
 
-Tailscale crée un réseau privé entre tes appareils. Aucun port n'est ouvert
-sur Internet : seuls tes appareils voient la machine.
+Tailscale creates a private network between your devices. No port is opened
+on the Internet: only your devices see the machine.
 
-## Étapes
+## Steps
 
-1. Installe [Tailscale](https://tailscale.com/download) sur l'ordinateur qui
-   héberge Scribe et sur ton téléphone ou ton autre ordinateur, avec le même
-   compte.
-2. Crée ton compte Scribe en local (<http://127.0.0.1:8791>).
-3. Dans la console d'administration Tailscale, active MagicDNS et les
-   certificats HTTPS.
-4. Sur l'ordinateur de Scribe, publie-le dans ton réseau privé :
+1. Install [Tailscale](https://tailscale.com/download) on the computer
+   hosting Scribe and on your phone or other computer, with the same
+   account.
+2. Create your Scribe account locally (<http://127.0.0.1:8791>).
+3. In the Tailscale admin console, enable MagicDNS and HTTPS
+   certificates.
+4. On the Scribe computer, publish it on your private network:
 
 ```sh
 sudo tailscale serve --bg 8791
 tailscale serve status
 ```
 
-Tailscale affiche une adresse HTTPS qui se termine par `ts.net`. C'est elle qu'on
-ouvre depuis les autres appareils. Le réglage est gardé après un redémarrage.
-Scribe n'écoute que sur sa propre machine : `http://nom-de-la-machine:8791` ne
-répond pas depuis un autre appareil, c'est normal.
+Tailscale shows an HTTPS address ending in `ts.net`. That is the one
+you open from other devices. The setting is kept after a restart.
+Scribe listens only on its own machine: `http://machine-name:8791` does not
+answer from another device, which is normal.
 
-## Dire son adresse à Scribe
+## Telling Scribe its address
 
-Sous Linux, avec le service du script d'installation :
+On Linux, with the service from the installation script:
 
 ```sh
 sudo systemctl edit arcula.service
-# ajouter :
+# add:
 # [Service]
-# Environment=ARCULA_PUBLIC_URL=<adresse affichée>
+# Environment=ARCULA_PUBLIC_URL=<displayed address>
 # Environment=ARCULA_PUBLIC=true
 sudo systemctl restart arcula
 ```
 
-Sous macOS ou Windows, ou en lançant à la main, définis ces deux variables
-d'environnement avant `scribe serve`.
+On macOS or Windows, or when starting by hand, set these two environment
+variables before `scribe serve`.
 
-## Adresse à coller dans le client MCP
+## Address to paste into the MCP client
 
 ```
-<adresse affichée>/mcp
+<displayed address>/mcp
 ```
 
-Seuls tes appareils Tailscale joignent cette adresse : Claude Code, Codex,
-VS Code et les autres outils installés sur ces appareils fonctionnent. Les
-assistants en ligne (Claude, ChatGPT, Gemini, Mistral), qui appellent depuis
-leurs propres serveurs, ne peuvent pas l'atteindre : pour eux, il faut une
-adresse publique, voir [Avec un nom de domaine](domaine.md).
+Only your Tailscale devices reach this address: Claude Code, Codex,
+VS Code and the other tools installed on those devices work. Online
+assistants (Claude, ChatGPT, Gemini, Mistral), which call from
+their own servers, cannot reach it: for them, a public address is needed, see
+[With a domain name](domaine.md).
 
-## Funnel, et pourquoi il est déconseillé par défaut
+## Funnel, and why it is discouraged by default
 
-`tailscale funnel` rend le service visible depuis Internet. Ce n'est pas le
-même mode : n'importe qui connaissant l'adresse peut atteindre la page de
-connexion. Pour un serveur de mémoire, garde `serve` (réseau privé) et
-n'active `funnel` que si tu sais pourquoi.
+`tailscale funnel` makes the service visible from the Internet. This is not the
+same mode: anyone knowing the address can reach the sign-in
+page. For a memory server, keep `serve` (private network) and
+enable `funnel` only if you know why.

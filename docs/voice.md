@@ -1,31 +1,30 @@
 ---
-title: Dictée vocale
+title: Voice dictation
 ---
 
-# Dictée vocale
+# Voice dictation
 
-Scribe transcrit votre voix sur votre serveur. Les clés de dictée se gèrent
-dans l'écran **Transcription** (`/voice`), section **Clés de dictée**.
+Scribe transcribes your voice on your server. Dictation keys are managed
+in the **Transcription** screen (`/voice`), **Dictation keys** ("Clés de dictée") section.
 
-- **Créer** : un nom, une durée (illimitée, 30 jours, 90 jours ou 1 an) et un
-  droit. La clé commence par `lv_` et n'est affichée qu'une seule fois.
-- **Choisir le droit** :
-  - *Dictée seule* (par défaut) : la clé rend le texte de ce que vous dites. Elle
-    est refusée (403, `dictation_only`) au dépôt, au suivi et aux réglages.
-  - *Dictée et dépôt de notes* : elle peut aussi déposer un enregistrement
-    (`/voice/upload`), qui devient une note, suivre les dépôts du compte et
-    changer les réglages de transcription.
-  - Dans les deux cas, elle ne lit pas vos notes et ne gère pas les clés.
-- **Changer le droit** : un bouton sur chaque clé, ou
-  `POST /voice/keys/{id}/deposit` avec `{"deposit": true}` ou `false`.
-- **Utiliser** : `Authorization: Bearer lv_…` sur
-  `POST /v1/audio/transcriptions` (format OpenAI).
-- **Révoquer** : bouton Révoquer, sur la même page. Une clé révoquée ou expirée
-  est refusée aussitôt.
-- Le serveur ne garde que l'empreinte (SHA-256) de la clé.
-- Une clé créée avant ce choix garde ce qu'elle pouvait faire : la dictée et le
-  dépôt. La page l'affiche, et vous pouvez la limiter.
+- **Create**: a name, a duration (unlimited, 30 days, 90 days or 1 year) and a
+  right. The key starts with `lv_` and is shown only once.
+- **Choose the right**:
+  - *Dictation only* ("Dictée seule") (default): the key returns the text of what you say. It
+    is refused (403, `dictation_only`) for deposit, tracking and settings.
+  - *Dictation and note deposit* ("Dictée et dépôt de notes"): it can also deposit a recording
+    (`/voice/upload`), which becomes a note, track the account's deposits and
+    change transcription settings.
+  - In both cases, it does not read your notes and does not manage keys.
+- **Change the right**: a button on each key, or
+  `POST /voice/keys/{id}/deposit` with `{"deposit": true}` or `false`.
+- **Use**: `Authorization: Bearer lv_...` on
+  `POST /v1/audio/transcriptions` (OpenAI format).
+- **Revoke**: Revoke button, on the same page. A revoked or expired key
+  is refused immediately.
+- The server keeps only the key's fingerprint (SHA-256).
+- A key created before this choice keeps what it could do: dictation and
+  deposit. The page shows it, and you can restrict it.
 
-Le moteur de transcription se règle sur la même page. Pour reprendre des clés
-d'un autre service de comptes : `scribe import-voice-keys --from <copie de la base>
---owner <compte> --dry-run`, puis sans `--dry-run`.
+The transcription engine is set on the same page. To import keys from another account service: `scribe import-voice-keys --from <database copy>
+--owner <account> --dry-run`, then without `--dry-run`.

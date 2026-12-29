@@ -1,55 +1,55 @@
-# Stockages
+# Storages
 
-Le journal d'événements est l'unique source de vérité. Un stockage n'est qu'une
-projection de ce journal : il montre la même mémoire, avec ses limites. Ajouter
-un stockage ne change pas la mémoire ; le retirer ne la supprime pas.
+The event log is the single source of truth. A storage is only a
+projection of this log: it shows the same memory, with its limits. Adding
+a storage does not change memory; removing it does not delete it.
 
-## SQLite (par défaut)
+## SQLite (default)
 
-Une base dans le dossier de l'application, en clair sur le disque. Toutes les
-fonctions sont disponibles : notes, bases, tableaux de bord, historique.
-Protégez le disque (FileVault, BitLocker, LUKS2) si la machine n'est pas dans un
-lieu sûr.
+A database in the application folder, in plaintext on disk. All
+features are available: notes, bases, dashboards, history.
+Protect the disk (FileVault, BitLocker, LUKS2) if the machine is not in a
+safe place.
 
-## SQLCipher (base chiffrée)
+## SQLCipher (encrypted database)
 
-La même base, chiffrée par une phrase de passe d'au moins 10 caractères.
+The same database, encrypted with a passphrase of at least 10 characters.
 
-- La phrase de passe est demandée à la mise en place, puis après chaque
-  redémarrage : la mémoire est verrouillée tant qu'elle n'est pas déverrouillée
-  (`scribe unlock` en secours, ou la page `/unlock`).
-- Une clé de récupération est affichée et téléchargée une seule fois. Elle
-  ouvre la mémoire si la phrase de passe est perdue. Elle est vérifiée par
-  quatre caractères retapés à la mise en place.
-- Depuis **Stockage**, la clé de récupération peut être régénérée (l'ancienne
-  cesse alors de fonctionner) et la base peut être reconvertie en SQLite en
-  clair, avec un avertissement et une copie chiffrée conservée à côté.
+- The passphrase is requested at setup, then after each
+  restart: memory is locked until it is unlocked
+  (`scribe unlock` as a rescue, or the `/unlock` page).
+- A recovery key is shown and downloaded only once. It
+  opens memory if the passphrase is lost. It is verified by
+  four characters retyped at setup.
+- From **Storage** ("Stockage"), the recovery key can be regenerated (the old one
+  then stops working) and the database can be converted back to plaintext SQLite,
+  with a warning and an encrypted copy kept next to it.
 
-## Déverrouillage automatique par TPM (Linux)
+## Automatic unlock through TPM (Linux)
 
-Avec une puce TPM 2.0, la phrase de passe peut être scellée par la puce pour que
-le service ouvre la base au démarrage, sans intervention. La phrase de passe
-reste valable si la puce disparaît ou si la carte mère change. Désactiver
-l'option ne touche pas aux données.
+With a TPM 2.0 chip, the passphrase can be sealed by the chip so that
+the service opens the database at startup, without intervention. The passphrase
+remains valid if the chip disappears or if the motherboard changes. Disabling
+the option does not touch data.
 
-## Dossier Markdown
+## Markdown folder
 
-Un dossier sur le serveur reçoit une copie `.md` de chaque note. Il peut être un
-dossier synchronisé (OneDrive, Google Drive, Syncthing, iCloud) : Scribe écrit
-les fichiers, la synchronisation les transporte.
+A folder on the server receives a `.md` copy of each note. It can be a
+synced folder (OneDrive, Google Drive, Syncthing, iCloud): Scribe writes
+the files, synchronization carries them.
 
-- Chaque fichier porte un en-tête `id`, `space`, `title`, `tags`, `status`,
+- Each file carries a header: `id`, `space`, `title`, `tags`, `status`,
   `pinned`, `created`, `updated`, `source`.
-- Une modification faite à la main dans le dossier est relue et ajoutée au
-  journal comme un événement ordinaire : elle apparaît dans l'historique, et la
-  dernière écriture gagne.
-- Un fichier `.md` sans en-tête devient une note : son premier titre sert de
-  titre, son dossier sert d'espace.
-- Scribe ne supprime jamais un fichier ; supprimer une copie ne supprime pas la
-  note, la copie revient à la synchronisation suivante.
-- **Stockages multiples :** n'activez qu'un seul dossier synchronisé par
-  mémoire. Deux dossiers qui se recopient entre eux produiraient des
-  événements en boucle.
+- A change made by hand in the folder is read back and added to the
+  log as an ordinary event: it appears in the history, and the
+  last write wins.
+- A `.md` file without a header becomes a note: its first heading serves as
+  title, its folder serves as space.
+- Scribe never deletes a file; deleting a copy does not delete the
+  note, the copy comes back on the next synchronization.
+- **Multiple storages:** enable only one synced folder per
+  memory. Two folders that copy to each other would produce
+  events in a loop.
 
-La synchronisation tourne toutes les minutes quand le dossier est actif, et le
-bouton **Synchroniser maintenant** la déclenche à la demande.
+Synchronization runs every minute when the folder is active, and the
+**Synchronize now** ("Synchroniser maintenant") button triggers it on demand.

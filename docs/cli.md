@@ -1,25 +1,25 @@
-# Ligne de commande
+# Command line
 
-`scribe --help` liste les commandes ; l’ancienne commande `arcula` reste un alias du même programme. L'option globale `--db` (ou `ARCULA_DB`)
-choisit le fichier de base.
+`scribe --help` lists the commands; the old `arcula` command remains an alias for the same program. The global option `--db` (or `ARCULA_DB`)
+chooses the database file.
 
-## Installation et comptes
+## Installation and accounts
 
 ```sh
-scribe init                              # crée la base et son schéma
-scribe account create alice [--email …]  # premier compte = propriétaire
+scribe init                              # creates the database and its schema
+scribe account create alice [--email ...]  # first account = owner
 scribe key create alice --label assistant
 ```
 
-## MCP en STDIO
+## MCP over STDIO
 
 ```sh
 scribe mcp --account alice
 ```
 
-## MCP en HTTP
+## MCP over HTTP
 
-Le serveur expose `/mcp` (POST, JSON-RPC) et `/mcp` en GET décrit les outils :
+The server exposes `/mcp` (POST, JSON-RPC) and `/mcp` over GET describes the tools:
 
 ```sh
 scribe serve --bind 127.0.0.1:8791
@@ -28,34 +28,34 @@ curl -sS http://127.0.0.1:8791/mcp -H "Authorization: Bearer $ARCULA_KEY" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-## Lire et écrire
+## Reading and writing
 
 ```sh
 scribe spaces
-scribe recall "mot"
+scribe recall "word"
 scribe todo dev
 scribe read <id> [--space dev]
-scribe remember --space inbox "texte" [--title "Titre"]
+scribe remember --space inbox "text" [--title "Title"]
 scribe stats [--space dev] [--json]
 ```
 
-## Entretien
+## Maintenance
 
 ```sh
-scribe verify          # vérifie la chaîne de hachage du journal
-scribe import <dossier-export> --account alice
-scribe janitor_status  # avec une clé d'administration
+scribe verify          # verifies the log hash chain
+scribe import <export-folder> --account alice
+scribe janitor_status  # with an administration key
 scribe janitor_run
 scribe janitor_review
 ```
 
-## Service et secours
+## Service and rescue
 
 ```sh
-scribe service print --bind 127.0.0.1:8791   # unité systemd/launchd
+scribe service print --bind 127.0.0.1:8791   # systemd/launchd unit
 scribe tpm status [--json]
 scribe tpm enroll | disable | reenroll
-scribe unlock --bind 127.0.0.1:8791          # ouvre une base chiffrée à la main
-scribe login <url> [--key …]
+scribe unlock --bind 127.0.0.1:8791          # opens an encrypted database by hand
+scribe login <url> [--key ...]
 scribe whoami
 ```

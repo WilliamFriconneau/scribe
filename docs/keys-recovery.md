@@ -1,56 +1,55 @@
-# Clés, mots de passe et récupération
+# Keys, passwords and recovery
 
-Un compte Scribe peut s'ouvrir de plusieurs façons. Elles mènent toutes au même
-compte et peuvent coexister.
+A Scribe account can be opened in several ways. They all lead to the same
+account and can coexist.
 
-## Mot de passe et codes de récupération
+## Password and recovery codes
 
-À la première connexion, le compte définit un mot de passe (Argon2id). Il peut,
-s'il le souhaite, générer ensuite dix codes de récupération à usage unique dans
-**Compte → Codes de récupération** : chacun remplace le mot de passe une seule
-fois, depuis « Mot de passe oublié » sur la page de connexion. Les régénérer
-invalide les anciens.
+At first sign-in, the account sets a password (Argon2id). It can,
+if desired, then generate ten single-use recovery codes in
+**Account → Recovery codes** ("Compte → Codes de récupération"): each replaces the password once,
+from "Mot de passe oublié" ("Forgot password") on the sign-in page. Regenerating them
+invalidates the old ones.
 
-Ces codes ne chiffrent rien. Avec le stockage SQLite simple, la base reste un
-fichier lisible par qui a accès au disque ; seule la phrase de passe de
-SQLCipher, accompagnée de sa clé de récupération, chiffre la mémoire.
+These codes encrypt nothing. With plain SQLite storage, the database remains a
+file readable by anyone with access to disk; only the SQLCipher passphrase, together with its recovery key, encrypts memory.
 
-## Code à deux facteurs (TOTP)
+## Two-factor code (TOTP)
 
-Facultatif. Activez-le dans **Connexions** : un QR code à scanner avec une
-application d'authentification, puis un code à six chiffres pour confirmer.
-Une connexion par mot de passe demande alors le code. Les codes de récupération
-restent utilisables.
+Optional. Enable it in **Connections** ("Connexions"): a QR code to scan with an
+authentication application, then a six-digit code to confirm.
+A password sign-in then asks for the code. Recovery codes
+remain usable.
 
-## Clé d'accès (passkey)
+## Passkey
 
-Une clé d'accès remplace le mot de passe : empreinte, visage ou code de
-l'appareil (WebAuthn). Elle est liée au compte et à l'adresse du serveur ; elle
-ne peut pas servir sur une autre instance ni pour un autre compte. Ajoutez-en
-une depuis **Compte**, retirez-la au même endroit. La page de connexion
-propose « Se connecter avec une clé d'accès ».
+A passkey replaces the password: fingerprint, face or device code
+(WebAuthn). It is bound to the account and the server address; it
+cannot be used on another instance or for another account. Add one
+from **Account** ("Compte"), remove it in the same place. The sign-in page
+offers "Se connecter avec une clé d'accès" ("Sign in with a passkey").
 
-Les clés d'accès demandent HTTPS (ou `localhost`). Sur une adresse IP sans
-certificat, le navigateur refuse la cérémonie.
+Passkeys require HTTPS (or `localhost`). On an IP address without a
+certificate, the browser refuses the ceremony.
 
-## Clés API (agents et MCP)
+## API keys (agents and MCP)
 
-Une clé API autorise une application (assistant MCP, application de bureau, script) à lire et
-écrire la mémoire. Elle est affichée une seule fois à sa création. Une
-application qui sait passer par la page de connexion utilise plutôt OAuth
-(voir `connect-assistant.md`), sans clé à copier.
+An API key lets an application (MCP assistant, desktop application, script) read and
+write memory. It is shown only once at creation. An
+application that can go through the sign-in page should rather use OAuth
+(see `connect-assistant.md`), with no key to copy.
 
-- portée **mémoire** : lecture, recherche, écriture, retrait ;
-- portée **administration** : en plus, journaux, janitor, état du serveur ;
-- date de fin facultative ; renouvellement et révocation depuis
-  **Compte → Clés API (agents et MCP)**.
+- **memory** scope: read, search, write, retire;
+- **administration** scope: additionally logs, janitor, server status;
+- optional expiry date; renewal and revocation from
+  **Account → API keys (agents and MCP)** ("Compte → Clés API (agents et MCP)").
 
-Une clé révoquée cesse immédiatement de fonctionner. Une clé ne peut pas lire
-les données d'un autre compte.
+A revoked key immediately stops working. A key cannot read
+another account's data.
 
-## Clé de récupération de la base chiffrée
+## Encrypted database recovery key
 
-C'est une autre clé, propre au stockage SQLCipher, indépendante du mot de passe
-du site. Elle est affichée et téléchargée lors du passage à SQLCipher, vérifiée
-par quatre caractères, et peut être régénérée depuis **Stockage**. Sans elle et
-sans la phrase de passe, les données chiffrées sont définitivement perdues.
+This is another key, specific to SQLCipher storage, independent of the site
+password. It is shown and downloaded when switching to SQLCipher, verified
+by four characters, and can be regenerated from **Storage** ("Stockage"). Without it and
+without the passphrase, encrypted data is permanently lost.

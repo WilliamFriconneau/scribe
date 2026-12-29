@@ -1,17 +1,17 @@
-# Se connecter en local seulement
+# Connecting locally only
 
-C'est le mode par défaut : le serveur n'accepte que les connexions venant de la
-même machine (`127.0.0.1`).
+This is the default mode: the server only accepts connections from the
+same machine (`127.0.0.1`).
 
-- site : <http://127.0.0.1:8791>
-- MCP : `http://127.0.0.1:8791/mcp`
+- site: <http://127.0.0.1:8791>
+- MCP: `http://127.0.0.1:8791/mcp`
 
-Pour joindre la machine depuis un autre appareil du même réseau, voir
-« Ecouter sur le réseau local » dans [install-linux.md](install-linux.md).
+To reach the machine from another device on the same network, see
+"Listening on the local network" in [install-linux.md](install-linux.md).
 
-Pour un autre usage : [Tailscale](tailscale.md) (tes propres appareils) ou
-[un nom de domaine](domaine.md) (assistants en ligne).
+For another use: [Tailscale](tailscale.md) (your own devices) or
+[a domain name](domaine.md) (online assistants).
 
-En local, le serveur ne publie rien. Un assistant installé sur cette machine mais
-dont le modèle tourne chez un fournisseur lui envoie quand même ce qu'il lit :
-voir [Brancher un assistant](connect-assistant.md#ce-qui-sort-de-ta-machine).
+Locally, the server publishes nothing. An assistant installed on this machine but
+whose model runs at a provider still sends it what it reads:
+see [Connecting an assistant](connect-assistant.md#what-leaves-your-machine).
