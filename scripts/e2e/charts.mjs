@@ -16,7 +16,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const here = dirname(fileURLToPath(import.meta.url));
-const manifest = JSON.parse(readFileSync(join(here, "../../crates/server/tests/fixtures/entrainement-progres.dashboard.json"), "utf8"));
+const manifest = JSON.parse(readFileSync(join(here, "../../crates/server/tests/fixtures/training-progress.dashboard.json"), "utf8"));
 
 const binary = resolve(process.argv[2] || "../../target/debug/arcula");
 const port = Number(process.env.E2E_PORT || 18811);
