@@ -8,10 +8,6 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Explorer on a phone with large text: the bottom tab bar, the add button and the sort line stay on one line; note and table previews are no longer cut through a line.
 - Phone list: a folder says it is a folder.
 
-## Mac app 0.2.0
-
-- Settings › iCloud: the meeting choices (suggest, record on its own, keep the audio, icon, watched apps) are copied to iCloud Drive and picked up on your other Macs; the latest one wins, “Restore” brings back the previous state, and nothing that protects less is applied without confirmation on that Mac. Neither notes nor sign-in details go into that file.
-
 ## 0.1.95
 
 - Explorer: files, tables and dashboards can be renamed, moved to another folder (with who will have access, and a way back), moved to the trash and restored, keeping their identifier and content.

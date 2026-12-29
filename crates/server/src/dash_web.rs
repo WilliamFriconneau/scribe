@@ -926,7 +926,7 @@ pub async fn dashboard_entry(
     match result {
         Ok(_) => Redirect::to(&format!("/app/dashboard/{}/{}?ok={index}#carte-{index}", enc(&space), enc(&id))).into_response(),
         Err(detail) => {
-            eprintln!("arcula: saisie refusée : {detail}");
+            eprintln!("arcula: entry refused: {detail}");
             fail("La ligne n'a pas été enregistrée. Vérifiez les valeurs, puis réessayez.".to_string(), sent)
         }
     }

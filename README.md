@@ -5,8 +5,8 @@ that is written, exposes that memory to an assistant over MCP (HTTP and STDIO), 
 shows it in a local web page.
 
 A single memory state is authoritative: the event log. Storages (SQLite
-database, Markdown folder, Drive) are only projections of it: they show the
-same memory, each with its own limits.
+database, Markdown folder) are only projections of it: they show the
+same memory, each with its own limits. Google Drive is planned, not available yet.
 
 Scribe is free software under **AGPL-3.0-only**. See [LICENSE](LICENSE).
 
@@ -57,7 +57,12 @@ folder.
   hand comes back as an event;
 - a janitor that suggests duplicates, empty notes, links and tags, without applying anything without agreement;
 - passkeys (WebAuthn), an Argon2id password, a TOTP code and recovery codes;
+- voice dictation on your server: transcription and dictation keys, a local
+  (whisper.cpp) or remote OpenAI-compatible engine, and dictation keys that can be
+  restricted to dictation only (see [Voice dictation](docs/voice.md));
 - MCP over HTTP and STDIO, and a CLI.
+
+Scribe Meet, which transcribes meetings and calls, is a separate satellite application: it is not part of this repository.
 
 ## Documentation
 
@@ -68,6 +73,7 @@ folder.
 - [Connecting with Tailscale](docs/tailscale.md)
 - [Connecting an assistant](docs/connect-assistant.md)
 - [Command line](docs/cli.md)
+- [Voice dictation](docs/voice.md)
 - [Storages](docs/storage.md)
 - [Keys and recovery](docs/keys-recovery.md)
 - [Janitor](docs/janitor.md)

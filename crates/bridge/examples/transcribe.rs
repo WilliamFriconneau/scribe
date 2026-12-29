@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Reads one audio with a model, as the Mac app does without a server:
+//! Reads one audio with a model, as Scribe Meet does without a server:
 //! `cargo run --features speech --example transcribe -- model.bin audio.pcm`
 //! (16 kHz, mono, 32-bit float).
 

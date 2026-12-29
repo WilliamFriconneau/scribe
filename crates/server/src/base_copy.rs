@@ -28,7 +28,7 @@ fn find<'a>(state: &'a arcula_core::State, account: &str, id: &str) -> Result<&'
         .collect();
     match hits.as_slice() {
         [one] => Ok(one),
-        [] => Err(format!("base introuvable : {id}")),
+        [] => Err(format!("base not found: {id}")),
         _ => Err(format!("identifiant ambigu : {id}")),
     }
 }
@@ -86,22 +86,22 @@ fn digest(columns: &[BaseColumn], rows: &mut Vec<(String, Map<String, Value>)>) 
 
 pub fn copy_rows(store: &mut Store, options: &CopyOptions) -> Result<Value, String> {
     if options.key.is_empty() {
-        return Err("clé vide".into());
+        return Err("empty key".into());
     }
     let state = store.state().map_err(|e| e.to_string())?;
     let source = find(&state, options.account, options.from)?;
     let dest = find(&state, options.account, options.to)?;
     if source.id == dest.id {
-        return Err("source et destination identiques".into());
+        return Err("source and destination are identical".into());
     }
     for column in &source.columns {
         if !dest.columns.iter().any(|c| c.name == column.name) {
-            return Err(format!("colonne absente de la destination : {}", column.name));
+            return Err(format!("column missing from the destination: {}", column.name));
         }
     }
     for name in &options.key {
         if !source.columns.iter().any(|c| &c.name == name) {
-            return Err(format!("colonne de clé absente de la source : {name}"));
+            return Err(format!("key column missing from the source: {name}"));
         }
     }
     let now = arcula_core::now();
@@ -116,11 +116,11 @@ pub fn copy_rows(store: &mut Store, options: &CopyOptions) -> Result<Value, Stri
     let read = rows.len();
     for row in rows {
         let Some(key) = key_of(row, &options.key) else {
-            refused.push(json!({"row": row.id, "reason": "clé incomplète"}));
+            refused.push(json!({"row": row.id, "reason": "incomplete key"}));
             continue;
         };
         if !seen.insert(key.clone()) {
-            refused.push(json!({"row": row.id, "key": key, "reason": "clé en double dans la source"}));
+            refused.push(json!({"row": row.id, "key": key, "reason": "duplicate key in the source"}));
             continue;
         }
         if let Some(date) = row.values.get("date").map(cell_text) {
@@ -154,7 +154,7 @@ pub fn copy_rows(store: &mut Store, options: &CopyOptions) -> Result<Value, Stri
                         actor: "base-copy".into(),
                         payload: json!({
                             "base": dest.id, "row": found.id,
-                            "reason": format!("copie depuis {} : valeurs de la source", source.id),
+                            "reason": format!("copy from {}: values from the source", source.id),
                             "new": {"id": new_id, "values": row.values, "at": row.at, "author": "base-copy",
                                     "source": "copie", "origin": [options.origin_app, key]},
                         }),

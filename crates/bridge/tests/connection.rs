@@ -305,7 +305,7 @@ fn each_audio_says_where_it_stands() {
         let store = app.store.lock().unwrap();
         store.voice_task_set_status(&task("Une"), "done", None, Some("n1")).unwrap();
         store
-            .voice_task_set_status(&task("Deux"), "error", Some("aucune parole détectée"), None)
+            .voice_task_set_status(&task("Deux"), "error", Some("no speech detected"), None)
             .unwrap();
         store
             .voice_task_set_status(&task("Trois"), "error", Some("moteur absent"), None)
