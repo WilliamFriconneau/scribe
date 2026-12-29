@@ -2064,12 +2064,12 @@
         }
       }
     },
-    "Garder comme ici": {
+    "Laisser comme c’est": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep This Mac’s Way"
+            "value": "Keep This Mac As Is"
           }
         }
       }
@@ -2104,22 +2104,22 @@
         }
       }
     },
-    "Reprendre les réglages d’avant le dernier changement ?": {
+    "Restaurer les réglages d’avant le dernier changement ?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Go back to the settings before the last change?"
+            "value": "Restore the settings from before the last change?"
           }
         }
       }
     },
-    "L’enregistrement automatique, la conservation de l’audio ou une app surveillée peuvent redevenir actifs. Le changement vaut aussi pour vos autres Mac.": {
+    "L’enregistrement automatique, la conservation de l’audio ou une app surveillée peuvent redevenir actifs. Sur vos autres Mac, ce qui protège moins sera à confirmer.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatic recording, keeping the audio or a watched app may become active again. The change also applies to your other Macs."
+            "value": "Automatic recording, keeping the audio or a watched app may become active again. On your other Macs, whatever protects less will need confirming."
           }
         }
       }
@@ -2220,6 +2220,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Another Mac also watches %@."
+          }
+        }
+      }
+    },
+    "%lld choix à confirmer": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld choice to confirm"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld choices to confirm"
+                }
+              }
+            }
           }
         }
       }

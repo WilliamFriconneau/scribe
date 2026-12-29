@@ -208,13 +208,14 @@ struct PageICloud: View {
                 LabeledContent("Réglages sur vos Mac") { état }
                 LabeledContent("Dernière synchro") {
                     if let date = synchro.dernière {
-                        Text(date, format: .dateTime.day().month().hour().minute())
+                        Text(date, format: .dateTime.day().month().hour().minute()).foregroundStyle(.primary)
                     } else {
-                        Text("Jamais")
+                        Text("Jamais").foregroundStyle(.primary)
                     }
                 }
             } footer: {
                 Text("Vos choix sur les réunions passent d’un Mac à l’autre par un fichier dans iCloud Drive. Ni vos notes ni vos accès n’y vont.")
+                    .foregroundStyle(.primary.opacity(0.75))
             }
             if !synchro.àConfirmer.isEmpty {
                 Section("À confirmer sur ce Mac") {
@@ -223,7 +224,7 @@ struct PageICloud: View {
                             demande(clef)
                             HStack {
                                 Button("Faire pareil ici") { synchro.répondre(clef, pareil: true) }
-                                Button("Garder comme ici") { synchro.répondre(clef, pareil: false) }
+                                Button("Laisser comme c’est") { synchro.répondre(clef, pareil: false) }
                             }
                         }
                     }
@@ -237,12 +238,12 @@ struct PageICloud: View {
                 }
             }
         }
-        .confirmationDialog("Reprendre les réglages d’avant le dernier changement ?", isPresented: $restaurer) {
+        .confirmationDialog("Restaurer les réglages d’avant le dernier changement ?", isPresented: $restaurer) {
             Button("Restaurer") { synchro.restaurer() }
             Button("Annuler", role: .cancel) {}
         } message: {
             if synchro.restaurationProtègeMoins {
-                Text("L’enregistrement automatique, la conservation de l’audio ou une app surveillée peuvent redevenir actifs. Le changement vaut aussi pour vos autres Mac.")
+                Text("L’enregistrement automatique, la conservation de l’audio ou une app surveillée peuvent redevenir actifs. Sur vos autres Mac, ce qui protège moins sera à confirmer.")
             } else {
                 Text("Le changement vaut aussi pour vos autres Mac.")
             }
@@ -255,6 +256,8 @@ struct PageICloud: View {
         switch synchro.état {
         case .sansICloud: Text("iCloud Drive n’est pas activé sur ce Mac : ils restent ici.")
         case .enAttente: Text("En attente d’iCloud")
+        case .àJour where !synchro.àConfirmer.isEmpty:
+            Label("\(synchro.àConfirmer.count) choix à confirmer", systemImage: "exclamationmark.circle")
         case .àJour:
             Label("À jour", systemImage: "checkmark.circle.fill").symbolRenderingMode(.multicolor)
         case .plusRécent: Text("Écrits par une version plus récente de Scribe : mettez ce Mac à jour.")

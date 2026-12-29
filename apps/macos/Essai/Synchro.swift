@@ -14,9 +14,11 @@ final class Synchronisation: Essai {
         try entrerAvecLaClé()
         relancer()
         réglages("iCloud", "iCloud")
-        let garder = bouton("Garder comme ici", "Keep This Mac’s Way")
+        let garder = bouton("Laisser comme c’est", "Keep This Mac As Is")
         attendre(garder)
         attendre(texte(mot("enregistre les appels automatiquement", "records calls automatically")))
+        // The settings window still draws its tab change for a moment.
+        Thread.sleep(forTimeInterval: 1)
         capture("s1-a-confirmer", garder)
         cliquer(garder)
         let restaurer = bouton("Restaurer…", "Restore…")
