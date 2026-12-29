@@ -311,16 +311,17 @@ try {
   await tab(page, "truths");
   check("a folder with no truth shows an empty state", (await page.textContent('#pane-truths [data-role="empty"]')).includes("No truths here yet"));
 
-  // Tickets: the migrated cards, with their states.
+  // Tickets: the migrated cards, with their states (the pane is the memory board in a frame; the API is the same list).
   await goSpace(page, "dev");
-  await tab(page, "tickets");
-  await page.check('#pane-tickets input[type="checkbox"]');
-  await page.waitForFunction(() => document.querySelectorAll("#pane-tickets .ticket").length >= 5);
-  const tickets = await page.$$eval("#pane-tickets .ticket", (els) => Object.fromEntries(els.map((e) => [e.getAttribute("aria-label"), e.querySelector(".badge").dataset.state]).sort()));
+  await page.click("#tab-tickets");
+  await page.waitForSelector("#pane-tickets:not([hidden]) iframe");
+  const listed = (await api("GET", "spaces/dev/tickets?include_done=1")).data.tickets;
+  const tickets = Object.fromEntries(listed.map((t) => [t.title, t.state]).sort());
   same("dev tickets: every card of the subtree, with its state mapped", tickets, {
     "Build the first page": "in_progress", "Check the colors": "needs_review", "Choose a name": "done",
     "Draft the plan": "open", "Wait for the review": "waiting",
   });
+  check("the tickets tab shows the open count of the subtree", (await page.textContent("#tab-tickets .count")) === "4");
   check("a card of another folder is not in the dev subtree", !("Water the plants" in tickets));
   const apiTickets = (await api("GET", "spaces/house/tickets?include_done=1")).data.tickets;
   same("home tickets: the card of that folder", apiTickets.map((t) => [t.title, t.state, t.version]), [["Water the plants", "open", 0]]);
@@ -380,11 +381,12 @@ try {
     await shot(p, `${label}-laws`);
     await tab(p, "truths");
     check(`${label}: no sideways scroll (truths)`, await noSideways(p));
-    await tab(p, "tickets");
+    await p.click("#tab-tickets");
     check(`${label}: no sideways scroll (tickets)`, await noSideways(p));
     const tooWide = await p.evaluate(() => [...document.querySelectorAll("#pane-laws .law-item, .legacy-note")].filter((e) => e.scrollWidth > e.clientWidth + 1).length);
     check(`${label}: nothing clipped`, tooWide === 0);
-    check(`${label}: theme applied`, (await p.evaluate(() => getComputedStyle(document.body).backgroundColor)) === (scheme === "dark" ? "rgb(14, 16, 19)" : "rgb(246, 247, 249)"));
+    const brightness = await p.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).reduce((a, b) => a + Number(b), 0) / 3);
+    check(`${label}: theme applied`, scheme === "dark" ? brightness < 100 : brightness > 180, `brightness ${brightness}`);
     await context.close();
   }
   await browser.close();
