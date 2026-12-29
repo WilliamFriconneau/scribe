@@ -41,7 +41,10 @@ const ACCEPTED: [&str; 3] = ["queued", "running", "done"];
 
 /// The server's words for an audio where nobody speaks: the one failure of
 /// the transcription that is not one.
-const NO_SPEECH: &str = "aucune parole détectée";
+const NO_SPEECH: &str = "no speech detected";
+
+/// The same words as older servers said them, still accepted.
+const NO_SPEECH_LEGACY: &str = "aucune parole détectée";
 
 /// The item on its way right now, with how much of it went: said by the send
 /// itself, for the screen, and never written down.
@@ -270,7 +273,7 @@ impl Config {
                 }
                 Ok(Fate::Failed(words)) => {
                     entry.state = "failed".into();
-                    entry.reason = if words == NO_SPEECH { "no_speech" } else { "engine" }.into();
+                    entry.reason = if words == NO_SPEECH || words == NO_SPEECH_LEGACY { "no_speech" } else { "engine" }.into();
                     entry.detail = words;
                 }
                 Ok(Fate::Unknown) => {

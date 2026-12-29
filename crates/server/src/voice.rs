@@ -313,7 +313,7 @@ pub async fn upload_chunk(
             .into_response();
     }
     if body.is_empty() {
-        return err(StatusCode::BAD_REQUEST, "bad_request", "morceau vide");
+        return err(StatusCode::BAD_REQUEST, "bad_request", "morceau empty_body");
     }
     let path = task_dir(&app, &auth.account, &id).join("part.bin");
     let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) else {
@@ -1082,7 +1082,7 @@ fn run_one(app: &App) -> Result<bool, String> {
         app.store
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .voice_task_set_status(&task.id, "error", Some("aucune parole détectée"), None)
+            .voice_task_set_status(&task.id, "error", Some("no speech detected"), None)
             .map_err(|e| e.to_string())?;
         return Ok(true);
     }
@@ -1323,8 +1323,8 @@ Oui."
         assert!(body.contains("[00:00] Bonjour"));
         assert!(body.contains("[01:05] On avance sur le lot voix"));
         assert!(body.contains("Moteur** : whisper.cpp local (4 fils)"));
-        let vide = note_body(&task, &[], "x");
-        assert!(vide.contains("aucune parole détectée"));
+        let empty_body = note_body(&task, &[], "x");
+        assert!(empty_body.contains("aucune parole détectée"));
     }
 
     #[test]
