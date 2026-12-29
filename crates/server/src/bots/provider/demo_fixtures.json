@@ -1,0 +1,65 @@
+[
+  {
+    "name": "default",
+    "steps": [
+      {"step": "text", "chunks": ["Demo ", "reply."]},
+      {"step": "usage", "input_tokens": 4, "output_tokens": 2}
+    ]
+  },
+  {
+    "name": "nested",
+    "trigger": "nested",
+    "steps": [
+      {"step": "text", "chunks": ["Asking a sub-agent. "]},
+      {"step": "nested_agent", "id": "agent-1", "label": "Child bot", "space": "child", "provider": "demo",
+       "chunks": ["Child ", "answer."]},
+      {"step": "nested_agent", "id": "agent-2", "label": "Second child", "chunks": ["Another ", "answer."]},
+      {"step": "text", "chunks": ["Both answered."]},
+      {"step": "usage", "input_tokens": 10, "output_tokens": 6}
+    ]
+  },
+  {
+    "name": "tools",
+    "trigger": "tools",
+    "steps": [
+      {"step": "text", "chunks": ["Reading notes. "]},
+      {"step": "tool", "id": "tool-1", "name": "read_notes", "input": {"query": "plan"}, "result": "2 notes found"},
+      {"step": "tool", "id": "tool-2", "name": "write_note", "input": {"title": "draft"}, "result": "refused: outside the perimeter", "is_error": true},
+      {"step": "text", "chunks": ["One read worked, one write was refused."]},
+      {"step": "usage", "input_tokens": 12, "output_tokens": 9}
+    ]
+  },
+  {
+    "name": "widget",
+    "trigger": "widget",
+    "steps": [
+      {"step": "text", "chunks": ["Pick one. "]},
+      {"step": "widget", "id": "widget-1", "kind": "choices",
+       "props": {"prompt": "What next?", "options": [{"label": "Tickets", "value": "tickets"}, {"label": "Notes", "value": "notes"}]}},
+      {"step": "widget", "id": "widget-2", "kind": "approval", "expires": 4102444800,
+       "props": {"tool": "read_notes", "summary": "Read notes in the current scope (read only).", "args": {}}}
+    ]
+  },
+  {
+    "name": "error",
+    "trigger": "error",
+    "steps": [
+      {"step": "text", "chunks": ["Starting. "]},
+      {"step": "error", "code": "provider", "message": "scripted failure", "retryable": true}
+    ]
+  },
+  {
+    "name": "slow",
+    "trigger": "slow",
+    "steps": [
+      {"step": "text", "chunks": ["tick "], "repeat": 100, "delay_ms": 100}
+    ]
+  },
+  {
+    "name": "leak",
+    "trigger": "leak",
+    "steps": [
+      {"step": "text", "chunks": ["The value is leak-marker-4242."]}
+    ]
+  }
+]

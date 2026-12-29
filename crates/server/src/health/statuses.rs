@@ -558,7 +558,7 @@ pub fn call(app: &crate::App, auth: &KeyAuth, name: &str, args: &Value) -> Resul
     check_object(fields, args, "").map_err(|detail| invalid(&detail))?;
     let mut store = app
         .memory(&auth.account)
-        .ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+        .ok_or(("store_unavailable", "store busy".to_string()))?;
     let state = store.state().map_err(|_| ("internal_error", "Internal error".to_string()))?;
     let now = arcula_core::now();
     match name {

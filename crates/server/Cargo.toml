@@ -51,7 +51,7 @@ psl = "2"
 
 [features]
 # Per-space bots module. Off by default: the build is unchanged without it.
-bots = ["arcula-core/bots"]
+bots = ["arcula-core/bots", "tokio/process", "tokio/io-util", "tokio/time", "tokio/sync"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util", "time"] }
@@ -66,3 +66,4 @@ workspace = true
 landlock = "0.4.8"
 libc = "0.2.192"
 seccompiler = "0.5.0"
+rustix = { version = "1.1", default-features = false, features = ["std", "process"] }

@@ -30,10 +30,10 @@ pub fn change(
         .collect();
     let info = match found.as_slice() {
         [info] => info,
-        [] => return Err(format!("aucune clé active « {key} »")),
+        [] => return Err(format!("no active key \"{key}\"")),
         several => {
             let ids: Vec<&str> = several.iter().map(|info| info.key_id.as_str()).collect();
-            return Err(format!("plusieurs clés « {key} », donner l'identifiant : {}", ids.join(", ")));
+            return Err(format!("several keys \"{key}\", give the identifier: {}", ids.join(", ")));
         }
     };
     let grants: Vec<String> = info
@@ -53,11 +53,11 @@ pub fn change(
         Change::Add(asked) => {
             let asked = one_grant(asked)?;
             if grants.is_empty() {
-                return Err("cette clé atteint déjà tous les espaces".into());
+                return Err("this key already reaches all spaces".into());
             }
             let name = name_of(&asked);
             if !known_spaces(store, db_path, account)?.contains(&name) {
-                return Err(format!("espace « {name} » inconnu de ce compte"));
+                return Err(format!("space \"{name}\" unknown to this account"));
             }
             let mut next: Vec<String> = grants.iter().filter(|g| name_of(g) != name).cloned().collect();
             next.push(asked.clone());
@@ -67,10 +67,10 @@ pub fn change(
             let name = name_of(&one_grant(asked)?);
             let next: Vec<String> = grants.iter().filter(|g| name_of(g) != name).cloned().collect();
             if next.len() == grants.len() {
-                return Err(format!("la clé n'a pas l'espace « {name} »"));
+                return Err(format!("the key does not have the space \"{name}\""));
             }
             if next.is_empty() {
-                return Err("dernier espace de la clé : sans liste elle atteindrait tout. Révoquez la clé à la place".into());
+                return Err("last space of the key: without a list it would reach everything. Revoke the key instead".into());
             }
             (next, "removed", name)
         }
@@ -82,21 +82,21 @@ pub fn change(
         return Ok(current);
     }
     if !store.set_key_spaces(account, &info.key_id, &next).map_err(|e| e.to_string())? {
-        return Err(format!("clé « {key} » non modifiée"));
+        return Err(format!("key \"{key}\" not modified"));
     }
     // An existing event kind: an older server must still read the journal after a rollback.
     let mut payload = serde_json::json!({ "key_id": info.key_id, "change": "spaces", "spaces": next });
     payload[field] = serde_json::Value::String(asked);
     store
         .append(account, "account", EventKind::KeyRotated, "cli", payload)
-        .map_err(|e| format!("droits modifiés mais non journalisés : {e}"))?;
+        .map_err(|e| format!("rights changed but not journaled: {e}"))?;
     Ok(Some(next))
 }
 
 fn one_grant(asked: &str) -> Result<String, String> {
     match arcula_core::normalize_space_grants(asked)? {
         Some(grant) if !grant.contains(',') => Ok(grant),
-        _ => Err("donner un seul espace".into()),
+        _ => Err("give a single space".into()),
     }
 }
 
@@ -106,7 +106,7 @@ fn known_spaces(instance: &Store, db_path: &Path, account: &str) -> Result<Vec<S
     let own = dir.as_ref().map(|dir| dir.join("arcula.db"));
     let state = match (&dir, &own) {
         (Some(dir), _) if crate::keyring::Keyring::path(dir).exists() => {
-            return Err("mémoire chiffrée et verrouillée : espace invérifiable depuis la ligne de commande".into())
+            return Err("memory encrypted and locked: space cannot be checked from the command line".into())
         }
         (_, Some(own)) if own.exists() => Store::open(own).and_then(|store| store.state()),
         _ => instance.state(),

@@ -222,7 +222,7 @@ pub(crate) fn new_id() -> String {
 fn str_arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, Fail> {
     match args.get(name).and_then(Value::as_str).filter(|value| !value.trim().is_empty()) {
         Some(value) => Ok(value),
-        None => fail("invalid_argument", format!("paramètre « {name} » manquant")),
+        None => fail("invalid_argument", format!("missing parameter \"{name}\"")),
     }
 }
 
@@ -239,7 +239,7 @@ fn require_space(auth: &KeyAuth, space: &str) -> Result<(), Fail> {
     if auth.allows_space(space) {
         Ok(())
     } else {
-        fail("space_not_allowed", format!("espace « {space} »"))
+        fail("space_not_allowed", format!("space \"{space}\""))
     }
 }
 
@@ -247,7 +247,7 @@ fn require_write_space(auth: &KeyAuth, space: &str) -> Result<(), Fail> {
     if auth.writes_space(space) {
         Ok(())
     } else {
-        fail("space_not_allowed", format!("espace « {space} » (écriture)"))
+        fail("space_not_allowed", format!("space \"{space}\" (write)"))
     }
 }
 
@@ -255,7 +255,7 @@ fn require_tree_right(auth: &KeyAuth, space: &str) -> Result<(), Fail> {
     if auth.write_grant(space) {
         Ok(())
     } else {
-        fail("space_not_allowed", format!("espace « {space} » (écriture)"))
+        fail("space_not_allowed", format!("space \"{space}\" (write)"))
     }
 }
 
@@ -265,7 +265,7 @@ fn require_known_space(state: &State, account: &str, space: &str) -> Result<(), 
     if state.spaces.contains_key(&(account.to_string(), space.to_string())) && !state.is_retired(account, space) {
         Ok(())
     } else {
-        fail("space_not_found", format!("espace « {space} » inconnu ou retiré : le créer avec space_create"))
+        fail("space_not_found", format!("space \"{space}\" unknown or retired: create it with space_create"))
     }
 }
 
@@ -327,14 +327,14 @@ pub(crate) fn guard_text(
         return fail(
             "personal_data",
             format!(
-                "données personnelles détectées ({detail}) dans un espace gardé ; anonymisez le texte et réessayez"
+                "personal data detected ({detail}) in a guarded space; anonymize the text and try again"
             ),
         );
     }
     Ok(vec![json!({
         "code": "personal_data",
         "kinds": kinds,
-        "message": "Texte ressemble à données personnelles; espace interdit. Remplacer par version anonymisée (supersede)",
+        "message": "Text looks like personal data; space forbidden. Replace with an anonymized version (supersede)",
     })])
 }
 
@@ -668,7 +668,7 @@ pub fn call(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Option<Resul
 fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fail> {
     let mut store = app
         .memory(&auth.account)
-        .ok_or(("store_unavailable", "magasin occupé".to_string()))?;
+        .ok_or(("store_unavailable", "store busy".to_string()))?;
     let internal = |e: arcula_core::Error| ("internal_error", e.to_string());
     let state = store.state().map_err(internal)?;
     let account = auth.account.clone();
@@ -741,7 +741,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     if name.is_empty() {
                         None
                     } else if name.contains('/') || name.len() > 64 {
-                        return fail("invalid_argument", "agent : nom simple, sans barre oblique");
+                        return fail("invalid_argument", "agent: plain name, no slash");
                     } else {
                         Some(name.to_lowercase())
                     }
@@ -941,7 +941,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             let scope = json!([parent, only_writable, short]);
             let offset = match args.get("cursor").and_then(Value::as_str) {
                 Some(cursor) => cursor_read(cursor, &scope)
-                    .ok_or_else(|| ("invalid_argument", "curseur invalide ou d'une autre recherche".to_string()))?,
+                    .ok_or_else(|| ("invalid_argument", "invalid cursor or cursor from another search".to_string()))?,
                 None => 0,
             };
             let paged = args.get("cursor").and_then(Value::as_str).is_some();
@@ -1080,7 +1080,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             let scope = json!([query, space, tags, since, pinned, limit, until, tags_any]);
             let offset = match args.get("cursor").and_then(Value::as_str) {
                 Some(cursor) => cursor_read(cursor, &scope)
-                    .ok_or_else(|| ("invalid_argument", "curseur invalide ou d'une autre recherche".to_string()))?,
+                    .ok_or_else(|| ("invalid_argument", "invalid cursor or cursor from another search".to_string()))?,
                 None => 0,
             };
             let paged = args.get("cursor").and_then(Value::as_str).is_some();
@@ -1639,11 +1639,11 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             require_write_space(auth, &target)?;
             require_known_space(&state, &account, &target)?;
             if state.is_retired(&account, &target) {
-                return fail("space_retired", format!("l'espace « {target} » est retiré"));
+                return fail("space_retired", format!("the space \"{target}\" is retired"));
             }
             let ids: Vec<String> = tags_arg(args, "ids").unwrap_or_default();
             if ids.is_empty() {
-                return fail("invalid_argument", "ids manquant");
+                return fail("invalid_argument", "missing ids");
             }
             let allow = args.get("allow_personal").and_then(Value::as_bool).unwrap_or(false);
             // The guard protects the place the text lands in. Moving a note out of a guarded
@@ -1772,7 +1772,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 if existing.and_then(|s| s.parent.as_deref()) != Some(parent.as_str()) {
                     require_tree_right(auth, parent)?;
                     if space_chain(&state, &account, parent).contains(&space) {
-                        return fail("invalid_argument", "parent : un espace ne peut pas aller sous lui-même ni sous un de ses sous-espaces");
+                        return fail("invalid_argument", "parent: a space cannot go under itself or under one of its subspaces");
                     }
                 }
             }
@@ -1813,14 +1813,14 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             if cards > 0 {
                 return fail(
                     "space_not_empty",
-                    format!("l'espace a {cards} tâches non finies : les finir ou les retirer d'abord"),
+                    format!("the space has {cards} unfinished tasks: finish or retire them first"),
                 );
             }
             if notes + bases + children > 0 {
                 return fail(
                     "space_not_empty",
                     format!(
-                        "l'espace n'est pas vide : {notes} notes actives (hors todo), {bases} bases, {children} sous-espaces actifs"
+                        "the space is not empty: {notes} active notes (excluding todo), {bases} bases, {children} active subspaces"
                     ),
                 );
             }
@@ -1840,7 +1840,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             let valid = (3..=64).contains(&alias.len())
                 && alias.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
             if !valid {
-                return fail("invalid_argument", "alias : 3 à 64 caractères, lettres, chiffres, - _ .");
+                return fail("invalid_argument", "alias: 3 to 64 characters, letters, digits, - _ .");
             }
             let note = resolve(&state, auth, str_arg(args, "id")?)?;
             let replaced = state.aliases.iter().find(|(n, _)| n.eq_ignore_ascii_case(alias)).map(|(_, id)| id.clone());

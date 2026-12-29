@@ -389,10 +389,10 @@ pub fn decide(app: &App, auth: &KeyAuth, id: &str, accept: bool) -> Result<Value
         .proposal(&auth.account, id)
         .map_err(|error| error.to_string())?
     else {
-        return Ok(json!({ "error": "proposition introuvable" }));
+        return Ok(json!({ "error": "proposal not found" }));
     };
     if status != "propose" {
-        return Ok(json!({ "error": "proposition déjà traitée" }));
+        return Ok(json!({ "error": "proposal already handled" }));
     }
     if !accept {
         let _ = meta.set_proposal_status(&auth.account, id, "refuse");
@@ -403,7 +403,7 @@ pub fn decide(app: &App, auth: &KeyAuth, id: &str, accept: bool) -> Result<Value
         .ok_or_else(|| "memory unavailable".to_string())?;
     let state = store.state().map_err(|error| error.to_string())?;
     let Some(note) = state.note(&auth.account, &space, &note_id) else {
-        return Ok(json!({ "error": "note introuvable" }));
+        return Ok(json!({ "error": "note not found" }));
     };
     let mut tags = note.tags.clone();
     let mut links = note.links.clone();
@@ -465,7 +465,7 @@ pub fn decide(app: &App, auth: &KeyAuth, id: &str, accept: bool) -> Result<Value
                 false,
             )
             .map_err(|e| match e {
-                arcula_core::Error::Update(UpdateConflict::NotFound) => "note introuvable".to_string(),
+                arcula_core::Error::Update(UpdateConflict::NotFound) => "note not found".to_string(),
                 arcula_core::Error::Update(UpdateConflict::NotLive) => {
                     "note retirée ou remplacée".to_string()
                 }
