@@ -128,8 +128,9 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/claim", post(tickets::claim))
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/release", post(tickets::release))
         .route("/api/bots/v1/spaces/{id}/chat", get(chat::chat))
-        .route("/api/bots/v1/{*rest}", any(api::unknown))
-        .layer(middleware::from_fn_with_state(state.clone(), guard));
+        .route("/api/bots/v1/{*rest}", any(api::unknown));
+    // The registry of MCP servers (#265, #270) has its own routes; they sit behind the same guard.
+    let api = super::mcp::routes::mount(api).layer(middleware::from_fn_with_state(state.clone(), guard));
     router.merge(api).with_state(state)
 }
 
