@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
 
 const base = process.argv[2] || "http://127.0.0.1:18792";
-const pages = ["/", "/app", "/account", "/settings", "/aide"];
+const pages = ["/", "/mem/app", "/mem/account", "/mem/settings", "/mem/aide"];
 const failures = [];
 
 const browser = await chromium.launch({ headless: true });

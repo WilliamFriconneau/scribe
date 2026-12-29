@@ -127,7 +127,7 @@ try {
   const id = await seed();
   for (const [device, viewport] of [["1280", { width: 1280, height: 900 }], ["390", { width: 390, height: 844 }]]) {
     await page.setViewportSize(viewport);
-    await page.goto(`${url}/app/dashboard/sport/${id}`);
+    await page.goto(`${url}/mem/app/dashboard/sport/${id}`);
     await inspectCharts(page, `charts (${device})`);
     check((await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0, `charts (${device}): page overflows`);
     if (shots) {

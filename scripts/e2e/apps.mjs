@@ -115,7 +115,7 @@ try {
   // Non-page file: application pages are hidden from the file store, it serves as a marker for the list.
   await put("health", "plan-essai.csv", "date;groupe;objectif_series\n2026-03-01;Pectoraux;6\n", "text/csv");
 
-  await page.goto(url + "/app/dashboards");
+  await page.goto(url + "/mem/app/dashboards");
   await page.locator("a.dtile", { hasText: "Entraînement" }).click();
   const app = page.frameLocator("iframe.page-app");
   const shoot = async (name) => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`) }); };
@@ -230,7 +230,7 @@ try {
   assert.equal(cancelledRestSession?.statut, "prévu", "a rest day cancelled before generation must not cancel the session");
 
   // Signs: nothing entered permanently; one sheet, sliders, one row per sign.
-  await page.goto(url + "/app/dashboards");
+  await page.goto(url + "/mem/app/dashboards");
   await page.locator("a.dtile", { hasText: "Suivi des signes" }).click();
   await app.getByRole("heading", { name: "Frise des signes" }).waitFor();
   assert.equal(await app.locator("input, textarea").filter({ visible: true }).count(), 0);
@@ -265,7 +265,7 @@ try {
   await noOverflow(page.frames()[1]);
   await page.frames()[1].evaluate(() => window.scrollTo(0, 0));
   await shoot("signs-3-desktop");
-  await page.goto(url + "/app/dashboards");
+  await page.goto(url + "/mem/app/dashboards");
   await shoot("home-desktop");
   await page.locator("a.dtile", { hasText: "Entraînement" }).click();
   await app.getByRole("button", { name: "Records", exact: true }).click();
@@ -331,7 +331,7 @@ try {
     out.bases=(await arcula.call('bases')).length;
     document.getElementById('out').textContent=JSON.stringify(out)})()</script>`;
   const stored = await put("health", "essai.app.html", probe, "text/html");
-  await page.goto(`${url}/app/page/health/${stored.id}`);
+  await page.goto(`${url}/mem/app/page/health/${stored.id}`);
   assert.match((await page.locator("iframe.page-app").getAttribute("sandbox")) ?? "", /allow-downloads/);
   assert.equal(await page.locator("iframe.page-app").getAttribute("allow"), "clipboard-write");
   await app.getByText('"bases"').waitFor();
@@ -339,7 +339,7 @@ try {
   assert.deepEqual(seen, { network: false, cookie: "bloqué", rows: false, add: false, tool: false, bases: 5 });
   assert.equal((await rowsOf("secret")).length, 1);
 
-  const content = await context.request.get(`${url}/app/page/health/${stored.id}/contenu`);
+  const content = await context.request.get(`${url}/mem/app/page/health/${stored.id}/contenu`);
   assert.match(content.headers()["content-security-policy"], /^sandbox allow-scripts allow-forms allow-downloads; default-src 'none'/);
   const forged = await context.request.post(`${url}/app/page/health/${stored.id}/api`, { data: { csrf: "faux", op: "bases" } });
   assert.equal(forged.status(), 403);
@@ -348,11 +348,11 @@ try {
   assert.ok(session, "account session cookie");
   for (const [name, target, expected] of [
     // Full-screen application page (/apps/{slug}): the session resume button shows.
-    ["application", `${url}/apps/training/`, null],
+    ["application", `${url}/mem/apps/training/`, null],
     // Table through the spreadsheet view bridge (host()).
-    ["table", `${url}/app/base/health/${ids.carnet}`, null],
+    ["table", `${url}/mem/app/base/health/${ids.carnet}`, null],
     // Files through the file store bridge (host()).
-    ["files", `${url}/app/files/health`, "plan-essai.csv"],
+    ["files", `${url}/mem/app/files/health`, "plan-essai.csv"],
   ]) {
     const cold = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR" });
     await cold.addCookies([{ name: "arcula_session", value: session.value, url, sameSite: "Lax", httpOnly: true }]);
@@ -371,7 +371,7 @@ try {
     await cold.close();
   }
   // Tables: list, add, edit, paste, undo, remove, import and export.
-  await page.goto(`${url}/app/bases`);
+  await page.goto(`${url}/mem/app/bases`);
   await page.getByRole("link", { name: /^Objectifs\b/ }).click();
   const cell = (name) => app.getByRole("textbox", { name, exact: true });
   const status = (text) => app.getByRole("status").filter({ hasText: text }).waitFor();
@@ -417,13 +417,13 @@ try {
   await shoot("table-phone");
   await page.setViewportSize({ width: 1440, height: 900 });
   await shoot("table-desktop");
-  await page.goto(`${url}/app/bases`);
+  await page.goto(`${url}/mem/app/bases`);
   await shoot("tables-list");
   // The embedded table and its controls use the same language as the host page.
   const english = await browser.newContext({ locale: "en-GB", storageState: await context.storageState() });
   try {
     const p = await english.newPage();
-    await p.goto(`${url}/app/base/health/${ids.objectifs}`);
+    await p.goto(`${url}/mem/app/base/health/${ids.objectifs}`);
     const grid = p.frameLocator("iframe.page-app");
     const count = grid.getByRole("status");
     await count.getByText("3 rows", { exact: true }).waitFor();
@@ -445,7 +445,7 @@ try {
     await grid.locator("#csv").setInputFiles({ name: "empty.csv", mimeType: "text/csv", buffer: Buffer.alloc(0) });
     await count.getByText("No rows to import.", { exact: true }).waitFor();
 
-    await p.goto(`${url}/app/files`);
+    await p.goto(`${url}/mem/app/files`);
     await p.getByRole("heading", { name: "Files", exact: true }).waitFor({ timeout: 5000 });
     const space = p.getByRole("link", { name: "Ailleurs", exact: true });
     assert.match(await space.locator("..").innerText(), /0 files/);
@@ -472,7 +472,7 @@ try {
   }
   // Files: upload, preview, refusal of a page, download, import into a table, removal.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${url}/app/files/health`);
+  await page.goto(`${url}/mem/app/files/health`);
   const demo = { name: "releve-demo.csv", mimeType: "text/csv", buffer: Buffer.from("date;groupe;objectif_series\n2026-04-01;Trapèzes;2\n") };
   await app.locator("#pick").setInputFiles(demo);
   await app.getByText("releve-demo.csv", { exact: true }).waitFor();
@@ -485,13 +485,13 @@ try {
   assert.equal((await download).suggestedFilename(), "releve-demo.csv");
   await app.locator("#pick").setInputFiles({ name: "piege.app.html", mimeType: "text/html", buffer: Buffer.from("<script></script>") });
   await app.getByRole("status").filter({ hasText: "Ce type de fichier n'est pas accepté" }).waitFor();
-  await page.goto(`${url}/app/bases`);
+  await page.goto(`${url}/mem/app/bases`);
   await page.getByRole("link", { name: /^Objectifs\b/ }).click();
   await app.getByRole("combobox", { name: "Importer un fichier déposé" }).selectOption({ label: "releve-demo.csv" });
   await app.getByRole("button", { name: "Ajouter 1 ligne" }).click();
   await status("1 ligne ajoutée");
   assert.ok((await goals()).includes("Trapèzes:2"));
-  await page.goto(`${url}/app/files/health`);
+  await page.goto(`${url}/mem/app/files/health`);
   await app.getByRole("button", { name: "Retirer : releve-demo.csv" }).click();
   await app.getByRole("button", { name: "Confirmer le retrait : releve-demo.csv" }).click();
   await app.getByText("releve-demo.csv", { exact: true }).waitFor({ state: "detached" });
@@ -510,7 +510,7 @@ try {
   await tool("file_put", { space: "finances", name: "banque-essai.csv", mime: "text/csv", base64: Buffer.from(`Date;Libellé;Débit;Crédit\n${today};Achat d'essai;12,50;\n${today};Rentrée d'essai;;300,00\n`).toString("base64") });
   await tool("file_put", { space: "finances", name: "rapport-essai.md", mime: "text/markdown", base64: Buffer.from("Rapport d'essai\nLe budget est tenu.").toString("base64") });
   const money = await put("finances", "finances.app.html", readFileSync(new URL("../../examples/apps/finances.app.html", import.meta.url), "utf8"), "text/html");
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   // Paycheck card: amount on the eve of the next payday, two curves, hypothesis, adjustable payday, latest report.
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   const expectedEve = (payday) => {
@@ -541,23 +541,23 @@ try {
   // The setting survives a page reload (stored in the space, not in the browser).
   await page.waitForTimeout(1500);
   assert.deepEqual(await rowsOf("reglages"), [{ reglage: "jour_de_paie", valeur: 29 }]);
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "29");
   await app.getByRole("button", { name: "Jour de paie, un jour plus tôt" }).click();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "28");
   await page.waitForTimeout(1500);
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "28");
   // Changed by an assistant, the data shows on the page.
   const [setting] = (await tool("base_rows", { base: ids.reglages })).items;
   await tool("base_update", { row: setting.id, values: { reglage: "jour_de_paie", valeur: 12 }, reason: "essai" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   assert.equal(await app.locator("#paie .paycfg strong").innerText(), "12");
   await tool("base_update", { row: (await tool("base_rows", { base: ids.reglages })).items[0].id, values: { reglage: "jour_de_paie", valeur: 28 }, reason: "essai" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Solde la veille de la prochaine paie").waitFor();
   await app.getByRole("heading", { name: "rapport-essai.md" }).waitFor();
   await app.getByRole("button", { name: "Lire" }).click();
@@ -598,7 +598,7 @@ try {
   const soldeRows = await tool("base_rows", { base: ids.soldes, limit: 10 });
   const old = ago(60);
   for (const r of soldeRows.items) await tool("base_update", { row: r.id, values: { ...r.values, date: old }, reason: "essai : relevé périmé" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText("Dernier solde connu").waitFor();
   const oldLabel = `${old.slice(8, 10)}/${old.slice(5, 7)}`;
   await app.getByText(`Relevé du ${oldLabel}, d’avant ta dernière paie : dépose un relevé récent pour voir la suite.`).waitFor();
@@ -608,14 +608,14 @@ try {
   await noOverflow(page.frames()[1]);
   await shoot("finances-stale-statement");
   for (const r of (await tool("base_rows", { base: ids.soldes, limit: 10 })).items) await tool("base_update", { row: r.id, values: { ...r.values, date: today }, reason: "essai : retour au relevé du jour" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByText(/Il te (restera|manquera)/).waitFor();
   assert.equal(await app.getByText("Dernier solde connu").count(), 0);
   // Current month empty: the latest month with data is shown, with a month selector.
   const oldDay = ago(75), MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   const oldMonth = `${MONTHS[+oldDay.slice(5, 7) - 1]} ${oldDay.slice(0, 4)}`;
   for (const r of (await tool("base_rows", { base: ids.operations, limit: 50 })).items) await tool("base_update", { row: r.id, values: { ...r.values, date: oldDay }, reason: "essai : mois en cours vide" });
-  await page.goto(`${url}/app/page/finances/${money.id}`);
+  await page.goto(`${url}/mem/app/page/finances/${money.id}`);
   await app.getByRole("button", { name: "Dépenses", exact: true }).click();
   await app.locator("#spend").getByText(new RegExp(`n’a pas encore d’opération : on affiche ${oldMonth}`)).waitFor();
   assert.equal(await app.locator("#monthsel").first().inputValue(), oldDay.slice(0, 7));
@@ -635,7 +635,7 @@ try {
   const template = readFileSync(new URL("../../examples/apps/cards.app.html", import.meta.url), "utf8");
   assert.ok(template.includes("const BOARD=null;"));
   const cardsPage = await put("health", "cards.app.html", template.replace("const BOARD=null;", () => `const BOARD=${JSON.stringify(board)};`), "text/html");
-  await page.goto(`${url}/app/page/health/${cardsPage.id}`);
+  await page.goto(`${url}/mem/app/page/health/${cardsPage.id}`);
   await app.getByText("Groupes suivis").waitFor();
   await app.getByRole("button", { name: "Ajouter : Objectifs" }).click();
   await app.getByLabel("Date").fill(today);
@@ -741,7 +741,7 @@ try {
     col("series", "integer"), col("reps_min", "integer"), col("reps_max", "integer"),
   ], [{ seance: "Séance d’essai", exercice: legacyNames[0], series: 3, reps_min: 8, reps_max: 10 }]);
   const sport = await put("sport", "training.app.html", source, "text/html");
-  await page.goto(`${url}/app/page/sport/${sport.id}`);
+  await page.goto(`${url}/mem/app/page/sport/${sport.id}`);
   await app.getByRole("button", { name: "Dossier", exact: true }).click();
   await app.locator("#dbank summary").click();
   const search = app.getByRole("searchbox", { name: "Rechercher un exercice" });
