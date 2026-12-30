@@ -73,7 +73,7 @@ export default {
         h("span", { class: "num" }, L("veilleur.running", { n: st.running_count })),
         h("span", { class: `num${st.stuck_count ? " bad" : ""}` }, L("veilleur.stuck", { n: st.stuck_count })),
         h("span", { class: "caption" }, parts ? L(`veilleur.tick.${parts.unit}`, { n: parts.n }) : L("veilleur.tick.never")),
-        h("span", { class: "caption vl-wake" }, h("b", null, `${L("veilleur.wake.title")} : `), wake.length ? wake.join(" ; ") : L("veilleur.wake.none")),
+        h("span", { class: "caption vl-wake" }, h("b", null, `${L("veilleur.wake.title")} `), wake.length ? wake.join(" ; ") : L("veilleur.wake.none")),
       );
       pauseSwitch.setAttribute("aria-checked", String(st.state !== "running"));
       pauseSwitch.disabled = st.state === "killed";
