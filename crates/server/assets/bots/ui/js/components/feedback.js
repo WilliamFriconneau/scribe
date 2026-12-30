@@ -7,7 +7,12 @@ import { tr } from "./context.js";
 /** Persistent banner. `kind`: info | warn | danger. `action`: { label, onClick }. */
 export function banner({ kind = "info", text, action, inline = false } = {}) {
   const el = h("div", { class: `banner ${kind}${inline ? " inline" : ""}`, role: kind === "danger" ? "alert" : "status" }, icon(kind === "danger" || kind === "warn" ? "warn" : "info"), h("span", { class: "msg" }, text));
-  if (action) el.append(button({ label: action.label, variant: "flat", size: "sm", onClick: action.onClick }));
+  if (action) {
+    const control = button({ label: action.label, href: action.href, variant: "flat", size: "sm", onClick: action.onClick });
+    // A page outside the app opens beside it.
+    if (/^https:/.test(action.href || "")) { control.target = "_blank"; control.rel = "noopener noreferrer"; }
+    el.append(control);
+  }
   return el;
 }
 

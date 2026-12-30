@@ -442,6 +442,7 @@ try {
     // The autonomy loop is off on the test server: the screen must not claim to be active.
     ok((await page.locator(".vl-heart").textContent()).includes("Pas démarré"), "an engine that never ran is not shown as active");
     ok(await page.locator(".vl-banners .banner", { hasText: "jamais tourné" }).count() === 1, "and the screen says why nothing starts");
+    ok(await page.locator('.vl-banners .banner a[href$="bots-autonomy.md"]').count() === 1, "with a link to the guide that switches it on");
     ok(await page.locator(".vl-goal").count() >= 3, "goals are listed");
     // Live goals have no tasks yet: the row says so instead of a progress bar (the fixture had one).
     ok((await page.locator(".vl-goal", { hasText: "Pas encore de tâches" }).count()) >= 3, "goals without a plan say so");
