@@ -359,6 +359,9 @@ try {
       const events = [{ type: "delta", text: `Answer ${id}.\n\nSecond paragraph with a long word ${"a".repeat(id % 50 === 0 ? 200 : 5)}` }];
       if (id % 20 === 0) events.push({ type: "widget", id: `w${id}`, kind: "approval", props: { tool: LONG, summary: REASON, args: { writes: [{ op: "add", text: LONG }, { op: "move", text: REASON }] } } });
       if (id % 30 === 0) events.push({ type: "widget", id: `t${id}`, kind: "table", props: { title: LONG, columns: [LONG, "n"], rows: [[LONG, "12"], ["b", "7"]] } });
+      if (id === 3000) events.push({ type: "usage", input_tokens: 1240, output_tokens: 320, cost_usd: 0.0214 });
+      if (id === 2998) events.push({ type: "error", code: "credential_missing", message: "no credential file" });
+      if (id === 2996) events.push({ type: "error", code: "over_budget", message: "budget" });
       return { id: String(id), role: "assistant", text: "Answer", at: 1735000000 + id, events };
     };
     let requests = 0;
@@ -379,6 +382,9 @@ try {
     ok(await log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 4), "a long history opens on the latest message");
     ok((await page.locator(".msg-wrap").count()) < 60, `only a window of messages is in the DOM (${await page.locator(".msg-wrap").count()})`);
     ok(await page.locator(".msg-wrap").last().evaluate((el) => /Answer 3000/.test(el.textContent)), "the last message is the newest");
+    ok(/0[.,]0214/.test((await page.locator(".usage").last().textContent()) || ""), "tokens and cost appear in a quiet footer");
+    ok((await page.locator('.msg-error a[href="#/connections"]').count()) === 1, "a missing credential links to Connections");
+    ok((await page.locator('.msg-error a[href$="/config"]').count()) === 1, "a reached quota links to the folder configuration");
     const m1 = await measure(page);
     ok(!m1.scrollOverflow && !m1.overflowing.length, `hostile content does not overflow ${JSON.stringify(m1.overflowing)}`);
     await snap(page, "chat-history-bottom-light");
