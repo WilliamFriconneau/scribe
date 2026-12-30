@@ -114,6 +114,18 @@ test("roadmap: phases are tickets with children, percent from leaves, plan ticke
   assert.deepEqual(roadmap(planned, [{ plan_ticket: { id: "0" } }]).phases.map((p) => p.id), ["1", "2"]);
 });
 
+test("roadmap: a step shows the same state as the Plan tab", () => {
+  const tickets = [
+    T("1"), T("11", { parent: "1" }),
+    T("2"), T("21", { parent: "2", state: "needs_review" }),
+    T("3"), T("31", { parent: "3", state: "in_progress" }), T("32", { parent: "3" }),
+    T("4", { state: "needs_you" }), T("41", { parent: "4" }),
+    T("5", { state: "done" }), T("51", { parent: "5", state: "done" }),
+  ];
+  const map = roadmap(tickets);
+  assert.deepEqual(map.phases.map((p) => p.shown), [null, "needs_review", "in_progress", "needs_you", null]);
+});
+
 test("the final goal is the open goal whose plan ticket is among the tickets", () => {
   const goals = [{ status: "done", text: "old", plan_ticket: { id: "1" } }, { status: "active", text: "Ship it", plan_ticket: { id: "1" } }, { status: "active", text: "other", plan_ticket: { id: "77" }, folders: [] }];
   assert.equal(finalGoal(goals, [T("1")], new Map()), "Ship it");

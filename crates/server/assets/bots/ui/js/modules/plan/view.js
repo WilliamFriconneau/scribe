@@ -116,7 +116,7 @@ export async function mountPlan(container, ctx) {
   }
 
   function stateTag(item) {
-    return ["in_progress", "waiting", "needs_you", "needs_review"].includes(item.state) ? h("span", { class: `live-tag${item.state === "in_progress" ? " cur" : " wait"}` }, L(`plan.state.${item.state}`)) : null;
+    return item.shown ? h("span", { class: `live-tag ${item.shown === "in_progress" ? "cur" : "wait"}` }, L(`plan.state.${item.shown}`)) : null;
   }
 
   function node(item, depth) {

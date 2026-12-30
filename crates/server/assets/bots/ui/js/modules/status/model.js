@@ -270,8 +270,18 @@ export function roadmap(tickets, goals = [], skip = new Set()) {
     const sub = kids.get(ticket.id) || [];
     return sub.length ? sub.flatMap(leaves) : [ticket];
   };
+  // What a step or sub-task says about itself, on the Plan tab and in the status panel alike: its own state when it is at work
+  // or waiting, else what its open leaves give; null when there is nothing to say.
+  const shownState = (ticket) => {
+    if (ticket.state === "done") return null;
+    if (ticket.state === "in_progress" || WAITING.has(ticket.state)) return ticket.state;
+    const pending = leaves(ticket).filter((leaf) => leaf.state !== "done");
+    if (pending.some((leaf) => leaf.state === "in_progress")) return "in_progress";
+    if (!pending.length || !pending.every((leaf) => WAITING.has(leaf.state))) return null;
+    return ["needs_you", "needs_review", "waiting"].find((state) => pending.some((leaf) => leaf.state === state));
+  };
   const node = (ticket) => ({
-    id: ticket.id, space: ticket.space, title: ticket.title, state: ticket.state, version: ticket.version,
+    id: ticket.id, space: ticket.space, title: ticket.title, state: ticket.state, shown: shownState(ticket), version: ticket.version,
     children: [...(kids.get(ticket.id) || [])].sort(created).map(node),
   });
   let tops = list.filter((ticket) => !ticket.parent || !byId.has(ticket.parent)).sort(created);
