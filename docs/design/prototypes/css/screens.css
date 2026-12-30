@@ -296,3 +296,4 @@ table.tbl { border-collapse: collapse; width: 100%; font-size: 13px; }
 
 @container insp (max-width: 520px) { .lbl-hide { display: none; } .btn.suggested:has(> .lbl-hide) { width: var(--hit); padding: 0; } }
 .xscroll { display: flex; gap: 12px; overflow: auto; padding-bottom: 6px; }
+@media (max-width: 720px) { .ibody .ipad { padding-bottom: 88px; } }
