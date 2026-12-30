@@ -71,6 +71,9 @@ pub enum Startup {
 #[derive(Debug, PartialEq)]
 pub enum Parsed {
     Event(Event),
+    /// A line the program is waiting for (the answer to a request of the
+    /// agent). The runner writes it to the program as it is.
+    Write(Vec<u8>),
     /// Cost of work done since the last report, in US dollars.
     Cost(f64),
 }
@@ -81,6 +84,23 @@ pub trait StreamParser: Send + Sync {
     /// A line during start-up. Dialects with no handshake never see it.
     fn startup(&mut self, _line: &[u8]) -> Startup {
         Startup::Ready(StartInfo::default())
+    }
+
+    /// The next line of a start-up that takes several steps, written after a
+    /// [`Startup::Pending`] answer. Dialects with one step never return one.
+    fn startup_next(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// The prompt line of a dialect whose protocol keeps state (a session id).
+    /// `None` uses [`Dialect::prompt_line`].
+    fn prompt_line(&mut self, _turn: u64, _text: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// The cancel line of such a dialect. `None` uses [`Dialect::cancel_line`].
+    fn cancel_line(&mut self, _turn: u64) -> Option<Vec<u8>> {
+        None
     }
 
     /// A line during a turn. An unknown but well formed message is ignored
@@ -117,6 +137,19 @@ pub trait Dialect: Send + Sync + 'static {
     fn prompt_line(&self, turn: u64, text: &str) -> Vec<u8>;
     fn cancel_line(&self, turn: u64) -> Option<Vec<u8>>;
     fn parser(&self) -> Box<dyn StreamParser>;
+    /// A parser that knows the session (working directory, model, effort,
+    /// MCP servers). Dialects without per-session start-up use [`Dialect::parser`].
+    fn parser_with(&self, _ctx: &ParserCtx<'_>) -> Box<dyn StreamParser> {
+        self.parser()
+    }
+}
+
+/// What a stateful parser needs to know about the session.
+pub struct ParserCtx<'a> {
+    pub cwd: &'a std::path::Path,
+    pub model: Option<&'a str>,
+    pub effort: Option<&'a str>,
+    pub mcp: &'a McpConfig,
 }
 
 /// The XDG variables of a session, pointing into its scratch directory so that

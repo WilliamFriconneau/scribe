@@ -124,7 +124,7 @@ async fn a_provider_is_created_read_updated_and_deleted() {
     assert_eq!(listed["providers"].as_array().unwrap().len(), 1);
     assert_eq!(listed["configured"], false);
     let kinds: Vec<&str> = listed["kinds"].as_array().unwrap().iter().map(|k| k["kind"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["pi", "claude", "demo"]);
+    assert_eq!(kinds, ["pi", "claude", "opencode", "demo"]);
     assert_eq!(listed["kinds"][1]["tested_version"], "2.1.322");
 
     let patch = json!({"enabled": false, "effort": null, "budget_usd": 4});
@@ -264,6 +264,7 @@ async fn a_cli_test_needs_the_provider_home_and_reports_precise_errors() {
         home: Some(home.clone()),
         workspace_root: rig.dir.path().join("workspaces"),
         admin,
+        ..Default::default()
     };
     let app = router(&rig, config(AdminOverride::default()));
     let reply = call(&app, "POST", &format!("{BASE}/pi-go/test"), s, None, true).await;

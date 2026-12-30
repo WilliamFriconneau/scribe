@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Harnesses section. Colours and type come from the shared tokens (shell.css);
+   nothing here sets a colour literal. Long values (hashes, addresses, names) wrap. */
+.hm-shell { min-height: 100vh; min-height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.hm-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.625rem 1rem; background: var(--sidebar); border-bottom: 1px solid var(--line); }
+.hm-header h1 { font-size: 1.125rem; margin: 0; margin-right: auto; }
+.hm-brand { font-weight: 650; text-decoration: none; }
+.hm-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.hm-main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+.hm-main h2 { font-size: 1.125rem; margin: 1.25rem 0 0.5rem; }
+.hm-main h3 { font-size: 1.0625rem; margin: 0; }
+.hm-main h4 { font-size: 1rem; margin: 1rem 0 0.375rem; }
+.hm-main h5 { font-size: 0.9375rem; margin: 0.75rem 0 0.25rem; }
+.hm-muted { color: var(--muted); }
+.hm-hint { color: var(--muted); font-size: 0.875rem; margin: 0.25rem 0 0; }
+.hm-detail { font-family: var(--mono); font-size: 0.8125rem; color: var(--muted); }
+.hm-bad-text { color: var(--danger); }
+.hm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 1rem; margin-top: 1rem; }
+.hm-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 1rem; min-width: 0; }
+.hm-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; margin-bottom: 0.375rem; }
+.hm-card-panel { margin-top: 0.75rem; }
+.hm-versions { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.25rem; font-size: 0.875rem; }
+.hm-badge { display: inline-block; font-size: 0.75rem; line-height: 1.4; padding: 0.0625rem 0.5rem; border-radius: 999px; border: 1px solid var(--line); background: var(--soft); color: var(--text); }
+.hm-ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.hm-bad { background: var(--bad-soft); color: var(--danger); border-color: transparent; }
+.hm-warn { background: var(--soft); color: var(--warn); }
+.hm-info { background: var(--blue-soft); color: var(--blue); border-color: transparent; }
+.hm-muted.hm-badge { color: var(--muted); }
+.hm-btn { cursor: pointer; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); border-radius: 0.625rem; padding: 0.5rem 0.875rem; min-height: 2.5rem; }
+.hm-btn:hover:not(:disabled) { background: var(--soft); }
+.hm-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.hm-primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.hm-primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.hm-danger { color: var(--danger); border-color: var(--danger); }
+.hm-small { padding: 0.25rem 0.625rem; min-height: 2rem; font-size: 0.875rem; }
+.hm-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 0; }
+.hm-nav { justify-content: space-between; }
+.hm-note { border-radius: 0.625rem; padding: 0.625rem 0.875rem; margin: 0.625rem 0; border: 1px solid var(--line); background: var(--soft); }
+.hm-note.hm-bad { background: var(--bad-soft); border-color: var(--danger); color: var(--text); }
+.hm-note.hm-ok { background: var(--ok-soft); border-color: var(--ok); color: var(--text); }
+.hm-note.hm-warn { border-color: var(--warn); color: var(--text); }
+.hm-note p { margin: 0.25rem 0 0; }
+.hm-form { display: grid; gap: 0.625rem; max-width: 36rem; margin-top: 0.5rem; }
+.hm-field { display: grid; gap: 0.25rem; min-width: 0; }
+.hm-field label { font-weight: 600; font-size: 0.9375rem; }
+.hm-field input, .hm-field select, .hm-inline select { width: 100%; max-width: 100%; min-height: 2.5rem; padding: 0.375rem 0.625rem; border: 1px solid var(--line-strong); border-radius: 0.5rem; background: var(--bg); }
+.hm-inline { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem 0.75rem; }
+.hm-check { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0.75rem 0 0; }
+.hm-check input { margin-top: 0.3rem; width: 1.125rem; height: 1.125rem; flex: none; }
+.hm-tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid var(--line); margin: 0.5rem 0 1rem; }
+.hm-tab { cursor: pointer; border: 0; border-bottom: 3px solid transparent; background: none; padding: 0.5rem 0.875rem; min-height: 2.5rem; }
+.hm-tab[aria-selected="true"] { border-bottom-color: var(--accent); font-weight: 650; }
+.hm-list { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.5rem; }
+.hm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.625rem 0.75rem; background: var(--surface); }
+.hm-row p { margin: 0.125rem 0 0; font-size: 0.875rem; }
+.hm-stack { display: grid; }
+.hm-stack > .hm-row { border: 0; padding: 0; background: none; }
+.hm-grow { flex: 1 1 14rem; min-width: 0; }
+.hm-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.5rem 1rem; margin: 0.5rem 0; }
+.hm-fact { min-width: 0; }
+.hm-fact dt { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.hm-fact dd { margin: 0; min-width: 0; }
+.hm-hash, .hm-url { display: block; overflow-wrap: anywhere; word-break: break-all; font-size: 0.75rem; }
+.hm-steps { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
+.hm-steps li { margin: 0.25rem 0; }
+.hm-packages { list-style: none; padding: 0; display: grid; gap: 0.5rem; font-size: 0.875rem; }
+.hm-details { margin: 0.5rem 0; }
+.hm-details summary { cursor: pointer; padding: 0.25rem 0; }
+.hm-log { max-height: 16rem; overflow: auto; background: var(--term-bg); color: var(--term-fg); border-radius: 0.5rem; padding: 0.625rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8125rem; }
+.hm-progress { width: 100%; height: 0.75rem; accent-color: var(--accent); }
+.hm-progress-row { display: grid; gap: 0.25rem; margin: 0.5rem 0; }
+.hm-job-head { margin: 0.25rem 0; }
+.hm-code { font-size: 1.5rem; margin: 0.5rem 0; }
+.hm-device { letter-spacing: 0.1em; font-size: 1.5rem; }
+.hm-url-link { overflow-wrap: anywhere; word-break: break-all; }
+.hm-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.hm-chip { cursor: pointer; border: 1px dashed var(--line-strong); border-radius: 999px; background: var(--soft); padding: 0.25rem 0.75rem; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+.hm-stepper { list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; padding: 0; margin: 0.75rem 0 1rem; }
+.hm-stepper li { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--muted); }
+.hm-num { display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; border: 1px solid var(--line-strong); font-size: 0.8125rem; }
+.hm-current { color: var(--text); font-weight: 650; }
+.hm-current .hm-num { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.hm-past .hm-num { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.hm-tree { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.375rem; }
+.hm-folder { padding-left: calc(var(--depth, 0) * 1rem); min-width: 0; }
+.hm-folder-values { font-size: 0.875rem; overflow-wrap: anywhere; }
+.hm-folder-edit { margin: 0.25rem 0 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; }
+.hm-result { min-width: 0; }
+@media (max-width: 30rem) {
+  .hm-main { padding: 0.75rem 1rem; }
+  .hm-actions .hm-btn { flex: 1 1 100%; }
+  .hm-nav { flex-direction: column-reverse; }
+  .hm-folder { padding-left: calc(var(--depth, 0) * 0.5rem); }
+}
+.hm-flash { position: fixed; left: 1rem; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); z-index: 40; max-width: 36rem; margin-inline: auto; pointer-events: none; }
+.hm-flash .hm-note { box-shadow: var(--shadow); background: var(--surface); }
