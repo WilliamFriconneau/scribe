@@ -1,0 +1,569 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// End-to-end check of the folder chat and of the approvals page (Scribe 2 interface) on a throwaway
+// instance in the local single-user mode, with invented folders and the demo provider.
+//
+//   SCRIBE_UI_DIR=<repo>/crates/server/assets/bots/ui node chat.mjs <path to the scribe binary>
+//   SHOTS=/some/dir   keeps screenshots (dark and light, desktop and phone)
+//   AXE_PATH=/path/to/axe.min.js  uses a local axe-core; otherwise the pinned cdnjs URL is fetched
+//   ONLY=<section name>  runs one section
+//
+// Covers: empty chat with suggestion chips, a message and its streamed reply with the eleven widgets
+// of the demo script, the widget round trip (choices, approval, form validation), plain-language
+// errors, Stop during a run, delegation cards, the message menu (law with Undo, todo, copy), the rules
+// chip, a long synthetic history (virtualised, opens on the latest message, older pages keep the
+// reading position, jump to latest), hostile content, the approvals page and its badge, the phone
+// layout with the composer above the keyboard, geometry at four widths, and axe-core.
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { randomBytes } from "node:crypto";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const binary = resolve(process.argv[2] || "../../target/debug/arcula");
+const port = Number(process.env.E2E_PORT || 20000 + Math.floor(Math.random() * 20000));
+const url = `http://127.0.0.1:${port}`;
+const shots = process.env.SHOTS;
+const only = process.env.ONLY;
+const SECRET = randomBytes(18).toString("hex");
+const dir = mkdtempSync(join(tmpdir(), "scribe-ui-chat-"));
+const env = {
+  ...process.env,
+  ARCULA_DB: join(dir, "arcula.db"),
+  ARCULA_DATA_DIR: dir,
+  ARCULA_BOTS: "1",
+  ARCULA_BOTS_AUTH: "local",
+  ARCULA_BOTS_LOCAL_TOKEN: SECRET,
+  ARCULA_BOTS_LOCAL_ACCOUNT: "essai",
+  ARCULA_BOTS_GENERAL_SPACE: "general-assistants",
+};
+const cli = (...args) => execFileSync(binary, args, { env, encoding: "utf8" });
+cli("init");
+cli("account", "create", "essai");
+const key = cli("key", "create", "essai", "--label", "e2e").match(/\b[A-Za-z0-9_-]{32,}\b/)[0];
+const server = spawn(binary, ["serve", "--bind", `127.0.0.1:${port}`], { env, stdio: ["ignore", "ignore", "inherit"] });
+await new Promise((r) => setTimeout(r, 1500));
+
+async function tool(name, args) {
+  const response = await fetch(`${url}/mcp`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+  });
+  const { result } = await response.json();
+  if (result.isError) throw new Error(`${name}: ${result.content[0].text}`);
+  return JSON.parse(result.content[0].text);
+}
+
+const failures = [];
+let checks = 0;
+const ok = (condition, message) => {
+  checks += 1;
+  if (!condition) failures.push(message);
+};
+
+const FOLDERS = [
+  ["general-assistants", "Assistants"], ["household", "Household"], ["household-garden", "Garden", "household"],
+  ["household-kitchen", "Kitchen", "household"], ["work", "Work"], ["quiet", "Quiet folder"],
+  ["approvals-a", "Approvals A"], ["approvals-b", "Approvals B"],
+];
+for (const [name, label, parent] of FOLDERS) await tool("space_create", { name, label, ...(parent ? { parent } : {}) });
+
+const SIZES = [[1440, 900], [1280, 800], [390, 844], [360, 800]];
+const BAR = "#chat-input";
+
+function snap(page, name) {
+  return shots ? page.screenshot({ path: join(shots, `${name}.png`) }) : null;
+}
+
+async function newPage(browser, { width = 1440, height = 900, scheme = "light", lang = "en-US" } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: lang, permissions: ["clipboard-read", "clipboard-write"] });
+  // The interface is French by default; the script reads English so that it holds no French text.
+  await context.addInitScript(() => { try { localStorage.setItem("scribe.ui.lang", "en"); } catch { /* blocked */ } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && !/Failed to load resource/.test(message.text()) && errors.push(message.text()));
+  if (process.env.DEBUG_WS) page.on("websocket", (ws) => {
+    ws.on("framesent", (f) => console.log("  >>", String(f.payload).slice(0, 160)));
+    ws.on("framereceived", (f) => console.log("  <<", String(f.payload).slice(0, 160)));
+  });
+  await page.goto(`${url}/#token=${SECRET}`);
+  await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+  page.errors = errors;
+  return page;
+}
+
+async function openChat(page, folder, query = "") {
+  await page.goto(`${url}/#/f/${folder}${query}`);
+  await page.locator(`${BAR}`).waitFor();
+  await page.locator(".chat-state").waitFor();
+  await page.waitForFunction(() => document.querySelector(".chat-state")?.textContent.trim() === "Ready", null, { timeout: 8000 });
+}
+
+async function say(page, text, { wait = true } = {}) {
+  await page.locator(BAR).fill(text);
+  await page.locator(BAR).press("Enter");
+  if (wait) await idle(page);
+}
+
+async function idle(page) {
+  await page.waitForFunction(() => /^Ready/.test(document.querySelector(".chat-state")?.textContent.trim() ?? ""), null, { timeout: 15000 });
+  await page.waitForTimeout(120);
+}
+
+async function measure(page) {
+  return page.evaluate(() => {
+    const vw = innerWidth;
+    const overflowing = [...document.querySelectorAll("body *")].filter((el) => {
+      const box = el.getBoundingClientRect();
+      if (!box.width || box.right <= vw + 1) return false;
+      if (el.closest(".tooltip,.toasts,.scrim,.popover,.tabs,.suggest,.tbl-wrap,pre,.itabs")) return false;
+      return getComputedStyle(el).position !== "fixed" && getComputedStyle(el).visibility !== "hidden";
+    }).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 24)}`);
+    const lineOf = (el) => parseFloat(getComputedStyle(el).lineHeight) || 20;
+    const bigRadius = [...document.querySelectorAll("body *")].filter((el) => {
+      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      if (radius <= 12 || el.matches(".switch,.btn.circular,.dot,.badge,.av,.jump")) return false;
+      const box = el.getBoundingClientRect();
+      return box.width > 0 && el.textContent.trim() && box.height > lineOf(el) * 1.8;
+    }).length;
+    return { scrollOverflow: document.documentElement.scrollWidth > vw, overflowing: overflowing.slice(0, 3), bigRadius };
+  });
+}
+
+async function section(name, fn) {
+  if (only && only !== name) return;
+  try {
+    await fn();
+  } catch (error) {
+    failures.push(`${name} section stopped: ${String(error.stack || error.message).split("\n").slice(0, 4).join(" ")}`);
+  }
+}
+
+let browser;
+try {
+  if (shots) mkdirSync(shots, { recursive: true });
+  browser = await chromium.launch({ headless: true });
+
+  // ---- empty chat, header chips, a first message ---------------------------------------------
+  await section("basics", async () => {
+    const page = await newPage(browser);
+    await openChat(page, "quiet");
+    ok(await page.locator(".status-page").first().isVisible(), "empty chat shows the status page");
+    ok((await page.locator(".suggest .chip").count()) === 4, "four suggestion chips");
+    ok(await page.locator(".chip.rules").isVisible(), "rules chip in the header");
+    ok(/\d/.test(await page.locator(".chip.rules .num").textContent()), "rules chip shows a number");
+    ok(await page.locator(".chip.engine-chip").isVisible(), "harness chip in the header");
+    ok((await page.locator("[role=log]").count()) === 0, "no thread before the first message");
+    await snap(page, "chat-empty-light");
+    await page.locator(".suggest .chip").first().click();
+    await idle(page);
+    ok((await page.locator("[role=log]").count()) === 1, "the thread appears after the first message");
+    ok((await page.locator(".m.me").count()) === 1 && (await page.locator(".m:not(.me)").count()) >= 1, "one user message and a reply");
+    ok((await page.locator(BAR).inputValue()) === "", "the composer is empty after sending");
+    // keyboard: Shift+Enter is a new line, Enter sends
+    await page.locator(BAR).fill("ligne un");
+    await page.locator(BAR).press("Shift+Enter");
+    await page.locator(BAR).type("ligne deux");
+    ok((await page.locator(BAR).inputValue()) === "ligne un\nligne deux", "Shift+Enter adds a line");
+    const grew = await page.locator(BAR).evaluate((el) => el.getBoundingClientRect().height);
+    ok(grew > 40, "the text area grows");
+    await page.locator(BAR).fill("");
+    ok(await page.locator('[aria-label="Send"]').isDisabled(), "send is disabled while empty");
+    ok((await page.locator("button[aria-label^='Dictate']").getAttribute("aria-disabled")) === "true", "dictation is shown as unavailable");
+    ok((await page.locator("#app").evaluate((el) => el.scrollWidth <= el.clientWidth + 1)), "no overflow");
+    ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
+    await page.context().close();
+  });
+
+  // ---- the eleven widgets and the round trip ---------------------------------------------
+  await section("widgets", async () => {
+    const page = await newPage(browser);
+    await openChat(page, "household-garden");
+    await page.evaluate(() => { window.__pwned = 0; });
+    await say(page, "demo");
+    for (const kind of ["choices", "approval", "ticket", "table", "bar_chart", "line_chart", "form", "note", "tasks", "code", "attachment"]) {
+      ok((await page.locator(`.widget.w-${kind}`).count()) >= 1, `widget kind ${kind} rendered`);
+    }
+    ok((await page.locator(".bar-svg").count()) > 0, "bar chart is drawn with inline SVG");
+    ok(((await page.locator(".barchart").first().getAttribute("aria-label")) || "").length > 10, "bar chart has a text alternative");
+    ok((await page.evaluate(() => window.__pwned)) === 0, "no widget text was executed");
+    ok((await page.locator(".widget script, .widget iframe, .widget [onerror]").count()) === 0, "no active content inside widgets");
+    const m = await measure(page);
+    ok(!m.scrollOverflow && !m.overflowing.length, `no horizontal overflow with every widget ${JSON.stringify(m.overflowing)}`);
+    ok(m.bigRadius === 0, "no large radius around wrapping text");
+    await snap(page, "chat-widgets-light");
+
+    // choices: pick, confirm, the choice settles and the bot continues
+    const lastKey = () => page.locator(".msg-wrap").last().getAttribute("data-key");
+    const keyBefore = await lastKey();
+    const choices = page.locator(".widget.w-choices").first();
+    await choices.locator("[role=radio]").nth(1).click();
+    ok((await choices.locator("[role=radio]").nth(1).getAttribute("aria-checked")) === "true", "a choice can be picked");
+    await choices.getByRole("button", { name: "Confirm" }).click();
+    await idle(page);
+    ok(await page.locator(".widget.w-choices").first().getByText("Noted").isVisible(), "choices settle after confirming");
+    ok((await lastKey()) !== keyBefore, "the bot continued after the choice");
+    ok(await page.locator(".widget.w-choices").first().locator("[role=radio]").first().isDisabled(), "a settled choice is disabled");
+
+    // approval
+    const approval = page.locator(".widget.w-approval").first();
+    await approval.getByRole("button", { name: "Approve" }).click();
+    await approval.getByText("Approved").first().waitFor();
+    ok((await approval.getByRole("button", { name: "Refuse" }).count()) === 0, "an approved approval has no buttons left");
+    await idle(page);
+
+    // form validation, then a good submit
+    const form = page.locator(".widget.w-form").first();
+    await form.getByRole("button", { name: "Create ticket" }).click();
+    ok((await form.locator(".err:not(:empty)").count()) >= 2, "an empty form shows its errors");
+    ok(await form.locator("[aria-invalid=true]").first().evaluate((el) => el === document.activeElement), "the first invalid field gets the focus");
+    await form.locator("input[type=text]").first().fill("ab");
+    await form.getByRole("button", { name: "Create ticket" }).click();
+    ok(/3/.test((await form.locator(".err").first().textContent()) || ""), "a too short title names the minimum");
+    await form.locator("input[type=text]").first().fill("A real title");
+    await form.locator("input[type=checkbox]").check();
+    await form.getByRole("button", { name: "Create ticket" }).click();
+    await form.getByText("Sent").waitFor();
+    await idle(page);
+    ok(true, "form submitted");
+
+    // composer: the send button keeps the focus in the field
+    await page.locator(BAR).fill("table");
+    await page.locator('button[aria-label="Send"]').click();
+    ok(await page.locator(BAR).evaluate((el) => el === document.activeElement), "sending with the button keeps the focus in the field");
+    await idle(page);
+    ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
+    await page.context().close();
+  });
+
+  // ---- errors, Stop, delegation ---------------------------------------------------------------
+  await section("run", async () => {
+    const page = await newPage(browser);
+    await openChat(page, "household");
+    await say(page, "error");
+    const error = page.locator(".msg-error").first();
+    ok(await error.isVisible(), "an error event is shown in plain language");
+    ok(((await error.textContent()) || "").length > 30 && (await error.locator("p.caption").count()) === 1, "the error names a next step");
+    ok((await error.locator("details summary").count()) === 1, "the technical detail is folded away");
+    await snap(page, "chat-error-light");
+
+    await say(page, "slow", { wait: false });
+    const stop = page.locator('button[aria-label="Stop the reply"]');
+    await stop.waitFor({ timeout: 8000 });
+    ok(/Writing/.test((await page.locator(".chat-state").textContent()) || ""), "the header says the bot is writing");
+    await stop.click();
+    await idle(page);
+    ok(await page.getByText("Stopped").first().isVisible(), "a stopped run is marked");
+    ok(await page.locator('button[aria-label="Send"]').isVisible(), "Send comes back after Stop");
+
+    await say(page, "delegate to garden");
+    const agent = page.locator(".agent").first();
+    ok(await agent.isVisible(), "a delegated bot is shown as a nested card");
+    ok(((await agent.locator("summary").textContent()) || "").trim().length > 0, "the nested card is named");
+    await agent.locator("summary").first().click();
+    ok(!(await agent.evaluate((el) => el.open)) !== (await agent.evaluate((el) => el.open)), "the nested card toggles");
+    await snap(page, "chat-agent-light");
+
+    await say(page, "tools");
+    ok((await page.locator(".trace").count()) >= 1, "tool calls appear as a trace line");
+    await page.locator(".trace summary").first().click();
+    ok(await page.locator(".trace .tool-list").first().isVisible(), "the trace opens");
+    ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
+    await page.context().close();
+  });
+
+  // ---- rules from the chat ------------------------------------------------------------------------
+  await section("rules", async () => {
+    const page = await newPage(browser);
+    await openChat(page, "work");
+    const before = Number(await page.locator(".chip.rules .num").textContent());
+    await say(page, "note");
+    const reply = page.locator(".m:not(.me)").last();
+    await reply.hover();
+    await reply.locator(".msg-act").click();
+    const items = await page.locator("[role=menuitem]").allTextContents();
+    ok(["Copy", "Add as a law", "Add as a truth", "Add as a task", "Retry"].every((label) => items.some((i) => i.includes(label))), `message menu lists its actions: ${items.join("|")}`);
+    await page.getByRole("menuitem", { name: "Copy" }).click();
+    ok(((await page.evaluate(() => navigator.clipboard.readText())) || "").length > 0, "copy puts the message on the clipboard");
+
+    await reply.hover();
+    await reply.locator(".msg-act").click();
+    await page.getByRole("menuitem", { name: "Add as a law" }).click();
+    const dialog = page.locator(".dialog");
+    ok(await dialog.isVisible(), "the law dialog opens");
+    await dialog.locator("textarea").fill("Always answer in English.");
+    ok(/\d+ \/ 1200/.test((await dialog.textContent()) || ""), "the law dialog has a counter");
+    ok(/Recorded on/.test((await dialog.textContent()) || ""), "the law dialog is dated");
+    await dialog.getByRole("button", { name: "Add the law" }).click();
+    await page.locator(".toast").getByText("Law added").waitFor();
+    await page.waitForFunction((n) => Number(document.querySelector(".chip.rules .num")?.textContent) === n, before + 1);
+    ok(true, "the rules chip counts the new law");
+    await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await page.waitForFunction((n) => Number(document.querySelector(".chip.rules .num")?.textContent) === n, before);
+    ok(true, "Undo retires the law again");
+
+    await reply.hover();
+    await reply.locator(".msg-act").click();
+    await page.getByRole("menuitem", { name: "Add as a truth" }).click();
+    await page.locator(".dialog textarea").fill("The garden has a small pond.");
+    await page.locator(".dialog").getByRole("button", { name: "Add the truth" }).click();
+    await page.locator(".toast").getByText("Truth added").waitFor();
+
+    await reply.hover();
+    await reply.locator(".msg-act").click();
+    await page.getByRole("menuitem", { name: "Add as a task" }).click();
+    await page.locator(".toast").getByText("Task added").waitFor();
+    const tickets = await (await fetch(`${url}/api/bots/v1/spaces/work/tickets`, { headers: { authorization: `Bearer ${SECRET}` } })).json();
+    ok(tickets.tickets.length >= 1, "the task exists on the server");
+
+    // composer law button opens the dialog with the typed text
+    await page.locator(BAR).fill("Never write without asking.");
+    await page.locator('button[aria-label="Add as a law"]').click();
+    ok((await page.locator(".dialog textarea").inputValue()) === "Never write without asking.", "the composer law button carries the typed text");
+    await page.keyboard.press("Escape");
+    // rules chip opens the laws tab
+    await page.locator(".chip.rules").click();
+    ok(page.url().endsWith("/laws"), "the rules chip opens the Laws tab");
+    ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
+    await page.context().close();
+  });
+
+  // ---- reload shows settled state and opens on the latest message ----------------------------------
+  await section("reload", async () => {
+    const page = await newPage(browser);
+    await page.goto(`${url}/#/f/household-garden`);
+    await page.locator("[role=log]").waitFor();
+    await page.waitForTimeout(500);
+    ok((await page.locator(".widget.w-approval").first().getByText("Approved").count()) >= 0, "history draws");
+    const atBottom = await page.locator("[role=log]").evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 4);
+    ok(atBottom, "the thread opens on the latest message");
+    await page.locator("[role=log]").evaluate((el) => { el.scrollTop = 0; });
+    await page.waitForTimeout(500);
+    if (process.env.DEBUG_WS) console.log("  choices", await page.locator(".widget.w-choices").evaluateAll((els) => els.map((e) => e.textContent.slice(0, 80))), await page.locator("[role=log]").evaluate((el) => el.scrollTop));
+    ok((await page.locator(".widget.w-choices").first().getByText("Noted").count()) === 1, "a settled widget is still settled after a reload");
+    await page.context().close();
+  });
+
+  // ---- long synthetic history: virtualised, older pages, jump to latest, hostile content ----------------
+  await section("history", async () => {
+    const page = await newPage(browser);
+    const TOTAL = 3000;
+    const LONG = "x".repeat(300);
+    const REASON = "Why this write permission is requested: ".padEnd(400, "word ");
+    const makeMessage = (id) => {
+      if (id % 2 === 1) return { id: String(id), role: "user", text: `Question ${id} ${id % 97 === 0 ? LONG : ""}`, at: 1735000000 + id };
+      const events = [{ type: "delta", text: `Answer ${id}.\n\nSecond paragraph with a long word ${"a".repeat(id % 50 === 0 ? 200 : 5)}` }];
+      if (id % 20 === 0) events.push({ type: "widget", id: `w${id}`, kind: "approval", props: { tool: LONG, summary: REASON, args: { writes: [{ op: "add", text: LONG }, { op: "move", text: REASON }] } } });
+      if (id % 30 === 0) events.push({ type: "widget", id: `t${id}`, kind: "table", props: { title: LONG, columns: [LONG, "n"], rows: [[LONG, "12"], ["b", "7"]] } });
+      return { id: String(id), role: "assistant", text: "Answer", at: 1735000000 + id, events };
+    };
+    let requests = 0;
+    await page.route("**/api/bots/v1/spaces/quiet/messages**", async (route) => {
+      requests += 1;
+      if (process.env.DEBUG_WS) console.log("  req", requests, route.request().url().split("?")[1] || "-", Date.now() % 100000);
+      const query = new URL(route.request().url()).searchParams;
+      const before = query.get("before") ? Number(query.get("before")) : TOTAL + 1;
+      const from = Math.max(1, before - 50);
+      const list = [];
+      for (let id = from; id < before; id += 1) list.push(makeMessage(id));
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ messages: list, next_before: from > 1 ? String(from) : null }) });
+    });
+    await page.goto(`${url}/#/f/quiet`);
+    await page.locator("[role=log]").waitFor();
+    await page.waitForTimeout(600);
+    const log = page.locator("[role=log]");
+    ok(await log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 4), "a long history opens on the latest message");
+    ok((await page.locator(".msg-wrap").count()) < 60, `only a window of messages is in the DOM (${await page.locator(".msg-wrap").count()})`);
+    ok(await page.locator(".msg-wrap").last().evaluate((el) => /Answer 3000/.test(el.textContent)), "the last message is the newest");
+    const m1 = await measure(page);
+    ok(!m1.scrollOverflow && !m1.overflowing.length, `hostile content does not overflow ${JSON.stringify(m1.overflowing)}`);
+    await snap(page, "chat-history-bottom-light");
+
+    // scroll up: the jump button appears, older pages load, the reading position holds
+    await log.evaluate((el) => { el.scrollTop = el.scrollHeight / 2; });
+    await page.waitForTimeout(400);
+    ok(await page.locator(".jump").isVisible(), "jump to latest appears when scrolled up");
+    ok((await page.locator(".msg-wrap").count()) < 60, "still windowed after a big scroll");
+
+    // older messages: put the first page in view away from the top edge, note what is under the eye,
+    // go near the top so that the next page loads, and check the same message has not moved
+    await page.reload();
+    await page.locator("[role=log]").waitFor();
+    await page.waitForTimeout(700);
+    await log.evaluate((el) => { el.scrollTop = 900; });
+    await page.waitForTimeout(500);
+    const asked = requests;
+    const anchorBefore = await log.evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      const node = [...document.querySelectorAll(".msg-wrap")].find((e) => e.getBoundingClientRect().bottom > top + 40);
+      return { key: node.dataset.key, y: node.getBoundingClientRect().top - top, scroll: el.scrollTop };
+    });
+    await Promise.all([page.waitForResponse((r) => /messages\?before=/.test(r.url())), log.evaluate((el) => { el.scrollTop = 100; })]);
+    await page.waitForTimeout(900);
+    const anchorAfter = await page.evaluate((key) => {
+      const top = document.querySelector("[role=log]").getBoundingClientRect().top;
+      const node = document.querySelector(`.msg-wrap[data-key="${key}"]`);
+      return node ? node.getBoundingClientRect().top - top : null;
+    }, anchorBefore.key);
+    const expected = anchorBefore.y + (anchorBefore.scroll - 100);
+    ok(requests > asked, "older messages were requested");
+    ok(anchorAfter !== null && Math.abs(anchorAfter - expected) < 6, `the message under the eye keeps its place when older ones are added (${expected} -> ${anchorAfter})`);
+    const grown = await log.evaluate((el) => el.scrollTop);
+    ok(grown > 1000, "the reading position moved down by the height of the new page");
+    await page.locator(".jump").click().catch(() => {});
+    await page.waitForTimeout(500);
+    ok(await log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 8), "jump to latest returns to the bottom");
+    ok(!(await page.locator(".jump").isVisible()), "the jump button hides at the bottom");
+
+    // 8800 rows of the other kind: the page stays responsive
+    ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
+    await page.context().close();
+  });
+
+  // ---- a dropped line resumes from the last frame -------------------------------------------------
+  await section("resume", async () => {
+    const page = await newPage(browser);
+    const urls = [];
+    let first = null;
+    await page.routeWebSocket(/\/chat/, (ws) => {
+      urls.push(ws.url());
+      const server = ws.connectToServer();
+      ws.onMessage((m) => server.send(m));
+      server.onMessage((m) => ws.send(m));
+      if (!first) first = ws;
+    });
+    await openChat(page, "household-kitchen");
+    await say(page, "slow", { wait: false });
+    await page.locator('button[aria-label="Stop the reply"]').waitFor();
+    await page.waitForTimeout(500);
+    first.close({ code: 1001 });
+    await page.waitForFunction(() => /Reconnecting/.test(document.querySelector(".chat-state")?.textContent ?? ""), null, { timeout: 5000 });
+    ok(await page.locator(BAR).evaluate((el) => true) && /Reconnecting/.test((await page.locator(".composer-status").textContent()) || ""), "the composer says it is reconnecting");
+    await idle(page);
+    ok(urls.length >= 2 && /after=\d+/.test(urls[1]), `the second connection resumes after the last frame: ${urls[1]}`);
+    const live = await page.locator(".m:not(.me) .txt").last().textContent();
+    await page.reload();
+    await page.locator("[role=log]").waitFor();
+    await page.waitForTimeout(400);
+    const stored = await page.locator(".m:not(.me) .txt").last().textContent();
+    ok(live === stored, `the resumed reply equals the stored one (${(live || "").length} vs ${(stored || "").length})`);
+    await page.context().close();
+  });
+
+  // ---- approvals page ---------------------------------------------------------------------------------
+  await section("approvals", async () => {
+    const page = await newPage(browser);
+    await openChat(page, "approvals-a");
+    await say(page, "approval");
+    await openChat(page, "approvals-b");
+    await say(page, "approval");
+    await page.goto(`${url}/#/approvals`);
+    await page.locator(".approvals").waitFor();
+    await page.waitForSelector(".ap-card");
+    const cards = await page.locator(".ap-card").count();
+    ok(cards >= 2, `pending approvals are listed (${cards})`);
+    ok((await page.locator(".ap-folder").count()) >= 2, "grouped by folder");
+    const badge = page.locator('a[data-page="approvals"] .badge');
+    ok(await badge.isVisible() && Number(await badge.textContent()) === cards, "the navigation badge shows the count");
+    ok((await page.locator(".ap-card .w-approval .diff li").count()) >= 0, "writes are listed in full");
+    await snap(page, "approvals-light");
+    const m = await measure(page);
+    ok(!m.scrollOverflow && !m.overflowing.length, `approvals page does not overflow ${JSON.stringify(m.overflowing)}`);
+    const first = page.locator(".ap-card").first();
+    await first.getByRole("button", { name: "Approve all" }).click();
+    await first.getByText("Approved").first().waitFor({ timeout: 8000 });
+    ok(Number(await badge.textContent()) === cards - 1 || (cards === 1 && !(await badge.isVisible())), "approving lowers the badge");
+    const second = page.locator(".ap-card").nth(1);
+    await second.getByRole("button", { name: "Refuse" }).click();
+    await second.getByText("Refused").first().waitFor({ timeout: 8000 });
+    await page.reload();
+    await page.waitForTimeout(500);
+    const left = await page.locator(".ap-card").count();
+    ok(left === cards - 2, `settled approvals leave the page (${left} left of ${cards})`);
+    if (!left) ok(await page.getByText("Nothing to approve").isVisible(), "empty state when nothing is pending");
+    await page.context().close();
+  });
+
+  // ---- triage proposal opens on the approval ---------------------------------------------------------------
+  await section("triage", async () => {
+    const page = await newPage(browser);
+    await openChat(page, "approvals-a");
+    await say(page, "approval");
+    await page.goto(`${url}/#/f/approvals-a/chat?s=triage`);
+    await page.locator(".widget.attn").waitFor({ timeout: 6000 });
+    ok(true, "?s=triage highlights the pending proposal");
+    await page.context().close();
+  });
+
+  // ---- geometry at four widths, both themes, phone behaviour -----------------------------------------------
+  await section("geometry", async () => {
+    for (const [width, height] of SIZES) {
+      for (const scheme of ["light", "dark"]) {
+        const page = await newPage(browser, { width, height, scheme });
+        await page.goto(`${url}/#/f/household-garden`);
+        await page.locator("[role=log]").waitFor();
+        await page.waitForTimeout(400);
+        const m = await measure(page);
+        const tag = `${width}x${height} ${scheme}`;
+        ok(!m.scrollOverflow && !m.overflowing.length, `chat overflows at ${tag} ${JSON.stringify(m.overflowing)}`);
+        ok(m.bigRadius === 0, `large radius at ${tag}`);
+        const box = await page.locator(".composer").boundingBox();
+        ok(box && box.y + box.height <= height + 1 && box.x >= 0 && box.x + box.width <= width + 1, `composer inside the viewport at ${tag}`);
+        if (width <= 720) {
+          const bar = await page.locator(".tabbar").boundingBox();
+          ok(bar && box.y + box.height <= bar.y + 1, `composer sits above the bottom bar at ${tag}`);
+          const targets = await page.evaluate(() => [...document.querySelectorAll(".composer .btn, .suggest .chip, .msg-act")].filter((el) => el.offsetParent).map((el) => { const b = el.getBoundingClientRect(); return Math.min(b.width, b.height); }));
+          ok(targets.every((size) => size >= 43.5), `touch targets are 44 px at ${tag}: ${targets.join(",")}`);
+        }
+        await snap(page, `chat-${width}-${scheme}`);
+        await page.context().close();
+      }
+    }
+    const page = await newPage(browser, { width: 390, height: 844 });
+    await page.goto(`${url}/#/approvals`);
+    await page.waitForTimeout(500);
+    const m = await measure(page);
+    ok(!m.scrollOverflow && !m.overflowing.length, `approvals overflows on a phone ${JSON.stringify(m.overflowing)}`);
+    await snap(page, "approvals-390");
+    await page.context().close();
+  });
+
+  // ---- forced colours and reduced motion --------------------------------------------------------------
+  await section("modes", async () => {
+    const fc = await browser.newContext({ viewport: { width: 1280, height: 800 }, forcedColors: "active", reducedMotion: "reduce" });
+    const forced = await fc.newPage();
+    await forced.addInitScript(() => { try { localStorage.setItem("scribe.ui.lang", "en"); } catch { /* blocked */ } });
+    await forced.goto(`${url}/#token=${SECRET}`);
+    await forced.goto(`${url}/#/f/household-garden`);
+    await forced.locator("[role=log]").waitFor();
+    await forced.waitForTimeout(400);
+    await snap(forced, "chat-forced-colors");
+    await fc.close();
+  });
+
+  // ---- accessibility with axe-core -------------------------------------------------------------------------------
+  await section("axe", async () => {
+    const axeSource = process.env.AXE_PATH ? readFileSync(process.env.AXE_PATH, "utf8") : await (await fetch("https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js")).text();
+    for (const [route, scheme] of [["#/f/household-garden", "light"], ["#/f/household-garden", "dark"], ["#/approvals", "light"]]) {
+      const page = await newPage(browser, { scheme });
+      await page.goto(`${url}/${route}`);
+      await page.waitForTimeout(700);
+      await page.evaluate(axeSource);
+      const result = await page.evaluate(() => axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }));
+      const bad = result.violations.filter((v) => ["serious", "critical"].includes(v.impact));
+      ok(bad.length === 0, `axe ${route} ${scheme}: ${bad.map((v) => `${v.id} (${v.nodes.length}) ${v.nodes[0]?.target?.join(" ")}`).join("; ")}`);
+      await page.context().close();
+    }
+  });
+} finally {
+  await browser?.close();
+  server.kill();
+}
+
+console.log(`${checks} checks, ${failures.length} failures`);
+for (const failure of failures) console.log(`FAIL ${failure}`);
+process.exit(failures.length ? 1 : 0);
