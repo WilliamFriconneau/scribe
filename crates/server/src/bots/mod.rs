@@ -17,6 +17,7 @@
 //! in #236.
 
 mod api;
+mod approval_routes;
 mod auth;
 mod chat;
 mod config;

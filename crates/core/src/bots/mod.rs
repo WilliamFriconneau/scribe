@@ -12,5 +12,6 @@ pub mod bootstrap;
 pub mod providers;
 pub mod schema;
 pub mod read;
+pub mod pending;
 pub mod write;
 pub mod mcp;
