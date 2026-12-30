@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Sidebar: brand and main menu, search, folder tree, global entries. On a phone it is the first page.
+
+import { h } from "../core/dom.js";
+import { icon } from "../icons.js";
+import { createTree } from "../components/tree.js";
+import { iconButton } from "../components/button.js";
+import { statusPage, skeleton } from "../components/feedback.js";
+
+const PAGES = [["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"]];
+
+export function createSidebar({ services, store, openSearch, openMainMenu }) {
+  const { i18n, router } = services;
+  const t = i18n.t;
+  const el = h("aside", { class: "sidebar", id: "sidebar", "aria-label": t("nav.folders") });
+  let treeState = { status: "loading" };
+  let route = router.current;
+
+  const tree = createTree({
+    label: t("tree.label"),
+    onSelect: (id) => router.go({ view: "folder", folder: id, tab: "chat" }),
+    onExpandedChange: (set) => store.setJson("expanded", [...set]),
+    renderMeta: (node) => (node.hasBot ? h("span", { class: "bot-mark", role: "img", "aria-label": t("tree.bot"), "data-tip": t("tree.bot") }, icon("bot", "bot")) : null),
+  });
+  const treeSlot = h("div", { class: "tree-slot", style: { flex: "1", minHeight: "0", display: "flex", flexDirection: "column" } });
+
+  const menuButton = iconButton({ icon: "menu", label: t("a.menu"), ariaHasPopup: "menu", onClick: (event) => openMainMenu(event.currentTarget) });
+  menuButton.id = "main-menu-btn";
+  const searchButton = h("button", { type: "button", onclick: () => openSearch() }, icon("search"), h("span", null, t("a.search")), h("kbd", { class: "only-pointer" }, "Ctrl K"));
+  const foot = h("nav", { class: "side-foot", "aria-label": t("nav.bottom") });
+  for (const [page, iconName, key] of PAGES) {
+    foot.append(h("a", { class: "nav-item", href: `#/${page}`, "data-page": page }, icon(iconName), h("span", null, t(key))));
+  }
+  el.append(
+    h("header", { class: "hb" }, h("div", { class: "brand" }, icon("quill", "brand-mark"), h("span", null, t("app.title"))), menuButton),
+    h("div", { class: "side-search" }, searchButton),
+    h("div", { class: "side-label" }, h("span", null, t("nav.folders"))),
+    treeSlot,
+    foot,
+  );
+
+  function paintTree() {
+    treeSlot.replaceChildren();
+    if (treeState.status === "loading") treeSlot.append(h("div", { class: "tree-state" }, skeleton({ rows: 6 })));
+    else if (treeState.status === "error") treeSlot.append(statusPage({ icon: "offline", title: t("tree.error.title"), text: t("tree.error.text"), action: { label: t("a.retry"), onClick: () => treeState.retry?.() }, compact: true }));
+    else if (treeState.status === "empty") treeSlot.append(statusPage({ icon: "folder", title: t("tree.empty.title"), text: t("tree.empty.text"), compact: true }));
+    else treeSlot.append(tree.el);
+  }
+
+  function paintCurrent() {
+    for (const link of foot.querySelectorAll("a")) {
+      if (route.view === "page" && link.dataset.page === route.page) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    if (treeState.status === "ready") tree.setSelected(route.view === "folder" ? route.folder : null);
+  }
+
+  paintTree();
+  return {
+    el,
+    tree,
+    setTree(state, nodes) {
+      treeState = state;
+      if (state.status === "ready") {
+        tree.setExpanded(store.getJson("expanded", nodes.map((node) => node.id)));
+        tree.setNodes(nodes);
+      }
+      paintTree();
+      paintCurrent();
+    },
+    setRoute(next) {
+      route = next;
+      paintCurrent();
+    },
+  };
+}

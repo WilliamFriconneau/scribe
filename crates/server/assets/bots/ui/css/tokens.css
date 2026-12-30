@@ -1,0 +1,172 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Design tokens of Scribe 2 (docs/design/design-system.md).
+   Six named colours per theme, one accent, semantic colours kept apart; every
+   other surface is derived with color-mix. Light is the base. The dark palette
+   applies when the system asks for it, unless the person forced light, or when
+   the person forced dark (the explicit choice wins in both directions). */
+@font-face {
+  font-family: "Geist";
+  src: url("/font/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  /* named colours */
+  --ground: #eceff2;
+  --view: #ffffff;
+  --line: #d3d9df;
+  --ink: #1a2027;
+  --ink-2: #4a5766;
+  --accent: #2d5686;
+  --on-accent: #ffffff;
+  --ok: #276a41;
+  --warn: #7a5100;
+  --danger: #a52f35;
+  --on-danger: #ffffff;
+  /* derived */
+  --bar: var(--ground);
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --press: color-mix(in srgb, var(--ink) 10%, transparent);
+  --select: color-mix(in srgb, var(--accent) 10%, transparent);
+  --well: var(--ground);
+  --edge: color-mix(in srgb, var(--ink-2) 75%, var(--view));
+  --shadow: 0 1px 2px rgb(0 0 0 / .06);
+  --shadow-float: 0 10px 30px rgb(0 0 0 / .25);
+  --overlay: rgb(20 28 38 / .38);
+  --s1: #1f3f66;
+  --s2: #4f86b8;
+  --s3: #6f7d8b;
+  --s4: #1f7a74;
+
+  /* type */
+  --font: "Geist", system-ui, -apple-system, "Segoe UI", Helvetica, Arial;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* rem, so the system text size applies; the body is 16 px at the default size */
+  --t-caption: .8125rem;
+  --t-body: .875rem;
+  --t-heading: .9375rem;
+  --t-title4: 1rem;
+  --t-title3: 1.125rem;
+  --t-title2: 1.375rem;
+  --t-title1: 1.75rem;
+
+  /* space on a 12 px grid with a half step, radii, sizes, motion */
+  --g0: 3px;
+  --g1: 6px;
+  --g2: 12px;
+  --g3: 18px;
+  --g4: 24px;
+  --g5: 36px;
+  --r1: 6px;
+  --r2: 12px;
+  --hit: 34px;
+  --bar-h: 48px;
+  --side-w: 272px;
+  --panel-w: 480px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --dur: 140ms;
+  --dur-slow: 200ms;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* dark palette: designed on its own (graphite, not an inversion) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #1d2227;
+    --view: #161a1e;
+    --line: #2b3239;
+    --ink: #e6e9ed;
+    --ink-2: #a9b3bd;
+    --accent: #8aaad0;
+    --on-accent: #0f151c;
+    --ok: #7bbd95;
+    --warn: #d2a85a;
+    --danger: #e38d8d;
+    --on-danger: #1a0c0d;
+    --bar: var(--ground);
+    --hover: color-mix(in srgb, var(--ink) 7%, transparent);
+    --press: color-mix(in srgb, var(--ink) 12%, transparent);
+    --select: color-mix(in srgb, var(--accent) 16%, transparent);
+    --well: var(--ground);
+    --shadow: 0 1px 2px rgb(0 0 0 / .3);
+    --overlay: rgb(0 0 0 / .55);
+    --s1: #d3e0f0;
+    --s2: #8aaad0;
+    --s3: #5a7da6;
+    --s4: #c9b27a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #1d2227;
+  --view: #161a1e;
+  --line: #2b3239;
+  --ink: #e6e9ed;
+  --ink-2: #a9b3bd;
+  --accent: #8aaad0;
+  --on-accent: #0f151c;
+  --ok: #7bbd95;
+  --warn: #d2a85a;
+  --danger: #e38d8d;
+  --on-danger: #1a0c0d;
+  --bar: var(--ground);
+  --hover: color-mix(in srgb, var(--ink) 7%, transparent);
+  --press: color-mix(in srgb, var(--ink) 12%, transparent);
+  --select: color-mix(in srgb, var(--accent) 16%, transparent);
+  --well: var(--ground);
+  --shadow: 0 1px 2px rgb(0 0 0 / .3);
+  --overlay: rgb(0 0 0 / .55);
+  --s1: #d3e0f0;
+  --s2: #8aaad0;
+  --s3: #5a7da6;
+  --s4: #c9b27a;
+}
+
+/* touch: larger targets and the full 16 px body */
+@media (pointer: coarse), (max-width: 720px) {
+  :root { --hit: 44px; --bar-h: 52px; --t-body: 1rem; --t-caption: .875rem; --t-heading: 1rem; }
+}
+
+/* more contrast: stronger hairlines and secondary text */
+@media (prefers-contrast: more) {
+  :root { --line: color-mix(in srgb, var(--ink) 55%, var(--view)); --ink-2: color-mix(in srgb, var(--ink) 85%, var(--view)); }
+}
+
+/* forced colours (Windows high contrast): system colours, real borders, no tints */
+@media (forced-colors: active) {
+  :root {
+    --ground: Canvas;
+    --view: Canvas;
+    --line: CanvasText;
+    --ink: CanvasText;
+    --ink-2: CanvasText;
+    --accent: Highlight;
+    --on-accent: HighlightText;
+    --ok: CanvasText;
+    --warn: CanvasText;
+    --danger: CanvasText;
+    --on-danger: Canvas;
+    --edge: CanvasText;
+    --hover: transparent;
+    --press: transparent;
+    --select: transparent;
+    --well: Canvas;
+    --bar: Canvas;
+  }
+}
+
+/* reduced motion: no transitions, no shimmer, no pulse */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur: 1ms; --dur-slow: 1ms; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
