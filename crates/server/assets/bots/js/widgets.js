@@ -157,10 +157,11 @@ const RENDERERS = {
       h("p", {}, h("code", { class: "w-tool", text: text(props.tool, 80) })),
       h("p", { text: text(props.summary, 400) }),
     );
+    // Every argument in full: "Allow" answers for all of it.
     const args = props.args && typeof props.args === "object" ? Object.entries(props.args) : [];
     if (args.length) {
-      w.body.append(h("dl", { class: "w-args" }, args.slice(0, 20).flatMap(([k, v]) => [
-        h("dt", { text: text(k, 60) }), h("dd", {}, h("code", { text: text(v, 300) })),
+      w.body.append(h("dl", { class: "w-args" }, args.flatMap(([k, v]) => [
+        h("dt", { text: k }), h("dd", {}, h("code", { text: typeof v === "string" ? v : JSON.stringify(v) })),
       ])));
     }
     w.body.append(h("div", { class: "w-actions" },
