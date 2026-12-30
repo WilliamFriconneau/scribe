@@ -64,7 +64,7 @@ export default {
         return row({ icon: "briefcase", title: role.name, subtitle: sub, onActivate: () => ctx.router.go(`#/roles/${encodeURIComponent(role.id)}`), clamp: 1, suffix: [chip({ label: tr(`config.mode.${role.mode || "hybrid"}`), outline: true })], label: role.name });
       });
       root.replaceChildren(
-        h("header", { class: "set-subhead" }, h("div", null, h("h2", null, tr("roles.title")), h("p", null, tr("roles.intro")))),
+        h("header", { class: "set-subhead" }, h("div", null, h("p", null, tr("roles.intro")))),
         // What can be changed on a role only means something once there is one.
         ...(rows.length ? soonNote : []),
         rows.length ? boxedList(rows, { label: tr("roles.title") }) : statusPage({ icon: "briefcase", title: tr("roles.empty.title"), text: tr("roles.empty.text"), compact: true }));
