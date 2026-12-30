@@ -39,7 +39,7 @@ export function nodeElement(info, L, on, money) {
     on.menu(info.id, event.currentTarget);
   } }, icon("more"));
   const name = h("span", { class: "tname", "data-tip": info.label }, info.label);
-  const chipLink = info.dispatcher ? h("a", { class: "chip", href: "#/veilleur", "data-tip": L("tree.veilleur") }, icon("eye"), h("span", null, L("tree.veilleur"))) : null;
+  const chipLink = info.dispatcher ? h("a", { class: "chip", href: "#/veilleur", "aria-label": L("tree.veilleur"), "data-tip": L("tree.veilleur") }, icon("eye")) : null;
   const dot = h("span", { class: `dot ${STATE_DOT[info.state] || ""}`, "aria-hidden": "true" });
   const engine = h("span", { class: `eng ${info.engine ? (info.engine.explicit ? "solid" : "faded") : "none"}`, "data-tip": info.engineTip }, h("span", null, info.engineLabel));
   const mode = h("span", { class: `mode ${info.mode.explicit ? "solid" : "faded"}`, "data-tip": info.modeTip }, h("span", null, info.modeLabel));

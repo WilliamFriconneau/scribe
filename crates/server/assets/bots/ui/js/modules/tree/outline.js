@@ -65,7 +65,7 @@ export function createOutline({ L, getLayout, info, on, money }) {
       h("span", null, icon("todo"), h("span", { class: "num" }, data.todo === null ? "–" : String(data.todo))),
       h("span", null, icon("law"), h("span", { class: "num" }, data.laws === null ? "–" : String(data.laws))),
       h("span", { class: "num" }, data.cost));
-    const open = h("a", { class: "pname clamp-1", href: data.href, "data-tip": data.label, tabindex: "-1" }, data.label);
+    const open = h("a", { class: "pname clamp-2", href: data.href, "data-tip": data.label, tabindex: "-1" }, data.label);
     const menu = h("button", { type: "button", class: "btn icon flat", "aria-haspopup": "menu", "aria-label": L("tree.node.menu", { name: data.label }), onclick: (event) => {
       event.stopPropagation();
       on.menu(id, event.currentTarget);
