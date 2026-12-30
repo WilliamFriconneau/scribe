@@ -48,6 +48,17 @@ const P = {
   plug: '<path d="M9 3.5v5M15 3.5v5M6.5 8.5h11v3a5.5 5.5 0 01-11 0zM12 17v3.5"/>',
   bot: '<rect x="5" y="8" width="14" height="10.5" rx="2.5"/><path d="M12 8V5M9.5 12.5v1M14.5 12.5v1M9.5 16h5"/>',
   tree: '<rect x="3.5" y="4" width="6" height="4.5" rx="1.2"/><rect x="14.5" y="10" width="6" height="4.5" rx="1.2"/><rect x="14.5" y="16.5" width="6" height="3.5" rx="1.2"/><path d="M6.5 8.5V18H14.5M6.5 12H14.5"/>',
+  // laws and todo tabs
+  grip: '<circle cx="9" cy="6" r="1.1"/><circle cx="15" cy="6" r="1.1"/><circle cx="9" cy="12" r="1.1"/><circle cx="15" cy="12" r="1.1"/><circle cx="9" cy="18" r="1.1"/><circle cx="15" cy="18" r="1.1"/>',
+  branch: '<circle cx="7" cy="5.5" r="2"/><circle cx="7" cy="18.5" r="2"/><circle cx="17" cy="9" r="2"/><path d="M7 7.5v9M17 11c0 3-4 3.5-10 5"/>',
+  board: '<rect x="3.5" y="4.5" width="5" height="15" rx="1.5"/><rect x="10.5" y="4.5" width="5" height="10" rx="1.5"/><rect x="17.5" y="4.5" width="3" height="6" rx="1.2"/>',
+  list: '<path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/>',
+  filter: '<path d="M4 5.5h16l-6 7.2v5.3l-4 1.5v-6.8z"/>',
+  user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.5-3.7 3.3-5.5 7-5.5s6.5 1.8 7 5.5"/>',
+  msg: '<path d="M4.5 6.5a2 2 0 012-2h11a2 2 0 012 2v8a2 2 0 01-2 2H11l-4.5 3.5v-3.5h0a2 2 0 01-2-2z"/><path d="M8.5 9.5h7M8.5 12.5h4"/>',
+  arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  undo: '<path d="M9 7L4.5 11.5 9 16M5 11.5h8.5a4.5 4.5 0 010 9H10"/>',
   // appearance
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
   moon: '<path d="M19.5 14.5A8 8 0 019.5 4.5a8 8 0 1010 10z"/>',
