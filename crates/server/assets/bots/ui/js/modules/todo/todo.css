@@ -15,6 +15,8 @@ a.todo-source:hover { background: var(--press); }
 .todo-filter { width: 100%; }
 .todo-cols-switch { flex: none; display: flex; align-items: center; gap: var(--g2); padding: 0 var(--g2) var(--g1); flex-wrap: wrap; }
 .todo-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--g2) var(--g2); }
+.todo-pager { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--g1); padding: 0 var(--g2) var(--g1); }
+@media (max-width: 720px) { .todo-pager { display: none; } }
 .todo-statuswrap { display: grid; justify-items: center; gap: var(--g1); }
 .todo-choose { display: flex; gap: var(--g1); flex-wrap: wrap; justify-content: center; padding-bottom: var(--g4); }
 
