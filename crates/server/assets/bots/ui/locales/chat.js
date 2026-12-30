@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Strings of the chat and of the approvals page. French is the default language. One key per
 // sentence, `{name}` placeholders, `.one` and `.other` for counts; the same keys in both languages.
+import { stateWords } from "../js/modules/shared/states.js";
 export const STRINGS = {
   fr: {
     "chat.bot": "Bot de {name}",
@@ -138,12 +139,7 @@ export const STRINGS = {
     "chat.w.expired": "Expiré",
     "chat.w.tool": "Outil :",
     "chat.w.ticket": "Tâche",
-    "chat.w.state.open": "À faire",
-    "chat.w.state.in_progress": "En cours",
-    "chat.w.state.waiting": "En attente",
-    "chat.w.state.needs_you": "Attend votre réponse",
-    "chat.w.state.needs_review": "À relire",
-    "chat.w.state.done": "Terminé",
+    ...stateWords("fr", "chat.w.state."),
     "chat.w.claim": "Prendre",
     "chat.w.claimed": "Prise",
     "chat.w.comment": "Commenter",
@@ -332,12 +328,7 @@ export const STRINGS = {
     "chat.w.expired": "Expired",
     "chat.w.tool": "Tool:",
     "chat.w.ticket": "Task",
-    "chat.w.state.open": "To do",
-    "chat.w.state.in_progress": "In progress",
-    "chat.w.state.waiting": "Waiting",
-    "chat.w.state.needs_you": "Needs you",
-    "chat.w.state.needs_review": "Needs review",
-    "chat.w.state.done": "Done",
+    ...stateWords("en", "chat.w.state."),
     "chat.w.claim": "Take it",
     "chat.w.claimed": "Taken",
     "chat.w.comment": "Comment",

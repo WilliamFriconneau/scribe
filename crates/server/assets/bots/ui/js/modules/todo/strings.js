@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Strings of the Todo tab.
+import { stateWords } from "../shared/states.js";
 export const strings = {
   fr: {
     "todo.source.native": "Todo native",
@@ -22,12 +23,7 @@ export const strings = {
     "todo.new.create": "Créer",
     "todo.new.done": "Tâche créée",
     "todo.new.required": "Donnez un titre à la tâche.",
-    "todo.state.open": "Ouverte",
-    "todo.state.in_progress": "En cours",
-    "todo.state.waiting": "En attente",
-    "todo.state.needs_you": "Besoin de vous",
-    "todo.state.needs_review": "À relire",
-    "todo.state.done": "Terminée",
+    ...stateWords("fr", "todo.state."),
     "todo.git.open": "Ouvert",
     "todo.git.closed": "Terminé",
     "todo.col.nomilestone": "Sans jalon",
@@ -149,12 +145,7 @@ export const strings = {
     "todo.new.create": "Create",
     "todo.new.done": "Task created",
     "todo.new.required": "Give the task a title.",
-    "todo.state.open": "Open",
-    "todo.state.in_progress": "In progress",
-    "todo.state.waiting": "Waiting",
-    "todo.state.needs_you": "Needs you",
-    "todo.state.needs_review": "Needs review",
-    "todo.state.done": "Done",
+    ...stateWords("en", "todo.state."),
     "todo.git.open": "Open",
     "todo.git.closed": "Closed",
     "todo.col.nomilestone": "No milestone",

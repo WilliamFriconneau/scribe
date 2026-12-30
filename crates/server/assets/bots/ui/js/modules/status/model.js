@@ -311,6 +311,16 @@ export function roadmap(tickets, goals = [], skip = new Set()) {
 }
 
 /**
+ * The chip of a plan step, the same on the Plan tab and in the status panel: its state when there is one to say, "next" for
+ * the current step, else how far its sub-tasks are (`total` and `done` are only set on top steps).
+ */
+export function stepTag(item) {
+  if (item.shown) return { kind: "state", state: item.shown };
+  if (item.current) return { kind: "next" };
+  return item.total && item.children.length ? { kind: "count", done: item.done, total: item.total } : null;
+}
+
+/**
  * The plan of a manager: the native tickets that carry a priority (they are on the shared todo of the domain, so every bot of the
  * domain reads them in its instructions) as a tree. One object for the Plan tab, the compact view of the status panel and the prompt.
  * `PLAN_PRIORITY` is the priority given to an item made from the panel.

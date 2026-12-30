@@ -9,10 +9,9 @@ import { icon } from "../../icons.js";
 import { oneShot, sessionBearer } from "../chat/socket.js";
 import {
   DISCARD_RESULT, subtreeLabels, findBudget, budgetView, level, approvalsIn, stats, segments, workRows,
-  suggestions, planOf, finalGoal, clock, durationParts, counted, layoutOf,
+  suggestions, planOf, stepTag, finalGoal, clock, durationParts, counted, layoutOf,
 } from "./model.js";
 
-const ROAD_STATE = { in_progress: "live.road.current", waiting: "live.road.waiting", needs_you: "live.road.needs.you", needs_review: "live.road.review" };
 const POLL_MS = 8000;
 
 export async function mountStatus(container, ctx) {
@@ -185,13 +184,12 @@ export async function mountStatus(container, ctx) {
       h("span", { class: `live-step ${done ? "done" : ""}`, "aria-hidden": "true" }, done ? icon("check") : ""),
       h("span", { class: "live-step-title clamp-2", "data-tip": row.doing }, row.doing),
       withBot ? h("span", { class: "live-dim live-small clamp-1 live-step-bot", "data-tip": row.bot }, row.bot) : null,
-      h("span", { class: "sr-only" }, done ? L("live.work.done") : L("live.work.todo")));
+      h("span", { class: "sr-only" }, L(`live.state.${row.state}`)));
   }
 
   /** A step at work or waiting: the bot (team layout), its role, what it does, the time, the state. */
   function card(row, withBot) {
     const role = roleCache.get(row.space);
-    const stateText = row.kind === "working" ? L("live.work.working") : row.state === "needs_you" ? L("live.work.waiting.you") : L("live.work.waiting");
     const dot = row.kind === "working" ? "busy" : "warn";
     return h("li", { class: `live-row ${row.kind}` },
       h("div", { class: "live-row-head" },
@@ -202,7 +200,7 @@ export async function mountStatus(container, ctx) {
       h("div", { class: "live-doing clamp-2", "data-tip": row.doing }, row.doing),
       row.question ? h("div", { class: "live-dim live-small clamp-2" }, row.question) : null,
       h("div", { class: "live-row-foot" },
-        ui.status({ kind: dot, label: stateText }),
+        ui.status({ kind: dot, label: L(`live.state.${row.state}`) }),
         row.left !== null ? h("span", { class: "live-dim live-small" }, L("live.work.left", { time: duration(row.left) })) : null),
       row.progress !== null ? bar(Math.round(row.progress * 100), "ok", `${row.bot}: ${Math.round(row.progress * 100)} %`) : null);
   }
@@ -243,10 +241,10 @@ export async function mountStatus(container, ctx) {
     const finished = map.phases.filter((phase) => phase.finished);
     const rest = map.phases.filter((phase) => !phase.finished);
     const item = (phase) => {
-      // The same state words as the Plan tab; a step nobody started yet is "next" when it is the current one.
-      const tag = phase.shown ? h("span", { class: `live-tag ${phase.shown === "in_progress" ? "cur" : "wait"}` }, L(ROAD_STATE[phase.shown]))
-        : phase.current ? h("span", { class: "live-tag cur" }, L("live.road.next"))
-          : phase.children.length ? h("span", { class: "live-tag num" }, L("live.road.of", { done: phase.done, total: phase.total })) : null;
+      const chip = stepTag(phase);
+      const tag = chip?.kind === "state" ? h("span", { class: `live-tag ${chip.state === "in_progress" ? "cur" : "wait"}` }, L(`live.state.${chip.state}`))
+        : chip?.kind === "next" ? h("span", { class: "live-tag cur" }, L("live.road.next"))
+          : chip ? h("span", { class: "live-tag num" }, L("live.road.of", chip)) : null;
       return h("li", { class: `live-phase${phase.current ? " current" : ""}${phase.finished ? " done" : ""}`, ...(phase.current ? { "aria-current": "step" } : {}) },
         h("span", { class: "live-mark", "aria-hidden": "true" }, ""),
         h("span", { class: "live-phase-title clamp-2", "data-tip": phase.title }, phase.title),

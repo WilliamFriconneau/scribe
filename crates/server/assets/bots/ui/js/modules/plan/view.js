@@ -5,7 +5,7 @@
 
 import strings from "./strings.js";
 import { icon } from "../../icons.js";
-import { planOf, PLAN_PRIORITY } from "../status/model.js";
+import { planOf, stepTag, PLAN_PRIORITY } from "../status/model.js";
 
 const POLL_MS = 8000;
 
@@ -115,8 +115,13 @@ export async function mountPlan(container, ctx) {
     return box;
   }
 
-  function stateTag(item) {
-    return item.shown ? h("span", { class: `live-tag ${item.shown === "in_progress" ? "cur" : "wait"}` }, L(`plan.state.${item.shown}`)) : null;
+  // The same chip as the status panel.
+  function stepChip(item) {
+    const chip = stepTag(item);
+    if (!chip) return null;
+    if (chip.kind === "state") return h("span", { class: `live-tag ${chip.state === "in_progress" ? "cur" : "wait"}` }, L(`plan.state.${chip.state}`));
+    if (chip.kind === "next") return h("span", { class: "live-tag cur" }, L("plan.next"));
+    return h("span", { class: "live-tag num" }, L("plan.sub.count", chip));
   }
 
   function node(item, depth) {
@@ -129,7 +134,7 @@ export async function mountPlan(container, ctx) {
       h("div", { class: "plan-row" },
         mark(item),
         h("span", { class: "plan-title", "data-tip": item.title }, item.title),
-        stateTag(item),
+        stepChip(item),
         ui.iconButton({ icon: "plus", label: L("plan.add.sub.aria", { title: item.title }), ariaExpanded: String(adding), onClick: () => { adding ? openFor.delete(item.id) : openFor.add(item.id); refocus = adding ? null : addKey; draw(); } })),
       errors.get(item.id) ? h("div", { class: "live-err plan-note", role: "alert" }, errors.get(item.id)) : null,
       kids,
