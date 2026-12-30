@@ -163,32 +163,35 @@ export default {
     }
 
     let engineRow = null;
+    let unbound = false; // no engine of its own and none above
     /** The provider chip and the state agree with Connections: one rule, `providerHealth`. */
     async function refreshEngine() {
       // The tree node holds the folder's own settings only, where `demo` means "not set": the
-      // server says which binding, own or inherited, the turns really run on.
+      // server says which binding, own or inherited, the turns really run on. With none at all,
+      // its demo assistant answers, and the header says so.
       let engine = node.provider;
       try {
         const bindings = await ctx.api.get("overview", { signal });
-        const effective = bindings?.spaces?.[id]?.effective;
-        if (effective) {
-          engine = effective.provider;
-          paintEngine(effective);
+        const space = bindings?.spaces?.[id];
+        if (space) {
+          unbound = !space.effective;
+          engine = space.effective?.provider;
+          paintEngine(space.effective || { provider: tr("chat.demo.chip") });
         }
-      } catch {
-        /* the folder's own settings stay on the chip */
+      } catch { /* the folder's own settings stay on the chip */ }
+      let row = null;
+      let health = "connected";
+      if (engine) {
+        try {
+          const overview = await ctx.api.get("harness/overview", { signal });
+          row = (overview?.providers || []).find((entry) => entry.id === engine);
+          health = providerHealth(row);
+        } catch { /* health unknown: the header claims no fault */ }
       }
-      if (!engine) return;
-      try {
-        const overview = await ctx.api.get("harness/overview", { signal });
-        const row = (overview?.providers || []).find((entry) => entry.id === engine);
-        engineRow = row;
-        engineHealth = providerHealth(row);
-        engineChip.classList.toggle("bad", engineHealth === "error");
-        paintState();
-      } catch {
-        /* the chip stays neutral when the overview is not available */
-      }
+      engineRow = row;
+      engineHealth = health;
+      engineChip.classList.toggle("bad", engineHealth === "error");
+      paintState();
     }
 
     function paintState() {
@@ -207,6 +210,9 @@ export default {
       } else if (turnRunning) {
         kind = "busy";
         label = tr("chat.state.writing");
+      } else if (unbound) {
+        kind = "warn";
+        label = h("a", { class: "chat-fix", href: "#/settings/harnesses", "data-tip": tr("chat.state.fix.tip") }, tr("chat.state.noengine"));
       }
       statusEl.replaceChildren(h("span", { class: `dot ${kind}`, "aria-hidden": "true" }), label);
       composer.setDisabled(connection === "open" ? null : connection === "unauthorized" ? tr("chat.signedout") : tr("chat.offline"));
@@ -408,6 +414,7 @@ export default {
     paintState();
     refreshLaws();
     refreshEngine();
+    document.addEventListener("scribe:engine", () => refreshEngine(), { signal });
     await load();
     // An empty chat takes the focus, except when the person is moving through the folder tree with the keyboard.
     if (!signal.aborted && messages.length === 0 && !document.activeElement?.closest?.(".sidebar")) composer.focus();

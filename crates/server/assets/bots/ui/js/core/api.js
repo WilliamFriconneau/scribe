@@ -83,6 +83,10 @@ export function createApi({ base, fetchImpl = (...args) => fetch(...args), beare
         detail,
       });
     }
+    // A write that may change the engine of a folder is announced, for the chat header.
+    if (method !== "GET" && /\/binding(\/clear)?$|^harness\/(bind$|folders\/)/.test(path)) {
+      globalThis.document?.dispatchEvent(new Event("scribe:engine"));
+    }
     return data;
   }
 

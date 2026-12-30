@@ -101,7 +101,7 @@ async function openChat(page, folder, query = "") {
   await page.goto(`${url}/#/f/${folder}${query}`);
   await page.locator(`${BAR}`).waitFor();
   await page.locator(".chat-state").waitFor();
-  await page.waitForFunction(() => document.querySelector(".chat-state")?.textContent.trim() === "Ready", null, { timeout: 8000 });
+  await page.waitForFunction(() => /^(Ready|No engine linked · Fix)$/.test(document.querySelector(".chat-state")?.textContent.trim() ?? ""), null, { timeout: 8000 });
 }
 
 async function say(page, text, { wait = true } = {}) {
@@ -111,7 +111,7 @@ async function say(page, text, { wait = true } = {}) {
 }
 
 async function idle(page) {
-  await page.waitForFunction(() => /^Ready/.test(document.querySelector(".chat-state")?.textContent.trim() ?? ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /^(Ready|No engine linked)/.test(document.querySelector(".chat-state")?.textContent.trim() ?? ""), null, { timeout: 15000 });
   await page.waitForTimeout(120);
 }
 

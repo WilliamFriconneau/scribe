@@ -519,6 +519,36 @@ try {
     await page.context().close();
   });
 
+  // ---- a folder with no engine at all: the header says it, as the Config tab does, until one is linked --------
+  await section("header without engine", async () => {
+    for (const [lang, demo, unlinked] of [["fr", "Démo", "Aucun moteur relié · Corriger"], ["en", "Demo", "No engine linked · Fix"]]) {
+      const page = await newPage();
+      await page.evaluate((code) => localStorage.setItem("scribe.ui.lang", code), lang);
+      await page.goto(`${url}/#/f/house`);
+      await page.reload();
+      const chip = page.locator(".chat-pane .chip.engine-chip");
+      const state = page.locator(".chat-pane .chat-state");
+      await state.locator(".chat-fix").waitFor({ timeout: 5000 }).catch(() => {});
+      ok((await state.innerText()).trim() === unlinked, `${lang}: no engine, the state says so: ${await state.innerText()}`);
+      ok((await state.locator(".dot.warn").count()) === 1, `${lang}: no engine, the dot is not green`);
+      ok((await state.locator('a[href="#/settings/harnesses"]').count()) === 1, `${lang}: no engine, the state leads to the fix`);
+      ok((await chip.innerText()).trim() === demo, `${lang}: no engine, the chip names the demo assistant: ${await chip.innerText()}`);
+      // The server answers with its demo assistant, so the composer stays open.
+      ok(await page.locator("#chat-input").isEnabled(), `${lang}: the demo assistant can be written to`);
+      await page.context().close();
+    }
+    const page = await newPage();
+    await page.goto(`${url}/#/f/house/config`);
+    await page.locator(".chat-pane .chat-state .chat-fix").waitFor({ timeout: 5000 }).catch(() => {});
+    await page.getByRole("button", { name: /^Définir ici : / }).first().click();
+    const chip = page.locator(".chat-pane .chip.engine-chip");
+    await page.waitForFunction(() => !document.querySelector(".chat-pane .chat-state")?.textContent.includes("Aucun moteur"), null, { timeout: 5000 }).catch(() => {});
+    ok(!/^(demo|démo)$/i.test((await chip.innerText()).trim()), `the header follows an engine linked in Config: ${await chip.innerText()}`);
+    ok(!(await page.locator(".chat-pane .chat-state").innerText()).includes("Aucun moteur"), "the header no longer says no engine is linked");
+    await page.context().close();
+    await api("POST", "spaces/house/binding/clear", {});
+  });
+
   // ---- geometry on every route, size and theme ------------------------------------------------------------------
   for (const [width, height] of SIZES) {
     for (const scheme of ["light", "dark"]) {

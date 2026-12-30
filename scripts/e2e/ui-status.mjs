@@ -177,7 +177,7 @@ try {
   {
     const { context, page } = await open(browser, 1440, 900, "light", "#/f/studio-qa/memory");
     await page.locator("#chat-input").waitFor();
-    await page.waitForFunction(() => document.querySelector(".chat-state")?.textContent.trim() === "Prêt", null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => /^(Prêt|Aucun moteur relié · Corriger)$/.test(document.querySelector(".chat-state")?.textContent.trim() ?? ""), null, { timeout: 8000 }).catch(() => {});
     await page.locator("#chat-input").fill("approval");
     await page.locator("#chat-input").press("Enter");
     await page.locator(".widget.w-approval").first().waitFor({ timeout: 10000 });
