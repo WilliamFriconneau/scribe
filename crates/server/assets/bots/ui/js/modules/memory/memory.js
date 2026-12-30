@@ -3,7 +3,7 @@
 // thousands), with filters, sort and an accent-insensitive filter; a reader and editor; the tables.
 import { createReader, describeError } from "./reader.js";
 import { notesApi, subtreeCount } from "./data.js";
-import { shortDate } from "../../core/text.js";
+import { plainSummary, shortDate } from "../../core/text.js";
 import { debounce } from "../shared/http.js";
 
 const PAGE = 100;
@@ -209,12 +209,12 @@ export function mountMemory(container, ctx, tx) {
     }
     const tags = h("span", { class: "nm-tags", "data-total": item.tags.length }, item.tags.slice(0, 2).map((tag) => h("span", { class: "chip" }, h("span", null, tag))), h("span", { class: "caption nm-more", hidden: item.tags.length <= 2 }, `+${item.tags.length - 2}`));
     const where = item.space !== folder.id ? h("span", { class: "nm-where clamp-1", "data-tip": item.space_label }, item.space_label) : null;
-    const button = h("button", { type: "button", class: "nrow-hit", tabindex: index === focusIndex ? "0" : "-1", "data-id": item.id, "data-tip": item.title.length > 70 ? item.title : undefined, onclick: () => {
+    const button = h("button", { type: "button", class: "nrow-hit", tabindex: index === focusIndex ? "0" : "-1", "data-id": item.id, "data-tip": item.title.length > 70 ? plainSummary(item.title) : undefined, onclick: () => {
       focusIndex = index;
       ctx.router.go({ view: "folder", folder: folder.id, tab: "memory", rest: [item.id] });
     } },
-    h("span", { class: "nt" }, item.pinned ? h("span", { class: "pin", role: "img", "aria-label": tx("memory.pinned.mark") }, icon("pin")) : null, h("span", { class: "clamp-2" }, item.title || tx("memory.untitled"))),
-    item.excerpt ? h("span", { class: "ns clamp-1" }, item.excerpt) : null,
+    h("span", { class: "nt" }, item.pinned ? h("span", { class: "pin", role: "img", "aria-label": tx("memory.pinned.mark") }, icon("pin")) : null, h("span", { class: "clamp-2" }, plainSummary(item.title) || tx("memory.untitled"))),
+    item.excerpt ? h("span", { class: "ns clamp-1" }, plainSummary(item.excerpt)) : null,
     h("span", { class: "nm" }, where, tags, h("span", { class: "nd num caption", title: undefined }, shortDate(item.updated_at, lang()))));
     el.append(button);
     return el;

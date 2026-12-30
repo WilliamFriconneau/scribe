@@ -3,6 +3,7 @@
 // folder (general first), inherited lines read only, own lines editable in place, legacy notes to sort.
 // Backend: /api/bots/v1/spaces/{space}/laws (docs/laws-and-truths.md).
 import { strings } from "./strings.js";
+import { plainSummary } from "../../core/text.js";
 import { WORD_LIMIT, SOFT_LIMIT, countWords, looksDated, lineOf, shortTitle, arrange, budgetOf, legacyNotes, moved, placed, selectedPassage } from "./text.js";
 
 const enc = encodeURIComponent;
@@ -124,7 +125,7 @@ export function mountLaws(kind, container, ctx) {
   }
 
   function omittedBanner(omitted) {
-    const names = omitted.slice(0, 3).map((entry) => `« ${shortTitle(lineOf(entry), 40)} »`).join(", ");
+    const names = omitted.slice(0, 3).map((entry) => `« ${shortTitle(plainSummary(lineOf(entry)), 40)} »`).join(", ");
     const rest = omitted.length - 3;
     const detail = tr("laws.omitted.names", { names }) + (rest > 0 ? ` ${tr("laws.omitted.more", { n: rest })}` : "");
     return banner({ kind: "warn", inline: true, text: `${tr("laws.omitted.title", { n: omitted.length })} ${detail}` });
@@ -184,7 +185,7 @@ export function mountLaws(kind, container, ctx) {
   }
 
   function lineBody(entry) {
-    const body = h("div", { class: "law-body" }, h("span", { class: "law-text wrap" }, lineOf(entry)));
+    const body = h("div", { class: "law-body" }, h("span", { class: "law-text wrap" }, plainSummary(lineOf(entry))));
     const notes = [];
     if (entry.included === false) notes.push(h("span", { class: "law-flag", "data-tip": tr("laws.notsent.tip") }, icon("warn"), tr("laws.notsent")));
     if (kind === "law" && entry.via === "own" && looksDated(lineOf(entry))) notes.push(h("span", { class: "law-flag dated" }, icon("clock"), tr("laws.dated.row")));
@@ -515,7 +516,7 @@ export function mountLaws(kind, container, ctx) {
     const items = data.effective.excepted.filter((item) => item.entry.kind === "truth");
     const list = h("ul", { class: "boxed law-list" }, items.map((item) => {
       const mine = item.declared_in === space;
-      const body = h("div", { class: "law-body" }, h("span", { class: "law-text wrap law-struck" }, lineOf(item.entry)), h("span", { class: "caption wrap" }, tr("laws.excepted.reason", { reason: item.reason })));
+      const body = h("div", { class: "law-body" }, h("span", { class: "law-text wrap law-struck" }, plainSummary(lineOf(item.entry))), h("span", { class: "caption wrap" }, tr("laws.excepted.reason", { reason: item.reason })));
       const row = h("li", { class: "law-row", "data-id": item.entry.id }, h("span", { class: "law-lock" }, icon("lock")), body);
       if (mine) {
         row.append(h("div", { class: "law-actions" }, button({ label: tr("laws.except.undo"), variant: "flat", size: "sm", onClick: async () => {
@@ -550,7 +551,7 @@ export function mountLaws(kind, container, ctx) {
     } });
     const dialog = openDialog({
       title: tr("laws.except.title"),
-      body: [h("p", { class: "law-quote wrap" }, lineOf(entry)), h("p", { class: "caption" }, tr("laws.except.text", { name: labelOf(entry.owner) })), field({ label: tr("laws.except.reason"), control: reason }), err],
+      body: [h("p", { class: "law-quote wrap" }, plainSummary(lineOf(entry))), h("p", { class: "caption" }, tr("laws.except.text", { name: labelOf(entry.owner) })), field({ label: tr("laws.except.reason"), control: reason }), err],
       footer: [button({ label: tr("laws.cancel"), onClick: () => dialog.close() }), confirm],
     });
   }
@@ -575,7 +576,7 @@ export function mountLaws(kind, container, ctx) {
           toast({ message: tr("laws.link.done") });
           await load({ silent: true });
         }
-      } }, h("span", { class: "law-text wrap clamp-3" }, shortTitle(item.text, 400)), h("span", { class: "caption clamp-1" }, item.space_label)))) : [h("li", { class: "law-row muted-row" }, h("span", { class: "caption" }, tr("laws.link.empty")))]));
+      } }, h("span", { class: "law-text wrap clamp-3" }, shortTitle(plainSummary(item.text), 400)), h("span", { class: "caption clamp-1" }, item.space_label)))) : [h("li", { class: "law-row muted-row" }, h("span", { class: "caption" }, tr("laws.link.empty")))]));
     };
     filter.addEventListener("input", paint);
     paint();
@@ -634,9 +635,9 @@ export function mountLaws(kind, container, ctx) {
     const list = h("ul", { class: "boxed law-list" }, notes.map((note) => {
       const preview = String(note.text || "").trim();
       const body = h("div", { class: "law-body" },
-        h("span", { class: "law-note-title clamp-2", "data-tip": note.title }, note.title || note.note_id),
+        h("span", { class: "law-note-title clamp-2", "data-tip": plainSummary(note.title) }, plainSummary(note.title) || note.note_id),
         h("span", { class: "caption clamp-1" }, [tr(`laws.legacy.kind.${note.kind}`), note.space !== space ? tr("laws.legacy.from", { name: labelOf(note.space) }) : ""].filter(Boolean).join(" · ")),
-        h("span", { class: "law-note-preview clamp-3" }, preview));
+        h("span", { class: "law-note-preview clamp-3" }, plainSummary(preview)));
       if (note.truncated || note.included === false) body.append(h("span", { class: "law-flag" }, icon("warn"), tr("laws.legacy.cut")));
       return h("li", { class: "law-row" }, body, h("div", { class: "law-actions always" }, button({ label: tr("laws.legacy.sort"), ariaLabel: tr("laws.legacy.sort.label", { title: note.title || note.note_id }), variant: "default", size: "sm", onClick: () => openNote(note) })));
     }));

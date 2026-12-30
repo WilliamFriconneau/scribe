@@ -19,19 +19,43 @@ export function matchesAll(text, query) {
   return fold(query).split(/\s+/).filter(Boolean).every((word) => hay.includes(word));
 }
 
+/** A table row or a separator run (`|---|:--:|`, possibly cut short): the sign that pipes are table borders, not text. */
+const TABLE = /\|\s*:?-{2,}:?\s*\||^\s*\|.*\|\s*$/m;
+
 /**
- * A one-line summary without its Markdown markers (bold, italics, strikethrough, code, links, heading). Summaries are often cut
- * short, so an unpaired bold marker goes too. Stars that are part of a path or a pattern (`*.js`, `**\/x`) stay.
+ * Titles, previews and summaries without their Markdown markers (heading, quote, list, table, code fence, bold, italics,
+ * strikethrough, code, links), on one line. They are often cut short or flattened to one line by the server, so an unpaired
+ * bold marker goes too, and so do heading and list markers met in the middle of a text. Stars and pipes that are part of a
+ * path, a pattern or a command (`*.js`, `**\/x`, `ls | wc`) stay.
  */
 export function plainSummary(text) {
-  return String(text ?? "")
-    .replace(/^\s*#{1,6}\s+/, "")
+  let out = String(text ?? "")
+    .replace(/^[ \t]*(?:```|~~~)[\w+-]*[ \t]*$/gm, "")
+    .replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/gm, "")
+    .replace(/^[ \t]*(?:>[ \t]?)+/gm, "");
+  const listed = /^\s*[-*+][ \t]+\S/.test(out);
+  out = out
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
+    .replace(/(^|\s)#{2,6}[ \t]+(?=\S)/g, "$1")
+    .replace(/^[ \t]*[-*+][ \t]+(?:\[[ xX]\][ \t]+)?/gm, "")
+    .replace(/(^|\s)[-*+][ \t]+\[[ xX]\][ \t]+/g, "$1");
+  if (listed) out = out.replace(/[ \t]+[-*+][ \t]+(?=\S)/g, " · ");
+  if (TABLE.test(out)) {
+    out = out
+      .replace(/\s*\n\s*/g, " ")
+      .replace(/\|?(?:[ \t]*:?-{2,}:?[ \t]*\|)+(?:[ \t]*:?-{2,}:?)?/g, "|")
+      .replace(/(?:[ \t]*\|)+[ \t]*/g, " · ")
+      .replace(/^\s*·\s*|\s*·\s*$/g, "");
+  }
+  return out
     .replace(/!?\[([^\]\n]+)\]\((?:[^()\s]|\([^()\s]*\))+\)/g, "$1")
     .replace(/(^|[\s(«"'])\*\*(?=[^\s*/.])/g, "$1")
     .replace(/(?<=[^\s*/])\*\*(?=$|[\s).,:;!?»"'…])/g, "")
     .replace(/(^|[\s(«])\*(?=[^\s*/.])([^*\n]*[^\s*/])\*(?=$|[\s).,:;!?»…])/g, "$1$2")
     .replace(/~~(?=\S)([^~\n]*\S)~~/g, "$1")
-    .replace(/`+/g, "");
+    .replace(/`+/g, "")
+    .replace(/\s*\n\s*/g, " ")
+    .trim();
 }
 
 /** "12 B", "3.4 KB", "5.1 MB" (decimal point or comma follows the language). */

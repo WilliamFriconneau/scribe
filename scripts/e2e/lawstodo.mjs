@@ -114,7 +114,7 @@ for (const text of ["First invented todo\nSweep the path.", "Second invented tod
 // Tickets of the folder "tasks": hostile titles and reasons.
 const longTitle = `${"A card title that never ends ".repeat(10)}`.slice(0, 240);
 const made = [];
-for (const title of ["Write the plan", longTitle, "Order the seeds", "Fix the gate", "Review the budget", "Call the supplier", "Prepare the meeting"]) {
+for (const title of ["Write the plan", longTitle, "Order the seeds", "Fix the **garden** `gate`", "Review the budget", "Call the supplier", "Prepare the meeting"]) {
   made.push((await api("POST", "spaces/tasks/tickets", { title, body: "Invented description of the card." })).ticket);
 }
 await api("POST", `spaces/tasks/tickets/${made[2].id}/transition`, { state: "in_progress", expected_version: made[2].version });
@@ -377,6 +377,7 @@ try {
     const title = page.locator(".todo-title").nth(1);
     ok(await title.evaluate((el) => getComputedStyle(el).webkitLineClamp === "3"), "board title clamped to 3 lines");
     ok(await page.locator(".todo-blocked").first().evaluate((el) => el.querySelector(".clamp-1") && el.getBoundingClientRect().height < 30), "blocked reason is one line");
+    ok((await page.locator(".todo-title", { hasText: "Fix the garden gate" }).count()) === 1, "a card title shows no Markdown marks");
     await shot(page, "todo-native-light");
     // keyboard move: first open card to the in-progress column
     const card = page.locator(".todo-col[data-col=open] .todo-hit").first();

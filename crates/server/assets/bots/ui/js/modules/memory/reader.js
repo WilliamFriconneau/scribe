@@ -3,7 +3,7 @@
 import { pickFolder } from "../shared/picker.js";
 import { tagEditor } from "../shared/tags.js";
 import { notesApi } from "./data.js";
-import { longDate } from "../../core/text.js";
+import { longDate, plainSummary } from "../../core/text.js";
 
 /** The person asked for something the server refuses: one sentence, from the error code. */
 export function describeError(tx, error) {
@@ -50,7 +50,6 @@ export function createReader({ ctx, tx, data, suggestions, onChanged, onClose, o
     const head = lines[first].trim().replace(/^#+\s*/, "");
     const cut = current.title.endsWith("…");
     if (!head || !(head === current.title || (cut && head.startsWith(current.title.slice(0, -1))))) return asStored;
-    if (head.length > 200) return asStored;
     return { title: head, text: lines.slice(first + 1).join("\n").replace(/^\n+/, "") };
   }
 
@@ -68,7 +67,7 @@ export function createReader({ ctx, tx, data, suggestions, onChanged, onClose, o
       bar(tx("memory.reader.title"), pin, edit, more),
       h("div", { class: "reader-body", tabindex: "0", role: "region", "aria-label": tx("memory.reader.label") },
         retired ? ui.banner({ kind: "warn", text: tx("memory.retired.banner"), action: { label: tx("memory.restore"), onClick: () => restore() } }) : null,
-        h("h3", { class: "note-title" }, title || tx("memory.untitled")),
+        h("h3", { class: title.length > 200 ? "note-title long" : "note-title" }, plainSummary(title) || tx("memory.untitled")),
         h("div", { class: "note-meta" }, where, dates),
         tags,
         text.trim() ? h("div", { class: "note-text" }, text) : null,

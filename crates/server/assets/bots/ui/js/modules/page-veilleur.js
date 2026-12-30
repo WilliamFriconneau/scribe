@@ -6,6 +6,7 @@
 import strings from "./veilleur/strings.js";
 import { connectAutonomy, usageOf, ageParts, goalStatus, OPEN_GOALS } from "./veilleur/autonomy.js";
 import { createThread } from "./veilleur/thread.js";
+import { plainSummary } from "../core/text.js";
 
 const POLL_MS = 5000;
 
@@ -158,7 +159,7 @@ export default {
       const spent = goal.spent ? L(goal.spent.complete ? "veilleur.goal.spent" : "veilleur.goal.spent.min", { amount: money(goal.spent.amount) }) + (goal.budget_cap ? ` ${L("veilleur.goal.cap", { amount: money(goal.budget_cap.amount) })}` : "") : "";
       return h("li", { class: "row vl-goal" },
         h("div", { class: "body" },
-          h("span", { class: "rt wrap" }, goal.text),
+          h("span", { class: "rt wrap" }, plainSummary(goal.text)),
           h("span", { class: "rs vl-meta" }, h("span", { class: "status" }, h("span", { class: `dot ${status.dot}`, "aria-hidden": "true" }), label), spent ? h("span", null, spent) : null),
           progress.total
             ? h("span", { class: "rs" },
