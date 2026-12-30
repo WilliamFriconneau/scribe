@@ -22,6 +22,7 @@ mod auth;
 mod binding;
 mod chat;
 mod config;
+mod connections_routes;
 mod demo_script;
 mod engine;
 pub mod harness;
