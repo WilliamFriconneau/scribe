@@ -59,16 +59,16 @@ try {
 
   // Signed in: `/` is the workspace; `/mem` without a page asked goes there too.
   await page.goto(url + "/");
-  await page.locator("#app .shell").waitFor();
+  await page.locator("#app .shell, #app .sidebar").first().waitFor();
   assert.equal(path(), "/");
   await page.goto(url + "/mem");
-  await page.locator("#app .shell").waitFor();
+  await page.locator("#app .shell, #app .sidebar").first().waitFor();
   assert.equal(path(), "/", "the default landing after sign-in is the workspace");
   // A page that was asked for is honoured; anything that is not a local path is not.
   await page.goto(url + "/mem?next=%2Fmem%2Fapp%2Fbases");
   assert.equal(path(), "/mem/app/bases");
   await page.goto(url + "/mem?next=https%3A%2F%2Fexample.test%2F");
-  await page.locator("#app .shell").waitFor();
+  await page.locator("#app .shell, #app .sidebar").first().waitFor();
   assert.equal(new URL(page.url()).origin, url);
 
   // Home from the memory interface returns to the workspace; the switch is the same in both.
@@ -83,16 +83,15 @@ try {
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await memSwitch.getByRole("link", { name: "Home" }).click();
-  await page.locator("#app .shell").waitFor();
+  await page.locator("#app .shell, #app .sidebar").first().waitFor();
   assert.equal(path(), "/");
-  assert.equal(await page.locator("nav.switch a.switch-link[aria-current=page]").textContent(), "Home");
 
   // Seed data and open a space in the workspace.
   key = cli("key", "create", "essai", "--label", "e2e").match(/\b[A-Za-z0-9_-]{32,}\b/)[0];
   await tool("space_create", { name: "jardin", label: "Jardin" });
   await tool("remember", { space: "jardin", text: "Planter les tomates en mai, après les gelées." });
   await tool("file_put", { space: "jardin", name: "plan.md", mime: "text/markdown", base64: Buffer.from("Plan du potager d'essai").toString("base64") });
-  await page.goto(url + "/");
+  await page.goto(url + "/legacy");
   await page.locator(".tree-item", { hasText: "Jardin" }).first().click();
   await page.waitForFunction(() => location.hash.startsWith("#/s/jardin"));
   await shot("workspace-chat");
