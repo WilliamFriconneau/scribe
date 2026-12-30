@@ -20,6 +20,8 @@ export default {
   "nav.settings": "Réglages",
   "nav.badge": "{n} en attente",
   "nav.approvals": "À valider",
+  "nav.tree": "Arbre",
+  "nav.veilleur": "Veilleur",
   "nav.bottom": "Navigation du dossier",
 
   "tab.chat": "Discussion",

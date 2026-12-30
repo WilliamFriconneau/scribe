@@ -80,7 +80,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
       const where = entry.path.slice(0, -1).map((part) => part.label).join(" / ");
       if (!query || `${entry.label} ${where}`.toLowerCase().includes(query)) hits.push({ group: "search.group.folders", title: entry.label, subtitle: where, icon: "folder", hash: router.href({ view: "folder", folder: entry.id, tab: "chat" }) });
     }
-    for (const [page, iconName, key] of [["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"], ["approvals", "shield", "nav.approvals"]]) {
+    for (const [page, iconName, key] of [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"], ["approvals", "shield", "nav.approvals"]]) {
       if (!query || t(key).toLowerCase().includes(query)) hits.push({ group: "search.group.pages", title: t(key), icon: iconName, hash: `#/${page}` });
     }
     return hits.sort((a, b) => (a.group === b.group ? 0 : a.group === "search.group.pages" ? 1 : -1)).slice(0, 30);
@@ -122,12 +122,17 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     const route = router.current;
     const mode = viewport.mode;
     approvalsWatch?.refresh(false);
-    sidebar.setRoute(route);
+    // The tree is the start page: on a desktop or a tablet, home shows it. A phone keeps the folder list.
+    const startsOnTree = route.view === "home" && mode !== "phone";
+    sidebar.setRoute(startsOnTree ? { view: "page", page: "tree" } : route);
     mount.dataset.view = route.view;
     mount.dataset.page = route.view === "home" ? "tree" : route.view === "folder" ? (route.tab === "chat" ? "chat" : "panel") : "global";
     // Without the phone tree page there is nothing else to show for "home" on a phone.
     if (tree.status === "unauthenticated") return showStatus(ui.statusPage({ icon: "lock", title: t("auth.title"), text: t("auth.text"), action: { label: t("auth.action"), href: tree.loginUrl || "/mem?next=%2F" } }));
 
+    if (startsOnTree) {
+      return showPage("tree", { ...route, view: "page", page: "tree", rest: [] });
+    }
     if (route.view === "home") {
       doc.title = t("app.title");
       disposeFolder();
@@ -149,17 +154,18 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
       await folderView.show(route, info);
       return;
     }
-    if (route.view === "page") {
-      const def = registry.get("page", route.page);
-      disposeFolder();
-      doc.title = `${t(def.titleKey)} · ${t("app.title")}`;
-      const body = h("div", { class: "pane-body", tabindex: "0", "aria-label": t(def.titleKey), role: "region" });
-      content.replaceChildren(phoneHeader(t(def.titleKey)), banners, body);
-      await pageHost.show(def, body, () => buildCtx(services, { folder: null, route, setBadge: (count) => setPageBadge(route.page, count), loadStyle }));
-      return;
-    }
+    if (route.view === "page") return showPage(route.page, route);
     doc.title = t("app.title");
     showStatus(ui.statusPage({ icon: "info", title: t("route.missing.title"), text: t("route.missing.text"), action: { label: t("route.missing.action"), href: "#/" } }));
+  }
+
+  async function showPage(page, route) {
+    const def = registry.get("page", page);
+    disposeFolder();
+    doc.title = `${t(def.titleKey)} · ${t("app.title")}`;
+    const body = h("div", { class: "pane-body", tabindex: "0", "aria-label": t(def.titleKey), role: "region" });
+    content.replaceChildren(phoneHeader(t(def.titleKey)), banners, body);
+    await pageHost.show(def, body, () => buildCtx(services, { folder: null, route, setBadge: (count) => setPageBadge(page, count), loadStyle }));
   }
 
   async function loadTree() {

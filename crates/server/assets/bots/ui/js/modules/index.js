@@ -12,5 +12,7 @@ import connections from "./page-connections.js";
 import allFiles from "./page-files.js";
 import settings from "./page-settings.js";
 import approvals from "./page-approvals.js";
+import tree from "./page-tree.js";
+import veilleur from "./page-veilleur.js";
 
-export const MODULES = [chat, memory, files, todo, laws, truths, config, connections, allFiles, settings, approvals];
+export const MODULES = [chat, memory, files, todo, laws, truths, config, connections, allFiles, settings, approvals, tree, veilleur];

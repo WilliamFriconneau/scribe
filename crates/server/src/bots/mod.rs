@@ -22,6 +22,7 @@ pub mod autonomy;
 mod approval_routes;
 mod auth;
 mod binding;
+mod binding_routes;
 mod chat;
 mod config;
 mod demo_script;
