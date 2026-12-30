@@ -233,6 +233,7 @@ fn rig(pi_versions: &[&str]) -> Rig {
         admin: AdminOverride::enabled(),
         registry_base: Some(registry.base.clone()),
         catalogue: Some(Arc::new(cat)),
+        server_exe: None,
     };
     let router = arcula_server::router_with_bots(app.clone(), Runtime::session().with_providers_config(config))
         .layer(axum::Extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 4242)))));
