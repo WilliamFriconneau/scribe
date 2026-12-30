@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Settings page and the harness screens. Tokens only. */
+.set-subhead { display: flex; align-items: center; gap: var(--g2); flex-wrap: wrap; }
+.set-subhead h2 { font-size: var(--t-title3); font-weight: 650; }
+.set-subhead p { color: var(--ink-2); }
+.set-subhead > div { min-width: 0; flex: 1 1 16rem; }
+.set-h { font-weight: 650; margin: var(--g1) 0 4px; }
+.set-install { display: grid; gap: var(--g2); min-width: 0; }
+.set-wrap { overflow-wrap: anywhere; word-break: break-all; font-family: var(--mono); font-size: .8125rem; }
+.set-hash { display: block; }
+.set-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 4px; }
+.set-details summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.set-packages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g2); }
+.set-packages li { display: grid; gap: 2px; min-width: 0; padding: var(--g1) 0; border-top: 1px solid var(--line); }
+.set-log { margin: 0; max-height: 14rem; overflow: auto; font-family: var(--mono); font-size: .8125rem; white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--g1); background: var(--ground); border-radius: var(--r1); }
+.set-progress { height: 8px; border-radius: 4px; background: var(--press); overflow: hidden; }
+.set-progress > span { display: block; height: 100%; background: var(--accent); }
+.set-jobhead { font-weight: 600; }
+.set-code { font-family: var(--mono); font-size: 1.25rem; letter-spacing: .08em; overflow-wrap: anywhere; }
+.row kbd, .boxed kbd { white-space: nowrap; }
+.row .suffix .conn-result { max-width: 14rem; text-align: right; }
+@media (forced-colors: active) { .set-progress > span { background: Highlight; } }
+.set-legacy { display: grid; gap: var(--g2); padding: var(--g2); background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); min-width: 0; }
+@media (max-width: 720px) {
+  .set-harness .boxed > .row { flex-wrap: wrap; }
+  .set-harness .boxed > .row > .suffix { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; min-width: 0; }
+  .set-harness .row .suffix .conn-result { max-width: none; text-align: left; }
+}

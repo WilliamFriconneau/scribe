@@ -24,11 +24,11 @@ test("duplicates are refused and tabs come back in panel order", () => {
   assert.deepEqual(registry.list("tab").map((def) => def.id), ["memory", "laws", "config"]);
 });
 
-test("the shipped modules register: chat, six tabs, six pages", () => {
+test("the shipped modules register: chat, six tabs, eight pages", () => {
   const registry = createRegistry();
   for (const def of MODULES) registry.register(def);
   assert.deepEqual(registry.list("tab").map((def) => def.id), ["memory", "files", "todo", "laws", "truths", "config"]);
-  assert.deepEqual(registry.list("page").map((def) => def.id).sort(), ["approvals", "connections", "files", "settings", "tree", "veilleur"]);
+  assert.deepEqual(registry.list("page").map((def) => def.id).sort(), ["approvals", "connections", "files", "onboarding", "roles", "settings", "tree", "veilleur"]);
   assert.ok(registry.get("chat", "chat"));
 });
 

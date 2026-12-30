@@ -45,7 +45,7 @@ test("modules can add their own strings", () => {
   assert.equal(i18n.t("memory.x"), "x fr");
 });
 
-test("every literal t(\"key\") in the interface code exists in the French table", () => {
+test("every literal t(\"key\") in the interface code exists in the French table", async () => {
   const files = [];
   (function walk(dir) {
     for (const name of readdirSync(dir)) {
@@ -56,9 +56,21 @@ test("every literal t(\"key\") in the interface code exists in the French table"
   })(join(UI, "js"));
   const used = new Set();
   for (const file of files) {
-    for (const match of readFileSync(file, "utf8").matchAll(/\bt\(\s*["']([a-z][\w.]*)["']/g)) used.add(match[1]);
+    for (const match of readFileSync(file, "utf8").matchAll(/\b(?:t|tr)\(\s*["']([a-z][\w.]*)["']/g)) used.add(match[1]);
   }
-  const known = new Set(Object.keys(fr).map((key) => key.replace(/\.(one|other)$/, "")));
+  // Modules with several files keep their strings in `js/modules/<module>/strings.js`.
+  const moduleKeys = [];
+  for (const name of readdirSync(join(UI, "js/modules"))) {
+    const path = join(UI, "js/modules", name, "strings.js");
+    if (statSync(join(UI, "js/modules", name)).isDirectory() && readdirSync(join(UI, "js/modules", name)).includes("strings.js")) {
+      const loaded = await import(path);
+      moduleKeys.push(...Object.keys((loaded.default ?? loaded.strings ?? loaded.sharedStrings).fr));
+    }
+  }
+  // The chat module adds its own table in `locales/chat.js`.
+  const { STRINGS } = await import(join(UI, "locales/chat.js"));
+  moduleKeys.push(...Object.keys(STRINGS.fr));
+  const known = new Set([...Object.keys(fr), ...moduleKeys].map((key) => key.replace(/\.(one|other)$/, "")));
   const unknown = [...used].filter((key) => !known.has(key));
   assert.deepEqual(unknown, []);
   assert.ok(used.size > 40, "the scan found the keys");

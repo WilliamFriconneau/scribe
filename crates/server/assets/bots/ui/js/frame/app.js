@@ -19,6 +19,7 @@ import { watchApprovals } from "./approvals-badge.js";
 import { fold } from "../core/text.js";
 import { openMainMenu, openShortcuts } from "./menus.js";
 import { MODULES } from "../modules/index.js";
+import { shouldOnboard } from "../modules/onboarding/gate.js";
 import fr from "../../locales/fr.js";
 import en from "../../locales/en.js";
 
@@ -127,6 +128,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     const startsOnTree = route.view === "home" && mode !== "phone";
     sidebar.setRoute(startsOnTree ? { view: "page", page: "tree" } : route);
     mount.dataset.view = route.view;
+    mount.toggleAttribute("data-onboarding", route.view === "page" && route.page === "onboarding");
     mount.dataset.page = route.view === "home" ? "tree" : route.view === "folder" ? (route.tab === "chat" ? "chat" : "panel") : "global";
     // Without the phone tree page there is nothing else to show for "home" on a phone.
     if (tree.status === "unauthenticated") return showStatus(ui.statusPage({ icon: "lock", title: t("auth.title"), text: t("auth.text"), action: { label: t("auth.action"), href: tree.loginUrl || "/mem?next=%2F" } }));
@@ -165,7 +167,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     disposeFolder();
     doc.title = `${t(def.titleKey)} · ${t("app.title")}`;
     const body = h("div", { class: "pane-body", tabindex: "0", "aria-label": t(def.titleKey), role: "region" });
-    content.replaceChildren(phoneHeader(t(def.titleKey)), banners, body);
+    content.replaceChildren(...(page === "onboarding" ? [] : [phoneHeader(t(def.titleKey))]), banners, body);
     await pageHost.show(def, body, () => buildCtx(services, { folder: null, route, setBadge: (count) => setPageBadge(page, count), loadStyle }));
   }
 
@@ -187,6 +189,8 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     }
     sidebar.setTree(tree, tree.nodes);
     if (tree.status === "ready" && !approvalsWatch) approvalsWatch = watchApprovals({ api, onCount: (count) => setPageBadge("approvals", count) });
+    // First run: no harness configured and the screens not seen yet.
+    if ((tree.status === "ready" || tree.status === "empty") && router.current.view !== "page" && await shouldOnboard(api, store)) router.go("#/onboarding/1", { replace: true });
     await render();
   }
 

@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Roles library, role editor and the Roles row of the Config tab. Tokens only. */
+.roles-page { gap: var(--g3); }
+.roles-card { display: grid; gap: var(--g2); padding: var(--g2); background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); min-width: 0; }
+.roles-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--g1); align-items: center; }
+.roles-menu { flex: none; }
+.roles-save { display: flex; justify-content: flex-end; padding-bottom: var(--g3); }
+.roles-previews { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g1); }
+.roles-preview { display: grid; gap: 2px; padding: var(--g1) var(--g2); background: var(--ground); border-radius: var(--r1); font-size: var(--t-caption); color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
+.roles-preview strong { color: var(--ink); }
+.roles-page .boxed > .row .suffix { gap: 4px; }

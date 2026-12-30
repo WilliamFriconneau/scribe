@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* First-run screens: one calm card, centred, no sidebar. Tokens only. */
+.onb { grid-template-columns: minmax(0, 1fr); display: grid; place-items: start center; padding: max(var(--g5), 8vh) var(--g2) var(--g5); min-height: 100%; background: var(--view); }
+.onb-card { width: min(560px, 100%); display: grid; gap: var(--g3); min-width: 0; }
+.onb-progress { display: flex; gap: 4px; }
+.onb-progress > span { flex: 1; height: 4px; border-radius: 2px; background: var(--press); }
+.onb-progress > span.on { background: var(--accent); }
+.onb-step { font-size: var(--t-caption); color: var(--ink-2); }
+.onb-card h1 { font-size: var(--t-title2); font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.onb-card h1:focus { outline: none; }
+.onb-text { color: var(--ink-2); font-size: 1.0625rem; }
+.onb-body, .onb-examples, .onb-ideas, .onb-prepare { display: grid; gap: var(--g2); min-width: 0; }
+.onb-example { display: flex; gap: var(--g2); padding: var(--g2); border: 1px solid var(--line); border-radius: var(--r2); min-width: 0; }
+.onb-example .prefix { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r1); background: var(--select); color: var(--accent); flex: none; }
+.onb-example .body { display: grid; gap: 2px; min-width: 0; }
+.onb-quote { font-weight: 600; overflow-wrap: anywhere; }
+.onb-sub { font-size: var(--t-heading); font-weight: 650; }
+.onb-need { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); min-height: var(--hit); flex-wrap: wrap; }
+.onb-advanced { border-top: 1px solid var(--line); padding-top: var(--g1); }
+.onb-actions { display: flex; align-items: center; gap: var(--g1); flex-wrap: wrap; margin-top: var(--g2); }
+.onb-spacer { flex: 1; }
+.onb-ideas .btn { justify-content: flex-start; white-space: normal; text-align: left; min-height: var(--hit); height: auto; padding-block: 8px; }
+@media (forced-colors: active) { .onb-progress > span.on { background: Highlight; } }
+.onb-card, .onb-body, .onb-examples, .onb-ideas { grid-template-columns: minmax(0, 1fr); }
+.onb-actions .btn { min-width: 0; max-width: 100%; }

@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Rows that can be inherited, and the assignment of a harness to a folder. Tokens only. */
+.boxed > .cfg-row, .cfg-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; padding-block: 10px; }
+.cfg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--g1); min-width: 0; }
+.cfg-head .body { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.cfg-head .chip { flex: 0 1 auto; max-width: 55%; }
+.cfg-ctl { display: flex; align-items: center; gap: var(--g1); flex-wrap: wrap; min-width: 0; }
+.cfg-ctl > .cfg-input, .cfg-ctl > select, .cfg-ctl > .entry { flex: 1 1 12rem; min-width: 0; width: auto; }
+.cfg-value { flex: 1 1 10rem; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.cfg-row[data-state="inherited"] .cfg-value, .cfg-row[data-state="unset"] .cfg-value { color: var(--ink-2); }
+.cfg-reach { font-size: var(--t-caption); color: var(--ink-2); }
+.cfg-foot { display: flex; align-items: center; gap: var(--g2); flex-wrap: wrap; padding: var(--g1) 4px 0; }
+.cfg-result { font-size: var(--t-caption); color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; flex: 1 1 12rem; }

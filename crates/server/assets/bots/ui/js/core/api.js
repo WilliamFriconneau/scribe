@@ -91,6 +91,7 @@ export function createApi({ base, fetchImpl = (...args) => fetch(...args), beare
     post: (path, body = {}, options) => request("POST", path, body, options),
     put: (path, body = {}, options) => request("PUT", path, body, options),
     patch: (path, body = {}, options) => request("PATCH", path, body, options),
+    del: (path, options) => request("DELETE", path, undefined, options),
     setToken(value) {
       bearer = value || null;
     },

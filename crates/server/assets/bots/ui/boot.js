@@ -6,6 +6,7 @@
   try {
     var theme = localStorage.getItem("scribe.ui.theme");
     if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+    if (localStorage.getItem("scribe.ui.density") === "compact") document.documentElement.setAttribute("data-density", "compact");
     var lang = localStorage.getItem("scribe.ui.lang");
     if (lang === "fr" || lang === "en") document.documentElement.lang = lang;
   } catch (error) {

@@ -20,6 +20,8 @@ pub mod detect;
 pub mod files;
 pub mod install;
 pub mod layout;
+pub mod legacy;
+pub mod legacy_routes;
 pub mod login;
 pub mod models;
 pub mod routes;

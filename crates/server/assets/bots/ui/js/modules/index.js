@@ -14,5 +14,7 @@ import settings from "./page-settings.js";
 import approvals from "./page-approvals.js";
 import tree from "./page-tree.js";
 import veilleur from "./page-veilleur.js";
+import onboarding from "./page-onboarding.js";
+import roles from "./page-roles.js";
 
-export const MODULES = [chat, memory, files, todo, laws, truths, config, connections, allFiles, settings, approvals, tree, veilleur];
+export const MODULES = [chat, memory, files, todo, laws, truths, config, connections, allFiles, settings, approvals, tree, veilleur, onboarding, roles];

@@ -8,7 +8,7 @@
 // A fragment that does not start with `#/` (for example the local sign-in token) is home.
 
 export const TABS = ["memory", "files", "todo", "laws", "truths", "config"];
-export const PAGES = ["connections", "files", "settings", "approvals", "tree", "veilleur"];
+export const PAGES = ["connections", "files", "settings", "approvals", "tree", "veilleur", "onboarding", "roles"];
 
 const decode = (part) => {
   try {

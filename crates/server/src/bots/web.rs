@@ -232,7 +232,7 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/{*rest}", any(api::unknown));
     // The registry of MCP servers (#265, #270) has its own routes; they sit behind the same guard.
     let api = super::memory_routes::mount(super::autonomy::routes::mount(api));
-    let api = super::harness::routes::mount(super::mcp::routes::mount(api)).layer(middleware::from_fn_with_state(state.clone(), guard));
+    let api = super::connections_routes::mount(super::harness::legacy_routes::mount(super::harness::routes::mount(super::mcp::routes::mount(api)))).layer(middleware::from_fn_with_state(state.clone(), guard));
     router.merge(api).with_state(state)
 }
 

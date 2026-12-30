@@ -155,3 +155,7 @@
   .tabbar .ic { color: inherit; }
   .side-search button { border: 1px solid CanvasText; }
 }
+
+/* first run: the content alone, no sidebar */
+.app[data-onboarding] { grid-template-columns: minmax(0, 1fr); }
+.app[data-onboarding] .sidebar { display: none; }

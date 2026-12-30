@@ -273,6 +273,25 @@ enum BotsCmd {
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
     },
+    /// Import the provider keys of a previous tool from its key store into the account store.
+    /// Only keys of known model providers are read; other entries are counted, never named. Run it
+    /// with the privileges that can read the store. Prints a report of names, never a value.
+    ImportLegacyAccounts {
+        #[arg(long)]
+        account: String,
+        /// The key store of the previous tool (default: `ARCULA_BOTS_LEGACY_VAULT`).
+        #[arg(long)]
+        vault: Option<std::path::PathBuf>,
+        /// The providers home of the server (default: the one of the environment).
+        #[arg(long)]
+        providers_home: Option<std::path::PathBuf>,
+        /// Report only, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Import only these entries (repeatable), for example `MISTRAL_API_KEY`.
+        #[arg(long = "only")]
+        only: Vec<String>,
+    },
     /// Remove the binding of a folder (it then follows its nearest bound ancestor, or the demo).
     Unbind {
         space: String,
@@ -1419,6 +1438,38 @@ async fn run_bots_admin(path: &Path, cmd: BotsCmd) -> Result<(), Box<dyn std::er
         BotsCmd::Bind { space, account, provider, model, effort, account_db } => {
             let store = open_account_store(path, &account, account_db)?;
             print(admin::bind(&store, &account, &space, &provider, model.as_deref(), effort.as_deref(), now)?)?;
+        }
+        BotsCmd::ImportLegacyAccounts { account, vault, providers_home, dry_run, only } => {
+            use arcula_server::bots::harness::{accounts, legacy};
+            if account.is_empty() || account == "." || account == ".." || account.contains(['/', '\\', '\0']) {
+                return Err("invalid account".into());
+            }
+            let vault = vault.or_else(|| std::env::var_os(legacy::ENV_VAULT).map(PathBuf::from)).ok_or("no key store given (use --vault)")?;
+            let home = providers_home.or(config.home.clone()).ok_or("no providers home")?;
+            let store = accounts::Store::new(home.clone());
+            let report = legacy::run(&store, &accounts::scope_of(&account), &vault, &only, dry_run, now).map_err(|e| e.to_string())?;
+            if !dry_run {
+                // Run by a privileged user: hand the new files to the owner of the providers home.
+                use std::os::unix::fs::MetadataExt;
+                if let Ok(meta) = std::fs::metadata(&home) {
+                    let (uid, gid) = (meta.uid(), meta.gid());
+                    let mut stack = vec![home.join("accounts")];
+                    while let Some(dir) = stack.pop() {
+                        let _ = std::os::unix::fs::chown(&dir, Some(uid), Some(gid));
+                        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                            let p = entry.path();
+                            if p.is_dir() { stack.push(p) } else { let _ = std::os::unix::fs::chown(&p, Some(uid), Some(gid)); }
+                        }
+                    }
+                    let file = home.join(legacy::REPORT_FILE);
+                    if let Ok(bytes) = serde_json::to_vec_pretty(&report) {
+                        let _ = arcula_server::bots::harness::files::write_private(&file, &bytes);
+                        let _ = std::os::unix::fs::chown(&file, Some(uid), Some(gid));
+                    }
+                }
+            }
+            print(serde_json::to_value(&report)?)?;
+            eprintln!("Subscription sign-ins (Claude, Codex) are not copied: sign in once through the guided login.");
         }
         BotsCmd::Unbind { space, account, account_db } => {
             let store = open_account_store(path, &account, account_db)?;
