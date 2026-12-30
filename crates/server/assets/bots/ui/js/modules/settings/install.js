@@ -11,6 +11,11 @@ export function openInstall(ctx, S, def, { version, onDone }) {
   const { ui } = ctx;
   const { h, button, banner, openDialog } = ui;
   const api = harnessApi(ctx.api);
+  /** A publication date as the server gives it (a date text), in the page language. */
+  const dayOf = (value) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : ctx.i18n.date(date);
+  };
   const body = h("div", { class: "set-install" });
   const foot = h("div", { class: "conn-wizard-foot" });
   const dialog = openDialog({ title: S("install.title", { name: def.name }), wide: true, body, footer: foot });
@@ -52,11 +57,11 @@ export function openInstall(ctx, S, def, { version, onDone }) {
         body.prepend(problem(error));
       }
     });
-    body.replaceChildren(
+    body.replaceChildren(...[
       h("h3", { class: "set-h" }, S("plan.title", { name: plan.name, version: plan.version })),
       h("dl", { class: "conn-facts" },
         fact(S("plan.version"), h("code", null, plan.version)),
-        fact(S("plan.published"), `${plan.published_at ? ctx.i18n.date(plan.published_at * 1000) : ""} (${S("plan.age", { days: plan.age_days })})`),
+        fact(S("plan.published"), `${dayOf(plan.published_at)} (${S("plan.age", { days: plan.age_days })})`),
         fact(S("plan.license"), plan.license),
         fact(S("plan.size"), kib(plan.download_bytes)),
         fact(S("plan.source"), h("a", { href: plan.repository, target: "_blank", rel: "noopener noreferrer" }, plan.repository)),
@@ -67,7 +72,7 @@ export function openInstall(ctx, S, def, { version, onDone }) {
       h("details", { class: "set-details" }, h("summary", null, S("plan.packages", { count: plan.packages.length })),
         h("ul", { class: "set-packages" }, plan.packages.map((p) => h("li", null, h("strong", null, `${p.name} ${p.version}`), h("code", { class: "set-wrap" }, p.url), h("code", { class: "set-wrap set-hash" }, p.integrity))))),
       plan.needs_node ? banner({ kind: nodeBad ? "danger" : "info", inline: true, text: nodeBad ? S("plan.node_missing", { range: plan.needs_node, found: plan.node || S("plan.node_none") }) : S("plan.node_ok", { range: plan.needs_node, found: plan.node }) }) : null,
-      h("label", { class: "cfg-inline", for: "set-install-confirm" }, confirm, h("span", null, S("plan.confirm"))));
+      h("label", { class: "cfg-inline", for: "set-install-confirm" }, confirm, h("span", null, S("plan.confirm")))].filter(Boolean));
     foot.replaceChildren(cancel(), go);
   }
 
@@ -84,7 +89,7 @@ export function openInstall(ctx, S, def, { version, onDone }) {
       slot.replaceChildren(
         h("p", { class: "set-jobhead" }, S(`install.status.${job.status}`), running ? ` · ${S(`install.stage.${job.stage}`)} (${job.package_index}/${job.package_total})` : ""),
         h("div", { class: "set-progress", role: "progressbar", "aria-label": S("install.progress"), "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct) }, h("span", { style: { width: `${pct}%` } })),
-        job.error ? problem({ code: job.error.code, message: job.error.message }) : null,
+        ...(job.error ? [problem({ code: job.error.code, message: job.error.message })] : []),
         h("details", { class: "set-details" }, h("summary", null, S("install.log")), h("pre", { class: "set-log" }, job.log.join("\n"))));
       const buttons = [];
       if (running) buttons.push(button({ label: S("install.cancel"), onClick: () => api.cancelJob(job.id).catch(() => {}) }));

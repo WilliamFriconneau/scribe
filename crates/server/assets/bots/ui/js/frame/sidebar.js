@@ -7,7 +7,7 @@ import { createTree } from "../components/tree.js";
 import { iconButton } from "../components/button.js";
 import { statusPage, skeleton } from "../components/feedback.js";
 
-const PAGES = [["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"]];
+const PAGES = [["connections", "plug", "nav.connections"], ["roles", "briefcase", "nav.roles"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"]];
 
 export function createSidebar({ services, store, openSearch, openMainMenu }) {
   const { i18n, router } = services;

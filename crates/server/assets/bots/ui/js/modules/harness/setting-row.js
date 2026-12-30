@@ -17,7 +17,7 @@
  *   busy,
  * }) -> <li>
  */
-export function settingRow(ui, tr, { name, hint, state, labelOf = (id) => id, display, control, onOverride, onRevert, reach = 0, busy = false, canInherit = true }) {
+export function settingRow(ui, tr, { name, hint, state, labelOf = (id) => id, display, control, onOverride, onRevert, reach = 0, busy = false, canInherit = true, revertLabel }) {
   const { h, chip, button } = ui;
   const head = h("div", { class: "cfg-head" }, h("span", { class: "body" }, h("span", { class: "rt" }, name), hint ? h("span", { class: "rs" }, hint) : null));
   if (state.kind === "inherited") head.append(chip({ label: tr("hx.inherited", { from: labelOf(state.from) }), icon: "tree", outline: true }));
@@ -25,10 +25,10 @@ export function settingRow(ui, tr, { name, hint, state, labelOf = (id) => id, di
   const body = h("div", { class: "cfg-ctl" });
   if (state.kind === "own") {
     body.append(control);
-    if (onRevert) body.append(button({ label: tr("hx.revert"), variant: "flat", size: "sm", ariaLabel: tr("hx.revert.label", { name }), disabled: busy, onClick: onRevert }));
+    if (onRevert) body.append(button({ label: revertLabel || tr("hx.revert"), variant: "flat", size: "sm", ariaLabel: revertLabel ? `${revertLabel} : ${name}` : tr("hx.revert.label", { name }), disabled: busy, onClick: onRevert }));
   } else {
     body.append(h("div", { class: "cfg-value" }, display ?? tr("hx.unset")));
-    if (onOverride) body.append(button({ label: state.kind === "unset" ? tr("hx.define") : tr("hx.override"), variant: "flat", size: "sm", ariaLabel: tr("hx.override.label", { name }), disabled: busy, onClick: onOverride }));
+    if (onOverride) body.append(button({ label: state.kind === "unset" ? tr("hx.define") : tr("hx.override"), variant: "flat", size: "sm", ariaLabel: state.kind === "unset" ? tr("hx.define.label", { name }) : tr("hx.override.label", { name }), disabled: busy, onClick: onOverride }));
   }
   const row = h("li", { class: "row cfg-row", "data-state": state.kind }, head, body);
   if (state.kind === "own" && reach > 0) row.append(h("p", { class: "cfg-reach" }, tr("hx.reach", { n: reach })));

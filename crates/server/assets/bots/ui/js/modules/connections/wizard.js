@@ -19,8 +19,8 @@ export function openWizard(ctx, { title, total }) {
       bar.setAttribute("aria-valuetext", text);
       label.textContent = text;
       [...bar.children].forEach((seg, i) => seg.classList.toggle("done", i < n));
-      content.replaceChildren(...[].concat(node));
-      footer.replaceChildren(...[].concat(buttons));
+      content.replaceChildren(...[].concat(node).filter(Boolean));
+      footer.replaceChildren(...[].concat(buttons).filter(Boolean));
       (content.querySelector("[autofocus], input, textarea, select, [role=radio]") || footer.querySelector(".btn.suggested"))?.focus();
     },
   };

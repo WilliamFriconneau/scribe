@@ -245,3 +245,4 @@ button.chip:hover { background: var(--press); }
   :root[data-density="compact"] .boxed > li, :root[data-density="compact"] .boxed > .row { min-height: 40px; padding-block: 4px; }
   :root[data-density="compact"] .trow { min-height: 30px; }
 }
+@media (pointer: coarse) { .segmented > button { min-height: var(--hit); } }

@@ -106,3 +106,13 @@ export function slugId(label, taken = []) {
 export function normalizeFolders(list) {
   return (list || []).map((folder) => ({ ...folder, own: { ...folder.own, provider: folder.own?.provider === "demo" ? null : folder.own?.provider ?? null } }));
 }
+
+/** A module mount that ends quietly when the person leaves before it finished loading. */
+export const quietAbort = (mount) => async (container, ctx) => {
+  try {
+    return await mount(container, ctx);
+  } catch (error) {
+    if (error?.name === "AbortError") return undefined;
+    throw error;
+  }
+};

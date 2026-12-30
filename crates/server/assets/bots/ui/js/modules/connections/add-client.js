@@ -57,7 +57,7 @@ export function openAddClient(ctx, { nodes, done }) {
       const b = h("button", { type: "button", role: "radio", class: "row-hit", "data-value": value, onclick: () => { state.kind = value; paint(); } },
         h("span", { class: "prefix" }, icon(iconName)), h("span", { class: "body" }, h("span", { class: "rt" }, tr(key)), h("span", { class: "rs" }, tr(`${key}.text`))));
       buttons.push(b);
-      list.append(h("li", { class: "row activatable" }, b));
+      list.append(h("li", { class: "row activatable", role: "none" }, b));
     }
     list.addEventListener("keydown", (event) => {
       const at = buttons.findIndex((b) => b === document.activeElement);

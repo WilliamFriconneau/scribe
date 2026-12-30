@@ -12,6 +12,7 @@ export async function mountHarnesses(root, ctx) {
   const { h, group, boxedList, row, button, banner, skeleton, status, openMenu, openDialog, iconButton, field, input, select, statusPage } = ui;
   const tr = ctx.t;
   const api = harnessApi(ctx.api);
+  root.classList.add("set-harness");
   root.replaceChildren(skeleton({ rows: 4 }));
   const [S, overview] = await Promise.all([
     loadServerStrings(ctx.api, ctx.i18n.lang, { signal: ctx.signal }),

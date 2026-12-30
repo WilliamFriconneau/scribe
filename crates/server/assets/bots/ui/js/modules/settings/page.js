@@ -3,6 +3,7 @@
 // account and sessions, data and export, about. `#/settings/harnesses` is the harness screen.
 
 import harnessStrings from "../harness/strings.js";
+import { quietAbort } from "../harness/data.js";
 import { mountHarnesses } from "./harnesses.js";
 import strings from "./strings.js";
 import connStrings from "../connections/strings.js";
@@ -19,7 +20,7 @@ export default {
   kind: "page",
   icon: "gear",
   titleKey: "page.settings.title",
-  async mount(container, ctx) {
+  mount: quietAbort(async (container, ctx) => {
     const { ui } = ctx;
     const { h, group, boxedList, row, segmented, button, icon } = ui;
     ctx.i18n.add(harnessStrings);
@@ -77,5 +78,5 @@ export default {
     ], { label: tr("set.about.title") }) });
     void button;
     root.append(appearance, harness, shortcuts, account, data, about);
-  },
+  }),
 };

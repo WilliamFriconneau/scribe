@@ -21,3 +21,8 @@
 .row .suffix .conn-result { max-width: 14rem; text-align: right; }
 @media (forced-colors: active) { .set-progress > span { background: Highlight; } }
 .set-legacy { display: grid; gap: var(--g2); padding: var(--g2); background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); min-width: 0; }
+@media (max-width: 720px) {
+  .set-harness .boxed > .row { flex-wrap: wrap; }
+  .set-harness .boxed > .row > .suffix { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; min-width: 0; }
+  .set-harness .row .suffix .conn-result { max-width: none; text-align: left; }
+}

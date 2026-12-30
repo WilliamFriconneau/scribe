@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* First-run screens: one calm card, centred, no sidebar. Tokens only. */
-.onb { display: grid; place-items: start center; padding: var(--g5) var(--g2) var(--g5); min-height: 100%; background: var(--view); }
+.onb { grid-template-columns: minmax(0, 1fr); display: grid; place-items: start center; padding: max(var(--g5), 8vh) var(--g2) var(--g5); min-height: 100%; background: var(--view); }
 .onb-card { width: min(560px, 100%); display: grid; gap: var(--g3); min-width: 0; }
 .onb-progress { display: flex; gap: 4px; }
 .onb-progress > span { flex: 1; height: 4px; border-radius: 2px; background: var(--press); }
@@ -21,3 +21,5 @@
 .onb-spacer { flex: 1; }
 .onb-ideas .btn { justify-content: flex-start; white-space: normal; text-align: left; min-height: var(--hit); height: auto; padding-block: 8px; }
 @media (forced-colors: active) { .onb-progress > span.on { background: Highlight; } }
+.onb-card, .onb-body, .onb-examples, .onb-ideas { grid-template-columns: minmax(0, 1fr); }
+.onb-actions .btn { min-width: 0; max-width: 100%; }

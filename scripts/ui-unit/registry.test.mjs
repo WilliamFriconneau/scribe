@@ -28,7 +28,7 @@ test("the shipped modules register: chat, six tabs, the pages", () => {
   const registry = createRegistry();
   for (const def of MODULES) registry.register(def);
   assert.deepEqual(registry.list("tab").map((def) => def.id), ["memory", "files", "todo", "laws", "truths", "config"]);
-  assert.deepEqual(registry.list("page").map((def) => def.id).sort(), ["connections", "files", "onboarding", "settings"]);
+  assert.deepEqual(registry.list("page").map((def) => def.id).sort(), ["connections", "files", "onboarding", "roles", "settings"]);
   assert.ok(registry.get("chat", "chat"));
 });
 

@@ -36,3 +36,11 @@ test("a cycle in the data cannot hang the walk", () => {
   assert.equal(resolveField(loop, "a", "model").value, null);
   assert.deepEqual(descendantsOf(loop, "a"), ["b"]);
 });
+
+import { defaultMode } from "../../crates/server/assets/bots/ui/js/modules/config/mode.js";
+
+test("the default mode follows the position in the tree", () => {
+  assert.deepEqual(defaultMode({ parent: null, node: { children: [] } }), { mode: "plan", why: "root" });
+  assert.deepEqual(defaultMode({ parent: "a", node: { children: [{ id: "x" }] } }), { mode: "plan", why: "parent" });
+  assert.deepEqual(defaultMode({ parent: "a", node: { children: [] } }), { mode: "hybrid", why: "leaf" });
+});

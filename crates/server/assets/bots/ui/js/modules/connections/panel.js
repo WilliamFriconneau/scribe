@@ -82,10 +82,10 @@ export function renderPanel({ ctx, node, container, reload, close, overview }) {
         target.disabled = true;
         try {
           const reply = await ctx.api.post(`mcp-servers/${enc(id)}/test`, {});
-          result.textContent = reply.ok === false ? `${tr("conn.action.test.failed")} ${reply.error?.message || ""}` : tr("conn.action.tested", { n: reply.tools?.length ?? 0 });
+          ctx.toast({ message: reply.ok === false ? `${tr("conn.action.test.failed")} ${reply.error?.message || ""}` : tr("conn.action.tested", { n: reply.tools?.length ?? 0 }) });
           await reload();
         } catch (error) {
-          result.textContent = `${tr("conn.action.test.failed")} ${error?.message || ""}`;
+          ctx.toast({ message: `${tr("conn.action.test.failed")} ${error?.message || ""}` });
         }
         target.disabled = false;
       } }),

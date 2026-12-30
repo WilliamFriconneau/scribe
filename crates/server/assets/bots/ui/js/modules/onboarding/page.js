@@ -4,7 +4,7 @@
 // question. Route `#/onboarding/<n>`.
 
 import harnessStrings from "../harness/strings.js";
-import { harnessApi, loadServerStrings } from "../harness/data.js";
+import { harnessApi, loadServerStrings, quietAbort } from "../harness/data.js";
 import connStrings from "../connections/strings.js";
 import setStrings from "../settings/strings.js";
 import { openAddAccount } from "../settings/accounts.js";
@@ -22,8 +22,8 @@ export default {
   id: "onboarding",
   kind: "page",
   icon: "quill",
-  titleKey: "app.title",
-  async mount(container, ctx) {
+  titleKey: "page.onboarding.title",
+  mount: quietAbort(async (container, ctx) => {
     const { ui } = ctx;
     const { h, icon, button, field, input, select, banner, status } = ui;
     ctx.i18n.add(harnessStrings);
@@ -109,7 +109,7 @@ export default {
         const b = h("button", { type: "button", role: "radio", class: "row-hit", "data-value": value, onclick: () => { state.choice = value; paint(); drawPrepare(); } },
           h("span", { class: "prefix" }, icon(iconName)), h("span", { class: "body" }, h("span", { class: "rt" }, tr(`onb.2.${value}`)), h("span", { class: "rs" }, tr(`onb.2.${value}.text`))));
         buttons.push(b);
-        list.append(h("li", { class: "row activatable" }, b));
+        list.append(h("li", { class: "row activatable", role: "none" }, b));
       }
       list.addEventListener("keydown", (event) => {
         const at = buttons.findIndex((b) => b === document.activeElement);
@@ -189,5 +189,5 @@ export default {
       try { localStorage.setItem("scribe.ui.onboarding", "done"); } catch { /* the gate asks again */ }
     }
     root.querySelector("h1")?.focus({ preventScroll: true });
-  },
+  }),
 };

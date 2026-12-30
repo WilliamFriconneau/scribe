@@ -39,7 +39,7 @@ export function openAddSource(ctx, { done }) {
         h("span", { class: "prefix" }, icon(iconName)), h("span", { class: "body" }, h("span", { class: "rt" }, tr(key)), h("span", { class: "rs" }, tr(`${key}.text`))),
         enabledChoice ? null : chip({ label: tr("conn.status.soon"), outline: true }));
       buttons.push(b);
-      list.append(h("li", { class: "row activatable" }, b));
+      list.append(h("li", { class: "row activatable", role: "none" }, b));
     }
     list.addEventListener("keydown", (event) => {
       const at = buttons.findIndex((b) => b === document.activeElement);

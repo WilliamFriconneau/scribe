@@ -5,12 +5,15 @@
 
 import harnessStrings from "../harness/strings.js";
 import { harnessAssignment } from "../harness/assignment.js";
-import { harnessApi, loadServerStrings } from "../harness/data.js";
+import { harnessApi, loadServerStrings, quietAbort } from "../harness/data.js";
 import strings from "./strings.js";
 import { browserGroup } from "./browser.js";
 import { dangerGroup } from "./danger.js";
 import { iconStore, pickIcon } from "./icon.js";
 import { mcpGroup } from "./mcp.js";
+import { rolesGroup } from "./roles.js";
+import rolesStrings from "../roles/strings.js";
+import { modeGroup } from "./mode.js";
 import { tasksGroups } from "./tasks.js";
 
 export default {
@@ -18,11 +21,12 @@ export default {
   kind: "tab",
   icon: "sliders",
   titleKey: "tab.config",
-  async mount(container, ctx) {
+  mount: quietAbort(async (container, ctx) => {
     const { ui } = ctx;
     const { h, icon, group, boxedList, row, chip, banner, skeleton } = ui;
     ctx.i18n.add(harnessStrings);
     ctx.i18n.add(strings);
+    ctx.i18n.add(rolesStrings);
     ctx.useStyle(new URL("../harness/harness.css", import.meta.url));
     ctx.useStyle(new URL("./config.css", import.meta.url));
     const tr = ctx.t;
@@ -97,6 +101,10 @@ export default {
     }
     drawEngine();
 
+    const mode = modeGroup(ctx, folder.id, labelOf, { onSoon: () => markSoon(mode)() });
+
+    const roles = rolesGroup(ctx, folder.id, labelOf, { onSoon: () => markSoon(roles)() });
+
     // --- MCP, browser ---
     const mcp = mcpGroup(ctx, folder.id, labelOf);
     const browserSection = browserGroup(ctx, folder.id, labelOf, { onSoon: () => markSoon(browserSection)() });
@@ -109,6 +117,6 @@ export default {
       markSoon(parts.budget)();
     }, refreshAll });
 
-    root.replaceChildren(folderSection, engine, mcp, browserSection, parts.code, parts.tasks, parts.budget, dangerGroup(ctx, folder));
-  },
+    root.replaceChildren(folderSection, engine, mode, roles, mcp, browserSection, parts.code, parts.tasks, parts.budget, dangerGroup(ctx, folder));
+  }),
 };
