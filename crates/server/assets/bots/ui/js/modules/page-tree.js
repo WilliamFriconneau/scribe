@@ -111,7 +111,7 @@ export default {
       const modeLabel = L(`tree.mode.${mode.mode}`);
       const roles = resolveRoles(model, id);
       const roleNames = roles ? roles.roles.map(roleLabel) : [];
-      const todo = folder.ticketsOwn;
+      const todo = folder.ticketsTotal;
       const laws = folder.laws;
       return {
         id,
@@ -536,6 +536,7 @@ export default {
     palette.append(h("a", { class: "btn flat sm", href: "#/settings/harnesses" }, h("span", null, L("tree.palette.manage"))), h("a", { class: "btn flat sm", href: "#/settings/import" }, h("span", null, L("tree.palette.import"))));
 
     const body = h("div", { class: "tv-wrap" }, diagram.el, outline.el);
+    const legend = diagram.legend;
     const notice = source.kind === "fixture" ? ui.banner({ kind: "info", text: L("tree.fixture", { n: model.byId.size }), inline: true }) : null;
     root.replaceChildren(
       ...(notice ? [notice] : []),
@@ -543,6 +544,7 @@ export default {
       h("div", { class: "tv-line" }, found, rootPool),
       palette,
       body,
+      legend,
     );
     function showView(view) {
       S.view = view;
@@ -550,6 +552,7 @@ export default {
       const plan = view === "plan";
       diagram.el.hidden = plan;
       outline.el.hidden = !plan;
+      legend.hidden = plan;
       if (plan) {
         outline.refresh();
         outline.setSelected(S.selected);

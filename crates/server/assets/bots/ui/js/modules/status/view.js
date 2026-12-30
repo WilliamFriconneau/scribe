@@ -12,6 +12,7 @@ import {
   suggestions, planOf, finalGoal, clock, durationParts, counted, layoutOf,
 } from "./model.js";
 
+const ROAD_STATE = { in_progress: "live.road.current", waiting: "live.road.waiting", needs_you: "live.road.needs.you", needs_review: "live.road.review" };
 const POLL_MS = 8000;
 
 export async function mountStatus(container, ctx) {
@@ -242,7 +243,10 @@ export async function mountStatus(container, ctx) {
     const finished = map.phases.filter((phase) => phase.finished);
     const rest = map.phases.filter((phase) => !phase.finished);
     const item = (phase) => {
-      const tag = phase.current ? h("span", { class: "live-tag cur" }, L("live.road.current")) : phase.blocked ? h("span", { class: "live-tag wait" }, phase.needsYou ? L("live.road.needs.you") : L("live.road.waiting")) : h("span", { class: "live-tag num" }, L("live.road.of", { done: phase.done, total: phase.total }));
+      // The same state words as the Plan tab; a step nobody started yet is "next" when it is the current one.
+      const tag = phase.shown ? h("span", { class: `live-tag ${phase.shown === "in_progress" ? "cur" : "wait"}` }, L(ROAD_STATE[phase.shown]))
+        : phase.current ? h("span", { class: "live-tag cur" }, L("live.road.next"))
+          : phase.children.length ? h("span", { class: "live-tag num" }, L("live.road.of", { done: phase.done, total: phase.total })) : null;
       return h("li", { class: `live-phase${phase.current ? " current" : ""}${phase.finished ? " done" : ""}`, ...(phase.current ? { "aria-current": "step" } : {}) },
         h("span", { class: "live-mark", "aria-hidden": "true" }, ""),
         h("span", { class: "live-phase-title clamp-2", "data-tip": phase.title }, phase.title),

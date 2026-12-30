@@ -50,18 +50,18 @@
 /* panel tabs */
 .itabs { display: flex; align-items: center; gap: 2px; padding: 0 var(--g1); min-height: var(--bar-h); background: var(--bar); border-bottom: 1px solid var(--line); flex: none; }
 .itabs .tabs { flex: 1; }
-/* Panel tabs. Wide panel: the six labels, no icons (they are what a person reads). Narrower: icons and
-   the label of the selected tab. Narrowest: icons only. Hidden labels stay as screen-reader text. */
+/* Panel tabs. Wide enough for the six labels (38.99em and up): labels only. Narrower: icons and the label of the selected
+   tab. Narrowest, or with large text: icons only. em follows the text size, so larger text switches earlier. */
 .itabs .tabs { overflow-x: auto; scrollbar-width: none; }
 .itabs .tabs::-webkit-scrollbar { display: none; }
 .itabs .tab { padding: 0 8px; flex: 0 0 auto; font-size: .875rem; }
 .itabs .tab .ic { display: none; width: 16px; height: 16px; }
-@container insp (max-width: 439px) {
+@container insp (max-width: 38.99em) {
   .itabs .tab .ic { display: block; }
   .itabs .tab:not([aria-selected="true"]) .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .itabs .tab { padding: 0 9px; }
 }
-@container insp (max-width: 379px) {
+@container insp (max-width: 379px), (max-width: 24em) {
   .itabs .tab .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
 .tab-title { padding: var(--g2) var(--g2) 0; }

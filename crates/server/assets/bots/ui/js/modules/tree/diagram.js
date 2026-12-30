@@ -197,7 +197,7 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
   const pointers = new Map();
   let gesture = null;
   viewport.addEventListener("pointerdown", (event) => {
-    if (event.target.closest(".tnode, .tv-tools, .tv-mini, .tv-legend")) return;
+    if (event.target.closest(".tnode, .tv-tools, .tv-mini")) return;
     if (event.button !== 0 && event.pointerType === "mouse") return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     viewport.setPointerCapture(event.pointerId);
@@ -354,13 +354,14 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
     miniBox.addEventListener("pointermove", move);
     miniBox.addEventListener("pointerup", up);
   });
-  viewport.append(controls, legend, miniBox);
+  viewport.append(controls, miniBox);
 
   const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule()) : null;
   resizeObserver?.observe(viewport);
 
   return {
     el: viewport,
+    legend,
     render,
     fit,
     centerOn,

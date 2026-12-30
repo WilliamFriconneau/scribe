@@ -47,11 +47,11 @@
 .nt .pin { color: var(--accent); display: grid; flex: none; }
 .nt .pin .ic { width: 14px; height: 14px; }
 .ns { color: var(--ink-2); font-size: var(--t-caption); }
-.nm { display: flex; align-items: center; gap: var(--g1); min-width: 0; height: 24px; }
+.nm { display: flex; align-items: center; gap: var(--g1); min-width: 0; height: 1.5rem; }
 .nm-where { color: var(--ink-2); font-size: var(--t-caption); flex: 0 1 auto; max-width: 40%; }
 .nm-where::after { content: "·"; margin-left: 6px; }
 .nm-tags { display: flex; gap: 4px; align-items: center; min-width: 0; overflow: hidden; flex: 0 1 auto; }
-.nm-tags .chip { height: 20px; max-width: 110px; }
+.nm-tags .chip { height: 1.25rem; max-width: 7rem; }
 .nd { margin-left: auto; flex: none; }
 .skeleton-row { gap: 8px; }
 .menu-scroll { max-height: min(60dvh, 420px); overflow: auto; }

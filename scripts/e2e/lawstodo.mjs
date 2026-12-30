@@ -154,6 +154,8 @@ async function axe(page, tag) {
   try {
     if (!axeSource) axeSource = process.env.AXE_PATH ? readFileSync(process.env.AXE_PATH, "utf8") : await (await fetch("https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js")).text();
     await page.evaluate(axeSource);
+    // Contrast is measured on what is painted: wait for a sheet that is still fading in.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
     const result = await page.evaluate(() => axe.run(document.querySelector(".inspector") || document, { runOnly: ["wcag2a", "wcag2aa", "wcag22aa"] }));
     const bad = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     ok(bad.length === 0, `axe ${tag}: ${bad.map((v) => `${v.id}(${v.nodes.length}) ${v.nodes[0].target.join(" ")}`).join("; ")}`);

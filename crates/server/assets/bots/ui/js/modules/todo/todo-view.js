@@ -620,7 +620,8 @@ export function mountTodo(container, ctx) {
         Object.assign(card, nativeCard(answer.ticket));
         const sheet = root.querySelector(".todo-sheet");
         const wasFocus = sheet?.contains(document.activeElement);
-        sheet?.replaceWith(sheetEl());
+        // Same element, new content: an opening animation still running goes on.
+        sheet?.replaceChildren(...sheetEl().childNodes);
         if (wasFocus || !document.activeElement || document.activeElement === document.body) root.querySelector(".todo-sheet")?.focus();
       }).catch((error) => {
         if (error?.name === "AbortError" || disposed) return;
@@ -641,7 +642,9 @@ export function mountTodo(container, ctx) {
 
   function sheetEl() {
     const card = st.cards.find((item) => item.key === st.sheet.key);
-    const sheet = h("aside", { class: "todo-sheet", role: "dialog", "aria-label": card?.title || "", tabindex: "-1" });
+    // It slides in when it opens, not each time it is drawn again (a fade in progress also hides the text from reading).
+    const sheet = h("aside", { class: st.sheet.drawn ? "todo-sheet" : "todo-sheet enter", role: "dialog", "aria-label": card?.title || "", tabindex: "-1" });
+    st.sheet.drawn = true;
     if (!card) return sheet;
     const columns = currentColumns();
     const column = columns.find((item) => item.cards.includes(card));

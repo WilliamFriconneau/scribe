@@ -33,6 +33,7 @@ export default {
     ctx.i18n.add(strings);
     ctx.useStyle(new URL("../connections/connections.css", import.meta.url));
     ctx.useStyle(new URL("../settings/settings.css", import.meta.url));
+    ctx.useStyle(new URL("../config/config.css", import.meta.url));
     ctx.useStyle(new URL("./onboarding.css", import.meta.url));
     const tr = ctx.t;
     const api = harnessApi(ctx.api);

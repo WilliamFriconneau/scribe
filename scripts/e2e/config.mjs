@@ -356,7 +356,7 @@ try {
     await page.locator(".roles-page .boxed").waitFor();
     const library = await page.locator(".roles-page").innerText();
     ok(library.includes("Développeur") && library.includes("Relecteur"), "the library lists the roles of the server");
-    ok(!library.includes("Bientôt") && library.includes("pas encore possibles"), "what the server cannot do is said plainly");
+    ok(!library.includes("Bientôt") && library.includes("ne pouvez pas encore"), "what the server cannot do is said plainly");
     ok((await page.getByRole("link", { name: "Nouveau rôle" }).count()) === 0, "no creation button for a route that does not exist");
     await api("POST", "roles/developer/skills", { name: "release", description: "Cut a release", procedure: "Tag, build, publish." });
     await page.reload();

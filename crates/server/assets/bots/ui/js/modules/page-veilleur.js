@@ -168,11 +168,11 @@ export default {
     function drawGoals() {
       const open = S.goals.filter((g) => OPEN_GOALS.has(g.status));
       const closed = S.goals.filter((g) => !OPEN_GOALS.has(g.status));
-      goalsBody.replaceChildren(
+      goalsBody.replaceChildren(...[
         ui.group({ title: L("veilleur.goals.title"), description: L("veilleur.goals.text"), content: open.length ? h("ul", { class: "boxed" }, open.map(goalRow)) : h("p", { class: "caption vl-empty" }, L("veilleur.goals.empty")) }),
         closed.length ? h("details", { class: "vl-closed" }, h("summary", null, `${L("veilleur.goals.closed")} (${closed.length})`), h("ul", { class: "boxed" }, closed.map(goalRow))) : null,
         ui.group({ title: L("veilleur.goals.add"), content: h("div", { class: "vl-add" }, ui.field({ label: L("veilleur.goals.add"), control: goalInput, hideLabel: true }), addButton) }),
-      );
+      ].filter(Boolean));
     }
     async function loadGoals() {
       const answer = await auto.goals();

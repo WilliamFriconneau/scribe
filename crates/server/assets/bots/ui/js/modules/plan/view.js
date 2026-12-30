@@ -116,7 +116,7 @@ export async function mountPlan(container, ctx) {
   }
 
   function stateTag(item) {
-    return ["in_progress", "waiting", "needs_you", "needs_review"].includes(item.state) ? h("span", { class: `live-tag${item.state === "in_progress" ? " cur" : " wait"}` }, L(`plan.state.${item.state}`)) : null;
+    return item.shown ? h("span", { class: `live-tag ${item.shown === "in_progress" ? "cur" : "wait"}` }, L(`plan.state.${item.shown}`)) : null;
   }
 
   function node(item, depth) {
@@ -153,7 +153,7 @@ export async function mountPlan(container, ctx) {
       ? [
         open.length ? h("ul", { class: "plan-list", "aria-label": L("plan.list") }, ...open.map((step) => node(step, 0))) : null,
         finished.length ? h("details", { class: "live-finished" }, h("summary", null, L("plan.finished", { n: finished.length })), h("ul", { class: "plan-list", "aria-label": L("plan.finished", { n: finished.length }) }, ...finished.map((step) => node(step, 0)))) : null,
-      ]
+      ].filter(Boolean) // replaceChildren would write a null as the text "null"
       : [ui.statusPage({ icon: "list", title: L("plan.empty.title"), text: L("plan.empty.text"), compact: true })];
     root.replaceChildren(head, ...body, h("div", { class: "plan-add" }, h("h4", { class: "sr-only" }, L("plan.add.step")), form({ key: "step", label: L("plan.add.step.label"), submitLabel: L("plan.add.step"), onSubmit: (text) => create(text, { key: "step" }) })));
     if (refocus) {
