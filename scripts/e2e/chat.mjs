@@ -490,7 +490,9 @@ try {
     const m = await measure(page);
     ok(!m.scrollOverflow && !m.overflowing.length, `approvals page does not overflow ${JSON.stringify(m.overflowing)}`);
     const first = page.locator(".ap-card").first();
-    await first.getByRole("button", { name: "Approve all" }).click();
+    // A card's button answers that request alone, and says so.
+    ok((await page.getByRole("button", { name: /approve all/i }).count()) === 0, "no button claims to approve every request");
+    await first.getByRole("button", { name: "Approve", exact: true }).click();
     await first.getByText("Approved").first().waitFor({ timeout: 8000 });
     ok(Number(await badge.textContent()) === cards - 1 || (cards === 1 && !(await badge.isVisible())), "approving lowers the badge");
     const second = page.locator(".ap-card").nth(1);
