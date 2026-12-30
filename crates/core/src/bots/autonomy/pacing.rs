@@ -237,6 +237,15 @@ pub fn cost_micro(input_tokens: u64, output_tokens: u64, input_rate: u64, output
     (total / 1_000_000).min(u64::MAX as u128) as u64
 }
 
+/// Tokens of a run that is going and not yet in the ledger.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LiveUsage {
+    pub harness: String,
+    pub credential: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
 /// A quota source over the table `autonomy_quota`, which an adapter or a probe fills with
 /// [`Store::autonomy_quota_report`].
 pub struct DbQuota<'a> {
@@ -412,7 +421,7 @@ impl Store {
     }
 
     /// Decision for a harness and credential now. `live` is the tokens of the runs that are
-    /// going and not yet in the ledger (input, output); they count against every cap, so a run
+    /// going and not yet in the ledger; each counts against the caps of its own scope, so a run
     /// can be stopped while it runs.
     pub fn autonomy_pace(
         &self,
@@ -420,7 +429,7 @@ impl Store {
         harness: &str,
         credential: &str,
         now: i64,
-        live: (u64, u64),
+        live: &[LiveUsage],
         quota: Option<&dyn QuotaSource>,
     ) -> Result<Pace> {
         let mut paces = Vec::new();
@@ -429,8 +438,6 @@ impl Store {
                 paces.push(Pace::Stop { reason: format!("harness {harness} held back after failures"), until: Some(until) });
             }
         }
-        let rate = self.autonomy_rate(account, harness)?;
-        let live_cost = rate.map(|(i, o)| cost_micro(live.0, live.1, i, o));
         for limit in self.autonomy_limits(account)? {
             let applies = match limit.scope.as_str() {
                 "global" => true,
@@ -442,11 +449,18 @@ impl Store {
                 continue;
             }
             let mut usage = self.autonomy_usage(account, &limit.scope, &limit.key, limit.period, now)?;
-            usage.tokens += live.0 + live.1;
-            match live_cost {
-                Some(cost) => usage.cost_micro += cost,
-                None if live.0 + live.1 > 0 => usage.priced = false,
-                None => {}
+            for run in live.iter().filter(|run| match limit.scope.as_str() {
+                "harness" => run.harness == limit.key,
+                "credential" => run.credential == limit.key,
+                _ => true,
+            }) {
+                let tokens = run.input_tokens + run.output_tokens;
+                usage.tokens += tokens;
+                match self.autonomy_rate(account, &run.harness)? {
+                    Some((i, o)) => usage.cost_micro += cost_micro(run.input_tokens, run.output_tokens, i, o),
+                    None if tokens > 0 => usage.priced = false,
+                    None => {}
+                }
             }
             paces.push(evaluate(&limit, &usage, now));
         }
@@ -560,6 +574,10 @@ mod tests {
     // Monday 2026-01-05, midnight UTC.
     const MONDAY: i64 = 1_767_571_200;
 
+    fn live(harness: &str, input: u64, output: u64) -> LiveUsage {
+        LiveUsage { harness: harness.into(), credential: "c".into(), input_tokens: input, output_tokens: output }
+    }
+
     fn limit(max_tokens: Option<u64>, max_cost: Option<u64>) -> Limit {
         Limit { scope: "harness".into(), key: "pi".into(), period: Period::Day, max_tokens, max_cost_micro: max_cost, soft_percent: 80 }
     }
@@ -672,26 +690,26 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let a = "alice";
         let now = MONDAY + 1000;
-        assert_eq!(store.autonomy_pace(a, "pi", "c", now, (0, 0), None).unwrap(), Pace::Go);
+        assert_eq!(store.autonomy_pace(a, "pi", "c", now, &[], None).unwrap(), Pace::Go);
         store.autonomy_limit_set(a, "harness", "pi", Period::Day, Some(1000), None, 80).unwrap();
         store.autonomy_limit_set(a, "global", "", Period::Week, Some(10_000), None, 90).unwrap();
-        assert_eq!(store.autonomy_pace(a, "pi", "c", now, (0, 0), None).unwrap(), Pace::Go);
+        assert_eq!(store.autonomy_pace(a, "pi", "c", now, &[], None).unwrap(), Pace::Go);
         // A running turn counts before it is in the ledger: it can be stopped while it runs.
-        assert!(matches!(store.autonomy_pace(a, "pi", "c", now, (500, 300), None).unwrap(), Pace::Slow { .. }));
-        assert!(store.autonomy_pace(a, "pi", "c", now, (900, 200), None).unwrap().is_stop());
+        assert!(matches!(store.autonomy_pace(a, "pi", "c", now, &[live("pi", 500, 300)], None).unwrap(), Pace::Slow { .. }));
+        assert!(store.autonomy_pace(a, "pi", "c", now, &[live("pi", 900, 200)], None).unwrap().is_stop());
         // Another harness is not held by the cap of pi.
-        assert_eq!(store.autonomy_pace(a, "other", "c", now, (900, 200), None).unwrap(), Pace::Go);
+        assert_eq!(store.autonomy_pace(a, "other", "c", now, &[live("pi", 900, 200)], None).unwrap(), Pace::Go);
         // Failures hold a harness back, and a success frees it.
         let until = store.autonomy_harness_failure(a, "other", "unavailable", now).unwrap();
         assert_eq!(until, now + 600);
-        assert!(store.autonomy_pace(a, "other", "c", now + 1, (0, 0), None).unwrap().is_stop());
-        assert_eq!(store.autonomy_pace(a, "other", "c", until + 1, (0, 0), None).unwrap(), Pace::Go);
+        assert!(store.autonomy_pace(a, "other", "c", now + 1, &[], None).unwrap().is_stop());
+        assert_eq!(store.autonomy_pace(a, "other", "c", until + 1, &[], None).unwrap(), Pace::Go);
         store.autonomy_harness_ok(a, "other").unwrap();
         assert_eq!(store.autonomy_harness_state(a, "other").unwrap(), Some((0, None)));
         // A quota reading from the database source.
         store.autonomy_quota_report(a, "other", "c", &QuotaReading { used_permille: 1000, resets_at: Some(now + 900), observed_at: now }).unwrap();
         let source = DbQuota { store: &store, account: a };
-        let pace = store.autonomy_pace(a, "other", "c", now, (0, 0), Some(&source)).unwrap();
+        let pace = store.autonomy_pace(a, "other", "c", now, &[], Some(&source)).unwrap();
         assert!(matches!(pace, Pace::Stop { until: Some(t), .. } if t == now + 900));
         // Removing the cap removes its effect.
         store.autonomy_limit_set(a, "harness", "pi", Period::Day, None, None, 80).unwrap();

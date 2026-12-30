@@ -212,8 +212,14 @@ impl Store {
 
     /// The tickets to start now, under the global and per-folder caps. Empty when paused or killed.
     pub fn autonomy_next(&self, account: &str, now: i64, free: usize) -> Result<Vec<Candidate>> {
+        self.autonomy_next_with(account, now, free, false)
+    }
+
+    /// Like [`Store::autonomy_next`]; `ignore_pause` serves a one-off pass asked for while paused.
+    /// The kill switch is never ignored.
+    pub fn autonomy_next_with(&self, account: &str, now: i64, free: usize, ignore_pause: bool) -> Result<Vec<Candidate>> {
         let control = self.autonomy_control(account)?;
-        if control.paused || control.killed {
+        if control.killed || (control.paused && !ignore_pause) {
             return Ok(Vec::new());
         }
         let candidates = self.autonomy_candidates(account, now)?;
@@ -317,6 +323,27 @@ impl Store {
                 run_row,
             )
             .optional()?)
+    }
+
+    /// Expiry of the live lease that `holder` has on a ticket, if any.
+    pub fn autonomy_lease_of(&self, card_id: &str, holder: &str, now: i64) -> Result<Option<i64>> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT expires_at FROM card_claims WHERE card_id = ?1 AND agent = ?2 AND expires_at > ?3",
+                params![card_id, holder, now],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// The error text a run of a bot ended with, if any.
+    pub fn autonomy_bot_run_error(&self, account: &str, run: i64) -> Result<Option<String>> {
+        Ok(self
+            .conn()
+            .query_row("SELECT error FROM bot_runs WHERE id = ?1 AND account = ?2", params![run, account], |row| row.get(0))
+            .optional()?
+            .flatten())
     }
 
     // ---- folders and tickets ----------------------------------------------------------
