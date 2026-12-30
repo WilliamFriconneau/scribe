@@ -52,7 +52,7 @@ export async function mountHarnesses(root, ctx) {
     try {
       const { detected } = await api.detect();
       const hits = detected.filter((d) => d.found);
-      found.replaceChildren(hits.length ? boxedList(hits.map((d) => row({ icon: "terminal", title: d.id, subtitle: `${S("harness.detected", { version: d.version || S("harness.version_unknown") })} ${d.path}`, clamp: 1 })), { label: tr("set.h.found") }) : h("p", { class: "conn-note" }, tr("set.h.found.none")));
+      found.replaceChildren(hits.length ? boxedList(hits.map((d) => row({ icon: "terminal", title: d.id, subtitle: `${S("harness.detected", { version: d.version || S("harness.version_unknown") })} ${d.path}`, whole: true })), { label: tr("set.h.found") }) : h("p", { class: "conn-note" }, tr("set.h.found.none")));
     } catch (error) { failed(error); }
   } }));
   const harnessGroup = group({ title: tr("set.h.group.harnesses"), description: tr("set.h.group.harnesses.text"), content: [boxedList(harnessRows, { label: tr("set.h.group.harnesses") }), found] });

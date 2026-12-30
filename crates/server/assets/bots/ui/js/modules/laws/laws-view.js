@@ -492,7 +492,7 @@ export function mountLaws(kind, container, ctx) {
   function inheritedGroup(group, general = false) {
     const name = labelOf(group.owner);
     const head = h("header", { class: "law-subhead" },
-      h("h4", { class: "clamp-1", "data-tip": name }, general ? tr("laws.general.from", { name }) : tr(`laws.from${kind === "truth" ? ".truth" : ""}`, { name })),
+      h("h4", { class: "wrap" }, general ? tr("laws.general.from", { name }) : tr(`laws.from${kind === "truth" ? ".truth" : ""}`, { name })),
       h("a", { class: "caption", href: folderHref(group.owner), "aria-label": tr("laws.modify.label", { name }) }, tr("laws.modify")));
     return h("div", { class: "law-source" }, head, h("ul", { class: "boxed law-list" }, group.items.map((entry) => readOnlyRow(entry))));
   }
@@ -576,7 +576,7 @@ export function mountLaws(kind, container, ctx) {
           toast({ message: tr("laws.link.done") });
           await load({ silent: true });
         }
-      } }, h("span", { class: "law-text wrap clamp-3" }, shortTitle(plainSummary(item.text), 400)), h("span", { class: "caption clamp-1" }, item.space_label)))) : [h("li", { class: "law-row muted-row" }, h("span", { class: "caption" }, tr("laws.link.empty")))]));
+      } }, h("span", { class: "law-text wrap clamp-3" }, shortTitle(plainSummary(item.text), 400)), h("span", { class: "caption wrap" }, item.space_label)))) : [h("li", { class: "law-row muted-row" }, h("span", { class: "caption" }, tr("laws.link.empty")))]));
     };
     filter.addEventListener("input", paint);
     paint();
@@ -635,8 +635,8 @@ export function mountLaws(kind, container, ctx) {
     const list = h("ul", { class: "boxed law-list" }, notes.map((note) => {
       const preview = String(note.text || "").trim();
       const body = h("div", { class: "law-body" },
-        h("span", { class: "law-note-title clamp-2", "data-tip": plainSummary(note.title) }, plainSummary(note.title) || note.note_id),
-        h("span", { class: "caption clamp-1" }, [tr(`laws.legacy.kind.${note.kind}`), note.space !== space ? tr("laws.legacy.from", { name: labelOf(note.space) }) : ""].filter(Boolean).join(" · ")),
+        h("span", { class: "law-note-title wrap" }, plainSummary(note.title) || note.note_id),
+        h("span", { class: "caption wrap" }, [tr(`laws.legacy.kind.${note.kind}`), note.space !== space ? tr("laws.legacy.from", { name: labelOf(note.space) }) : ""].filter(Boolean).join(" · ")),
         h("span", { class: "law-note-preview clamp-3" }, plainSummary(preview)));
       if (note.truncated || note.included === false) body.append(h("span", { class: "law-flag" }, icon("warn"), tr("laws.legacy.cut")));
       return h("li", { class: "law-row" }, body, h("div", { class: "law-actions always" }, button({ label: tr("laws.legacy.sort"), ariaLabel: tr("laws.legacy.sort.label", { title: note.title || note.note_id }), variant: "default", size: "sm", onClick: () => openNote(note) })));

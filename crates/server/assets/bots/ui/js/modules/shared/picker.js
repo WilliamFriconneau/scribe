@@ -74,7 +74,7 @@ export function pickFolder({ ctx, tx, nodes, current, allowed = null, title, hin
           choose(entry.id);
         }
       },
-    }, ui.icon("folder"), h("span", { class: "clamp-1", "data-tip": entry.path.join(" / ") }, entry.label), h("span", { class: "caption clamp-1" }, entry.path.slice(0, -1).join(" / ")))));
+    }, ui.icon("folder"), h("span", { class: "wrap" }, entry.label), h("span", { class: "caption wrap" }, entry.path.slice(0, -1).join(" / ")))));
   }
   search.addEventListener("input", refresh);
   const body = [

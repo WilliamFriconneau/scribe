@@ -22,7 +22,7 @@ export function legacyGroup(ctx, S, { onChanged, openLogin }) {
     const rows = entries.map((entry) => {
       const sw = toggleSwitch({ label: tr("set.legacy.tick", { name: entry.name }), checked: picked.has(entry.name), disabled: entry.imported, onChange: (on) => (on ? picked.add(entry.name) : picked.delete(entry.name)) });
       const status = entry.imported ? tr("set.legacy.imported") : entry.error ? tr("set.legacy.error") : entry.present_before ? tr("set.legacy.present") : null;
-      return row({ icon: "key", title: h("span", { class: "conn-toolname" }, entry.name), subtitle: [tr("set.legacy.provider", { provider: entry.provider }), entry.error].filter(Boolean).join(" · "), clamp: 1, suffix: [status ? chip({ label: status, outline: true }) : null, sw] });
+      return row({ icon: "key", title: h("span", { class: "conn-toolname" }, entry.name), subtitle: [tr("set.legacy.provider", { provider: entry.provider }), entry.error].filter(Boolean).join(" · "), suffix: [status ? chip({ label: status, outline: true }) : null, sw] });
     });
     const parts = [...extra];
     if (report) {

@@ -64,7 +64,7 @@
   --r2: 12px;
   --hit: 34px;
   --bar-h: 48px;
-  --side-w: 272px;
+  --side-w: max(272px, min(17rem, 21vw));
   --panel-w: 480px;
   --ease: cubic-bezier(.2, .7, .2, 1);
   --dur: 140ms;

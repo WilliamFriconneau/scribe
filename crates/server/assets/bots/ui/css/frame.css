@@ -20,7 +20,7 @@
 .nav-item[aria-current="page"] { background: var(--select); }
 .nav-item .ic { color: var(--ink-2); }
 .nav-item[aria-current="page"] .ic { color: var(--accent); }
-.nav-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .nav-item > .badge { flex: none; overflow: visible; }
 .tree-state { padding: var(--g2); display: grid; gap: var(--g1); }
 
@@ -32,15 +32,18 @@
 .folder.expanded .chat-pane, .folder.expanded .splitter { display: none; }
 .pane-body { flex: 1; min-height: 0; overflow: auto; position: relative; display: flex; flex-direction: column; }
 .pane-body > * { min-width: 0; }
-.pane-body > .module-root { flex: 1; min-height: 0; }
+/* Positioned, so that hidden screen-reader text inside a scrolling module cannot lengthen the pane. */
+.pane-body > .module-root { flex: 1; min-height: 0; position: relative; }
+/* Pages that scroll with the pane are as tall as their content, which keeps their bottom padding. */
+.pane-body > :is(.page, .cfg-root, .laws-root, .onb) { flex: 1 0 auto; }
 
 /* breadcrumb with the collapse pattern */
-.crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1; font-weight: 550; container-type: inline-size; container-name: crumbs; }
-.crumbs .c { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 0 6px; border: 0; background: transparent; border-radius: var(--r1); color: var(--ink-2); white-space: nowrap; flex: 0 1 auto; min-width: 0; max-width: 160px; text-decoration: none; }
-.crumbs .c > span { overflow: hidden; text-overflow: ellipsis; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; flex: 1; font-weight: 550; container-type: inline-size; container-name: crumbs; }
+.crumbs .c { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 0 6px; border: 0; background: transparent; border-radius: var(--r1); color: var(--ink-2); flex: 0 1 auto; min-width: 4em; line-height: 1.25; text-decoration: none; }
+.crumbs .c > span { min-width: 0; overflow-wrap: anywhere; }
 .crumbs .c.ell { flex: none; }
 .crumbs .c:hover { background: var(--hover); color: var(--ink); }
-.crumbs .c.last { color: var(--ink); font-weight: 650; flex: 1 1 0; max-width: none; }
+.crumbs .c.last { color: var(--ink); font-weight: 650; flex: 1 1 10em; }
 .crumbs .c.last:hover { background: none; cursor: default; }
 .crumbs .sep { color: var(--ink-2); opacity: .6; flex: none; display: grid; }
 .crumbs .sep .ic { width: 12px; height: 12px; }

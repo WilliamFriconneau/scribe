@@ -29,7 +29,7 @@ const KIND_TITLE = { choices: "chat.w.choices", approval: "chat.w.approval", tic
 /** Shell shared by every kind: header (icon, title, optional status), body, optional footer. */
 function shell(widget, env, { title, status, body, footer, extra }) {
   const headerId = uid("wh");
-  const header = h("header", null, icon(KIND_ICON[widget.widgetKind] || "info"), h("span", { class: "grow clamp-1", id: headerId, "data-tip": title }, title), extra || null, status || null);
+  const header = h("header", null, icon(KIND_ICON[widget.widgetKind] || "info"), h("span", { class: "grow wrap", id: headerId }, title), extra || null, status || null);
   const el = h("section", { class: `widget w-${widget.widgetKind.replace(/[^a-z_]/g, "")}`, "data-widget": widget.id, "aria-labelledby": headerId }, header, h("div", { class: "wb" }, body));
   if (footer) el.append(footer);
   return el;
@@ -193,7 +193,7 @@ function barChart(widget, env) {
     const bar = svg("svg", { class: "bar-svg", viewBox: "0 0 100 12", preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false" },
       svg("rect", { x: "0", y: "0", width: "100", height: "12", rx: "1.5", class: "track" }),
       svg("rect", { x: "0", y: "0", width: String(width), height: "12", rx: "1.5", class: `fill s${(at % 4) + 1}` }));
-    return h("div", { class: "bar" }, h("span", { class: "bl clamp-1", "data-tip": d.label }, d.label), bar, h("span", { class: "num bv" }, fmt(env, d.value), unit ? h("span", { class: "unit" }, ` ${unit}`) : null));
+    return h("div", { class: "bar" }, h("span", { class: "bl wrap" }, d.label), bar, h("span", { class: "num bv" }, fmt(env, d.value), unit ? h("span", { class: "unit" }, ` ${unit}`) : null));
   });
   const chart = h("div", { class: "barchart", role: "img", "aria-label": textAlternative(env, p, data) }, rows);
   return shell(widget, env, { title: str(p.title, env.tr("chat.w.chart")), body: data.length ? chart : h("p", { class: "caption" }, env.tr("chat.w.nodata")) });
@@ -217,7 +217,7 @@ function lineChart(widget, env) {
     ...data.map((d, i) => svg("circle", { cx: String(x(i)), cy: String(y(d.value)), r: "3", class: "pt s1" }, svg("title", null, `${d.label}: ${fmt(env, d.value)}`))));
   const first = data[0];
   const last = data[data.length - 1];
-  const caption = h("div", { class: "caption line-cap" }, h("span", { class: "clamp-1" }, `${first.label}: ${fmt(env, first.value)}`), h("span", { class: "clamp-1" }, `${last.label}: ${fmt(env, last.value)}`));
+  const caption = h("div", { class: "caption line-cap" }, h("span", { class: "wrap" }, `${first.label}: ${fmt(env, first.value)}`), h("span", { class: "wrap" }, `${last.label}: ${fmt(env, last.value)}`));
   return shell(widget, env, { title: str(p.title, env.tr("chat.w.chart")), body: [chart, caption] });
 }
 
@@ -374,7 +374,7 @@ function fallback(widget, env) {
       text = "";
     }
   }
-  const el = h("section", { class: "widget w-unknown", "data-widget": widget.id, "aria-label": env.tr("chat.w.unknown") }, h("header", null, icon("info"), h("span", { class: "grow clamp-1" }, env.tr("chat.w.unknown"))), h("div", { class: "wb" }, h("p", { class: "caption" }, env.tr("chat.w.unknown.text", { kind: clip(widget.widgetKind || "?", 40) })), text ? h("p", { class: "wrap" }, text) : null));
+  const el = h("section", { class: "widget w-unknown", "data-widget": widget.id, "aria-label": env.tr("chat.w.unknown") }, h("header", null, icon("info"), h("span", { class: "grow wrap" }, env.tr("chat.w.unknown"))), h("div", { class: "wb" }, h("p", { class: "caption" }, env.tr("chat.w.unknown.text", { kind: clip(widget.widgetKind || "?", 40) })), text ? h("p", { class: "wrap" }, text) : null));
   return el;
 }
 

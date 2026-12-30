@@ -184,7 +184,7 @@ export async function mountStatus(container, ctx) {
     const done = row.kind === "done";
     return h("li", { class: `live-line-row ${row.kind}` },
       h("span", { class: `live-step ${done ? "done" : ""}`, "aria-hidden": "true" }, done ? icon("check") : ""),
-      h("span", { class: "live-step-title clamp-3", "data-tip": row.doing }, row.doing),
+      h("span", { class: "live-step-title wrap" }, row.doing),
       withBot ? h("span", { class: "live-dim live-small live-step-bot" }, row.bot) : null,
       h("span", { class: "sr-only" }, L(`live.state.${row.state}`)));
   }
@@ -199,8 +199,8 @@ export async function mountStatus(container, ctx) {
         withBot && role ? h("span", { class: "live-role", "data-tip": L("live.work.role", { role }) }, role) : null,
         !withBot && role ? h("span", { class: "live-role" }, role) : null,
         row.elapsed !== null ? h("span", { class: "live-clock num" }, clock(row.elapsed)) : null),
-      h("div", { class: "live-doing clamp-3", "data-tip": row.doing }, row.doing),
-      row.question ? h("div", { class: "live-dim live-small clamp-2" }, row.question) : null,
+      h("div", { class: "live-doing wrap" }, row.doing),
+      row.question ? h("div", { class: "live-dim live-small wrap" }, row.question) : null,
       h("div", { class: "live-row-foot" },
         ui.status({ kind: dot, label: L(`live.state.${row.state}`) }),
         row.left !== null ? h("span", { class: "live-dim live-small" }, L("live.work.left", { time: duration(row.left) })) : null),
@@ -226,8 +226,8 @@ export async function mountStatus(container, ctx) {
     if (!list.length) return null;
     return section("sug", L("live.sug.title"), h("ul", { class: "live-sugs" }, ...list.map((item) => h("li", { class: "live-sug" },
       h("div", { class: "live-sug-text" },
-        h("span", { class: "clamp-3", "data-tip": item.title }, item.title),
-        h("span", { class: "live-dim live-small clamp-1" }, `${L("live.sug.by", { bot: labels.get(item.by) || item.by })} · ${labels.get(item.space) || item.space}`),
+        h("span", { class: "wrap" }, item.title),
+        h("span", { class: "live-dim live-small wrap" }, `${L("live.sug.by", { bot: labels.get(item.by) || item.by })} · ${labels.get(item.space) || item.space}`),
         failed.get(item.id) ? h("span", { class: "live-err", role: "alert" }, failed.get(item.id)) : null),
       ui.button({ label: L("live.sug.discard"), size: "sm", ariaLabel: L("live.sug.discard.aria", { title: item.title }), pending: busy.has(item.id), disabled: busy.has(item.id), onClick: () => discard(item) })))));
   }
@@ -249,7 +249,7 @@ export async function mountStatus(container, ctx) {
           : chip ? h("span", { class: "live-tag num" }, L("live.road.of", chip)) : null;
       return h("li", { class: `live-phase${phase.current ? " current" : ""}${phase.finished ? " done" : ""}`, ...(phase.current ? { "aria-current": "step" } : {}) },
         h("span", { class: "live-mark", "aria-hidden": "true" }, ""),
-        h("span", { class: "live-phase-title clamp-2", "data-tip": phase.title }, phase.title),
+        h("span", { class: "live-phase-title wrap" }, phase.title),
         tag);
     };
     return section("road", L("live.road.title"),

@@ -64,7 +64,7 @@ function toolTrace(group, env) {
   const names = [...new Set(group.calls.map((c) => c.name))];
   const running = group.calls.some((c) => !c.done);
   const failed = group.calls.some((c) => c.isError);
-  const summary = h("summary", null, icon("eye"), h("span", { class: "clamp-1" }, env.tr(running ? "chat.trace.running" : "chat.trace.done", { n: group.calls.length, names: names.slice(0, 3).join(", ") })), failed ? h("span", { class: "status" }, h("span", { class: "dot danger", "aria-hidden": "true" }), env.tr("chat.trace.failed")) : null);
+  const summary = h("summary", null, icon("eye"), h("span", { class: "wrap" }, env.tr(running ? "chat.trace.running" : "chat.trace.done", { n: group.calls.length, names: names.slice(0, 3).join(", ") })), failed ? h("span", { class: "status" }, h("span", { class: "dot danger", "aria-hidden": "true" }), env.tr("chat.trace.failed")) : null);
   const rows = group.calls.map((call) => h("li", null,
     h("div", { class: "mono tool-name" }, call.name),
     call.input !== null && call.input !== undefined ? h("div", { class: "tool-io" }, h("span", { class: "tool-k" }, env.tr("chat.trace.input")), " ", h("span", { class: "mono wrap" }, clip(show(call.input), CLIP_TOOL))) : null,
@@ -84,7 +84,7 @@ function errorBlock(item, env) {
 
 function agentCard(agent, env, cache, depth) {
   const status = agent.done ? h("span", { class: "status" }, h("span", { class: "dot ok", "aria-hidden": "true" }), env.tr("chat.agent.done")) : h("span", { class: "status" }, h("span", { class: "dot busy", "aria-hidden": "true" }), env.tr("chat.agent.working"));
-  const summary = h("summary", null, icon("bot"), h("span", { class: "clamp-1 grow" }, agent.label || agent.space || env.tr("chat.agent.unnamed")), agent.provider ? h("span", { class: "chip outline" }, h("span", null, agent.provider)) : null, status);
+  const summary = h("summary", null, icon("bot"), h("span", { class: "wrap grow" }, agent.label || agent.space || env.tr("chat.agent.unnamed")), agent.provider ? h("span", { class: "chip outline" }, h("span", null, agent.provider)) : null, status);
   const body = h("div", { class: "agent-body" });
   renderItems(body, agent.items, env, cache, depth + 1);
   const el = h("details", { class: "agent", "data-depth": String(depth) }, summary, body);

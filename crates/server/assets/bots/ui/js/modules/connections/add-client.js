@@ -124,7 +124,7 @@ export function openAddClient(ctx, { nodes, done }) {
     const chosen = new Set();
     const rows = sources.map((node) => {
       const sw = toggleSwitch({ label: tr("conn.cli.reach.switch", { name: node.label }), checked: false, onChange: (on) => (on ? chosen.add(node.label) : chosen.delete(node.label)) });
-      return ui.row({ icon: "plug", title: node.label, subtitle: MAIL.test(node.label) ? tr("conn.cli.reach.mail") : undefined, clamp: 1, suffix: sw });
+      return ui.row({ icon: "plug", title: node.label, subtitle: MAIL.test(node.label) ? tr("conn.cli.reach.mail") : undefined, suffix: sw });
     });
     const list = rows.length ? ui.boxedList(rows, { label: tr("conn.cli.reach") }) : h("p", { class: "conn-note" }, tr("conn.cli.reach.none"));
     const finish = button({ label: tr("conn.done"), variant: "suggested", onClick: () => { saveReach(state.kind, [...chosen]); wizard.dialog.close(); done(); } });

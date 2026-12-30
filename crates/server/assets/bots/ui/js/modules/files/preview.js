@@ -66,10 +66,10 @@ export function openPreview({ ctx, tx, file, siblings = [], api, actions = null 
     viewer.replaceChildren(ui.skeleton({ rows: 3 }));
     const where = item.path.join(" / ");
     details.replaceChildren(ui.boxedList([
-      ui.row({ icon: "folder", title: tx("files.detail.folder"), subtitle: where, clamp: 1 }),
-      ui.row({ icon: "info", title: tx("files.detail.size"), subtitle: formatSize(item.size, lang), clamp: 1 }),
-      ui.row({ icon: "clock", title: tx("files.detail.date"), subtitle: longDate(item.created_at, lang), clamp: 1 }),
-      item.attachment ? ui.row({ icon: "clip", title: tx("files.detail.attachment"), clamp: 1 }) : null,
+      ui.row({ icon: "folder", title: tx("files.detail.folder"), subtitle: where, whole: true }),
+      ui.row({ icon: "info", title: tx("files.detail.size"), subtitle: formatSize(item.size, lang) }),
+      ui.row({ icon: "clock", title: tx("files.detail.date"), subtitle: longDate(item.created_at, lang) }),
+      item.attachment ? ui.row({ icon: "clip", title: tx("files.detail.attachment") }) : null,
     ].filter(Boolean)));
     const fallback = (text) => viewer.replaceChildren(ui.statusPage({ icon: KIND_ICON[item.kind] || "file", title: item.name, text, compact: true }));
     try {
