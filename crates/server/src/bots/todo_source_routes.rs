@@ -2,7 +2,7 @@
 //! The task source of a folder, under `/api/bots/v1/spaces/{space}/todo-source` (docs/ui/todo-proxy.md).
 //!
 //! `GET` answers `{ "source": null | "native" | "git" | "none", "repo": null | "owner/name" }`;
-//! `null` means the folder has not chosen. `POST {source, repo?}` records the choice. Both run behind
+//! `null` means the folder has not chosen. `POST {source, repo?}` records the choice (`repo: ""` unlinks the repository). Both run behind
 //! the guard of [`super::web`] (credential, origin, CSRF); a folder of another account or an unknown
 //! one answers `404` like every space route.
 
@@ -68,11 +68,12 @@ pub async fn write(State(state): State<BotsState>, Extension(identity): Extensio
     if !SOURCES.contains(&choice.source.as_str()) {
         return error(StatusCode::BAD_REQUEST, "invalid", "source must be native, git or none.");
     }
-    if choice.repo.as_deref().is_some_and(|repo| !valid_repo(repo)) {
-        return error(StatusCode::BAD_REQUEST, "invalid", "repo must look like owner/name.");
+    // An empty repo unlinks the repository.
+    if choice.repo.as_deref().is_some_and(|repo| !repo.is_empty() && !valid_repo(repo)) {
+        return error(StatusCode::BAD_REQUEST, "invalid", "repo must look like owner/name, or be empty to unlink it.");
     }
     match store.bot_set_todo_source(&identity.account, &space, &choice.source, choice.repo.as_deref(), arcula_core::now()) {
-        Ok(()) => Json(json!({ "source": choice.source, "repo": choice.repo })).into_response(),
+        Ok(()) => Json(json!({ "source": choice.source, "repo": choice.repo.filter(|repo| !repo.is_empty()) })).into_response(),
         Err(_) => unavailable(),
     }
 }

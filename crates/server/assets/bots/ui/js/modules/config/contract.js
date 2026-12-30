@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Settings whose server route does not exist yet. The screen is written against the documented
-// contract (docs/ui/config-screens.md). While the route answers 404 the setting is kept in this
-// browser (a fixture) and the screen shows "Soon". When the route appears the same code uses it.
+// Settings whose server route does not exist yet (icon, browser, repository options, budget). The
+// screen is written against the documented contract (docs/ui/config-screens.md). The setting is kept
+// in this browser (a fixture) and the screen shows "Soon". A route that is known not to exist is not
+// called (`served: false`): no request, so no 404 in the console. When the server has the route, the
+// contract is declared served (the default) and the same code uses it; a 404 then still falls back.
+// What the server does serve in another shape lives in served.js, not here.
 //
 //   GET  spaces/<id>/<path>   -> { own: <value or null>, effective: { value, from } }
 //   PUT  spaces/<id>/<path>   body: { value: <value or null> }   (null goes back to inheritance)
@@ -30,16 +33,17 @@ const all = (name) => (memory.has(name) ? memory.get(name) : readAll(name));
 
 /**
  * contract(ctx, { name, path, inherits }) -> { get(folderId), put(folderId, value) }
- * `inherits`: the value of a folder is inherited along the tree (todo source, browser, budget).
+ * `inherits`: the value of a folder is inherited along the tree (browser, budget).
+ * `served: false`: the route does not exist, go straight to the fixture without a request.
  * `get` returns `{ own, effective: { value, from }, soon }`.
  */
-export function contract(ctx, { name, path, inherits = false }) {
+export function contract(ctx, { name, path, inherits = false, served = true }) {
   const ancestors = (folderId) => {
     const chain = ctx.folder?.path?.map((part) => part.id) || [folderId];
     const at = chain.indexOf(folderId);
     return at >= 0 ? chain.slice(0, at + 1).reverse() : [folderId];
   };
-  let fixtureOnly = false;
+  let fixtureOnly = !served;
   const fixtureGet = (folderId) => {
     const map = all(name);
     const own = map[folderId] ?? null;
@@ -58,6 +62,7 @@ export function contract(ctx, { name, path, inherits = false }) {
   };
   return {
     async get(folderId) {
+      if (fixtureOnly) return fixtureGet(folderId);
       try {
         const data = await ctx.api.get(`spaces/${encodeURIComponent(folderId)}/${path}`, { signal: ctx.signal });
         return { own: data.own ?? null, effective: data.effective || { value: data.own ?? null, from: data.own == null ? null : folderId }, soon: false };

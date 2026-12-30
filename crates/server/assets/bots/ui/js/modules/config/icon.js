@@ -9,7 +9,7 @@ export const COLOR_CHOICES = ["accent", "ink", "muted", "ok", "warn", "danger"];
 const COLOR_VAR = { accent: "var(--accent)", ink: "var(--ink)", muted: "var(--ink-2)", ok: "var(--ok)", warn: "var(--warn)", danger: "var(--danger)" };
 
 export function iconStore(ctx) {
-  return contract(ctx, { name: "icon", path: "icon" });
+  return contract(ctx, { name: "icon", path: "icon", served: false });
 }
 
 /** Opens the dialog; resolves with the chosen `{ icon, color }` or undefined. */

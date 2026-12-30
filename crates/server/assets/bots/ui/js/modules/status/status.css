@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Live status panel. Tokens only; one muted accent; no radius above 12 px around text that can wrap. */
+.live { display: grid; gap: var(--g2); align-content: start; padding: var(--g2); height: 100%; overflow: auto; container-type: inline-size; }
+.live-sec { display: grid; gap: var(--g1); padding: var(--g2); background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); box-shadow: var(--shadow); min-width: 0; }
+.live-h { font-size: var(--t-heading); font-weight: 650; }
+.live-dim { color: var(--ink-2); }
+.live-small { font-size: var(--t-caption); }
+.live-scope { margin: -2px 0 0; }
+.live-line { display: flex; align-items: baseline; gap: var(--g1); flex-wrap: wrap; min-width: 0; }
+.live-line .live-pct { margin-inline-start: auto; }
+.live-pct { font-weight: 650; font-variant-numeric: tabular-nums; }
+.live-pct.ok { color: var(--ok); } .live-pct.high { color: var(--warn); } .live-pct.over { color: var(--danger); } .live-pct.none { color: var(--ink-2); }
+.live-period { display: grid; gap: 4px; padding-top: var(--g1); }
+.live-period + .live-period { border-top: 1px solid var(--line); margin-top: var(--g1); }
+.live-bar { height: 8px; border-radius: 4px; background: var(--ground); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.live-bar > i { display: block; height: 100%; background: var(--accent); }
+.live-bar.high > i { background: var(--warn); } .live-bar.over > i { background: var(--danger); }
+.live-pace { display: flex; align-items: center; gap: 6px; font-size: var(--t-caption); font-weight: 600; }
+.live-pace.ok { color: var(--ok); } .live-pace.warn { color: var(--warn); }
+.live-link { color: var(--accent); font-size: var(--t-caption); }
+@media (max-width: 720px), (pointer: coarse) { .live-link { display: inline-flex; align-items: center; min-height: 44px; } }
+.live-err { color: var(--danger); font-size: var(--t-caption); }
+
+/* approval banner */
+.live-approval { display: flex; align-items: center; gap: var(--g2); flex-wrap: wrap; padding: var(--g2); border: 1px solid var(--warn); border-radius: var(--r2); background: color-mix(in srgb, var(--warn) 9%, var(--view)); }
+.live-approval-text { display: grid; gap: 2px; flex: 1 1 12rem; min-width: 0; }
+.live-approval-actions { display: flex; gap: var(--g1); margin-inline-start: auto; }
+
+/* work */
+.live-summary { font-size: var(--t-caption); color: var(--ink-2); margin: 0; }
+.live-segs { display: flex; gap: 3px; height: 8px; }
+.live-segs > i { flex: 1; border-radius: 2px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
+.live-segs > i.done { background: var(--ok); box-shadow: none; }
+.live-segs > i.working { background: var(--accent); box-shadow: none; }
+.live-rows, .live-sugs, .live-phases { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g1); }
+.live-row { display: grid; gap: 3px; padding: var(--g1) 0; border-top: 1px solid var(--line); min-width: 0; }
+.live-row:first-child { border-top: 0; }
+.live-row-head { display: flex; align-items: baseline; gap: var(--g1); min-width: 0; }
+.live-bot { font-weight: 650; min-width: 0; flex: 0 1 auto; }
+.live-role { color: var(--ink-2); font-size: var(--t-caption); min-width: 0; flex: 1 1 0; }
+.live-clock { margin-inline-start: auto; color: var(--ink-2); font-size: var(--t-caption); font-variant-numeric: tabular-nums; }
+.live-doing { overflow-wrap: anywhere; }
+.live-row-foot { display: flex; align-items: center; gap: var(--g2); flex-wrap: wrap; font-size: var(--t-caption); }
+.live-row.done .live-doing { color: var(--ink-2); }
+
+/* suggestions */
+.live-sug { display: flex; align-items: flex-start; gap: var(--g2); justify-content: space-between; padding: var(--g1) 0; border-top: 1px solid var(--line); }
+.live-sug:first-child { border-top: 0; }
+.live-sug-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+
+/* roadmap */
+.live-phase { display: flex; align-items: flex-start; gap: var(--g1); min-width: 0; }
+.live-mark { flex: none; width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--edge); }
+.live-phase.done .live-mark { background: var(--ok); box-shadow: none; }
+.live-phase.current .live-mark { box-shadow: inset 0 0 0 3px var(--accent); }
+.live-phase-title { flex: 1; min-width: 0; }
+.live-phase.current .live-phase-title { font-weight: 650; }
+.live-phase.done .live-phase-title { color: var(--ink-2); }
+.live-tag { flex: none; font-size: var(--t-caption); color: var(--ink-2); padding: 1px 6px; border-radius: var(--r1); background: var(--ground); }
+.live-tag.cur { color: var(--accent); background: var(--select); font-weight: 600; }
+.live-tag.wait { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--view)); font-weight: 600; }
+.live-finished { font-size: var(--t-body); }
+.live-finished summary { cursor: pointer; color: var(--ink-2); min-height: var(--hit); display: flex; align-items: center; }
+.live-finished .live-phases { padding-bottom: var(--g1); }
+.live-goal { display: grid; gap: 2px; padding-top: var(--g1); border-top: 1px solid var(--line); }
+@media (forced-colors: active) { .live-bar > i, .live-segs > i.done, .live-segs > i.working { background: Highlight; } }
+
+/* compact lines: a done step (check) or a step to come (hollow circle) */
+.live-line-row { display: flex; align-items: flex-start; gap: var(--g1); min-width: 0; padding: 2px 0; }
+.live-step { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--edge); display: inline-grid; place-items: center; }
+.live-step.done { background: var(--ok); color: var(--on-accent); box-shadow: none; }
+.live-step .ic { width: 12px; height: 12px; }
+.live-step-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.live-step-bot { flex: 0 1 30%; text-align: end; }
+.live-line-row.done .live-step-title { color: var(--ink-2); }
+.live-work .live-finished summary { min-height: 28px; }
+.live-work .live-rows > li > .live-finished .live-rows { padding-bottom: var(--g1); }
+.live-work.agent .live-row { border: 1px solid var(--line); border-radius: var(--r1); padding: var(--g1) var(--g2); background: var(--ground); }

@@ -101,9 +101,9 @@ export default {
     }
     drawEngine();
 
-    const mode = modeGroup(ctx, folder.id, labelOf, { onSoon: () => markSoon(mode)() });
+    const mode = modeGroup(ctx, folder.id, labelOf);
 
-    const roles = rolesGroup(ctx, folder.id, labelOf, { onSoon: () => markSoon(roles)() });
+    const roles = rolesGroup(ctx, folder.id, labelOf);
 
     // --- MCP, browser ---
     const mcp = mcpGroup(ctx, folder.id, labelOf);
@@ -112,10 +112,7 @@ export default {
     // --- tasks, code, budget ---
     let parts;
     const refreshAll = () => parts.redraw();
-    parts = tasksGroups(ctx, folder.id, labelOf, { onSoon: () => {
-      markSoon(parts.tasks)();
-      markSoon(parts.budget)();
-    }, refreshAll });
+    parts = tasksGroups(ctx, folder.id, labelOf, { onSoon: (which, section) => markSoon(section || parts[which])(), refreshAll });
 
     root.replaceChildren(folderSection, engine, mode, roles, mcp, browserSection, parts.code, parts.tasks, parts.budget, dangerGroup(ctx, folder));
   }),

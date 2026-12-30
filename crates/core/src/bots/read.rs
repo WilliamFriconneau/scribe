@@ -76,10 +76,13 @@ impl Store {
         Ok(found)
     }
 
-    /// The settings of every bot of an account, by space.
+    /// The settings of every bot of an account, by space. The explicit mode is a view of
+    /// `autonomy_modes` (what the engine enforces); the `bot_settings.mode` column is not read.
     pub fn bot_settings_of(&self, account: &str) -> Result<BTreeMap<String, SettingsRow>> {
         let mut statement = self.conn.prepare(
-            "SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at, mode, roles, tool_ceiling
+            "SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at,
+                    (SELECT am.explicit FROM autonomy_modes am WHERE am.account = bot_settings.account AND am.space = bot_settings.space),
+                    roles, tool_ceiling
              FROM bot_settings WHERE account = ?1",
         )?;
         let rows = statement.query_map(params![account], |row| {

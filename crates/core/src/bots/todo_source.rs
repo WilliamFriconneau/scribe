@@ -57,13 +57,13 @@ impl Store {
     }
 
     /// Records the choice of a space. `source` must be one of [`SOURCES`]; a repository that is not
-    /// given keeps the one already linked.
+    /// given keeps the one already linked, and an empty one (`Some("")`) unlinks it.
     pub fn bot_set_todo_source(&self, account: &str, space: &str, source: &str, repo: Option<&str>, now: i64) -> Result<()> {
         self.todo_source_table()?;
         self.conn.execute(
-            "INSERT INTO bot_todo_source (account, space, source, repo, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO bot_todo_source (account, space, source, repo, updated_at) VALUES (?1, ?2, ?3, NULLIF(?4, ''), ?5)
              ON CONFLICT (account, space) DO UPDATE SET source = excluded.source,
-                 repo = COALESCE(excluded.repo, bot_todo_source.repo), updated_at = excluded.updated_at",
+                 repo = CASE WHEN ?4 = '' THEN NULL ELSE COALESCE(excluded.repo, bot_todo_source.repo) END, updated_at = excluded.updated_at",
             params![account, space, source, repo, now],
         )?;
         Ok(())
@@ -73,6 +73,20 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::valid_repo;
+    use crate::store::Store;
+
+    #[test]
+    fn an_empty_repository_unlinks_and_none_keeps_it() {
+        let store = Store::in_memory().unwrap();
+        store.bot_set_todo_source("a", "s", "git", Some("example-org/example"), 1).unwrap();
+        store.bot_set_todo_source("a", "s", "git", None, 2).unwrap();
+        assert_eq!(store.bot_todo_source("a", "s").unwrap().unwrap().repo.as_deref(), Some("example-org/example"));
+        store.bot_set_todo_source("a", "s", "native", Some(""), 3).unwrap();
+        let found = store.bot_todo_source("a", "s").unwrap().unwrap();
+        assert_eq!((found.source.as_str(), found.repo), ("native", None));
+        store.bot_set_todo_source("a", "fresh", "native", Some(""), 4).unwrap();
+        assert_eq!(store.bot_todo_source("a", "fresh").unwrap().unwrap().repo, None);
+    }
 
     #[test]
     fn repositories_are_owner_slash_name() {
