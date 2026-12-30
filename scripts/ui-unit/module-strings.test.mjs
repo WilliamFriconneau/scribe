@@ -32,3 +32,7 @@ test("module keys are prefixed and never collide across modules", () => {
     }
   }
 });
+
+test("no module string names a server variable", () => {
+  for (const [name, table] of tables) for (const lang of ["fr", "en"]) for (const [key, text] of Object.entries(table[lang])) assert.doesNotMatch(text, /\b(ARCULA|SCRIBE)_[A-Z_]+/, `${name} ${lang} ${key}`);
+});

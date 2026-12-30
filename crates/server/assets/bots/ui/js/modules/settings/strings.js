@@ -72,7 +72,7 @@ export default {
 
     "set.legacy.title": "Importer depuis l'ancien outil",
     "set.legacy.text": "Reprenez vos clés de fournisseurs de modèles sans les retaper. Seules les clés de fournisseurs connus sont lues ; rien d'autre n'est listé ni touché.",
-    "set.legacy.unconfigured": "Aucun coffre de l'ancien outil n'est indiqué sur ce serveur (variable ARCULA_BOTS_LEGACY_VAULT).",
+    "set.legacy.unconfigured": "Les clés de l'ancien outil ne sont pas disponibles : leur emplacement n'est pas indiqué dans la configuration du serveur.",
     "set.legacy.look": "Voir ce qui peut être importé",
     "set.legacy.run": "Lancer l'import",
     "set.legacy.found": "Clés trouvées (noms seulement)",
@@ -170,7 +170,7 @@ export default {
 
     "set.legacy.title": "Import from the previous tool",
     "set.legacy.text": "Take over your model provider keys without retyping them. Only keys of known providers are read; nothing else is listed or touched.",
-    "set.legacy.unconfigured": "No key store of the previous tool is set on this server (variable ARCULA_BOTS_LEGACY_VAULT).",
+    "set.legacy.unconfigured": "The keys of the previous tool are not available: the server settings do not say where they are stored.",
     "set.legacy.look": "See what can be imported",
     "set.legacy.run": "Run the import",
     "set.legacy.found": "Keys found (names only)",
