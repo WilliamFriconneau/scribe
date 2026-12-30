@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Laws and Truths tabs. Tokens only. */
-.laws-root { padding: var(--g2); display: grid; gap: var(--g3); align-content: start; }
+.laws-root { padding: var(--g2); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--g3); align-content: start; }
 .laws-root .law-head { display: grid; gap: var(--g1); }
 .law-def { color: var(--ink-2); font-size: var(--t-caption); overflow-wrap: anywhere; }
 .law-general-note { display: flex; align-items: center; gap: 6px; }
@@ -53,7 +53,9 @@
 .law-msg.warn { color: var(--warn); }
 .law-msg { overflow-wrap: anywhere; min-width: 0; }
 .law-add-buttons { display: flex; gap: var(--g1); align-items: center; flex-wrap: wrap; }
-.law-tools { display: flex; gap: var(--g1); padding: 0 2px; }
+.law-tools { display: flex; flex-wrap: wrap; gap: var(--g1); padding: 0 2px; }
+.law-tools .btn { min-width: 0; white-space: normal; text-align: left; }
+.law-tools .btn > span { white-space: normal; }
 
 .law-collapse-head { display: flex; align-items: center; gap: var(--g1); min-height: var(--hit); width: 100%; padding: 0 4px; border: 0; background: transparent; color: var(--ink); text-align: left; border-radius: var(--r1); }
 .law-collapse-head:hover { background: var(--hover); }
