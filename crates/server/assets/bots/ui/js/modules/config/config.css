@@ -20,3 +20,7 @@
 .cfg-root > div:empty { display: none; }
 /* A setting's explanation, above all a destructive one, is read whole. */
 .cfg-root .row .rs.clamp-2 { display: block; -webkit-line-clamp: none; line-clamp: none; }
+/* The link takes its own line before it squeezes that explanation into a sliver. */
+.cfg-root .row.cfg-danger { flex-wrap: wrap; }
+.cfg-root .cfg-danger > .body { flex: 1 1 0; min-width: min(14rem, calc(100% - 32px - var(--g2))); }
+.cfg-root .cfg-danger > .suffix { margin-inline-start: auto; }

@@ -3,14 +3,13 @@
 // two pages and a bottom bar (phone). Both hosts render modules through the same path.
 
 import { h, uid } from "../core/dom.js";
-import { modelName } from "../core/text.js";
 import { createHost } from "../core/host.js";
 import { TABS } from "../core/router.js";
 import { buildCtx, loadStyle } from "./ctx.js";
 import { icon } from "../icons.js";
 import { tabs as makeTabs } from "../components/tabs.js";
 import { splitter as makeSplitter, clamp } from "../components/splitter.js";
-import { iconButton, button, chip } from "../components/button.js";
+import { iconButton, button } from "../components/button.js";
 import { openMenu, openDialog } from "../components/overlay.js";
 import { statusPage } from "../components/feedback.js";
 import { row, boxedList } from "../components/list.js";
@@ -32,14 +31,13 @@ export function createFolderView({ services, registry, store, getMode, openSearc
 
   // ---- chat pane header --------------------------------------------------------------
   const crumbs = h("nav", { class: "crumbs", "aria-label": t("crumbs.label") });
-  const engine = h("span", { class: "engine" });
   const title = h("h1", { class: "sr-only" });
   const backButton = iconButton({ icon: "arrowL", label: t("a.back"), onClick: () => router.go("#/") });
   backButton.classList.add("back-btn");
   const drawerButton = iconButton({ icon: "panel", label: t("panel.open"), onClick: () => toggleDrawer() });
   drawerButton.classList.add("only-narrow");
   const chatHost = h("div", { class: "pane-body", id: uid("chat") });
-  const chatPane = h("section", { class: "chat-pane", "aria-label": t("chat.title") }, h("header", { class: "hb" }, backButton, crumbs, engine, h("div", { class: "end" }, drawerButton)), title, chatHost);
+  const chatPane = h("section", { class: "chat-pane", "aria-label": t("chat.title") }, h("header", { class: "hb" }, backButton, crumbs, h("div", { class: "end" }, drawerButton)), title, chatHost);
 
   // ---- panel ---------------------------------------------------------------------------
   const panelBody = h("div", { class: "pane-body", id: panelId, role: "tabpanel", tabindex: "0" });
@@ -208,8 +206,6 @@ export function createFolderView({ services, registry, store, getMode, openSearc
     if (folderChanged) {
       renderCrumbs(info);
       title.textContent = info.label;
-      const label = info.node.provider ? (info.node.model ? `${info.node.provider} · ${modelName(info.node.model)}` : info.node.provider) : "";
-      engine.replaceChildren(...(label ? [chip({ label, icon: "bot", outline: true })] : []));
       const open = todoCounts.has(info.id) ? todoCounts.get(info.id) : info.node.tickets_open || 0;
       strip.setBadge("todo", open, open ? t("tab.todo.badge", { n: open }) : "");
       chatHostRunner.show(registry.get("chat", "chat"), chatHost, makeCtxFor(info, route, "chat"));

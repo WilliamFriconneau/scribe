@@ -12,8 +12,11 @@ export function dangerGroup(ctx, folder) {
     ? { text: "config.danger.retire.explorer", label: "config.danger.explorer", href: `/app/explorer/${encodeURIComponent(folder.id)}/fichiers` }
     : { text: "config.danger.retire.assistant", label: "config.danger.assistant", href: "#/connections?add=client" };
 
+  const retire = row({ icon: "trash", title: tr("config.danger.retire"), subtitle: `${tr("config.danger.retire.text")} ${tr(way.text)}`, whole: true, suffix: button({ label: tr(way.label), size: "sm", href: way.href }) });
+  retire.classList.add("cfg-danger");
+
   return group({
     title: tr("config.danger.title"),
-    content: boxedList([row({ icon: "trash", title: tr("config.danger.retire"), subtitle: `${tr("config.danger.retire.text")} ${tr(way.text)}`, whole: true, suffix: button({ label: tr(way.label), size: "sm", href: way.href }) })], { label: tr("config.danger.title") }),
+    content: boxedList([retire], { label: tr("config.danger.title") }),
   });
 }

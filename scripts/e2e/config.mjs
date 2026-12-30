@@ -468,6 +468,57 @@ try {
     await page.context().close();
   });
 
+  // ---- the explanations in Config keep a readable column, whatever the text size ------------------------------
+  await section("config text columns", async () => {
+    for (const [width, height, px] of [[1440, 900, 16], [1440, 900, 24], [390, 844, 16], [390, 844, 24]]) {
+      const page = await newPage(width, height);
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+      for (const [folder, href] of [["dev-lib", "/app/explorer/dev-lib/fichiers"], ["house", "#/connections?add=client"]]) {
+        const tag = `${folder} at ${width} wide, ${px}px text`;
+        await page.goto(`${url}/#/f/${folder}/config`);
+        const link = page.locator(`.cfg-root li.row a.btn[href="${href}"]`);
+        await link.waitFor();
+        const layout = await link.evaluate((anchor) => {
+          const row = anchor.closest("li.row");
+          const box = (selector) => row.querySelector(selector).getBoundingClientRect();
+          const narrow = [...document.querySelectorAll(".cfg-root .boxed > li.row")].filter((el) => {
+            const body = el.querySelector(":scope > .body");
+            return body && body.getBoundingClientRect().width < el.getBoundingClientRect().width * 0.4;
+          }).map((el) => el.querySelector(".rt")?.textContent);
+          return { text: box(".body").width, right: row.getBoundingClientRect().right - innerWidth, under: box(".suffix").top >= box(".body").bottom - 1, narrow };
+        });
+        ok(layout.text >= 200 && layout.right <= 1, `the retire explanation keeps a readable column, ${tag} (${Math.round(layout.text)}px)`);
+        ok(layout.narrow.length === 0, `no row is squeezed beside its control, ${tag} ${JSON.stringify(layout.narrow)}`);
+        if (width < 720 && px === 24) ok(layout.under, `the retire link goes under the explanation, ${tag}`);
+        if (shots) await page.locator(".cfg-root li.row").filter({ has: link }).screenshot({ path: join(shots, `danger-${folder}-${width}-${px}.png`) });
+      }
+      await page.context().close();
+    }
+  });
+
+  // ---- the chat header names the engine the folder really runs on, as the Config tab does ---------------
+  await section("header engine", async () => {
+    // What `bots bootstrap` leaves on every folder: a `demo` row, which means "not set".
+    const written = await api("POST", "spaces/dev-lib/binding", { provider: "demo" });
+    ok(written.status === 200, `a demo row is written on the folder: ${written.status}`);
+    const page = await newPage();
+    await page.route("**/api/bots/v1/harness/overview", async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      for (const row of json.providers) if (row.id === "pi-go") Object.assign(row, { executable_present: true, credentials_present: false });
+      await route.fulfill({ response, json });
+    });
+    await page.goto(`${url}/#/f/dev-lib`);
+    const chip = page.locator(".chat-pane .chip.engine-chip");
+    await chip.waitFor();
+    await page.locator(".chat-state .chat-fix").waitFor({ timeout: 5000 }).catch(() => {});
+    ok((await chip.innerText()).trim().startsWith("pi-go · "), `the header names the inherited engine: ${await chip.innerText()}`);
+    ok((await page.locator(".chat-state .chat-fix").count()) === 1, "the header state is that of the inherited engine, here without credentials");
+    ok(!(await page.locator(".chat-pane > header").innerText()).includes("demo"), "no part of the header still says demo");
+    await page.context().close();
+  });
+
   // ---- geometry on every route, size and theme ------------------------------------------------------------------
   for (const [width, height] of SIZES) {
     for (const scheme of ["light", "dark"]) {

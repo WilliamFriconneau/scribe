@@ -93,21 +93,23 @@ function choices(widget, env) {
 
 // ---- approval -----------------------------------------------------------------------------
 
-/** Rows of what the bot wants to do: `args.writes` as [{op, text}], otherwise each argument. */
+const written = (value) => (isText(value) ? value : JSON.stringify(value) ?? "");
+
+/** One entry of `args.writes`: its operation and everything else it holds. */
+function writeRow(write) {
+  if (!write || typeof write !== "object" || Array.isArray(write)) return { op: "", text: written(write) };
+  const label = write.op !== undefined ? "op" : "kind";
+  const { [label]: op, ...rest } = write;
+  const [key, ...more] = Object.keys(rest);
+  const plain = !more.length && ["text", "title", "summary"].includes(key) && isText(rest[key]);
+  return { op: op === undefined ? "" : written(op), text: plain ? rest[key] : JSON.stringify(rest) };
+}
+
+/** Rows of what the bot wants to do: each argument, `writes` entry by entry. Nothing is cut or left
+ *  out: the person answers for all of it. */
 function approvalRows(args) {
-  const rows = [];
-  const writes = list(args?.writes);
-  if (writes.length) {
-    for (const write of writes.slice(0, 40)) {
-      if (write && typeof write === "object") rows.push({ op: str(write.op ?? write.kind), text: clip(str(write.text ?? write.title ?? write.summary, JSON.stringify(write)), 400) });
-      else rows.push({ op: "", text: clip(str(write), 400) });
-    }
-    return rows;
-  }
-  if (args && typeof args === "object") {
-    for (const [key, value] of Object.entries(args).slice(0, 20)) rows.push({ op: key, text: clip(isText(value) ? value : JSON.stringify(value) ?? "", 400) });
-  }
-  return rows;
+  if (!args || typeof args !== "object") return [];
+  return Object.entries(args).flatMap(([key, value]) => (key === "writes" && list(value).length ? value.map(writeRow) : [{ op: key, text: written(value) }]));
 }
 
 function approval(widget, env) {
@@ -116,7 +118,7 @@ function approval(widget, env) {
   const disabled = locked(widget, env);
   const state = widget.settled === "allow" ? ["ok", env.tr("chat.w.approved")] : widget.settled === "deny" ? ["danger", env.tr("chat.w.refused")] : expired(widget, env) ? ["warn", env.tr("chat.w.expired")] : ["warn", env.tr(widget.pending ? "chat.w.sending" : "chat.w.waiting")];
   const body = [h("p", { class: "wrap" }, str(p.summary)), p.tool ? h("p", { class: "caption" }, env.tr("chat.w.tool"), " ", h("span", { class: "mono wrap" }, str(p.tool))) : null];
-  if (rows.length) body.push(h("ul", { class: "diff" }, rows.map((row) => h("li", { class: "dl" }, row.op ? h("span", { class: "op clamp-1", "data-tip": row.op }, row.op) : null, h("span", { class: "dt" }, row.text)))));
+  if (rows.length) body.push(h("ul", { class: "diff" }, rows.map((row) => h("li", { class: "dl" }, row.op ? h("span", { class: "op" }, row.op) : null, h("span", { class: "dt" }, row.text)))));
   body.push(errorLine(widget));
   let footer;
   if (widget.settled || expired(widget, env) || env.hideActions) footer = null;

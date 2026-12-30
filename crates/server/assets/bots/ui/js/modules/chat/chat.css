@@ -8,7 +8,6 @@
 .thread-slot > .skeleton-list { width: min(760px, 100%); margin: 0 auto; }
 
 /* header chips injected into the frame's header bar */
-.chat-pane[data-chat-chips] .engine { display: none; }
 .chat-pane .hb .end { min-width: 0; }
 .chat-pane .hb .end > * { flex: none; }
 .chat-state { margin-right: var(--g1); }
@@ -118,9 +117,10 @@
 .choice[aria-checked="true"] .radio { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--view); }
 
 .diff { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .8125rem; }
-.diff .dl { display: flex; gap: var(--g1); align-items: flex-start; padding: 6px 8px; border-radius: var(--r1); background: var(--well); min-width: 0; }
-.diff .dl .op { font: 600 .75rem/20px var(--mono); width: 72px; flex: none; color: var(--ink-2); }
-.diff .dl .dt { min-width: 0; overflow-wrap: anywhere; }
+.diff .dl { display: flex; flex-wrap: wrap; column-gap: var(--g1); align-items: flex-start; padding: 6px 8px; border-radius: var(--r1); background: var(--well); min-width: 0; }
+/* An argument's name and value are both read whole; a long name pushes its value to the next line. */
+.diff .dl .op { font: 600 .75rem/20px var(--mono); min-width: 72px; max-width: 100%; color: var(--ink-2); overflow-wrap: anywhere; }
+.diff .dl .dt { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .w-comments { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--t-caption); color: var(--ink-2); }
 .w-inline { display: flex; gap: var(--g1); flex: 1 1 220px; min-width: 0; }
