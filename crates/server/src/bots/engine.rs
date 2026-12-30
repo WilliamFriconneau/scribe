@@ -18,12 +18,16 @@ use arcula_core::bots::read::SettingsRow;
 use arcula_core::bots::write::RunEnd;
 use serde_json::{json, Value};
 
+use super::binding::{self, Binding, DEMO};
 use super::chat::{Channel, ChatHub};
 use super::demo_script::{self, Plan};
+use super::provider_config::{BuildError, ProvidersRuntime};
 use super::perimeter::{Denial, Route, Tree};
+use super::provider::cli::MemoryBinding;
 use super::provider::{
-    CancelToken, Event, ProviderError, Session, SessionRequest, StopReason, Turn, UserMessage,
+    CancelToken, Event, ProviderError, Redactor, SecretRedactor, Session, SessionRequest, StopReason, Turn, UserMessage,
 };
+use super::stdio_memory::Mode;
 use super::tickets::{self, Ctx};
 
 mod mcp_turn;
@@ -169,7 +173,18 @@ pub struct Engine {
     agent_seq: u32,
     /// The ticket the bots of this turn touched last: what a demo widget's `$ticket` means.
     last_ticket: Option<String>,
+    /// How to build the provider of a bound space (none: only the demo provider can answer).
+    providers: Option<Arc<ProvidersRuntime>>,
+    /// The earlier messages of the space, bounded and rendered, for a real provider.
+    history: String,
 }
+
+/// Messages of the history sent to a real provider with each turn, at most.
+const HISTORY_MESSAGES: usize = 12;
+/// Characters of the history sent to a real provider with each turn, at most.
+const HISTORY_CHARS: usize = 6000;
+/// Characters kept of one message of the history.
+const HISTORY_MESSAGE_CHARS: usize = 1500;
 
 /// Why a turn could not start.
 pub struct Unavailable(pub String);
@@ -213,7 +228,15 @@ impl Engine {
             root: None,
             agent_seq: 0,
             last_ticket: None,
+            providers: None,
+            history: String::new(),
         })
+    }
+
+    /// Let the bots of bound spaces answer through their provider.
+    pub fn with_providers(mut self, providers: Arc<ProvidersRuntime>) -> Self {
+        self.providers = Some(providers);
+        self
     }
 
     pub fn tree(&self) -> &Tree {
@@ -427,7 +450,8 @@ impl Engine {
         let Some(store) = self.store() else {
             return self.abort("unavailable", "The memory is busy or locked.");
         };
-        let model = self.settings.get(space).and_then(|s| s.model.clone());
+        let model = self.binding(space).and_then(|b| b.model).or_else(|| self.settings.get(space).and_then(|s| s.model.clone()));
+        self.history = self.render_history(&store, space, &input);
         let run = store.bot_run_start(&self.account, space, None, &provider_name, model.as_deref(), now);
         let Ok(run) = run else {
             return self.abort("unavailable", "The run could not be recorded.");
@@ -466,8 +490,47 @@ impl Engine {
         self.finish_quiet(stop);
     }
 
+    /// The binding of a space: its own, else the nearest ancestor's, else none (the demo answers).
+    fn binding(&self, space: &str) -> Option<Binding> {
+        binding::resolve(&self.tree, &self.settings, space)
+    }
+
     fn provider_name(&self, space: &str) -> String {
-        self.settings.get(space).and_then(|s| s.provider.clone()).unwrap_or_else(|| "demo".to_string())
+        self.binding(space).map(|b| b.provider).unwrap_or_else(|| DEMO.to_string())
+    }
+
+    /// The last messages of the space before this turn, oldest first, bounded.
+    fn render_history(&self, store: &arcula_core::Store, space: &str, input: &Input) -> String {
+        let Ok(rows) = store.bot_messages_before(&self.account, space, None, HISTORY_MESSAGES + 2) else {
+            return String::new();
+        };
+        let mut rows = rows.into_iter().peekable();
+        // The message that opens this turn was stored just before it: it is the prompt, not history.
+        if let (Input::Text(text), Some(first)) = (input, rows.peek()) {
+            if first.role == "user" && first.content == *text {
+                rows.next();
+            }
+        }
+        let mut lines: Vec<String> = Vec::new();
+        let mut size = 0usize;
+        for row in rows.take(HISTORY_MESSAGES) {
+            let who = match row.role.as_str() {
+                "user" => "User",
+                "assistant" => "Assistant",
+                _ => continue,
+            };
+            let text = clip(row.content.trim(), HISTORY_MESSAGE_CHARS);
+            if text.is_empty() {
+                continue;
+            }
+            size += text.chars().count();
+            if size > HISTORY_CHARS {
+                break;
+            }
+            lines.push(format!("{who}: {text}"));
+        }
+        lines.reverse();
+        lines.join("\n")
     }
 
     // ---- driving a bot ----------------------------------------------------------------
@@ -479,13 +542,13 @@ impl Engine {
             if self.cancel.is_cancelled() {
                 return Outcome { cancelled: true, ..Outcome::default() };
             }
-            let plan = if self.provider_name(actor) == "demo" {
+            let plan = if self.provider_name(actor) == DEMO {
                 let labels = self.labels.clone();
                 demo_script::plan(text, actor, &self.tree, &move |space| {
                     labels.get(space).cloned().unwrap_or_else(|| space.to_string())
                 })
             } else {
-                Plan::Prompts(vec![text.to_string()])
+                ask_plan(text, actor, &self.tree, &self.labels).unwrap_or_else(|| Plan::Prompts(vec![text.to_string()]))
             };
             match plan {
                 Plan::Prompts(list) => self.prompts(actor, list, scope).await,
@@ -532,8 +595,15 @@ impl Engine {
     }
 
     async fn provider_turn(&mut self, actor: &str, prompt: &str, scope: &Scope) -> Outcome {
-        let name = self.provider_name(actor);
-        let provider = match self.hub.provider(&name) {
+        match self.binding(actor) {
+            None => self.hub_turn(actor, DEMO, prompt, scope).await,
+            Some(binding) => self.bound_turn(actor, &binding, prompt, scope).await,
+        }
+    }
+
+    /// A turn on a provider registered in the hub (the demo provider, or a test double).
+    async fn hub_turn(&mut self, actor: &str, name: &str, prompt: &str, scope: &Scope) -> Outcome {
+        let provider = match self.hub.provider(name) {
             Ok(provider) => provider,
             Err(error) => return Outcome { failed: Some(("unavailable".into(), error.to_string())), ..Outcome::default() },
         };
@@ -556,6 +626,118 @@ impl Engine {
         };
         let outcome = self.pump(actor, &mut turn, scope).await;
         session.close().await;
+        outcome
+    }
+
+    /// A turn on a provider of the registry: the harness runs in the sandbox, with the scoped
+    /// memory of the folder of the bot as its only memory, and the usage and cost are recorded.
+    async fn bound_turn(&mut self, actor: &str, binding: &Binding, prompt: &str, scope: &Scope) -> Outcome {
+        let fail = |code: &str, message: String| Outcome { failed: Some((code.to_string(), message)), ..Outcome::default() };
+        let Some(runtime) = self.providers.clone() else {
+            return fail("unavailable", "Providers are not set up on this server.".into());
+        };
+        let Some(store) = self.store() else {
+            return fail("unavailable", "The memory is busy or locked.".into());
+        };
+        let row = match store.provider_get(&self.account, &binding.provider) {
+            Ok(Some(row)) => row,
+            Ok(None) => return fail("provider_missing", format!("The provider `{}` is not registered. Ask an administrator to add it or to unbind this folder.", clip(&binding.provider, 40))),
+            Err(_) => return fail("unavailable", "The memory is busy or locked.".into()),
+        };
+        drop(store);
+        if !row.enabled {
+            return fail("provider_disabled", format!("The provider `{}` is switched off.", clip(&row.id, 40)));
+        }
+        if row.kind == "demo" {
+            return self.hub_turn(actor, DEMO, prompt, scope).await;
+        }
+        let Some(home) = runtime.config.home.clone() else {
+            return fail("unavailable", "The provider home is not configured on this server.".into());
+        };
+        let account_dir = self.app.accounts_dir.join(&self.account);
+        if crate::keyring::Keyring::path(&account_dir).exists() {
+            return fail("unavailable", "A harness cannot reach the memory of an encrypted account.".into());
+        }
+        let journal_dir = home.join("memory-journal");
+        let workspace = runtime.config.workspace_root.join(format!("chat-{}-{}", row.id, uuid::Uuid::new_v4()));
+        if std::fs::create_dir_all(&workspace).is_err() || std::fs::create_dir_all(&journal_dir).is_err() {
+            return fail("unavailable", "The working folder of the harness cannot be created.".into());
+        }
+        let outcome = self.run_bound(actor, binding, &row, &runtime, &workspace, journal_dir, prompt, scope).await;
+        let _ = std::fs::remove_dir_all(&workspace);
+        outcome
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn run_bound(
+        &mut self,
+        actor: &str,
+        binding: &Binding,
+        row: &arcula_core::bots::providers::ProviderRow,
+        runtime: &ProvidersRuntime,
+        workspace: &std::path::Path,
+        journal_dir: std::path::PathBuf,
+        prompt: &str,
+        scope: &Scope,
+    ) -> Outcome {
+        let fail = |code: &str, message: String| Outcome { failed: Some((code.to_string(), message)), ..Outcome::default() };
+        let memory = match runtime.config.server_program() {
+            Ok(exe) => MemoryBinding {
+                exe,
+                db: self.app.db_path.clone(),
+                account: self.account.clone(),
+                space: actor.to_string(),
+                mode: Mode::ReadOnly,
+                tools: None,
+                journal: journal_dir.join(format!("{}.jsonl", self.account)),
+            },
+            Err(_) => return fail("unavailable", "The server cannot find its own program.".into()),
+        };
+        let provider = match runtime.build(row, workspace, Some(memory)).await {
+            Ok(provider) => provider,
+            Err(BuildError::Sandbox(error)) => return fail("sandbox_unavailable", plain_failure(&error.to_string())),
+            Err(BuildError::NoHome) => return fail("unavailable", "The provider home is not configured on this server.".into()),
+            Err(BuildError::Invalid(i)) => return fail("provider_invalid", format!("The provider is misconfigured ({}: {}).", i.field, i.message)),
+            Err(BuildError::Other(message)) => return fail("provider_error", plain_failure(&message)),
+        };
+        let mut options = json!({});
+        if let Some(effort) = &binding.effort {
+            options["effort"] = json!(effort);
+        }
+        let request = SessionRequest { system: self.system_prompt(actor), model: binding.model.clone(), options };
+        let session = match provider.open(request).await {
+            Ok(session) => session,
+            Err(error) => return fail(failure_code(&error.to_string()), plain_failure(&error.to_string())),
+        };
+        let text = if scope.agent.is_none() && !self.history.is_empty() {
+            format!("Earlier in this conversation (oldest first):\n{}\n\nNew message from the user:\n{prompt}", self.history)
+        } else {
+            prompt.to_string()
+        };
+        let mut outcome = match session.send(UserMessage::new(text)).await {
+            Ok(mut turn) => self.pump(actor, &mut turn, scope).await,
+            Err(error) => fail(failure_code(&error.to_string()), plain_failure(&error.to_string())),
+        };
+        let usage = session.usage();
+        let cost = session.cost_usd();
+        Box::new(session).close().await;
+        if let Some((code, message)) = outcome.failed.take() {
+            outcome.failed = Some((if code == "provider" { failure_code(&message).to_string() } else { code }, plain_failure(&message)));
+        }
+        self.audit(
+            actor,
+            Some(scope.run),
+            "run_usage",
+            &clip(&row.id, 40),
+            json!({
+                "provider": clip(&row.id, 40),
+                "model": binding.model.clone().or_else(|| row.default_model.clone()),
+                "input_tokens": usage.input_tokens,
+                "output_tokens": usage.output_tokens,
+                "cached_input_tokens": usage.cached_input_tokens,
+                "cost_usd": cost,
+            }),
+        );
         outcome
     }
 
@@ -870,6 +1052,67 @@ impl Engine {
         }
         result
     }
+}
+
+/// `/ask <folder> <question>` hands a question to another folder, for a bot whose provider
+/// does not decide delegations itself. The folder is named by its space name or its label.
+fn ask_plan(text: &str, actor: &str, tree: &Tree, labels: &BTreeMap<String, String>) -> Option<Plan> {
+    let rest = text.trim().strip_prefix("/ask")?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let (name, question) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+    let question = question.trim();
+    if name.is_empty() || question.is_empty() {
+        return None;
+    }
+    let target = tree
+        .spaces()
+        .find(|space| space.as_str() == name)
+        .or_else(|| tree.spaces().find(|space| labels.get(*space).is_some_and(|label| label.eq_ignore_ascii_case(name))))
+        .cloned()
+        .unwrap_or_else(|| name.to_string());
+    let _ = actor;
+    Some(Plan::Delegate { target, question: question.to_string() })
+}
+
+/// The class of a failure of a harness, from its text.
+fn failure_code(message: &str) -> &'static str {
+    let lower = message.to_ascii_lowercase();
+    for (code, needles) in [
+        ("credential_missing", &["credential_missing"][..]),
+        ("unauthenticated", &["unauthenticated", "unauthorized", "401", "not logged in", "invalid api key", "no api key", "authentication"]),
+        ("quota", &["over_budget", "quota", "rate limit", "rate_limit", "429", "insufficient", "billing", "usage limit"]),
+        ("sandbox_unavailable", &["sandbox_unavailable"]),
+        ("executable_unavailable", &["executable_unavailable"]),
+        ("model_unavailable", &["model_unavailable", "model not found", "unknown model"]),
+        ("version_refused", &["version_refused"]),
+        ("native_memory", &["native_memory", "memory_outside_scribe"]),
+        ("timeout", &["timeout", "timed out"]),
+    ] {
+        if needles.iter().any(|needle| lower.contains(needle)) {
+            return code;
+        }
+    }
+    "provider_error"
+}
+
+/// What a person reads when a harness fails: plain words, no path, no secret.
+fn plain_failure(message: &str) -> String {
+    let said = match failure_code(message) {
+        "credential_missing" => "The assistant has no credentials on this server. An administrator must put the credential file of the provider in place.".to_string(),
+        "unauthenticated" => "The assistant is not signed in, or its credential was refused. An administrator must sign in again.".to_string(),
+        "quota" => "The assistant reached its usage limit or its budget. Try again later.".to_string(),
+        "sandbox_unavailable" => "The protected environment for assistants is not available on this server, so the assistant was not started.".to_string(),
+        "executable_unavailable" => "The assistant program cannot be started on this server.".to_string(),
+        "model_unavailable" => "The model chosen for this folder is not available.".to_string(),
+        "version_refused" => "The installed version of the assistant program is not accepted.".to_string(),
+        "native_memory" => "The assistant tried to keep a memory outside Scribe; the run was stopped.".to_string(),
+        "timeout" => "The assistant took too long and was stopped.".to_string(),
+        _ => format!("The assistant failed: {}", clip(message.trim(), 240)),
+    };
+    SecretRedactor::new().redact(&said)
 }
 
 /// What a turn starts from.

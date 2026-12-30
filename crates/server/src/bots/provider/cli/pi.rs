@@ -463,6 +463,7 @@ mod tests {
         let file = plan.files.iter().find(|f| f.rel == Path::new("mcp.json")).unwrap();
         let doc: Value = serde_json::from_slice(&file.contents).unwrap();
         assert_eq!(doc["mcpServers"]["memory"]["command"], "/bin/true");
+        assert_eq!(doc["mcpServers"]["memory"]["exposure"], "direct", "the model must see the memory tools");
     }
 
     #[test]

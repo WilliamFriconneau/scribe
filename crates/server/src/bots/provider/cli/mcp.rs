@@ -100,8 +100,20 @@ impl McpConfig {
     /// The document for `<agent-dir>/mcp.json` of pi. Source: pi `docs/mcp.md`
     /// ("The format matches other MCP clients"; stdio servers use `command`,
     /// `args`, `env`).
+    ///
+    /// Every server is declared `direct` (pi `docs/mcp.md`, "Control tool exposure"): the
+    /// default `codemode` exposure does not declare the tools to the model, which then cannot
+    /// find the memory tools and goes looking for them with the shell.
     pub fn render_pi(&self) -> Value {
-        self.entries(false)
+        let mut doc = self.entries(false);
+        if let Some(servers) = doc.get_mut("mcpServers").and_then(Value::as_object_mut) {
+            for entry in servers.values_mut() {
+                if let Some(entry) = entry.as_object_mut() {
+                    entry.insert("exposure".into(), json!("direct"));
+                }
+            }
+        }
+        doc
     }
 }
 

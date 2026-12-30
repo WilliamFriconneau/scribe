@@ -16,8 +16,10 @@
 //! interface is in `provider`. The other parts are added by later tickets listed
 //! in #236.
 
+pub mod admin;
 mod api;
 mod auth;
+mod binding;
 mod chat;
 mod config;
 mod demo_script;
