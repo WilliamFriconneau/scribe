@@ -281,6 +281,9 @@ try {
     ok((await page.locator(".conn-col.clients .conn-node").count()) >= 1, "the key is on the right");
     ok((await page.locator(".conn-node .status .dot").count()) === (await page.locator(".conn-node").count()), "every node has a status dot and a word");
     await shoot(page, "connections-1440-light");
+    const linked = await page.locator('.conn-node[data-status="connected"], .conn-node[data-status="idle"], .conn-node[data-status="error"]').count();
+    ok((await page.locator(".conn-edges .conn-edge").count()) === linked, "only what is in use has a line to Scribe");
+    ok((await page.getByRole("button", { name: "Ajouter une source" }).count()) === 1 && (await page.getByRole("button", { name: "Ajouter un client" }).count()) === 1, "each add flow has one button");
     await page.getByRole("button", { name: "Navigateur, Navigateur, Bientôt" }).click();
     ok(/bientôt/i.test(await page.locator("#conn-detail").innerText()), "the browser node is a Soon state");
 

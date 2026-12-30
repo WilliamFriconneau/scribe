@@ -1,19 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Connections page and its add flows. Tokens only. */
 .conn-page { gap: var(--g3); }
-.conn-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); flex-wrap: wrap; }
-.conn-head p { color: var(--ink-2); min-width: 0; flex: 1 1 16rem; }
-.conn-head-actions { display: flex; gap: var(--g1); flex-wrap: wrap; }
+.conn-head p { color: var(--ink-2); min-width: 0; }
 .conn-map { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 11rem) minmax(0, 1fr); gap: var(--g4); align-items: start; padding: var(--g2) 0; }
 .conn-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .conn-edge { fill: none; stroke: var(--edge); stroke-width: 1.5; }
 .conn-edge.on { stroke: var(--accent); stroke-width: 2.5; }
 .conn-edge.bad { stroke: var(--danger); stroke-dasharray: 5 4; }
 .conn-col { position: relative; display: grid; gap: var(--g1); min-width: 0; z-index: 1; }
-.conn-col > header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--g1); }
+.conn-col > header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--g1); flex-wrap: wrap; }
+.conn-col > header > div { flex: 1 1 12rem; min-width: 0; }
 .conn-col > header h3 { font-size: var(--t-heading); font-weight: 650; }
 .conn-col > header p { font-size: var(--t-caption); color: var(--ink-2); }
-.conn-col.clients > header { flex-direction: row-reverse; }
 .conn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g1); }
 .conn-empty { color: var(--ink-2); padding: var(--g2); border: 1px dashed var(--line); border-radius: var(--r2); }
 .conn-node { width: 100%; display: flex; align-items: center; gap: var(--g1); min-height: 56px; padding: 8px var(--g2); text-align: left; background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); color: var(--ink); min-width: 0; flex-wrap: wrap; }
@@ -64,9 +62,8 @@
 @media (max-width: 720px) {
   .conn-map { grid-template-columns: minmax(0, 1fr); gap: var(--g3); }
   .conn-edges { display: none; }
+  .conn-col > header > div { flex-basis: 100%; }
   .conn-centre { display: none; }
-  /* stacked: both headers read the same way, title left and plus right */
-  .conn-col.clients > header { flex-direction: row; }
   .conn-var { grid-template-columns: minmax(0, 1fr) auto; }
   .conn-var > .entry { grid-column: 1 / -1; }
   .conn-node { flex-wrap: wrap; }

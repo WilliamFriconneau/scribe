@@ -32,6 +32,7 @@ export function renderPanel({ ctx, node, container, reload, close, overview }) {
   if (node.kind === "browser") body.unshift(banner({ kind: "info", inline: true, text: tr("conn.browser.soon.text") }), h("p", { class: "conn-note" }, tr("conn.browser.fixture")));
   if (node.kind === "harness") body.push(h("p", { class: "conn-note" }, tr("conn.harness.text")));
   if (node.kind === "account") body.push(h("p", { class: "conn-note" }, tr("conn.account.text")));
+  if (node.kind === "setup") body.push(h("p", { class: "conn-note" }, tr("conn.setup.text")));
 
   const actions = h("div", { class: "conn-actions" });
   const result = h("p", { class: "conn-result", role: "status", "aria-live": "polite" });
@@ -58,8 +59,8 @@ export function renderPanel({ ctx, node, container, reload, close, overview }) {
     }) }));
   }
   if (node.kind === "storage" || node.kind === "markdown") actions.append(button({ label: tr("conn.action.storage"), href: "/storage" }));
-  if (node.kind === "harness" || node.kind === "account") actions.append(button({ label: tr("conn.action.manage"), href: "#/settings/harnesses" }));
-  if (node.kind === "account" && node.provider) {
+  if (node.kind === "harness" || node.provider) actions.append(button({ label: tr("conn.action.manage"), href: "#/settings/harnesses" }));
+  if (node.provider) {
     actions.append(button({ label: tr("conn.action.test"), onClick: async (event) => {
       const target = event.currentTarget;
       target.disabled = true;

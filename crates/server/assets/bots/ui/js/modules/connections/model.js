@@ -5,7 +5,7 @@
 
 import { describeProviders, providerHealth } from "../harness/data.js";
 
-export const KIND_ICON = { key: "key", assistant: "bot", storage: "database", markdown: "file", provider: "cloud", mcp: "plug", harness: "terminal", account: "user", browser: "globe" };
+export const KIND_ICON = { key: "key", assistant: "bot", storage: "database", markdown: "file", provider: "cloud", mcp: "plug", harness: "terminal", account: "user", setup: "sliders", browser: "globe" };
 export const STATUS_DOT = { connected: "ok", idle: "neutral", error: "danger", expired: "neutral", revoked: "neutral", disabled: "neutral", soon: "info" };
 
 /** Expired or revoked accesses: kept out of the way, never shown as a failure. */
@@ -28,7 +28,8 @@ export function buildNodes({ connections, overview }) {
     }
     for (const row of describeProviders(overview)) {
       nodes.push({
-        id: `account-${row.id}`, side: "sources", kind: "account", label: row.account?.label || row.label,
+        // A ready-to-use setup with no saved account is not an account: Settings lists it apart.
+        id: `account-${row.id}`, side: "sources", kind: row.account ? "account" : "setup", label: row.account?.label || row.label,
         status: providerHealth(row),
         scope: null, last_use: null, created: row.account?.created_at ?? null, expires: null,
         facts: [{ name: "harness", value: row.harness?.name || row.kind }, { name: "model", value: row.default_model || "" }].filter((f) => f.value), origin: "provider", provider: row,
