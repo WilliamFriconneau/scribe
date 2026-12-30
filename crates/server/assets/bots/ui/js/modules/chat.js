@@ -367,7 +367,8 @@ export default {
     paintState();
     refreshLaws();
     await load();
-    if (!signal.aborted && messages.length === 0) composer.focus();
+    // An empty chat takes the focus, except when the person is moving through the folder tree with the keyboard.
+    if (!signal.aborted && messages.length === 0 && !document.activeElement?.closest?.(".sidebar")) composer.focus();
 
     return () => {
       for (const dispose of disposers) dispose();

@@ -105,7 +105,7 @@ try {
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
-    await page.goto(url + "/legacy");
+    await page.goto(url + "/");
     await page.fill('form[action="/onboarding"] input[name="account"]', ACCOUNT);
     const accept = page.locator('form[action="/onboarding"] input[name="accept"]');
     if (await accept.count()) await accept.check();

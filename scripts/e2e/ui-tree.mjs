@@ -6,6 +6,7 @@
 //   SHOTS=/some/dir   keeps screenshots (light and dark, desktop and phone)
 //   AXE_PATH=/path/to/axe.min.js  uses a local axe-core; otherwise the pinned cdnjs URL is fetched
 //   SCRIBE_UI_DIR=<ui dir>  (debug build) reads the interface from disk
+import { skipOnboarding } from "./skip-onboarding.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -122,6 +123,7 @@ let browser;
 try {
   if (shots) mkdirSync(shots, { recursive: true });
   browser = await chromium.launch({ headless: true });
+  skipOnboarding(browser);
 
   // ---- the server routes ---------------------------------------------------------------------
   await section("routes", async () => {
@@ -347,6 +349,10 @@ try {
 
   // ---- Veilleur ------------------------------------------------------------------------------------------------
   await section("veilleur", async () => {
+    // The autonomy routes are served: the screen shows live data, so the goals are made here.
+    for (const text of ["Keep the garden watered", "Prepare the winter work", "Review the household budget"]) {
+      ok((await api("autonomy/goals", "POST", { text })).status < 300, `goal created: ${text}`);
+    }
     const { context, page } = await open(browser, 1440, 900, "light", "#/veilleur");
     await page.locator(".vl-heart").waitFor();
     ok((await page.locator(".vl-heart").textContent()).includes("en file"), "the heartbeat strip shows the queue");

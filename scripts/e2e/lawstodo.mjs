@@ -6,6 +6,7 @@
 //   node lawstodo.mjs ../../target/debug/scribe
 //   SHOTS=/some/dir keeps screenshots (dark and light, desktop and phone)
 //   AXE_PATH=/path/to/axe.min.js uses a local axe-core; otherwise the pinned cdnjs URL is fetched
+import { skipOnboarding } from "./skip-onboarding.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -179,6 +180,7 @@ let browser;
 try {
   if (shots) mkdirSync(shots, { recursive: true });
   browser = await chromium.launch({ headless: true });
+  skipOnboarding(browser);
 
   // ---- geometry, every size and theme ------------------------------------------------------------
   const ROUTES = ["#/f/household-garden/laws", "#/f/household-garden/truths", "#/f/household-bed/laws", "#/f/deep6/laws", "#/f/deep6/truths", "#/f/big/laws", "#/f/big/truths", "#/f/empty/laws", "#/f/empty/truths", "#/f/assistants/laws", "#/f/tasks/todo", "#/f/tasks-sub/todo", "#/f/empty/todo", "#/f/household-garden/todo?fixture=rw", "#/f/household-garden/todo?fixture=ro", "#/f/household-garden/todo?fixture=failing", "#/f/household-garden/todo?fixture=missing"];

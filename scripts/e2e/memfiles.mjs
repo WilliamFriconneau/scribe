@@ -12,6 +12,7 @@
 // rename, move, trash with undo), no code map outside a linked folder, the global page, the
 // palette (groups, recents, keyboard), no horizontal overflow at 1440, 1280, 390 and 360 px,
 // touch targets on a phone and no serious accessibility violation.
+import { skipOnboarding } from "./skip-onboarding.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -57,6 +58,8 @@ const api = async (path, options = {}) => {
 };
 
 const browser = await chromium.launch();
+
+skipOnboarding(browser);
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", acceptDownloads: true });
   const page = await context.newPage();

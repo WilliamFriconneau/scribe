@@ -10,6 +10,7 @@
 // horizontal overflow at 1440, 1280, 390 and 360 px, no large radius around more than one line
 // of text, keyboard use of the tree and the tabs, theme and language switches, phone pages,
 // deep links, and no serious accessibility violation reported by axe-core.
+import { skipOnboarding } from "./skip-onboarding.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -81,6 +82,10 @@ async function measure(page) {
       const box = el.getBoundingClientRect();
       if (!box.width || box.right <= vw + 1) return false;
       if (el.closest(".tooltip,.toasts,.scrim,.popover,.tabs")) return false;
+      // A strip that scrolls on purpose (filter and suggestion chips) may hold wider children.
+      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(up).overflowX) && up.scrollWidth > up.clientWidth + 1 && up.getBoundingClientRect().right <= vw + 1) return false;
+      }
       return getComputedStyle(el).position !== "fixed" && getComputedStyle(el).visibility !== "hidden";
     }).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 24)}`);
     const strip = document.querySelector(".itabs .tabs");
@@ -122,6 +127,7 @@ let browser;
 try {
   if (shots) mkdirSync(shots, { recursive: true });
   browser = await chromium.launch({ headless: true });
+  skipOnboarding(browser);
 
   // ---- geometry on every route, size and theme ------------------------------------------
   for (const [width, height] of SIZES) {

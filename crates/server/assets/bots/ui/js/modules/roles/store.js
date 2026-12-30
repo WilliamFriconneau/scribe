@@ -45,6 +45,8 @@ const newId = () => `role-${Date.now().toString(36)}${(counter += 1)}`;
 export const blankRole = (name = "") => ({ id: "", name, description: "", mode: "hybrid", provider: null, model: "", effort: "", ceiling: [], method: "", laws: [], truths: [], skills: [], worn_by: [] });
 
 export function rolesStore(ctx) {
+  // Set when the server answers with another shape than the contract above (see `list`).
+  let misaligned = false;
   const tr = ctx.t;
   const sample = () => ({
     ...blankRole(tr("roles.sample.name")), id: "role-sample", description: tr("roles.sample.description"), method: tr("roles.sample.method"),
@@ -62,13 +64,22 @@ export function rolesStore(ctx) {
     try {
       return { data: await fn(), soon: false };
     } catch (error) {
-      if (error?.status === 404) return { data: await fallback(), soon: true };
+      if (error?.status === 404 || error?.status === 405) return { data: await fallback(), soon: true };
       throw error;
     }
   }
   return {
     async list() {
-      return serverOr(async () => (await ctx.api.get("roles", { signal: ctx.signal })).roles || [], async () => {
+      return serverOr(async () => {
+        const roles = (await ctx.api.get("roles", { signal: ctx.signal })).roles || [];
+        // The library of the server names roles instead of numbering them: until the two contracts
+        // are aligned, a list that does not have the documented shape leaves the fixture in place.
+        if (roles.some((role) => !role.id)) {
+          misaligned = true;
+          throw Object.assign(new Error("another shape"), { status: 404 });
+        }
+        return roles;
+      }, async () => {
         let list = read();
         if (!list) write((list = [sample()]));
         return withWorn(list);
@@ -95,7 +106,14 @@ export function rolesStore(ctx) {
     },
     /** Roles worn at a folder: `{ own, effective: { value, from }, soon }`. */
     async worn(folderId) {
-      return serverOr(() => ctx.api.get(`spaces/${encodeURIComponent(folderId)}/roles`, { signal: ctx.signal }), async () => {
+      return serverOr(async () => {
+        const data = await ctx.api.get(`spaces/${encodeURIComponent(folderId)}/roles`, { signal: ctx.signal });
+        if (!data.effective) {
+          misaligned = true;
+          throw Object.assign(new Error("another shape"), { status: 404 });
+        }
+        return data;
+      }, async () => {
         const map = folderRoles();
         const chain = (ctx.folder?.path || []).map((part) => part.id);
         const at = chain.indexOf(folderId);
@@ -105,7 +123,7 @@ export function rolesStore(ctx) {
       });
     },
     async setWorn(folderId, ids) {
-      return serverOr(() => ctx.api.put(`spaces/${encodeURIComponent(folderId)}/roles`, { value: ids }), async () => {
+      return serverOr(() => (misaligned ? Promise.reject(Object.assign(new Error("another shape"), { status: 404 })) : ctx.api.put(`spaces/${encodeURIComponent(folderId)}/roles`, { value: ids })), async () => {
         const map = folderRoles();
         if (ids === null) delete map[folderId];
         else map[folderId] = ids;

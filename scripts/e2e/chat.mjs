@@ -13,6 +13,7 @@
 // chip, a long synthetic history (virtualised, opens on the latest message, older pages keep the
 // reading position, jump to latest), hostile content, the approvals page and its badge, the phone
 // layout with the composer above the keyboard, geometry at four widths, and axe-core.
+import { skipOnboarding } from "./skip-onboarding.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -147,6 +148,7 @@ let browser;
 try {
   if (shots) mkdirSync(shots, { recursive: true });
   browser = await chromium.launch({ headless: true });
+  skipOnboarding(browser);
 
   // ---- empty chat, header chips, a first message ---------------------------------------------
   await section("basics", async () => {

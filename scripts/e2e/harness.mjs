@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
@@ -72,7 +73,7 @@ function seedFakePi() {
   const versionDir = join(home, "1.10.0");
   const bundle = join(versionDir, "node_modules/@earendil-works/pi-coding-agent/dist/bundle");
   mkdirSync(bundle, { recursive: true });
-  const fixtures = resolve("../../crates/server/src/bots/provider/cli/fixtures");
+  const fixtures = fileURLToPath(new URL("../../crates/server/src/bots/provider/cli/fixtures", import.meta.url));
   copyFileSync(join(fixtures, "pi-1.10.0-get_state.jsonl"), join(bundle, "state.jsonl"));
   copyFileSync(join(fixtures, "pi-1.10.0-text.jsonl"), join(bundle, "text.jsonl"));
   const exe = join(bundle, "cli.js");

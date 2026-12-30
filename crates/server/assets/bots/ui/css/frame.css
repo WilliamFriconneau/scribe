@@ -113,7 +113,7 @@
   .tabbar button[aria-current="true"] { color: var(--accent); }
   .tabbar .ic { width: 20px; height: 20px; }
   .tabbar .badge { position: absolute; top: 4px; left: calc(50% + 6px); height: 16px; line-height: 16px; min-width: 16px; font-size: .6875rem; padding: 0 4px; }
-  .side-foot { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding-bottom: calc(var(--g1) + var(--safe-bottom)); }
+  .side-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 2px; padding-bottom: calc(var(--g1) + var(--safe-bottom)); }
   .side-foot .nav-item { flex-direction: column; justify-content: center; gap: 2px; font-size: .75rem; min-height: 56px; text-align: center; padding: 4px; }
   .side-foot .nav-item > span { flex: none; max-width: 100%; }
   .app[data-keyboard="open"] .tabbar { display: none; }
