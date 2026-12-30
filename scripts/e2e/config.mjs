@@ -244,7 +244,7 @@ try {
     await page.waitForTimeout(500);
     todo = (await api("GET", "spaces/dev-lib/todo-source")).json;
     ok(todo.source === "none" && todo.repo === "example-owner/example-repo", "changing the source is written and keeps the repository");
-    const soonOn = async (title) => (await page.locator(".group", { has: page.locator(`h3:text-is("${title}")`) }).first().locator("header").innerText()).includes("Ce navigateur seulement");
+    const soonOn = async (title) => (await page.locator(".group", { has: page.locator(`h3:text-is("${title}")`) }).first().locator("header").innerText()).includes("Pas encore appliqué");
     ok(!(await soonOn("Tâches")) && !(await soonOn("Mode du bot")) && !(await soonOn("Rôles")), "task source, mode and roles are not Soon");
     ok((await soonOn("Budget")) && (await soonOn("Dépôt de code")), "budget and the branch/write options are still kept in this browser");
     ok(await page.evaluate(() => [...document.querySelectorAll(".cfg-root .row .rs")].every((el) => el.scrollHeight <= el.clientHeight + 1)), "no explanation of the config tab is cut");
@@ -285,6 +285,9 @@ try {
     ok((await page.locator(".conn-col.clients .conn-node").count()) >= 1, "the key is on the right");
     ok((await page.locator(".conn-node .status .dot").count()) === (await page.locator(".conn-node").count()), "every node has a status dot and a word");
     await shoot(page, "connections-1440-light");
+    // A status word says what was checked: nothing is only "connected".
+    const words = (await page.locator(".conn-node .status").allInnerTexts()).map((w) => w.trim());
+    ok(words.includes("Disponible") && !words.includes("Connecté"), `each status says what was checked: ${words.join(", ")}`);
     const linked = await page.locator('.conn-node[data-status="connected"], .conn-node[data-status="idle"], .conn-node[data-status="error"]').count();
     ok((await page.locator(".conn-edges .conn-edge").count()) === linked, "only what is in use has a line to Scribe");
     ok((await page.getByRole("button", { name: "Ajouter une source" }).count()) === 1 && (await page.getByRole("button", { name: "Ajouter un client" }).count()) === 1, "each add flow has one button");
@@ -403,7 +406,8 @@ try {
     await page.goto(`${url}/#/settings`);
     await page.locator(".page .group").first().waitFor();
     const text = await page.locator(".page").innerText();
-    for (const word of ["Apparence", "Langue", "Densité", "Harnais et comptes", "Raccourcis clavier", "Compte et sessions", "Données et export", "À propos"]) ok(text.includes(word), `Settings shows ${word}`);
+    for (const word of ["Apparence", "Langue", "Densité", "Programmes de bot et comptes", "Raccourcis clavier", "Compte et sessions", "Données", "À propos"]) ok(text.includes(word), `Settings shows ${word}`);
+    ok(!text.includes("Exporter"), "no export row that leads to a page without an export");
     await page.getByRole("radio", { name: "Compacte" }).click();
     ok((await page.evaluate(() => document.documentElement.dataset.density)) === "compact", "density applies at once");
     await page.getByRole("radio", { name: "Confortable" }).click();
@@ -420,6 +424,7 @@ try {
     await page.goto(`${url}/#/settings/harnesses`);
     await page.locator(".set-subhead").waitFor();
     ok((await page.locator(".page").innerText()).match(/Claude Code/), "the harness screen lists the harnesses");
+    ok(!/harnais/i.test(await page.locator(".page").innerText()), "the harness screen uses plain words");
     ok((await page.locator(".set-subhead > .btn").innerText()).trim() === "", "the way back does not repeat the page title");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator(".set-subhead").waitFor();
@@ -442,6 +447,7 @@ try {
     await page.getByRole("button", { name: "Voir ce qui peut être importé" }).click();
     await page.locator(".set-legacy .boxed").waitFor();
     const legacy = await page.locator(".set-legacy").innerText();
+    ok(!/harnais/i.test(legacy), "the import group uses plain words");
     ok(legacy.includes("OPENCODE_API_KEY") && legacy.includes("MISTRAL_API_KEY"), "key names are listed");
     ok(!legacy.includes("CLOUDFLARE") && !legacy.includes(FAKE_KEY), "other entries and values are never listed");
     await page.getByRole("button", { name: "Lancer l'import" }).click();

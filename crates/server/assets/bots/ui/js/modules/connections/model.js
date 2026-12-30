@@ -11,6 +11,24 @@ export const STATUS_DOT = { connected: "ok", idle: "neutral", error: "danger", e
 /** Expired or revoked accesses: kept out of the way, never shown as a failure. */
 export const isStale = (node) => node.status === "expired" || node.status === "revoked";
 
+const CONNECTED = { key: "used", assistant: "used", storage: "available", markdown: "synced", provider: "passed", mcp: "passed", harness: "installed", account: "credentials", setup: "setup" };
+const IDLE = { key: "unused", assistant: "unused", markdown: "unsynced", provider: "unchecked", mcp: "unchecked", harness: "installing" };
+
+/** The key of the status word of a node. The same status means different things by kind, and no
+ *  word claims more than what was checked. */
+export function statusKey({ kind, status, provider }) {
+  // Some providers have no credential file to look for: then nothing says their credentials are there.
+  if (kind === "account" && status === "connected" && provider?.credentials_present !== true) return "conn.state.setup";
+  if (status === "connected" && CONNECTED[kind]) return `conn.state.${CONNECTED[kind]}`;
+  if (status === "idle" && IDLE[kind]) return `conn.state.${IDLE[kind]}`;
+  if (status === "error") {
+    if (kind === "provider" || kind === "mcp") return "conn.state.failed";
+    if (kind === "harness" || provider?.executable_present === false) return "conn.state.noprogram";
+    if (provider?.credentials_present === false) return kind === "account" ? "conn.state.nocredentials" : "conn.state.credsmissing";
+  }
+  return `conn.status.${status}`;
+}
+
 /** Nodes of the map, normalised: `{ id, side, kind, label, status, scope, last_use, expires, created, facts, revocable, mcp_id, origin }`. */
 export function buildNodes({ connections, overview }) {
   // The server reports an expired key as an error; it is a key that needs renewing, not a failing connection.
@@ -32,7 +50,7 @@ export function buildNodes({ connections, overview }) {
         id: `account-${row.id}`, side: "sources", kind: row.account ? "account" : "setup", label: row.account?.label || row.label,
         status: providerHealth(row),
         scope: null, last_use: null, created: row.account?.created_at ?? null, expires: null,
-        facts: [{ name: "harness", value: row.harness?.name || row.kind }, { name: "model", value: row.default_model || "" }].filter((f) => f.value), origin: "provider", provider: row,
+        facts: [{ name: "program", value: row.harness?.name || row.kind }, { name: "model", value: row.default_model || "" }].filter((f) => f.value), origin: "provider", provider: row,
       });
     }
   }

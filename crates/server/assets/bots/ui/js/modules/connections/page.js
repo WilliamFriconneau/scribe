@@ -7,7 +7,7 @@ import harnessStrings from "../harness/strings.js";
 import { harnessApi } from "../harness/data.js";
 import { openAddClient } from "./add-client.js";
 import { openAddSource } from "./add-source.js";
-import { KIND_ICON, STATUS_DOT, buildNodes, isStale, sideOf } from "./model.js";
+import { KIND_ICON, STATUS_DOT, buildNodes, isStale, sideOf, statusKey } from "./model.js";
 import { renderPanel } from "./panel.js";
 import strings from "./strings.js";
 
@@ -60,7 +60,7 @@ async function mountPage(container, ctx) {
   }
 
   const nodeLabel = (node) => node.label || tr(`conn.kind.${node.kind}`);
-  const statusLabel = (node) => tr(`conn.status.${node.status}`);
+  const statusLabel = (node) => tr(statusKey(node));
 
   function nodeButton(node) {
     const selected = state.selected === node.id;

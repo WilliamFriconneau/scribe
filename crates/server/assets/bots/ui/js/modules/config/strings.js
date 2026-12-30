@@ -2,15 +2,15 @@
 // Strings of the Config tab. Keys are prefixed `config.`.
 export default {
   fr: {
-    "config.soon": "Ce navigateur seulement",
-    "config.soon.text": "Cette partie n'est pas encore branchée au serveur : le réglage est gardé dans ce navigateur seulement.",
+    "config.soon": "Pas encore appliqué",
+    "config.soon.text": "Cette partie n'est pas encore branchée au serveur : le choix est gardé sur cet appareil et n'a aucun effet.",
     "config.loading": "Chargement de la configuration",
     "config.error.title": "La configuration ne se charge pas",
     "config.error.text": "Le serveur ne répond pas. Rien n'a été modifié.",
 
     "config.folder.title": "Dossier",
     "config.folder.icon": "Icône du dossier",
-    "config.folder.icon.text": "Choisissez une icône et une couleur pour le retrouver vite dans l'arborescence.",
+    "config.folder.icon.text": "Choisissez une icône et une couleur pour ce dossier. L'arborescence ne les affiche pas encore.",
     "config.icon.title": "Icône du dossier",
     "config.icon.color": "Couleur",
     "config.icon.save": "Choisir",
@@ -52,8 +52,8 @@ export default {
     "config.engine.title": "Moteur",
     "config.engine.text": "Ce que ce dossier utilise pour répondre. Chaque réglage vient d'ici ou du plus proche dossier parent qui le définit.",
     "config.engine.inherits": "hérite de {name}",
-    "config.engine.install": "Installer ou gérer les harnais",
-    "config.engine.install.text": "Harnais, comptes et clés se gèrent dans les réglages.",
+    "config.engine.install": "Installer ou gérer les programmes de bot",
+    "config.engine.install.text": "Programmes de bot, comptes et clés se gèrent dans les réglages.",
 
     "config.mode.title": "Mode du bot",
     "config.mode.text": "Ce que le bot de ce dossier fait avec les tâches. Par défaut, selon la place du dossier dans l'arborescence.",
@@ -153,15 +153,15 @@ export default {
     "config.danger.failed": "Le dossier n'a pas pu être retiré.",
   },
   en: {
-    "config.soon": "This browser only",
-    "config.soon.text": "This part is not connected to the server yet: the setting is kept in this browser only.",
+    "config.soon": "Not applied yet",
+    "config.soon.text": "Not connected to the server yet: the choice is saved on this device only and has no effect.",
     "config.loading": "Loading the configuration",
     "config.error.title": "The configuration does not load",
     "config.error.text": "The server does not answer. Nothing was changed.",
 
     "config.folder.title": "Folder",
     "config.folder.icon": "Folder icon",
-    "config.folder.icon.text": "Pick an icon and a colour to find it quickly in the tree.",
+    "config.folder.icon.text": "Pick an icon and a colour for this folder. The tree does not show them yet.",
     "config.icon.title": "Folder icon",
     "config.icon.color": "Colour",
     "config.icon.save": "Choose",
@@ -203,8 +203,8 @@ export default {
     "config.engine.title": "Engine",
     "config.engine.text": "What this folder uses to answer. Each setting comes from here or from the nearest parent folder that sets it.",
     "config.engine.inherits": "inherits from {name}",
-    "config.engine.install": "Install or manage harnesses",
-    "config.engine.install.text": "Harnesses, accounts and keys are managed in the settings.",
+    "config.engine.install": "Install or manage bot programs",
+    "config.engine.install.text": "Bot programs, accounts and keys are managed in the settings.",
 
     "config.mode.title": "Bot mode",
     "config.mode.text": "What this folder's bot does with the tasks. By default it depends on where the folder sits in the tree.",

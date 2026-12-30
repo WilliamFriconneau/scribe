@@ -3,6 +3,7 @@
 // Plan (outline), with the assistant of each branch, inheritance, and assignment by drag and drop
 // or by menu. The data model is in tree/model.js, the live and fixture sources in tree/.
 
+import { modelName } from "../core/text.js";
 import strings from "./tree/strings.js";
 import { resolveBinding, resolveMode, resolveRoles, MODES, descendants, layout, search, defaultCollapsed, ancestors, setOwn, setMode, setRoles, isWorkerId, shorten, WORKER_PREFIX } from "./tree/model.js";
 import { groupByCreator, workerInfo, openWorkersDialog } from "./tree/workers.js";
@@ -110,7 +111,7 @@ export default {
       let engineLabel = L("tree.engine.none");
       let engineTip = L("tree.engine.none.tip");
       if (binding) {
-        engineLabel = providerLabel(binding.provider) + (binding.model ? ` · ${binding.model}` : "");
+        engineLabel = providerLabel(binding.provider) + (binding.model ? ` · ${modelName(binding.model)}` : "");
         engineTip = binding.explicit ? L("tree.engine.here", { name: engineLabel }) : L("tree.engine.from", { name: model.byId.get(binding.from).label });
       }
       const mode = resolveMode(model, id);
@@ -536,7 +537,7 @@ export default {
     palette.append(paletteHead);
     if (!providers.length) palette.append(h("span", { class: "caption" }, L(data.providersFailed ? "tree.palette.failed" : "tree.palette.none")));
     for (const provider of providers) {
-      const pill = h("button", { type: "button", class: "pal", draggable: "true", "data-as": provider.id, "aria-label": L("tree.palette.pick", { name: provider.label }), "data-tip": `${provider.label}${provider.default_model ? ` · ${provider.default_model}` : ""}`, onclick: () => {
+      const pill = h("button", { type: "button", class: "pal", draggable: "true", "data-as": provider.id, "aria-label": L("tree.palette.pick", { name: provider.label }), "data-tip": `${provider.label}${provider.default_model ? ` · ${modelName(provider.default_model)}` : ""}`, onclick: () => {
         openPickBranch({ ctx, L, model, order: layout(model, { collapsed: new Set() }).order, provider, onPick: (id) => startAssign(id, provider.id) });
       } }, ui.icon("bot"), h("span", null, provider.label));
       pill.addEventListener("dragstart", (event) => {

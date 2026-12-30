@@ -3,6 +3,7 @@
 // two pages and a bottom bar (phone). Both hosts render modules through the same path.
 
 import { h, uid } from "../core/dom.js";
+import { modelName } from "../core/text.js";
 import { createHost } from "../core/host.js";
 import { TABS } from "../core/router.js";
 import { buildCtx, loadStyle } from "./ctx.js";
@@ -207,7 +208,7 @@ export function createFolderView({ services, registry, store, getMode, openSearc
     if (folderChanged) {
       renderCrumbs(info);
       title.textContent = info.label;
-      const label = info.node.provider ? (info.node.model ? `${info.node.provider} · ${info.node.model}` : info.node.provider) : "";
+      const label = info.node.provider ? (info.node.model ? `${info.node.provider} · ${modelName(info.node.model)}` : info.node.provider) : "";
       engine.replaceChildren(...(label ? [chip({ label, icon: "bot", outline: true })] : []));
       const open = todoCounts.has(info.id) ? todoCounts.get(info.id) : info.node.tickets_open || 0;
       strip.setBadge("todo", open, open ? t("tab.todo.badge", { n: open }) : "");

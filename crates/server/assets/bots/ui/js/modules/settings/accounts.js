@@ -4,13 +4,13 @@
 
 import { explain, harnessApi, poll, slugId } from "../harness/data.js";
 
-export function openAddAccount(ctx, S, overview, { onDone }) {
+export function openAddAccount(ctx, S, overview, { onDone, method = "key" }) {
   const { ui } = ctx;
   const { h, button, field, input, select, segmented, banner, openDialog } = ui;
   const tr = ctx.t;
   const api = harnessApi(ctx.api);
   const taken = (overview.accounts || []).map((a) => a.id);
-  const state = { method: "key" };
+  const state = { method };
   const content = h("div", { class: "conn-wizard-body" });
   const foot = h("div", { class: "conn-wizard-foot" });
   const dialog = openDialog({ title: tr("set.acc.title"), body: content, footer: foot });

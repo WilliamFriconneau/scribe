@@ -70,7 +70,6 @@ export default {
     const data = group({ title: tr("set.data.title"), description: tr("set.data.text"), content: boxedList([
       row({ icon: "upload", title: tr("set.data.import"), subtitle: tr("set.data.import.text"), suffix: icon("chevR"), onActivate: () => location.assign("/import") }),
       row({ icon: "database", title: tr("set.data.storage"), subtitle: tr("set.data.storage.text"), suffix: icon("chevR"), onActivate: () => location.assign("/storage") }),
-      row({ icon: "download", title: tr("set.data.export"), subtitle: tr("set.data.export.text"), suffix: icon("chevR"), onActivate: () => location.assign("/settings") }),
     ], { label: tr("set.data.title") }) });
     const about = group({ title: tr("set.about.title"), description: tr("set.about.text"), content: boxedList([
       row({ icon: "quill", title: tr("set.about.name") }),
