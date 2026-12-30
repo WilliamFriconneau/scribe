@@ -14,6 +14,7 @@
 .chat-state { margin-right: var(--g1); }
 .chip.rules, .chip.engine-chip { height: 28px; }
 .chip.engine-chip { max-width: 210px; }
+.chip.engine-chip.bad { box-shadow: inset 0 0 0 1px var(--danger); }
 .chip.rules .rl { display: inline; }
 @container chat (max-width: 640px) { .chat-pane .chip.engine-chip, .chat-pane .chip.rules .rl, .chat-pane .chat-state { display: none; } }
 .chat-pane { container-type: inline-size; container-name: chat; }
@@ -176,7 +177,19 @@ pre.code code { display: block; min-width: max-content; }
 
 /* ---- composer ----------------------------------------------------------------------------- */
 .composer-wrap { padding: var(--g1) var(--g3) var(--g2); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--g1); flex: none; background: var(--view); }
-.composer-wrap .suggest { display: flex; gap: var(--g1); overflow-x: auto; scrollbar-width: none; max-width: 760px; width: 100%; margin: 0 auto; }
+.suggest-bar { display: flex; align-items: center; gap: 2px; max-width: 760px; width: 100%; margin: 0 auto; min-width: 0; }
+.suggest-wrap { flex: 1; min-width: 0; position: relative; }
+.suggest-wrap.folded { display: none; }
+.suggest-fold { flex: none; margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r1); background: transparent; color: var(--ink-2); padding: 0; }
+.suggest-fold:hover { background: var(--hover); color: var(--ink); }
+.suggest-fold .ic { width: 14px; height: 14px; }
+.composer-wrap .suggest { display: flex; gap: var(--g1); overflow-x: auto; scrollbar-width: none; width: 100%; --fade-start: 0px; --fade-end: 0px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent); }
+.suggest-wrap[data-end="true"] .suggest { --fade-end: 32px; }
+.suggest-wrap[data-start="true"] .suggest { --fade-start: 32px; }
+@media (pointer: coarse), (max-width: 720px) { .suggest-fold { width: 44px; height: 44px; } }
+.demo-note { display: flex; gap: var(--g1); align-items: flex-start; color: var(--ink-2); }
+.demo-note p { margin: 0; min-width: 0; }
+.demo-note .chip { flex: none; }
 .suggest::-webkit-scrollbar { display: none; }
 .suggest .chip { height: 32px; padding: 0 12px; flex: none; max-width: 280px; font-size: .8125rem; background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .suggest .chip:hover { background: var(--hover); }

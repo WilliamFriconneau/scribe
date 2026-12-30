@@ -94,17 +94,19 @@ export function mountTodo(container, ctx) {
       st.phase = "error";
     }
     if (disposed) return;
-    ctx.setBadge(st.phase === "ready" ? openCount(st.cards) : 0);
+    // The badge is the folder's own count (subtree included): a screen that shows no list must not erase it.
+    if (st.phase === "ready") ctx.setBadge(openCount(st.cards));
+    else if (st.phase === "none") ctx.setBadge(0);
     render();
     openFromRoute();
   }
 
-  /** `native`, `git`, `none` or null (not chosen). A server without the setting route means native. */
+  /** `native`, `git` or `none`. A folder that never chose a source, or a server without the setting route, means native: the cards of the folder and of its subtree are what the badge counts. */
   async function chosenSource() {
     try {
       const answer = await get(`${base}/todo-source`);
       st.repoHint = answer.repo || null;
-      return answer.source ?? null;
+      return answer.source ?? "native";
     } catch (error) {
       if (error?.status === 404) return "native";
       throw error;

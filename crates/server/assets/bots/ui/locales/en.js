@@ -47,6 +47,10 @@ export default {
 
   "tree.label": "Folder tree",
   "tree.bot": "Folder bot",
+  "tree.state.working": "Working",
+  "tree.state.waiting": "Waiting for approval",
+  "tree.state.idle": "Idle",
+  "tree.state.error": "In error",
   "tree.empty.title": "No folders",
   "tree.empty.text": "The folders of your memory appear here.",
   "tree.error.title": "The folders do not load",

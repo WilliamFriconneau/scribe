@@ -3,14 +3,18 @@
 // storages, model providers, MCP servers), plus the harnesses and accounts of the harness manager,
 // plus a "browser" node that is a fixture until the browser source exists (#294).
 
-import { describeProviders } from "../harness/data.js";
+import { describeProviders, providerHealth } from "../harness/data.js";
 
 export const KIND_ICON = { key: "key", assistant: "bot", storage: "database", markdown: "file", provider: "cloud", mcp: "plug", harness: "terminal", account: "user", browser: "globe" };
-export const STATUS_DOT = { connected: "ok", idle: "neutral", error: "danger", revoked: "danger", disabled: "neutral", soon: "info" };
+export const STATUS_DOT = { connected: "ok", idle: "neutral", error: "danger", expired: "neutral", revoked: "neutral", disabled: "neutral", soon: "info" };
+
+/** Old or switched-off accesses: kept out of the way, never shown as a failure. */
+export const isStale = (node) => node.status === "expired" || node.status === "revoked" || node.status === "disabled";
 
 /** Nodes of the map, normalised: `{ id, side, kind, label, status, scope, last_use, expires, created, facts, revocable, mcp_id, origin }`. */
 export function buildNodes({ connections, overview }) {
-  const nodes = (connections?.nodes || []).map((node) => ({ ...node, origin: "server" }));
+  // The server reports an expired key as an error; it is a key that needs renewing, not a failing connection.
+  const nodes = (connections?.nodes || []).map((node) => ({ ...node, status: node.status === "error" && node.expired ? "expired" : node.status, origin: "server" }));
   const have = new Set(nodes.map((node) => node.kind));
   if (overview) {
     for (const harness of overview.harnesses || []) {
@@ -25,12 +29,14 @@ export function buildNodes({ connections, overview }) {
     for (const row of describeProviders(overview)) {
       nodes.push({
         id: `account-${row.id}`, side: "sources", kind: "account", label: row.account?.label || row.label,
-        status: row.credentials_present && row.executable_present !== false ? "connected" : "error",
+        status: providerHealth(row),
         scope: null, last_use: null, created: row.account?.created_at ?? null, expires: null,
         facts: [{ name: "harness", value: row.harness?.name || row.kind }, { name: "model", value: row.default_model || "" }].filter((f) => f.value), origin: "provider", provider: row,
       });
     }
   }
+  // Working accesses first, old ones last (the sort is stable: the server's order is kept inside each group).
+  nodes.sort((a, b) => Number(isStale(a)) - Number(isStale(b)));
   if (!have.has("browser")) {
     nodes.push({ id: "browser-fixture", side: "sources", kind: "browser", label: "", status: "soon", scope: null, last_use: null, created: null, expires: null, facts: [], origin: "fixture" });
   }

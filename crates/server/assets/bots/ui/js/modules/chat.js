@@ -9,6 +9,7 @@ import { createChatSocket, sessionBearer } from "./chat/socket.js";
 import { createThread } from "./chat/thread.js";
 import { createComposer } from "./chat/composer.js";
 import { createFormatters, createRules } from "./chat/rules.js";
+import { providerHealth } from "./harness/data.js";
 
 const SUGGESTIONS = ["chat.s1", "chat.s2", "chat.s3", "chat.s4"];
 
@@ -35,6 +36,7 @@ export default {
     let live = null; // the assistant message being streamed
     let turnRunning = false;
     let connection = "connecting";
+    let engineHealth = "connected"; // the provider of the folder, by the same rule as Connections and Config
     const owners = new Map(); // widget id to the message that holds it
     const echoes = new Map(); // answers to widgets of messages not loaded yet
 
@@ -112,6 +114,7 @@ export default {
       tr,
       ui,
       placeholder: tr("chat.ph", { name: folder.label }),
+      shortPlaceholder: tr("chat.ph.short"),
       draftKey: `scribe.chat.draft.${id}`,
       suggestions: SUGGESTIONS.map((key) => tr(key)),
       onSend: (text) => sendText(text),
@@ -152,6 +155,20 @@ export default {
       }
     }
 
+    /** The provider chip and the state agree with Connections: one rule, `providerHealth`. */
+    async function refreshEngine() {
+      if (!node.provider) return;
+      try {
+        const overview = await ctx.api.get("harness/overview", { signal });
+        const row = (overview?.providers || []).find((entry) => entry.id === node.provider);
+        engineHealth = providerHealth(row);
+        engineChip.classList.toggle("bad", engineHealth === "error");
+        paintState();
+      } catch {
+        /* the chip stays neutral when the overview is not available */
+      }
+    }
+
     function paintState() {
       let kind = "ok";
       let label = tr("chat.state.ready");
@@ -161,6 +178,9 @@ export default {
       } else if (connection !== "open") {
         kind = "warn";
         label = tr("chat.state.reconnecting");
+      } else if (engineHealth === "error") {
+        kind = "danger";
+        label = tr("chat.state.account");
       } else if (turnRunning) {
         kind = "busy";
         label = tr("chat.state.writing");
@@ -177,7 +197,6 @@ export default {
     // ---- showing the thread ------------------------------------------------------------
     function showMain() {
       slot.replaceChildren(messages.length ? thread.el : emptyState());
-      composer.showSuggestions(messages.length === 0);
     }
 
     function emptyState() {
@@ -186,7 +205,6 @@ export default {
 
     function showFirst() {
       if (slot.firstChild !== thread.el) slot.replaceChildren(thread.el);
-      composer.showSuggestions(false);
     }
 
     async function load() {
@@ -366,6 +384,7 @@ export default {
 
     paintState();
     refreshLaws();
+    refreshEngine();
     await load();
     // An empty chat takes the focus, except when the person is moving through the folder tree with the keyboard.
     if (!signal.aborted && messages.length === 0 && !document.activeElement?.closest?.(".sidebar")) composer.focus();

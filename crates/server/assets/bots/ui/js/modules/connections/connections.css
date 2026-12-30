@@ -64,6 +64,8 @@
   .conn-map { grid-template-columns: minmax(0, 1fr); gap: var(--g3); }
   .conn-edges { display: none; }
   .conn-centre { display: none; }
+  /* stacked: both headers read the same way, title left and plus right */
+  .conn-col.clients > header { flex-direction: row; }
   .conn-var { grid-template-columns: minmax(0, 1fr) auto; }
   .conn-var > .entry { grid-column: 1 / -1; }
   .conn-node { flex-wrap: wrap; }

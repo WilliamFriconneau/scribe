@@ -7,7 +7,7 @@ import harnessStrings from "../harness/strings.js";
 import { harnessApi } from "../harness/data.js";
 import { openAddClient } from "./add-client.js";
 import { openAddSource } from "./add-source.js";
-import { KIND_ICON, STATUS_DOT, buildNodes, sideOf } from "./model.js";
+import { KIND_ICON, STATUS_DOT, buildNodes, isStale, sideOf } from "./model.js";
 import { renderPanel } from "./panel.js";
 import strings from "./strings.js";
 
@@ -79,13 +79,17 @@ async function mountPage(container, ctx) {
   function column(side, titleKey, textKey, addKey, onAdd) {
     const all = sideOf(state.nodes, side);
     const open = state.expanded[side];
-    const shown = open || all.length <= CAP ? all : all.slice(0, CAP);
+    // Old accesses (expired, revoked, switched off) stay folded away whatever their number.
+    const current = all.filter((node) => !isStale(node));
+    const shown = open ? all : current.slice(0, CAP);
+    const folded = all.length - shown.length;
     const heading = `conn-h-${side}`;
     const list = h("ul", { class: "conn-list", "aria-labelledby": heading });
     for (const node of shown) list.append(nodeButton(node));
     if (!all.length) list.append(h("li", { class: "conn-empty" }, tr(side === "sources" ? "conn.empty.sources" : "conn.empty.clients")));
-    if (all.length > CAP) {
-      list.append(h("li", null, button({ label: open ? tr("conn.less") : tr("conn.more", { n: all.length - CAP }), variant: "flat", size: "sm", ariaExpanded: open, onClick: () => { state.expanded[side] = !open; draw(); } })));
+    if (folded > 0 || open) {
+      const label = open ? tr("conn.less") : current.length > CAP ? tr("conn.more", { n: folded }) : tr("conn.stale.show", { n: folded });
+      list.append(h("li", null, button({ label, variant: "flat", size: "sm", ariaExpanded: open, onClick: () => { state.expanded[side] = !open; draw(); } })));
     }
     return h("section", { class: `conn-col ${side}`, "aria-labelledby": heading },
       h("header", null,

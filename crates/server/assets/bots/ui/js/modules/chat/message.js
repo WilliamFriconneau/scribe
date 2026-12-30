@@ -107,10 +107,18 @@ function signature(item) {
   }
 }
 
+/** The default reply of the demo provider is English product copy: it is shown as a marked demo notice. */
+const DEMO_REPLY = /^\s*This is the demo bot\./;
+const isDemoReply = (text) => DEMO_REPLY.test(text);
+
+function demoNote(env) {
+  return h("div", { class: "demo-note" }, h("span", { class: "chip outline" }, h("span", null, env.tr("chat.demo.chip"))), h("p", null, env.tr("chat.demo.note")));
+}
+
 function buildItem(item, env, cache, depth) {
   switch (item.kind) {
     case "text":
-      return renderText(item.text);
+      return isDemoReply(item.text) ? demoNote(env) : renderText(item.text);
     case "tools":
       return toolTrace(item, env);
     case "widget":

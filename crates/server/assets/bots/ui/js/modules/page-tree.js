@@ -7,7 +7,7 @@ import strings from "./tree/strings.js";
 import { resolveBinding, resolveMode, resolveRoles, MODES, descendants, layout, search, defaultCollapsed, ancestors, setOwn, setMode, setRoles, isWorkerId, shorten, WORKER_PREFIX } from "./tree/model.js";
 import { groupByCreator, workerInfo, openWorkersDialog } from "./tree/workers.js";
 import { poolInfo, openBudgetDialog } from "./tree/budgets.js";
-import { createDiagram, ASSISTANT_TYPE } from "./tree/diagram.js";
+import { createDiagram, ASSISTANT_TYPE, READABLE_ZOOM } from "./tree/diagram.js";
 import { createOutline } from "./tree/outline.js";
 import { openAssign, openPickBranch } from "./tree/assign.js";
 import { liveSource, loadStates, loadBudgets } from "./tree/source.js";
@@ -205,7 +205,7 @@ export default {
       relayout();
       diagram.setLayout(S.lay);
       if (S.view === "plan") outline.refresh();
-      if (!keepView) diagram.fit();
+      if (!keepView) diagram.fit(READABLE_ZOOM);
     }
     function refreshNodes() {
       diagram.refresh();
@@ -343,7 +343,7 @@ export default {
       redrawAll();
       if (id) select(id);
       else if (!S.lay.nodes.has(S.selected)) select(model.roots[0]);
-      diagram.fit(0.6);
+      diagram.fit(READABLE_ZOOM);
       renderFocusChip();
     }
 
@@ -557,13 +557,13 @@ export default {
         diagram.refresh();
         diagram.setSelected(S.selected);
         if (!showView.fitted) {
-          diagram.fit(0.6);
+          diagram.fit(READABLE_ZOOM);
           showView.fitted = true;
         }
       }
     }
     showView(S.view);
-    if (S.view === "diagram") requestAnimationFrame(() => diagram.fit(0.6));
+    if (S.view === "diagram") requestAnimationFrame(() => diagram.fit(READABLE_ZOOM));
 
     // The states of the bots change while the page is open.
     let timer = 0;

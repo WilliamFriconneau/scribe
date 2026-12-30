@@ -70,6 +70,20 @@ export function describeProviders(overview) {
   });
 }
 
+/**
+ * One answer for "does this provider work", used by every screen (chat header, Connections, Config,
+ * Settings). It fails only when the server says so: a missing program, or credential files that a
+ * provider of this kind needs and does not have. `credentials_present: null` means that this kind of
+ * provider has no credential files to check, which is not a failure.
+ * Returns "disabled", "error" or "connected".
+ */
+export function providerHealth(row) {
+  if (!row) return "connected";
+  if (row.enabled === false) return "disabled";
+  if (row.executable_present === false || row.credentials_present === false) return "error";
+  return "connected";
+}
+
 /** Poll `load` until `done(value)`; returns a stop function. Errors go to `onValue(null, error)`. */
 export function poll(load, onValue, done, { every = 800, signal } = {}) {
   let stopped = false;

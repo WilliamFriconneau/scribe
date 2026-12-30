@@ -83,6 +83,8 @@ const FOLDERS = [
   ["big", "A folder with very many lines"],
   ["empty", "Empty folder"],
   ["tasks", "Tasks"], ["tasks-sub", "Subfolder of tasks", "tasks"],
+  // Cards in the subtree but no task source ever chosen: the list must show them, like the badge.
+  ["unchosen", "Unchosen source"], ["unchosen-sub", "Unchosen subfolder", "unchosen"],
 ];
 for (const [name, label, parent] of FOLDERS) await tool("space_create", { name, label, ...(parent ? { parent } : {}) });
 const add = (space, kind, text) => api("POST", `spaces/${space}/laws/items`, { kind, text });
@@ -119,6 +121,9 @@ await api("POST", `spaces/tasks/tickets/${made[5].id}/transition`, { state: "wai
 await api("POST", `spaces/tasks/tickets/${made[6].id}/transition`, { state: "needs_review", expected_version: made[6].version });
 await api("POST", "spaces/tasks-sub/tickets", { title: "A card of the subfolder" });
 await api("POST", "spaces/tasks/todo-source", { source: "native" });
+await api("POST", "spaces/unchosen/tickets", { title: "Card of the parent" });
+await api("POST", "spaces/unchosen-sub/tickets", { title: "Card of the child one" });
+await api("POST", "spaces/unchosen-sub/tickets", { title: "Card of the child two" });
 await api("POST", "spaces/household-garden/todo-source", { source: "git", repo: "example-org/example-repo" });
 
 const SIZES = [[1440, 900], [1280, 800], [390, 844], [360, 800]];
@@ -404,7 +409,17 @@ try {
     await openTab(page, "#/f/household-garden/todo");
     ok(await page.locator(".status-page", { hasText: "Connecter un dépôt" }).count() === 1, "no proxy backend: connect a repository state");
     await openTab(page, "#/f/empty/todo");
-    ok(await page.locator(".status-page", { hasText: "Pas encore de todo" }).count() === 1, "no source chosen state");
+    ok(await page.locator(".status-page", { hasText: "Pas encore de todo" }).count() === 0, "an empty folder does not ask to choose a source");
+    // Native cards of the subtree are listed although no source was chosen, and the badge agrees.
+    await openTab(page, "#/f/unchosen/todo");
+    ok(await page.locator(".todo-col .todo-hit").count() === 3, "cards of the folder and its subtree listed without a chosen source");
+    ok(await page.locator(".status-page", { hasText: "Pas encore de todo" }).count() === 0, "no choose state when native cards exist");
+    const badge = async (tab) => (await page.locator(`[role=tab][data-tab=${tab}] .badge`).first().innerText({ timeout: 1500 }).catch(() => "")).trim();
+    ok((await badge("todo")) === "3", `todo badge on the todo tab: "${await badge("todo")}"`);
+    for (const tab of ["memory", "files", "laws", "truths", "config"]) {
+      await openTab(page, `#/f/unchosen/${tab}`);
+      ok((await badge("todo")) === "3", `todo badge kept on the ${tab} tab: "${await badge("todo")}"`);
+    }
     await context.close();
   });
 } finally {

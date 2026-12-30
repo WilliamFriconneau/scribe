@@ -104,10 +104,8 @@
 @media (forced-colors: active) { .pick-hit[aria-selected="true"] { background: Highlight; color: HighlightText; } .nrow-hit:focus-visible { outline: 2px solid Highlight; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 
-/* phone: the filters stay on one scrolling line so the list starts high */
+/* phone: the filters wrap onto a second line, none is cut at the edge */
 @media (max-width: 720px) {
-  .mem-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--g2)); padding: 0 var(--g2); }
-  .mem-chips::-webkit-scrollbar { display: none; }
-  .mem-chips .chip { flex: none; }
+  .mem-chips { flex-wrap: wrap; }
   .chip.filter.sort { margin-left: 0; }
 }
