@@ -11,7 +11,7 @@
 //! database unchanged. Nothing here writes a card except through the ticket operations of
 //! [`crate::tickets`], so the card board, the journal and the lease rules stay the only truth.
 //!
-//! - [`roles`]: plan, exec or hybrid: what a bot may take, and the default that its place in the tree gives.
+//! - [`modes`]: plan, exec or hybrid: what a bot may take, and the default that its place in the tree gives.
 //! - [`queue`]: which tickets are feasible, in which order, within which caps; per-ticket
 //!   flags (later, on hold, back-off); the supervision record of a run.
 //! - [`schedule`]: interval, cron and event triggers, persisted with their next fire time.
@@ -27,7 +27,7 @@ pub mod control;
 pub mod goals;
 pub mod pacing;
 pub mod queue;
-pub mod roles;
+pub mod modes;
 pub mod budgets;
 pub mod workers;
 pub mod schedule;
@@ -58,8 +58,8 @@ CREATE TABLE IF NOT EXISTS autonomy_folders (
     max_concurrent INTEGER NOT NULL DEFAULT 1 CHECK (max_concurrent >= 0),
     PRIMARY KEY (account, space)
 );
--- The role of the bot of a folder: what the owner set, and what applies (see `roles.rs`).
-CREATE TABLE IF NOT EXISTS autonomy_roles (
+-- The mode of the bot of a folder: what the owner set, and what applies (see `modes.rs`).
+CREATE TABLE IF NOT EXISTS autonomy_modes (
     account TEXT NOT NULL,
     space TEXT NOT NULL,
     explicit TEXT CHECK (explicit IS NULL OR explicit IN ('plan', 'exec', 'hybrid')),
@@ -226,6 +226,7 @@ CREATE TABLE IF NOT EXISTS autonomy_workers (
     harness TEXT NOT NULL,
     model TEXT,
     tools TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tools)),
+    roles TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(roles)),
     max_tokens INTEGER,
     max_cost_micro INTEGER,
     wall_secs INTEGER NOT NULL,
@@ -287,7 +288,7 @@ DROP TABLE IF EXISTS autonomy_events;
 DROP TABLE IF EXISTS autonomy_triggers;
 DROP TABLE IF EXISTS autonomy_runs;
 DROP TABLE IF EXISTS autonomy_tickets;
-DROP TABLE IF EXISTS autonomy_roles;
+DROP TABLE IF EXISTS autonomy_modes;
 DROP TABLE IF EXISTS autonomy_folders;
 DROP TABLE IF EXISTS autonomy_control;
 "#;

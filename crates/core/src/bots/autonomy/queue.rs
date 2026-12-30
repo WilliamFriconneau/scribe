@@ -87,7 +87,7 @@ pub struct NewRun<'a> {
 /// Per-ticket flags. `None` leaves a field as it is; `Some(None)` clears it.
 #[derive(Clone, Debug, Default)]
 pub struct TicketFlags {
-    /// `plan` or `exec` (the default): who may take the ticket, see [`super::roles`].
+    /// `plan` or `exec` (the default): who may take the ticket, see [`super::modes`].
     pub kind: Option<String>,
     pub milestone: Option<Option<String>>,
     pub on_hold: Option<bool>,
@@ -183,7 +183,7 @@ impl Store {
              LEFT JOIN ticket_meta m ON m.card_id = c.id
              LEFT JOIN autonomy_tickets t ON t.card_id = c.id
              LEFT JOIN autonomy_folders f ON f.account = c.account AND f.space = c.space
-             LEFT JOIN autonomy_roles ro ON ro.account = c.account AND ro.space = c.space
+             LEFT JOIN autonomy_modes ro ON ro.account = c.account AND ro.space = c.space
              WHERE c.account = ?1 AND c.retired_reason IS NULL
                AND c.state IN ('a_faire', 'en_cours')
                AND (COALESCE(ro.effective, 'hybrid') = 'hybrid' OR COALESCE(ro.effective, 'hybrid') = 'plan' AND COALESCE(t.kind, 'exec') = 'plan'
@@ -388,6 +388,16 @@ impl Store {
         Ok(rows)
     }
 
+    /// Asks the engine to look at a folder now: its back-offs are lifted and a `wake` event is sent.
+    pub fn autonomy_wake_folder(&self, account: &str, space: &str, now: i64) -> Result<()> {
+        self.conn().execute(
+            "UPDATE autonomy_tickets SET not_before = NULL WHERE account = ?1 AND card_id IN (SELECT id FROM cards WHERE account = ?1 AND space = ?2)",
+            params![account, space],
+        )?;
+        self.autonomy_emit(account, "wake", space, &serde_json::json!({}), now)?;
+        self.autonomy_journal(account, now, "wake", space, &format!("The Veilleur woke the bot of {space}."))
+    }
+
     /// Changes the flags of a ticket (later, on hold, back-off, wake-up time).
     pub fn autonomy_ticket_set(&self, account: &str, card_id: &str, flags: &TicketFlags, now: i64) -> Result<()> {
         self.conn().execute(
@@ -568,9 +578,9 @@ impl Store {
             ))?,
         );
         out.insert(
-            "not_for_role".to_string(),
+            "not_for_mode".to_string(),
             one(&format!(
-                "SELECT COUNT(*) FROM cards c JOIN autonomy_roles ro ON ro.account = c.account AND ro.space = c.space
+                "SELECT COUNT(*) FROM cards c JOIN autonomy_modes ro ON ro.account = c.account AND ro.space = c.space
                  LEFT JOIN autonomy_tickets t ON t.card_id = c.id
                  WHERE {open} AND ?2 = ?2 AND c.blocked_reason IS NULL
                    AND NOT (ro.effective = 'hybrid' OR (ro.effective = 'plan' AND COALESCE(t.kind, 'exec') = 'plan')
@@ -729,13 +739,13 @@ mod tests {
 
     #[test]
     fn the_queue_never_hands_an_execution_ticket_to_a_plan_bot() {
-        use crate::bots::autonomy::roles::Role;
+        use crate::bots::autonomy::modes::Mode;
         let store = rig(&["boss", "worker", "mixed"]);
         let spaces: BTreeMap<String, Option<String>> = ["boss", "worker", "mixed"].iter().map(|s| (s.to_string(), None)).collect();
         // `boss` plans, `worker` executes, `mixed` does both (explicit, whatever the tree says).
-        store.autonomy_role_set(A, "boss", Some(Role::Plan), &spaces).unwrap();
-        store.autonomy_role_set(A, "worker", Some(Role::Exec), &spaces).unwrap();
-        store.autonomy_role_set(A, "mixed", Some(Role::Hybrid), &spaces).unwrap();
+        store.autonomy_mode_set(A, "boss", Some(Mode::Plan), &spaces).unwrap();
+        store.autonomy_mode_set(A, "worker", Some(Mode::Exec), &spaces).unwrap();
+        store.autonomy_mode_set(A, "mixed", Some(Mode::Hybrid), &spaces).unwrap();
         let mut plan_ids = Vec::new();
         for space in ["boss", "worker", "mixed"] {
             ticket(&store, space, &format!("{space} exec"), 10);
@@ -746,7 +756,7 @@ mod tests {
         let mut got = ids(&store, 100);
         got.sort();
         assert_eq!(got, ["boss plan", "mixed exec", "mixed plan", "worker exec"]);
-        assert_eq!(store.autonomy_blocked_counts(A, 100).unwrap()["not_for_role"], 2);
+        assert_eq!(store.autonomy_blocked_counts(A, 100).unwrap()["not_for_mode"], 2);
         assert!(store.autonomy_ticket_set(A, &plan_ids[0], &TicketFlags { kind: Some("both".into()), ..Default::default() }, 13).is_err());
         assert_eq!(store.autonomy_ticket(&plan_ids[0]).unwrap().kind, "plan");
     }

@@ -26,7 +26,7 @@ use crate::store::Store;
 
 use super::budgets::{chain, subtree, Tree};
 use super::pacing::Period;
-use super::roles::Role;
+use super::modes::Mode;
 
 /// Server-side limits on workers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +43,28 @@ pub struct WorkerLimits {
 impl Default for WorkerLimits {
     fn default() -> Self {
         WorkerLimits { per_manager: 3, per_domain: 6, max_depth: 1, max_wall_secs: 3600, max_ttl_secs: 86_400, max_tokens: 2_000_000 }
+    }
+}
+
+/// Resolves the permanent roles that a worker may wear (a role carries laws, skills and a tool
+/// ceiling). The roles themselves live elsewhere; the worker loop only asks.
+pub trait RoleResolver {
+    /// The tool ceiling of a role, `None` when the role is unknown.
+    fn tool_ceiling(&self, role: &str) -> Option<Vec<String>>;
+    /// The effective instructions of the roles (laws and skills), for the task of the worker.
+    fn instructions(&self, roles: &[String]) -> String;
+}
+
+/// No role is available: every role is refused until a resolver is installed.
+pub struct NoRoles;
+
+impl RoleResolver for NoRoles {
+    fn tool_ceiling(&self, _role: &str) -> Option<Vec<String>> {
+        None
+    }
+
+    fn instructions(&self, _roles: &[String]) -> String {
+        String::new()
     }
 }
 
@@ -65,13 +87,16 @@ pub struct SpawnRequest {
     pub tools: Option<Vec<String>>,
     pub harness: Option<String>,
     pub model: Option<String>,
+    /// Permanent roles the worker wears, in addition to its task. A role is never wider than the
+    /// grants of the creator.
+    pub roles: Vec<String>,
 }
 
 /// What the server knows when it checks a request.
 pub struct SpawnContext<'a> {
     pub tree: &'a Tree,
-    /// `None` for the owner: no role, no perimeter.
-    pub creator_role: Option<Role>,
+    /// `None` for the owner: no mode, no perimeter.
+    pub creator_mode: Option<Mode>,
     /// The tools the creator is granted.
     pub creator_tools: &'a [String],
     /// The harness and model bound to the target folder.
@@ -79,6 +104,7 @@ pub struct SpawnContext<'a> {
     /// Providers the account configured and enabled.
     pub known_harnesses: &'a [String],
     pub limits: WorkerLimits,
+    pub roles: &'a dyn RoleResolver,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -92,6 +118,7 @@ pub struct Worker {
     pub harness: String,
     pub model: Option<String>,
     pub tools: Vec<String>,
+    pub roles: Vec<String>,
     pub max_tokens: Option<u64>,
     pub max_cost_micro: Option<u64>,
     pub wall_secs: i64,
@@ -110,11 +137,12 @@ pub struct Worker {
     pub finished_at: Option<i64>,
 }
 
-const COLUMNS: &str = "id, creator, depth, space, ticket, task, harness, model, tools, max_tokens, max_cost_micro, wall_secs, ttl_until,
+const COLUMNS: &str = "id, creator, depth, space, ticket, task, harness, model, tools, roles, max_tokens, max_cost_micro, wall_secs, ttl_until,
     state, outcome, result, input_tokens, output_tokens, bot_run_id, owner_pid, owner_start, created_at, started_at, last_event_at, finished_at";
 
 fn worker_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Worker> {
     let tools: String = row.get(8)?;
+    let roles: String = row.get(9)?;
     Ok(Worker {
         id: row.get(0)?,
         creator: row.get(1)?,
@@ -125,22 +153,23 @@ fn worker_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Worker> {
         harness: row.get(6)?,
         model: row.get(7)?,
         tools: serde_json::from_str(&tools).unwrap_or_default(),
-        max_tokens: row.get::<_, Option<i64>>(9)?.map(|v| v as u64),
-        max_cost_micro: row.get::<_, Option<i64>>(10)?.map(|v| v as u64),
-        wall_secs: row.get(11)?,
-        ttl_until: row.get(12)?,
-        state: row.get(13)?,
-        outcome: row.get(14)?,
-        result: row.get(15)?,
-        input_tokens: row.get::<_, i64>(16)? as u64,
-        output_tokens: row.get::<_, i64>(17)? as u64,
-        bot_run_id: row.get(18)?,
-        owner_pid: row.get::<_, Option<i64>>(19)?.map(|v| v as u32),
-        owner_start: row.get::<_, Option<i64>>(20)?.map(|v| v as u64),
-        created_at: row.get(21)?,
-        started_at: row.get(22)?,
-        last_event_at: row.get(23)?,
-        finished_at: row.get(24)?,
+        roles: serde_json::from_str::<Vec<String>>(&roles).unwrap_or_default(),
+        max_tokens: row.get::<_, Option<i64>>(10)?.map(|v| v as u64),
+        max_cost_micro: row.get::<_, Option<i64>>(11)?.map(|v| v as u64),
+        wall_secs: row.get(12)?,
+        ttl_until: row.get(13)?,
+        state: row.get(14)?,
+        outcome: row.get(15)?,
+        result: row.get(16)?,
+        input_tokens: row.get::<_, i64>(17)? as u64,
+        output_tokens: row.get::<_, i64>(18)? as u64,
+        bot_run_id: row.get(19)?,
+        owner_pid: row.get::<_, Option<i64>>(20)?.map(|v| v as u32),
+        owner_start: row.get::<_, Option<i64>>(21)?.map(|v| v as u64),
+        created_at: row.get(22)?,
+        started_at: row.get(23)?,
+        last_event_at: row.get(24)?,
+        finished_at: row.get(25)?,
     })
 }
 
@@ -165,7 +194,7 @@ impl Store {
         // Who may ask.
         let owner = req.creator == "owner";
         if !owner {
-            if !matches!(ctx.creator_role, Some(Role::Plan | Role::Hybrid)) {
+            if !matches!(ctx.creator_mode, Some(Mode::Plan | Mode::Hybrid)) {
                 return refuse("only a manager (a plan or hybrid bot) creates workers");
             }
             if !ctx.tree.contains_key(&req.creator) {
@@ -251,6 +280,22 @@ impl Store {
             }
             None => ctx.creator_tools.to_vec(),
         };
+        // Roles: each is known, and its tool ceiling is inside the grants of the creator.
+        if req.roles.len() > 5 {
+            return refuse("a worker wears at most five roles");
+        }
+        for role in &req.roles {
+            let Some(ceiling) = ctx.roles.tool_ceiling(role) else {
+                return refuse(format!("the role {role} is not available"));
+            };
+            if !owner {
+                for tool in &ceiling {
+                    if !ctx.creator_tools.iter().any(|granted| granted == tool || builtin(granted) == builtin(tool) && granted == builtin(granted)) {
+                        return refuse(format!("the role {role} reaches the tool {tool}, which is not among the grants of the creator"));
+                    }
+                }
+            }
+        }
         // Concurrency.
         let live = |sql: &str, key: &str| -> Result<i64> { Ok(self.conn().query_row(sql, params![account, key], |row| row.get(0))?) };
         if !owner {
@@ -270,8 +315,8 @@ impl Store {
         }
         self.conn().execute(
             "INSERT INTO autonomy_workers (account, creator, creator_worker, depth, space, ticket, task, harness, model, tools, max_tokens, max_cost_micro,
-                                           wall_secs, ttl_until, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                                           wall_secs, ttl_until, created_at, roles)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 account,
                 req.creator,
@@ -287,7 +332,8 @@ impl Store {
                 req.max_cost_micro.map(|v| v.min(i64::MAX as u64) as i64),
                 req.wall_secs,
                 now + req.ttl_secs,
-                now
+                now,
+                serde_json::to_string(&req.roles)?
             ],
         )?;
         let id = self.conn().last_insert_rowid();
@@ -372,6 +418,35 @@ impl Store {
         Ok(rows)
     }
 
+    /// Asks for a worker to stop. A worker that never started is reported at once; a running one
+    /// is marked, and the engine stops it on its next beat.
+    pub fn autonomy_worker_cancel(&self, account: &str, id: i64, now: i64) -> Result<bool> {
+        let created = self.conn().execute(
+            "UPDATE autonomy_workers SET state = 'reported', outcome = 'cancelled', finished_at = ?3 WHERE id = ?1 AND account = ?2 AND state = 'created'",
+            params![id, account, now],
+        )?;
+        if created == 1 {
+            return Ok(true);
+        }
+        Ok(self.conn().execute(
+            "UPDATE autonomy_workers SET outcome = 'cancel_requested' WHERE id = ?1 AND account = ?2 AND state = 'running'",
+            params![id, account],
+        )? == 1)
+    }
+
+    /// The last answer of the bot in a run: what a worker reports.
+    pub fn autonomy_bot_run_text(&self, account: &str, run: i64) -> Result<String> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT content FROM bot_messages WHERE account = ?1 AND run_id = ?2 AND role = 'assistant' ORDER BY id DESC LIMIT 1",
+                params![account, run],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or_default())
+    }
+
     /// The running workers.
     pub fn autonomy_workers_running(&self, account: &str) -> Result<Vec<Worker>> {
         let mut statement = self.conn().prepare(&format!("SELECT {COLUMNS} FROM autonomy_workers WHERE account = ?1 AND state = 'running'"))?;
@@ -407,11 +482,12 @@ mod tests {
             tools: None,
             harness: None,
             model: None,
+            roles: Vec::new(),
         }
     }
 
-    fn context<'a>(tree: &'a Tree, role: Option<Role>, tools: &'a [String], known: &'a [String]) -> SpawnContext<'a> {
-        SpawnContext { tree, creator_role: role, creator_tools: tools, folder_harness: Some(("demo".into(), None)), known_harnesses: known, limits: WorkerLimits::default() }
+    fn context<'a>(tree: &'a Tree, mode: Option<Mode>, tools: &'a [String], known: &'a [String]) -> SpawnContext<'a> {
+        SpawnContext { tree, creator_mode: mode, creator_tools: tools, folder_harness: Some(("demo".into(), None)), known_harnesses: known, limits: WorkerLimits::default(), roles: &NoRoles }
     }
 
     #[test]
@@ -419,7 +495,7 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let t = tree();
         let grants = vec!["Read".to_string(), "Bash".to_string()];
-        let ctx = context(&t, Some(Role::Plan), &grants, &[]);
+        let ctx = context(&t, Some(Mode::Plan), &grants, &[]);
         let worker = store.autonomy_worker_spawn(A, &request("team", "dev"), &ctx, 100).unwrap();
         assert_eq!((worker.state.as_str(), worker.harness.as_str(), worker.depth, worker.ttl_until), ("created", "demo", 1, 700));
         assert_eq!(worker.tools, grants, "the tools default to the grants of the creator");
@@ -436,15 +512,15 @@ mod tests {
     fn only_a_manager_creates_workers_and_no_worker_creates_workers() {
         let store = Store::in_memory().unwrap();
         let t = tree();
-        let ctx = context(&t, Some(Role::Exec), &[], &[]);
+        let ctx = context(&t, Some(Mode::Exec), &[], &[]);
         assert!(store.autonomy_worker_spawn(A, &request("dev", "dev"), &ctx, 1).unwrap_err().to_string().contains("only a manager"));
-        let ctx = context(&t, Some(Role::Plan), &[], &[]);
+        let ctx = context(&t, Some(Mode::Plan), &[], &[]);
         let first = store.autonomy_worker_spawn(A, &request("team", "dev"), &ctx, 1).unwrap();
         let mut nested = request("team", "dev");
         nested.creator_worker = Some(first.id);
         assert!(store.autonomy_worker_spawn(A, &nested, &ctx, 2).unwrap_err().to_string().contains("does not create workers"));
         // The depth is a setting.
-        let mut deeper = context(&t, Some(Role::Plan), &[], &[]);
+        let mut deeper = context(&t, Some(Mode::Plan), &[], &[]);
         deeper.limits.max_depth = 2;
         assert_eq!(store.autonomy_worker_spawn(A, &nested, &deeper, 3).unwrap().depth, 2);
     }
@@ -453,7 +529,7 @@ mod tests {
     fn budgets_are_required_bounded_and_never_wider_than_the_pool_of_the_creator() {
         let store = Store::in_memory().unwrap();
         let t = tree();
-        let ctx = context(&t, Some(Role::Plan), &[], &[]);
+        let ctx = context(&t, Some(Mode::Plan), &[], &[]);
         let mut req = request("team", "dev");
         req.max_tokens = None;
         assert!(store.autonomy_worker_spawn(A, &req, &ctx, 1).unwrap_err().to_string().contains("needs a budget"));
@@ -479,7 +555,7 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let t = tree();
         let grants = vec!["Read".to_string(), "Grep".to_string()];
-        let ctx = context(&t, Some(Role::Plan), &grants, &[]);
+        let ctx = context(&t, Some(Mode::Plan), &grants, &[]);
         let mut req = request("team", "dev");
         req.tools = Some(vec!["Read".into()]);
         assert_eq!(store.autonomy_worker_spawn(A, &req, &ctx, 1).unwrap().tools, ["Read"]);
@@ -492,7 +568,7 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let t = tree();
         let known = vec!["pi".to_string()];
-        let ctx = context(&t, Some(Role::Plan), &[], &known);
+        let ctx = context(&t, Some(Mode::Plan), &[], &known);
         let mut req = request("team", "dev");
         req.harness = Some("pi".into());
         req.model = Some("small".into());
@@ -500,16 +576,53 @@ mod tests {
         assert_eq!((worker.harness.as_str(), worker.model.as_deref()), ("pi", Some("small")));
         req.harness = Some("rogue".into());
         assert!(store.autonomy_worker_spawn(A, &req, &ctx, 1).is_err());
-        let mut unbound = context(&t, Some(Role::Plan), &[], &known);
+        let mut unbound = context(&t, Some(Mode::Plan), &[], &known);
         unbound.folder_harness = None;
         assert!(store.autonomy_worker_spawn(A, &request("team", "dev"), &unbound, 1).unwrap_err().to_string().contains("no harness"));
+    }
+
+    struct Fake;
+
+    impl RoleResolver for Fake {
+        fn tool_ceiling(&self, role: &str) -> Option<Vec<String>> {
+            match role {
+                "reader" => Some(vec!["Read".into()]),
+                "developer" => Some(vec!["Read".into(), "Bash".into(), "Edit".into()]),
+                _ => None,
+            }
+        }
+
+        fn instructions(&self, roles: &[String]) -> String {
+            roles.join("+")
+        }
+    }
+
+    #[test]
+    fn a_worker_may_wear_roles_that_are_not_wider_than_the_grants_of_its_creator() {
+        let store = Store::in_memory().unwrap();
+        let t = tree();
+        let grants = vec!["Read".to_string(), "Grep".to_string()];
+        let mut ctx = context(&t, Some(Mode::Plan), &grants, &[]);
+        ctx.roles = &Fake;
+        let mut req = request("team", "dev");
+        req.roles = vec!["reader".into()];
+        let worker = store.autonomy_worker_spawn(A, &req, &ctx, 1).unwrap();
+        assert_eq!(worker.roles, ["reader"]);
+        req.roles = vec!["developer".into()];
+        assert!(store.autonomy_worker_spawn(A, &req, &ctx, 1).unwrap_err().to_string().contains("not among the grants"));
+        req.roles = vec!["ghost".into()];
+        assert!(store.autonomy_worker_spawn(A, &req, &ctx, 1).unwrap_err().to_string().contains("not available"));
+        // With no resolver installed, no role is available.
+        let none = context(&t, Some(Mode::Plan), &grants, &[]);
+        assert!(store.autonomy_worker_spawn(A, &req, &none, 1).is_err());
+        assert_eq!(Fake.instructions(&["reader".into(), "developer".into()]), "reader+developer");
     }
 
     #[test]
     fn live_workers_are_capped_per_manager_and_per_domain() {
         let store = Store::in_memory().unwrap();
         let t = tree();
-        let ctx = context(&t, Some(Role::Plan), &[], &[]);
+        let ctx = context(&t, Some(Mode::Plan), &[], &[]);
         for _ in 0..3 {
             store.autonomy_worker_spawn(A, &request("team", "dev"), &ctx, 1).unwrap();
         }
@@ -530,7 +643,7 @@ mod tests {
     fn the_life_of_a_worker_and_its_expiry() {
         let store = Store::in_memory().unwrap();
         let t = tree();
-        let ctx = context(&t, Some(Role::Plan), &[], &[]);
+        let ctx = context(&t, Some(Mode::Plan), &[], &[]);
         let worker = store.autonomy_worker_spawn(A, &request("team", "dev"), &ctx, 100).unwrap();
         let taken = store.autonomy_worker_take(A, Some((1, 2)), 110).unwrap().unwrap();
         assert_eq!((taken.state.as_str(), taken.started_at, taken.owner_pid), ("running", Some(110), Some(1)));

@@ -569,7 +569,7 @@ impl Store {
     }
 
     /// Creates the planning-pass ticket of each folder in `folders` (the folders of plan bots,
-    /// chosen by the caller from the roles), unless one is still open or the last one is less than
+    /// chosen by the caller from the modes), unless one is still open or the last one is less than
     /// `min_gap` seconds old. Returns the tickets created.
     pub fn autonomy_fire_planning(&self, account: &str, folders: &[String], min_gap: i64, now: i64) -> Result<Vec<String>> {
         let mut made = Vec::new();
