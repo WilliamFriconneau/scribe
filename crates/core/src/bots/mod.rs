@@ -14,3 +14,4 @@ pub mod schema;
 pub mod read;
 pub mod write;
 pub mod mcp;
+pub mod autonomy;

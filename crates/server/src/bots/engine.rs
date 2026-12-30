@@ -12,6 +12,7 @@
 //! Limits other than a fixed maximum depth (a stopgap) belong to #251.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use arcula_core::bots::read::SettingsRow;
@@ -49,6 +50,44 @@ const MAX_TOOL_RESULT_CHARS: usize = 2000;
 
 fn clip(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
+}
+
+/// Live view of a turn for a supervisor (the autonomy worker): when the last event came, the run
+/// of the turn and the tokens counted so far. The engine only writes it; reading never blocks it.
+#[derive(Debug, Default)]
+pub struct Progress {
+    last_event: AtomicI64,
+    run: AtomicI64,
+    input_tokens: AtomicU64,
+    output_tokens: AtomicU64,
+}
+
+impl Progress {
+    /// A view whose last event is `now` (the start of the supervised work).
+    pub fn starting_at(now: i64) -> Self {
+        let progress = Progress::default();
+        progress.last_event.store(now, Ordering::SeqCst);
+        progress
+    }
+
+    /// Unix seconds of the last event of the turn (or of its start).
+    pub fn last_event(&self) -> i64 {
+        self.last_event.load(Ordering::SeqCst)
+    }
+
+    /// The `bot_runs` row of the turn, once it exists.
+    pub fn run(&self) -> Option<i64> {
+        Some(self.run.load(Ordering::SeqCst)).filter(|run| *run > 0)
+    }
+
+    /// Tokens counted so far: input, output.
+    pub fn tokens(&self) -> (u64, u64) {
+        (self.input_tokens.load(Ordering::SeqCst), self.output_tokens.load(Ordering::SeqCst))
+    }
+
+    fn touch(&self) {
+        self.last_event.fetch_max(arcula_core::now(), Ordering::SeqCst);
+    }
 }
 
 /// What the events of a turn add up to.
@@ -169,6 +208,8 @@ pub struct Engine {
     agent_seq: u32,
     /// The ticket the bots of this turn touched last: what a demo widget's `$ticket` means.
     last_ticket: Option<String>,
+    /// Set by a supervisor that watches the turn (autonomy).
+    progress: Option<Arc<Progress>>,
 }
 
 /// Why a turn could not start.
@@ -213,7 +254,20 @@ impl Engine {
             root: None,
             agent_seq: 0,
             last_ticket: None,
+            progress: None,
         })
+    }
+
+    /// Let a supervisor watch this engine: its events, run and tokens are mirrored in `progress`.
+    pub fn with_progress(mut self, progress: Arc<Progress>) -> Self {
+        self.progress = Some(progress);
+        self
+    }
+
+    fn touch(&self) {
+        if let Some(progress) = &self.progress {
+            progress.touch();
+        }
     }
 
     pub fn tree(&self) -> &Tree {
@@ -244,6 +298,7 @@ impl Engine {
 
     /// Send a frame to every client of the space, and keep it for the stored message.
     fn emit(&mut self, value: Value) {
+        self.touch();
         self.rec.record(&value);
         self.channel.publish(value);
     }
@@ -258,6 +313,7 @@ impl Engine {
 
     /// Send a frame to the clients only: it is not part of the stored message.
     fn publish_only(&mut self, value: Value) {
+        self.touch();
         self.channel.publish(value);
     }
 
@@ -432,6 +488,9 @@ impl Engine {
         let Ok(run) = run else {
             return self.abort("unavailable", "The run could not be recorded.");
         };
+        if let Some(progress) = &self.progress {
+            progress.run.store(run, Ordering::SeqCst);
+        }
         self.message = store.bot_add_message(&self.account, space, Some(run), "assistant", "", "[]", now).ok();
         drop(store);
         if let Some(echo) = echo {
@@ -577,6 +636,7 @@ impl Engine {
                 }
             };
             let Some(mut event) = event else { break };
+            self.touch();
             // The demo fixtures name the space of the bot as `$space`: bind it before the check.
             if let Event::Widget { props, .. } = &mut event {
                 bind_space(props, &scope.space);
@@ -700,6 +760,10 @@ impl Engine {
                 Event::Usage(usage) => {
                     out.input_tokens += usage.input_tokens;
                     out.output_tokens += usage.output_tokens;
+                    if let Some(progress) = &self.progress {
+                        progress.input_tokens.fetch_add(usage.input_tokens, Ordering::SeqCst);
+                        progress.output_tokens.fetch_add(usage.output_tokens, Ordering::SeqCst);
+                    }
                 }
                 Event::Done { stop } => {
                     out.cancelled |= stop == StopReason::Cancelled;

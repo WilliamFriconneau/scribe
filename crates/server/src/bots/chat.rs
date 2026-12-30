@@ -67,7 +67,7 @@ pub struct Attach {
 }
 
 impl Channel {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (tx, _) = broadcast::channel(BROADCAST_CAPACITY);
         Channel { state: Mutex::new(ChannelState { seq: 0, buffer: VecDeque::new(), running: None }), tx }
     }
@@ -183,7 +183,7 @@ impl ChatHub {
     }
 
     /// Runs that a previous process left `running` can never finish: close them, once per account.
-    fn sweep(&self, state: &BotsState, account: &str) {
+    pub(super) fn sweep(&self, state: &BotsState, account: &str) {
         let first = self.swept.lock().unwrap_or_else(|e| e.into_inner()).insert(account.to_string());
         if first {
             if let Some(store) = state.app.memory(account) {
