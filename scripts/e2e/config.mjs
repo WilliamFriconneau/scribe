@@ -545,7 +545,7 @@ try {
       await page.context().close();
     }
     // Where the header is narrow (phone, laptop with the panel open), the warning and its fix stay on screen.
-    for (const [width, height, px] of [[390, 844, 16], [390, 844, 24], [360, 800, 24], [1280, 800, 16]]) {
+    for (const [width, height, px] of [[390, 844, 16], [390, 844, 24], [360, 800, 24], [1280, 800, 16], [1280, 800, 24]]) {
       const page = await newPage(width, height, "light", width < 500 ? { hasTouch: true, isMobile: true } : {});
       const cdp = await page.context().newCDPSession(page);
       await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
@@ -565,10 +565,12 @@ try {
           clipped: state.scrollWidth > state.clientWidth + 1,
           fix: head.querySelector(".chat-fix").getBoundingClientRect().height,
           folder: head.querySelector(".crumbs .c.last").getBoundingClientRect().width,
+          gap: head.querySelector(".engine-chip").getBoundingClientRect().top - head.querySelector(".chip.rules").getBoundingClientRect().bottom,
         };
       });
       ok(layout.all && !layout.clipped, `no engine, nothing in the header is cut, ${tag} ${JSON.stringify(layout)}`);
       ok(layout.folder >= 60, `no engine, the folder keeps its name, ${tag} (${Math.round(layout.folder)}px)`);
+      ok(layout.gap >= 3, `no engine, the two chips do not touch, ${tag} (${layout.gap}px)`);
       if (width < 500) ok(layout.fix >= 43, `no engine, the fix is a touch target, ${tag} (${Math.round(layout.fix)}px)`);
       await shoot(page, `header-noengine-${width}-${px}`);
       if (width === 390 && px === 24) {
