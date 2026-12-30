@@ -75,3 +75,23 @@ pub const SECTION_LEGACY: &str = "Notes héritées";
 pub const SECTION_BRANCH_TODO: &str = "Todo de la branche";
 pub const SECTION_DOMAIN_TODO: &str = "Todo du domaine";
 pub const SECTION_OWN: &str = "Instructions du bot";
+
+// Permanent roles.
+pub const ROLES_TITLE: &str = "Rôles";
+pub const METHOD: &str = "Méthode :";
+pub const CEILING: &str = "Plafond d'outils :";
+pub const SKILLS_INTRO: &str = "Compétences (lis le détail d'une compétence avec l'outil skill_read) :";
+pub const CONTRADICTION: &str = "Contradiction :";
+pub const SECTION_ROLES: &str = "Rôles";
+
+pub fn roles_worn(names: &[String]) -> String {
+    format!("Tu portes {} : {}.", if names.len() == 1 { "le rôle" } else { "les rôles" }, names.join(", "))
+}
+
+pub fn skills_omitted(count: usize) -> String {
+    format!("(+{count} compétences non listées faute de place ; skill_read les lit par leur nom)")
+}
+
+pub fn roles_marker(roles: &[String]) -> String {
+    format!("rôles : {}", roles.join(","))
+}

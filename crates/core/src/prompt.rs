@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::domain_todo::{domain_todo, DomainTodo, TODO_BUDGET};
 use crate::laws::{self, tokens, Effective};
+use crate::roles::{self, Roles};
 use crate::org::{BotInfo, OrgCache, OrgInput, Organisation, ORG_BUDGET};
 use crate::prompt_text as text;
 use crate::state::State;
@@ -30,6 +31,8 @@ pub struct PromptInput<'a> {
     pub detail: bool,
     /// The text set on the bot.
     pub instructions: Option<&'a str>,
+    /// The permanent roles of the folder, resolved.
+    pub roles: &'a Roles,
     pub now: i64,
     pub cache: &'a OrgCache,
 }
@@ -61,7 +64,11 @@ pub fn assemble(input: &PromptInput<'_>, effective: &Effective) -> Prompt {
     let todo = domain_todo(input.store, input.state, input.account, input.parents, input.labels, input.viewer, TODO_BUDGET, input.now);
     let laws_text = laws::render(effective);
 
+    let roles_text = roles::render(input.roles, roles::ROLES_BUDGET);
     let mut parts: Vec<&str> = vec![organisation.text.as_str()];
+    if !roles_text.is_empty() {
+        parts.push(&roles_text);
+    }
     if !laws_text.is_empty() {
         parts.push(&laws_text);
     }
@@ -75,6 +82,7 @@ pub fn assemble(input: &PromptInput<'_>, effective: &Effective) -> Prompt {
     let size = &effective.size;
     let mut sections = vec![
         PromptSection { name: "organisation", label: text::SECTION_ORGANISATION, tokens: organisation.tokens, budget: organisation.budget, omitted: organisation.folded.iter().filter(|f| f.reason == "budget").map(|f| f.count).sum() },
+        PromptSection { name: "roles", label: text::SECTION_ROLES, tokens: tokens(&roles_text), budget: roles::ROLES_BUDGET, omitted: 0 },
         PromptSection { name: "laws", label: text::SECTION_LAWS, tokens: size.laws.tokens, budget: size.laws.budget, omitted: size.laws.omitted },
         PromptSection { name: "truths", label: text::SECTION_TRUTHS, tokens: size.truths.tokens, budget: size.truths.budget, omitted: size.truths.omitted },
         PromptSection { name: "legacy", label: text::SECTION_LEGACY, tokens: size.legacy.tokens, budget: size.legacy.budget, omitted: size.legacy.omitted },

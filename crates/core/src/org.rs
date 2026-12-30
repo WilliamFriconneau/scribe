@@ -75,6 +75,8 @@ pub struct BotInfo {
     /// The harness the bot runs on (its binding, possibly inherited) and its model.
     pub harness: Option<String>,
     pub model: Option<String>,
+    /// The permanent roles the bot wears (inherited ones included).
+    pub roles: Vec<String>,
 }
 
 /// The live tree and the bots, as the resolver reads them.
@@ -200,6 +202,11 @@ impl Layout<'_> {
         }
         let mode = effective_mode(self.input, name);
         out.push_str(&format!(" · {}", mode.as_str()));
+        if let Some(bot) = self.input.bots.get(name) {
+            if !bot.roles.is_empty() {
+                out.push_str(&format!(" · {}", text::roles_marker(&bot.roles)));
+            }
+        }
         if self.detail {
             if let Some(bot) = self.input.bots.get(name) {
                 if let Some(harness) = &bot.harness {
@@ -420,6 +427,7 @@ fn fingerprint(input: &OrgInput<'_>, viewer: &str, detail: bool, budget: usize) 
         input.labels.get(name).hash(&mut hasher);
         if let Some(bot) = input.bots.get(name) {
             bot.mode.map(Mode::as_str).hash(&mut hasher);
+            bot.roles.hash(&mut hasher);
             if detail {
                 bot.harness.hash(&mut hasher);
                 bot.model.hash(&mut hasher);

@@ -152,7 +152,7 @@ fn only_the_supervisor_sees_harness_and_model() {
     let mut bots = BTreeMap::new();
     bots.insert(
         "maison-n5-feuille".to_string(),
-        BotInfo { mode: None, harness: Some("pi-go".into()), model: Some("small".into()) },
+        BotInfo { mode: None, harness: Some("pi-go".into()), model: Some("small".into()), roles: vec![] },
     );
     let plain = run(&parents, "gardien", false, ORG_BUDGET, &bots);
     assert!(!plain.text.contains("pi-go"), "{}", plain.text);

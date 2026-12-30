@@ -31,6 +31,10 @@ pub struct SettingsRow {
     pub effort: Option<String>,
     /// Explicit mode (`plan`, `exec`, `hybrid`); `None` means the default of the place in the tree.
     pub mode: Option<String>,
+    /// JSON array of permanent role names worn by the folder; `None` follows the ancestors.
+    pub roles: Option<Vec<String>>,
+    /// Tool ceiling of a role folder.
+    pub tool_ceiling: Option<Vec<String>>,
     pub context_tokens: Option<i64>,
     pub budget_tokens: Option<i64>,
     pub updated_at: i64,
@@ -75,7 +79,7 @@ impl Store {
     /// The settings of every bot of an account, by space.
     pub fn bot_settings_of(&self, account: &str) -> Result<BTreeMap<String, SettingsRow>> {
         let mut statement = self.conn.prepare(
-            "SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at, mode
+            "SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at, mode, roles, tool_ceiling
              FROM bot_settings WHERE account = ?1",
         )?;
         let rows = statement.query_map(params![account], |row| {
@@ -89,6 +93,8 @@ impl Store {
                     budget_tokens: row.get(5)?,
                     updated_at: row.get(6)?,
                     mode: row.get(7)?,
+                    roles: json_list(row.get(8)?),
+                    tool_ceiling: json_list(row.get(9)?),
                 },
             ))
         })?;
@@ -149,4 +155,9 @@ impl Store {
         )?;
         rows.collect::<std::result::Result<Vec<_>, _>>().map_err(Into::into)
     }
+}
+
+/// A JSON array of strings stored in a settings column; anything else reads as unset.
+fn json_list(raw: Option<String>) -> Option<Vec<String>> {
+    serde_json::from_str::<Vec<String>>(&raw?).ok()
 }

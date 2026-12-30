@@ -128,6 +128,32 @@ impl Store {
         Ok(true)
     }
 
+    /// Set the permanent roles worn by a folder (`Some(&[])` wears none, overriding the ancestors;
+    /// `None` clears the setting so that the folder inherits). Role names are not checked here:
+    /// the resolver reports a role that does not exist. Returns false when the bot was retired.
+    pub fn bot_settings_set_roles(&self, account: &str, space: &str, roles: Option<&[String]>, now: i64) -> Result<bool> {
+        self.set_json_setting(account, space, "roles", roles, now)
+    }
+
+    /// Set the tool ceiling of a role folder (`None` clears it: no ceiling).
+    pub fn bot_settings_set_tool_ceiling(&self, account: &str, space: &str, tools: Option<&[String]>, now: i64) -> Result<bool> {
+        self.set_json_setting(account, space, "tool_ceiling", tools, now)
+    }
+
+    fn set_json_setting(&self, account: &str, space: &str, column: &str, list: Option<&[String]>, now: i64) -> Result<bool> {
+        if !self.bot_ensure(account, space, now)? {
+            return Ok(false);
+        }
+        let value = list.map(|items| serde_json::to_string(items)).transpose()?;
+        // `column` is one of two constants above, never input.
+        let sql = format!(
+            "INSERT INTO bot_settings (account, space, {column}, updated_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (account, space) DO UPDATE SET {column} = excluded.{column}, updated_at = excluded.updated_at"
+        );
+        self.conn.execute(&sql, params![account, space, value, now])?;
+        Ok(true)
+    }
+
     /// Append a message and return its id. Oversized text or events are cut
     /// (events that cannot be cut safely are replaced by an empty list).
     #[allow(clippy::too_many_arguments)]

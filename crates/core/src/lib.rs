@@ -13,6 +13,8 @@ pub mod laws;
 #[cfg(feature = "bots")]
 pub mod org;
 #[cfg(feature = "bots")]
+pub mod roles;
+#[cfg(feature = "bots")]
 pub mod domain_todo;
 #[cfg(feature = "bots")]
 pub mod prompt;

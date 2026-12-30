@@ -51,6 +51,8 @@ mod tests {
             model: model.map(str::to_string),
             effort: None,
             mode: None,
+            roles: None,
+            tool_ceiling: None,
             context_tokens: None,
             budget_tokens: None,
             updated_at: 0,

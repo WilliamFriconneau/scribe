@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS bot_settings (
     model TEXT,
     effort TEXT,
     mode TEXT CHECK (mode IS NULL OR mode IN ('plan', 'exec', 'hybrid')),
+    roles TEXT CHECK (roles IS NULL OR json_valid(roles)),
+    tool_ceiling TEXT CHECK (tool_ceiling IS NULL OR json_valid(tool_ceiling)),
     context_tokens INTEGER CHECK (context_tokens IS NULL OR context_tokens > 0),
     budget_tokens INTEGER CHECK (budget_tokens IS NULL OR budget_tokens >= 0),
     updated_at INTEGER NOT NULL,
@@ -165,13 +167,13 @@ DROP TABLE IF EXISTS bots_schema_version;
 pub fn migrate_up(conn: &Connection) -> Result<()> {
     // Already installed: no write lock, so a normal open stays a read.
     if version(conn)? == Some(SCHEMA_VERSION) {
-        return ensure_mode_column(conn);
+        return ensure_extra_columns(conn);
     }
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let outcome = (|| -> Result<()> {
         conn.execute_batch(UP)?;
         conn.execute_batch(super::mcp::UP)?;
-        add_mode_column(conn)?;
+        add_extra_columns(conn)?;
         let version: Option<i64> = conn
             .query_row("SELECT version FROM bots_schema_version LIMIT 1", [], |row| row.get(0))
             .optional()?;
@@ -193,36 +195,51 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
     finish(conn, outcome)
 }
 
-/// The explicit mode of a bot (`plan`, `exec` or `hybrid`; unset means the default of its place in
-/// the tree). It is a column added to `bot_settings` without a version bump, so that it cannot
-/// collide with other schema changes: [`migrate_up`] adds it to a table made before it existed.
-fn add_mode_column(conn: &Connection) -> Result<()> {
-    let present: i64 = conn.query_row(
-        "SELECT count(*) FROM pragma_table_info('bot_settings') WHERE name = 'mode'",
-        [],
-        |row| row.get(0),
-    )?;
-    if present == 0 {
-        conn.execute_batch(
-            "ALTER TABLE bot_settings ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('plan', 'exec', 'hybrid'))",
+/// Columns added to `bot_settings` after version 5, without a version bump so that they cannot
+/// collide with other schema changes: [`migrate_up`] adds those missing from a table made before.
+///
+/// - `mode`: the explicit mode of the bot (`plan`, `exec`, `hybrid`; unset means the default of
+///   its place in the tree).
+/// - `roles`: JSON array of the permanent roles worn by the folder (unset: inherited from the
+///   nearest ancestor that sets it; an empty array: none).
+/// - `tool_ceiling`: JSON array of the tools a bot of this folder may be granted at most; used on
+///   the folders of the permanent roles, where it is the ceiling of every bot wearing the role.
+const EXTRA_COLUMNS: [(&str, &str); 3] = [
+    ("mode", "mode TEXT CHECK (mode IS NULL OR mode IN ('plan', 'exec', 'hybrid'))"),
+    ("roles", "roles TEXT CHECK (roles IS NULL OR json_valid(roles))"),
+    ("tool_ceiling", "tool_ceiling TEXT CHECK (tool_ceiling IS NULL OR json_valid(tool_ceiling))"),
+];
+
+fn missing_columns(conn: &Connection) -> Result<Vec<&'static str>> {
+    let mut missing = Vec::new();
+    for (name, ddl) in EXTRA_COLUMNS {
+        let present: i64 = conn.query_row(
+            "SELECT count(*) FROM pragma_table_info('bot_settings') WHERE name = ?1",
+            params![name],
+            |row| row.get(0),
         )?;
+        if present == 0 {
+            missing.push(ddl);
+        }
+    }
+    Ok(missing)
+}
+
+fn add_extra_columns(conn: &Connection) -> Result<()> {
+    for ddl in missing_columns(conn)? {
+        conn.execute_batch(&format!("ALTER TABLE bot_settings ADD COLUMN {ddl}"))?;
     }
     Ok(())
 }
 
-/// Same as [`add_mode_column`] for a database already at the current version: a write only when
-/// the column is missing, so a normal open stays a read.
-fn ensure_mode_column(conn: &Connection) -> Result<()> {
-    let present: i64 = conn.query_row(
-        "SELECT count(*) FROM pragma_table_info('bot_settings') WHERE name = 'mode'",
-        [],
-        |row| row.get(0),
-    )?;
-    if present > 0 {
+/// Same as [`add_extra_columns`] for a database already at the current version: a write only
+/// when a column is missing, so a normal open stays a read.
+fn ensure_extra_columns(conn: &Connection) -> Result<()> {
+    if missing_columns(conn)?.is_empty() {
         return Ok(());
     }
     conn.execute_batch("BEGIN IMMEDIATE")?;
-    let outcome = add_mode_column(conn);
+    let outcome = add_extra_columns(conn);
     finish(conn, outcome)
 }
 
