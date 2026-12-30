@@ -16,29 +16,26 @@ a.todo-source:hover { background: var(--press); }
 .todo-cols-switch { flex: none; display: flex; align-items: center; gap: var(--g2); padding: 0 var(--g2) var(--g1); flex-wrap: wrap; }
 .todo-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--g2) var(--g2); }
 .todo-pager { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--g1); padding: 0 var(--g2) var(--g1); }
-@media (max-width: 720px) { .todo-pager { display: none; } }
+@media (max-width: 720px) { .todo-pager .btn { width: var(--hit); min-height: var(--hit); } }
 .todo-statuswrap { display: grid; justify-items: center; gap: var(--g1); }
 .todo-choose { display: flex; gap: var(--g1); flex-wrap: wrap; justify-content: center; padding-bottom: var(--g4); }
 
-/* board */
-.todo-board { display: flex; gap: var(--g2); align-items: flex-start; min-height: 100%; scroll-snap-type: x proximity; }
-.todo-col { flex: 0 0 264px; min-width: 0; display: grid; gap: var(--g1); align-content: start; padding: var(--g1); border-radius: var(--r2); background: var(--ground); scroll-snap-align: start; border: 2px solid transparent; }
+/* board: each column scrolls its own cards, so that its header stays in view. */
+.todo-board { display: flex; gap: var(--g2); align-items: flex-start; height: 100%; min-height: 14rem; }
+/* Only whole columns show: as many as the panel holds at this text size, the others are reached by
+   scrolling. The gap equals the side padding, so the next column starts just outside. */
+.todo-scroll:has(> .todo-board) { scroll-snap-type: x mandatory; scroll-padding-inline: var(--g2); }
+/* Keeps the right padding after the last column. */
+.todo-board::after { content: ""; flex: 0 0 1px; height: 1px; margin-left: -1px; }
+.todo-col { flex: 0 0 100%; min-width: 0; max-height: 100%; display: flex; flex-direction: column; gap: var(--g1); padding: var(--g1); border-radius: var(--r2); background: var(--ground); scroll-snap-align: start; border: 2px solid transparent; }
 .todo-col.over { border-color: var(--accent); background: var(--select); }
-.todo-col > header { display: flex; align-items: center; justify-content: space-between; gap: var(--g1); padding: 2px 4px; min-height: 28px; }
+.todo-col > header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--g1); padding: 2px 4px; min-height: 28px; }
 .todo-col > header h3 { font-size: var(--t-body); font-weight: 650; min-width: 0; }
-@container insp (max-width: 520px) { .todo-col { flex-basis: min(264px, 82%); } }
-/* On a wide screen only whole columns show: as many as the panel holds at this text size, the others
-   are reached by scrolling. The gap equals the side padding, so the next column starts just outside. */
-@media (min-width: 721px) {
-  .todo-scroll:has(> .todo-board) { scroll-snap-type: x mandatory; scroll-padding-inline: var(--g2); }
-  /* Keeps the right padding after the last column. */
-  .todo-board::after { content: ""; flex: 0 0 1px; height: 1px; margin-left: -1px; }
-  .todo-col { flex-basis: 100%; }
-  @container insp (min-width: 28em) { .todo-col { flex-basis: calc((100% - var(--g2)) / 2); } }
-  @container insp (min-width: 46em) { .todo-col { flex-basis: calc((100% - 2 * var(--g2)) / 3); } }
-  @container insp (min-width: 64em) { .todo-col { flex-basis: calc((100% - 3 * var(--g2)) / 4); } }
-  @container insp (min-width: 82em) { .todo-col { flex-basis: calc((100% - 4 * var(--g2)) / 5); } }
-}
+.todo-col > .todo-stack { min-height: 0; overflow-y: auto; align-content: start; padding: 3px; margin: -3px; }
+@container insp (min-width: 28em) { .todo-col { flex-basis: calc((100% - var(--g2)) / 2); } }
+@container insp (min-width: 46em) { .todo-col { flex-basis: calc((100% - 2 * var(--g2)) / 3); } }
+@container insp (min-width: 64em) { .todo-col { flex-basis: calc((100% - 3 * var(--g2)) / 4); } }
+@container insp (min-width: 82em) { .todo-col { flex-basis: calc((100% - 4 * var(--g2)) / 5); } }
 .todo-stack { display: grid; gap: var(--g1); }
 .todo-card { position: relative; min-width: 0; }
 .todo-hit { display: grid; gap: 6px; width: 100%; text-align: left; padding: 8px var(--g2); background: var(--view); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r1); box-shadow: var(--shadow); min-width: 0; cursor: pointer; align-content: start; }
@@ -47,12 +44,12 @@ a.todo-source:hover { background: var(--press); }
 .todo-hit.dragging { opacity: .45; }
 .todo-hit.finished .todo-title { color: var(--ink-2); }
 .todo-title { font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; word-break: break-word; padding-right: 28px; }
-.todo-blocked { display: flex; align-items: center; gap: 6px; font-size: var(--t-caption); color: var(--warn); min-width: 0; }
-.todo-blocked .ic { width: 14px; height: 14px; }
+.todo-blocked { display: flex; align-items: flex-start; gap: 6px; font-size: var(--t-caption); color: var(--warn); min-width: 0; }
+.todo-blocked .ic { width: 14px; height: 14px; margin-top: 2px; }
 .todo-blocked > span { min-width: 0; flex: 1; }
-.todo-meta { display: flex; align-items: center; gap: var(--g1); font-size: var(--t-caption); color: var(--ink-2); min-width: 0; overflow: hidden; white-space: nowrap; }
-.todo-meta > * { flex: none; }
-.todo-meta .clamp-1, .todo-meta .todo-ms { flex: 0 1 auto; min-width: 0; max-width: 9em; }
+.todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--g1); font-size: var(--t-caption); color: var(--ink-2); min-width: 0; }
+.todo-meta > * { flex: none; max-width: 100%; }
+.todo-meta .todo-ms { flex: 0 1 auto; }
 .todo-bit { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .todo-bit .ic { width: 13px; height: 13px; }
 .todo-pri { display: inline-flex; align-items: center; gap: 4px; }
@@ -72,7 +69,7 @@ a.todo-source:hover { background: var(--press); }
 .todo-row .todo-title { padding-right: 0; }
 .todo-state { flex: 0 0 8.5rem; display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 0 8px; border: 0; border-radius: var(--r1); background: var(--hover); font-size: var(--t-caption); min-width: 0; text-align: left; }
 .todo-state:hover { background: var(--press); }
-.todo-state .clamp-1 { flex: 1; }
+.todo-state .wrap { flex: 1; }
 @container insp (max-width: 439px) { .todo-row { flex-wrap: wrap; } .todo-state { flex: 1 1 100%; } }
 .todo-list.dense .todo-row { min-height: 40px; }
 
@@ -89,7 +86,7 @@ a.todo-source:hover { background: var(--press); }
 @keyframes todo-in { from { transform: translateX(24px); opacity: 0; } }
 .todo-sheet:focus { outline: none; }
 .todo-sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--g1); min-height: var(--bar-h); padding: 0 var(--g1) 0 var(--g2); border-bottom: 1px solid var(--line); background: var(--bar); }
-.todo-sheet-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-sheet-id { min-width: 0; overflow-wrap: anywhere; }
 .todo-sheet-body { flex: 1; min-height: 0; overflow: auto; padding: var(--g2); display: grid; gap: var(--g2); align-content: start; }
 .todo-sheet-title { font-size: var(--t-title3); font-weight: 650; line-height: 1.3; }
 .todo-sheet-sub { font-size: var(--t-heading); font-weight: 650; margin: 0; }

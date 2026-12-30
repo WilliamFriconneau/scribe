@@ -375,8 +375,8 @@ try {
     ok((await page.locator(".todo-col").count()) === 5, "five native columns without the done one");
     ok((await page.locator(".todo-hit").count()) >= 7, "cards of the folder and its subfolder");
     const title = page.locator(".todo-title").nth(1);
-    ok(await title.evaluate((el) => getComputedStyle(el).webkitLineClamp === "3"), "board title clamped to 3 lines");
-    ok(await page.locator(".todo-blocked").first().evaluate((el) => el.querySelector(".clamp-1") && el.getBoundingClientRect().height < 30), "blocked reason is one line");
+    ok(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), "a long board title is shown whole");
+    ok(await page.locator(".todo-blocked > span").first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), "a blocked reason is shown whole");
     ok((await page.locator(".todo-title", { hasText: "Fix the garden gate" }).count()) === 1, "a card title shows no Markdown marks");
     await shot(page, "todo-native-light");
     // keyboard move: first open card to the in-progress column
