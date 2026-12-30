@@ -63,7 +63,10 @@
 .tv-mini .mr { fill: var(--ink-2); opacity: .45; }
 .tv-mini .mo { fill: var(--accent); }
 .tv-mini .mv { fill: none; stroke: var(--accent); stroke-width: 1.5; }
-.tv-legend { position: absolute; left: var(--g2); bottom: var(--g2); display: flex; gap: var(--g2); align-items: center; background: var(--ground); border: 1px solid var(--line); border-radius: var(--r1); padding: 4px 8px; flex-wrap: wrap; max-width: calc(100% - 220px); font-size: var(--t-caption); color: var(--ink-2); }
+.tv-legend { flex: none; display: flex; flex-wrap: wrap; gap: var(--g1) var(--g2); align-items: center; background: var(--ground); border-top: 1px solid var(--line); padding: 4px var(--g2); font-size: var(--t-caption); color: var(--ink-2); }
+.tv-legend[hidden] { display: none; }
+/* A narrow window, or large text (em here follows the browser's text size): no room for the mini map over the cards. */
+@media (max-width: 62em) { .tv-mini { display: none; } }
 .tv-legend > span { display: inline-flex; align-items: center; gap: 4px; }
 .tv-legend .lg { display: inline-block; width: 22px; border-top: 1.5px solid var(--edge); margin-right: 4px; }
 .tv-legend .lg.ov { border-top: 3px solid var(--accent); }
@@ -98,7 +101,7 @@
 .tv-pick .row-hit { margin-block: -8px; }
 
 @media (max-width: 720px) {
-  .tv-pal { flex-wrap: nowrap; overflow-x: auto; }
+  .tv-pal > * { flex: 0 1 auto; min-width: 0; }
   .tv-legend, .tv-mini { display: none; }
   .tv-assign .two { grid-template-columns: minmax(0, 1fr); }
   .tv-search { max-width: none; flex-basis: 100%; }
