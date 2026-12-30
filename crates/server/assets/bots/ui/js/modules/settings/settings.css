@@ -9,7 +9,10 @@
 .set-wrap { overflow-wrap: anywhere; word-break: break-all; font-family: var(--mono); font-size: .8125rem; }
 .set-hash { display: block; }
 .set-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 4px; }
-.set-details summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.set-details summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: var(--g1); list-style: none; color: var(--accent); font-weight: 600; }
+.set-details summary::-webkit-details-marker { display: none; }
+.set-details summary::before { content: ""; flex: none; width: .4em; height: .4em; margin-inline: 2px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(-45deg); }
+.set-details[open] > summary::before { transform: rotate(45deg); }
 .set-packages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g2); }
 .set-packages li { display: grid; gap: 2px; min-width: 0; padding: var(--g1) 0; border-top: 1px solid var(--line); }
 .set-log { margin: 0; max-height: 14rem; overflow: auto; font-family: var(--mono); font-size: .8125rem; white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--g1); background: var(--ground); border-radius: var(--r1); }

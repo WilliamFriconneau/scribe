@@ -129,6 +129,7 @@ try {
     ok(!(await page.locator("body").innerText()).match(/clé d'API\s*\n.*OPENCODE/), "no key detail on the first screen");
     ok(await page.locator("details.onb-advanced").count() === 1 && !(await page.locator("details.onb-advanced").evaluate((d) => d.open)), "engine and key details sit behind an advanced section");
     ok(await page.getByRole("button", { name: "Passer" }).isVisible(), "Skip on step 2");
+    ok(await page.locator(".onb-advanced > summary").evaluate((el) => getComputedStyle(el, "::before").borderRightStyle === "solid"), "the advanced section shows that it opens");
     await shoot(page, "onboarding-2-light");
     await page.getByRole("radio", { name: /Claude Code/ }).click();
     ok(await page.getByRole("button", { name: "Continuer" }).isDisabled(), "Continue waits until the chosen assistant is prepared");
@@ -136,6 +137,9 @@ try {
     await page.getByRole("button", { name: "Continuer" }).click();
     await page.waitForURL(/#\/onboarding\/3/);
     ok(await page.getByRole("button", { name: "Passer" }).isVisible(), "Skip on step 3");
+    await page.locator(".onb-body input").waitFor();
+    ok(await page.evaluate(() => [...document.querySelectorAll(".onb-body input, .onb-body select")].every((el) => el.value === "")), "step 3 chooses no folder for the person");
+    await shoot(page, "onboarding-3-light");
     await page.getByRole("button", { name: "Passer" }).click();
     await page.waitForURL(/#\/onboarding\/4/);
     await page.getByRole("button", { name: "Passer" }).click();

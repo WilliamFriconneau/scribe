@@ -17,6 +17,7 @@
 .onb-sub { font-size: var(--t-heading); font-weight: 650; }
 .onb-need { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); min-height: var(--hit); flex-wrap: wrap; }
 .onb-advanced { border-top: 1px solid var(--line); padding-top: var(--g1); }
+.onb-advanced > summary { min-height: var(--hit); }
 .onb-actions { display: flex; align-items: center; gap: var(--g1); flex-wrap: wrap; margin-top: var(--g2); }
 .onb-spacer { flex: 1; }
 .onb-ideas .btn { justify-content: flex-start; white-space: normal; text-align: left; min-height: var(--hit); height: auto; padding-block: 8px; }
