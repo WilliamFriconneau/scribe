@@ -7,7 +7,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -41,8 +43,18 @@ fn main() {
     files.sort();
     let mut code = String::from("pub const UI_FILES: &[(&str, &str, &[u8])] = &[\n");
     for file in &files {
-        let relative = file.strip_prefix(&base).unwrap().to_string_lossy().replace('\\', "/");
-        writeln!(code, "    ({relative:?}, {:?}, include_bytes!({:?})),", kind(file), file.display().to_string()).unwrap();
+        let relative = file
+            .strip_prefix(&base)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        writeln!(
+            code,
+            "    ({relative:?}, {:?}, include_bytes!({:?})),",
+            kind(file),
+            file.display().to_string()
+        )
+        .unwrap();
     }
     code.push_str("];\n");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("ui_assets.rs");
