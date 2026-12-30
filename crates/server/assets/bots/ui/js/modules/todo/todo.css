@@ -72,7 +72,8 @@ a.todo-source:hover { background: var(--press); }
 .todo-check { min-height: 44px; }
 
 /* side sheet */
-.todo-sheet { position: absolute; inset: 0 0 0 auto; width: min(420px, 100%); z-index: 20; display: flex; flex-direction: column; background: var(--view); border-left: 1px solid var(--line); box-shadow: var(--shadow-float); animation: todo-in var(--dur-slow) var(--ease); }
+.todo-sheet { position: absolute; inset: 0 0 0 auto; width: min(420px, 100%); z-index: 20; display: flex; flex-direction: column; background: var(--view); border-left: 1px solid var(--line); box-shadow: var(--shadow-float); }
+.todo-sheet.enter { animation: todo-in var(--dur-slow) var(--ease); }
 @keyframes todo-in { from { transform: translateX(24px); opacity: 0; } }
 .todo-sheet:focus { outline: none; }
 .todo-sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--g1); min-height: var(--bar-h); padding: 0 var(--g1) 0 var(--g2); border-bottom: 1px solid var(--line); background: var(--bar); }
@@ -91,7 +92,7 @@ a.todo-source:hover { background: var(--press); }
 .todo-sheet-actions { display: flex; justify-content: flex-end; }
 .todo-sheet-blocked { align-items: flex-start; }
 @media (max-width: 720px) { .todo-sheet { width: 100%; border-left: 0; } }
-@media (prefers-reduced-motion: reduce) { .todo-sheet { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .todo-sheet.enter { animation: none; } }
 @media (forced-colors: active) { .todo-hit, .todo-col, .todo-sheet { border: 1px solid CanvasText; } .todo-hit.grabbed, .todo-col.over { outline: 2px solid Highlight; } }
 
 @media (pointer: coarse) { .todo-cols-switch .segmented > button { min-height: 44px; } }
