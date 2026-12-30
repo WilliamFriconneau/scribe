@@ -18,6 +18,8 @@ export default {
   "nav.connections": "Connexions",
   "nav.files": "Tous les fichiers",
   "nav.settings": "Réglages",
+  "nav.tree": "Arbre",
+  "nav.veilleur": "Veilleur",
   "nav.bottom": "Navigation du dossier",
 
   "tab.chat": "Discussion",

@@ -18,6 +18,8 @@ export default {
   "nav.connections": "Connections",
   "nav.files": "All files",
   "nav.settings": "Settings",
+  "nav.tree": "Tree",
+  "nav.veilleur": "Veilleur",
   "nav.bottom": "Folder navigation",
 
   "tab.chat": "Chat",

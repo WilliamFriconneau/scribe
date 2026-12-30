@@ -11,5 +11,7 @@ import config from "./tab-config.js";
 import connections from "./page-connections.js";
 import allFiles from "./page-files.js";
 import settings from "./page-settings.js";
+import tree from "./page-tree.js";
+import veilleur from "./page-veilleur.js";
 
-export const MODULES = [chat, memory, files, todo, laws, truths, config, connections, allFiles, settings];
+export const MODULES = [chat, memory, files, todo, laws, truths, config, connections, allFiles, settings, tree, veilleur];
