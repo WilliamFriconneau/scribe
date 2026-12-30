@@ -317,6 +317,45 @@ impl DemoProvider {
     }
 }
 
+/// A task of the autonomy worker names its ticket and its version. A fixture writes `"$ticket"`
+/// and `"$version"` in the input of a tool call, and they are bound here from the task text.
+fn bind_task(actions: Vec<Action>, text: &str) -> Vec<Action> {
+    let first = |marker: &str| text.split(marker).nth(1).and_then(|rest| rest.split_whitespace().next()).map(str::to_string);
+    let (Some(ticket), version) = (
+        first("ticket ").filter(|_| text.starts_with("You are working on ticket") || text.starts_with("Your turn ended")),
+        ["Its version is ", "expected_version "]
+            .iter()
+            .find_map(|marker| text.split(marker).nth(1))
+            .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+            .and_then(|digits| digits.parse::<i64>().ok()),
+    ) else {
+        return actions;
+    };
+    fn bind(value: &mut Value, ticket: &str, version: Option<i64>) {
+        match value {
+            Value::String(text) if text == "$ticket" => *text = ticket.to_string(),
+            Value::String(text) if text == "$version" => {
+                if let Some(version) = version {
+                    *value = Value::from(version);
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(|item| bind(item, ticket, version)),
+            Value::Object(map) => map.values_mut().for_each(|item| bind(item, ticket, version)),
+            _ => {}
+        }
+    }
+    actions
+        .into_iter()
+        .map(|action| match action {
+            Action::Emit(Event::ToolCall { id, name, mut input }) => {
+                bind(&mut input, &ticket, version);
+                Action::Emit(Event::ToolCall { id, name, input })
+            }
+            other => other,
+        })
+        .collect()
+}
+
 fn select<'a>(fixtures: &'a [Fixture], prompt: &str) -> &'a Fixture {
     let lower = prompt.to_lowercase();
     fixtures
@@ -362,7 +401,7 @@ impl Session for DemoSession {
     fn send(&self, message: UserMessage) -> BoxFuture<'_, Result<Turn, ProviderError>> {
         Box::pin(async move {
             let (permit, cancel) = self.slot.begin()?;
-            let actions = select(&self.fixtures, &message.text).compile();
+            let actions = bind_task(select(&self.fixtures, &message.text).compile(), &message.text);
             let (tx, rx) = mpsc::channel(TURN_CHANNEL_CAPACITY);
             let mut out = Emitter::new(
                 tx,

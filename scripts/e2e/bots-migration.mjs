@@ -169,7 +169,7 @@ try {
     page.on("request", (r) => {
       if (!r.url().startsWith(url) && !r.url().startsWith("data:")) failures.push(`external request ${r.url()}`);
     });
-    await page.goto(`${url}/#token=${TOKEN}`);
+    await page.goto(`${url}/legacy#token=${TOKEN}`);
     await page.waitForSelector(".tree-item", { state: "attached" });
     if (hash) await page.evaluate((h) => { location.hash = h; }, hash);
     return { context, page };

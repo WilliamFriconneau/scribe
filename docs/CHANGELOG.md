@@ -7,11 +7,22 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 - Health: an entry that was retired stays retired when a client sends it again with the same id.
 
-## 2.0.2
+## 2.1.0
 
-- A folder's bot now answers with a real agent: the chat uses the harness bound to the folder (or to its nearest parent), with the folder's laws and truths as instructions, the memory over a scoped read-only STDIO process, native memory switched off and the write guard on.
-- `scribe bots provider add|list|test|remove` and `scribe bots bind <folder> --provider <id> --model <model>` register a harness and bind it to a folder; see `docs/bots-first-run.md`.
-- Errors of a harness (missing credential, not signed in, quota, sandbox unavailable) are shown in the chat in plain words.
+- New interface: a frame with a folder tree on the side and six tabs per folder (memory, files, todo, laws, truths, config), one layout for desktop, tablet and phone. The previous interface stays available at `/legacy`.
+- Chat with widgets and approvals: replies can carry cards, tables, charts and choices, and the actions a bot proposes wait in a "To approve" list until you accept or refuse them.
+- Laws and truths tabs: write, order, promote and except laws and truths per folder, with what a folder inherits shown apart.
+- Todo tab: a native board and list, with a proxy view of the tickets of a connected git host.
+- Memory and files tabs are scoped to the folder: pin, tag, move, history, upload and preview, plus an "all files" page.
+- Search palette over folders, pages, notes and files (Ctrl+K).
+- Config tab with inheritance: each setting shows whether it is set here or inherited, and from where; a first-run guide and a Roles page.
+- Connections map: Scribe in the centre, the sources and tools it uses on one side and the clients that use it on the other.
+- Harness manager: installs pi, OpenCode, Claude Code and Codex from their official packages (pinned version, fingerprints shown before the click, no install script, rollback), adds accounts (write-only keys, guided sign-in), lists models, tests with a real turn and binds a setup to folders with inheritance. See `docs/bots-harnesses.md`.
+- Tree view with assignment: see the whole tree of folders and bots, bind a harness and model to a folder. A Veilleur page shows the watcher of the autonomy engine.
+- Real bots: a folder's bot answers with a real agent on its bound harness (or the nearest parent's), with the folder's laws and truths as instructions, the memory over a scoped read-only process, native memory switched off and the write guard on. `scribe bots provider add|list|test|remove` and `scribe bots bind <folder> --provider <id> --model <model>`; see `docs/bots-first-run.md`. Errors of a harness are shown in the chat in plain words.
+- Autonomy engine (off unless switched on): a heartbeat, goals told to the Veilleur, budgets of tokens and cost allocated down the tree, disposable workers, rate limits, a kill switch and `scribe bots autonomy|goal|folder|budget|worker|mode` commands.
+- Modes and roles: each bot is a planner, an executor or both, and folders can wear permanent roles; the instructions of a bot describe its place in the organisation.
+- Database: bot tables move from version 5 to 7 by additive, idempotent steps (autonomy tables, then three optional settings columns); 2.0.1 can still open a migrated database.
 
 ## 2.0.1
 

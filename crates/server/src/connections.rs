@@ -555,6 +555,12 @@ fn source_chooser(owner: bool, mcp: bool, language: Language) -> String {
     #[cfg(feature = "bots")]
     if mcp {
         items.push_str(&crate::connections_mcp::chooser_item(language));
+        items.push_str(&chooser_item(
+            language.text(crate::i18n::harness::CONNECTIONS_NAME),
+            language.text(crate::i18n::harness::CONNECTIONS_HINT),
+            "href=\"/harnesses\"",
+            "a",
+        ));
     }
     #[cfg(not(feature = "bots"))]
     let _ = mcp;

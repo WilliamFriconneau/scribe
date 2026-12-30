@@ -176,6 +176,65 @@ pub fn bind(store: &Store, account: &str, space: &str, provider: &str, model: Op
     }
 }
 
+fn live_folder(store: &Store, account: &str, space: &str) -> Result<std::sync::Arc<arcula_core::State>, String> {
+    let state = store.state().map_err(|e| e.to_string())?;
+    if !live_spaces(&state, account).contains_key(space) {
+        return Err(format!("unknown folder `{space}`"));
+    }
+    Ok(state)
+}
+
+/// Set the explicit mode of the bot of a folder; `inherit-default` clears it.
+pub fn set_mode(store: &Store, account: &str, space: &str, mode: &str, _now: i64) -> Result<Value, String> {
+    let state = live_folder(store, account, space)?;
+    let value = if mode == "inherit-default" { None } else { Some(mode) };
+    let parsed = match value {
+        Some(value) => Some(arcula_core::bots::autonomy::modes::Mode::parse(value).ok_or_else(|| format!("unknown mode `{value}` (plan, exec, hybrid or inherit-default)"))?),
+        None => None,
+    };
+    // The one place a mode is written: what the engine enforces and what the prompt says.
+    store.autonomy_mode_set(account, space, parsed, &live_spaces(&state, account)).map_err(|e| e.to_string())?;
+    Ok(json!(value))
+}
+
+/// Set the permanent roles worn by a folder: names, `none`, or `inherit`. Every name must be a role
+/// of the library (a folder under the roles folder of the general folder).
+pub fn set_roles(store: &Store, account: &str, space: &str, roles: &str, now: i64) -> Result<Value, String> {
+    let state = live_folder(store, account, space)?;
+    let list: Option<Vec<String>> = match roles.trim() {
+        "inherit" => None,
+        "none" | "" => Some(Vec::new()),
+        names => Some(names.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect()),
+    };
+    if let Some(list) = &list {
+        let general = super::config::BotsConfig::from_env().general_space;
+        let tree = arcula_core::laws::Tree::new(live_spaces(&state, account), Some(general.as_str()).filter(|g| !g.is_empty()));
+        let known = arcula_core::roles::role_spaces(&tree);
+        if let Some(unknown) = list.iter().find(|name| !known.contains(name)) {
+            return Err(format!("unknown role `{unknown}` (known: {})", if known.is_empty() { "none".to_string() } else { known.join(", ") }));
+        }
+    }
+    match store.bot_settings_set_roles(account, space, list.as_deref(), now) {
+        Ok(true) => Ok(json!(list)),
+        Ok(false) => Err(format!("the bot of `{space}` was retired")),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Set the tool ceiling of a role folder: tool names, or `none` to remove it.
+pub fn set_tool_ceiling(store: &Store, account: &str, space: &str, tools: &str, now: i64) -> Result<Value, String> {
+    live_folder(store, account, space)?;
+    let list: Option<Vec<String>> = match tools.trim() {
+        "none" => None,
+        names => Some(names.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect()),
+    };
+    match store.bot_settings_set_tool_ceiling(account, space, list.as_deref(), now) {
+        Ok(true) => Ok(json!(list)),
+        Ok(false) => Err(format!("the bot of `{space}` was retired")),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 /// Remove the binding of a folder: it follows its nearest bound ancestor, or the demo provider.
 pub fn unbind(store: &Store, account: &str, space: &str, now: i64) -> Result<Value, String> {
     match store.bot_settings_unbind(account, space, now) {

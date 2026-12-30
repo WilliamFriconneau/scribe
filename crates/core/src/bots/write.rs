@@ -108,6 +108,32 @@ impl Store {
         Ok(changed == 1)
     }
 
+    /// Set the permanent roles worn by a folder (`Some(&[])` wears none, overriding the ancestors;
+    /// `None` clears the setting so that the folder inherits). Role names are not checked here:
+    /// the resolver reports a role that does not exist. Returns false when the bot was retired.
+    pub fn bot_settings_set_roles(&self, account: &str, space: &str, roles: Option<&[String]>, now: i64) -> Result<bool> {
+        self.set_json_setting(account, space, "roles", roles, now)
+    }
+
+    /// Set the tool ceiling of a role folder (`None` clears it: no ceiling).
+    pub fn bot_settings_set_tool_ceiling(&self, account: &str, space: &str, tools: Option<&[String]>, now: i64) -> Result<bool> {
+        self.set_json_setting(account, space, "tool_ceiling", tools, now)
+    }
+
+    fn set_json_setting(&self, account: &str, space: &str, column: &str, list: Option<&[String]>, now: i64) -> Result<bool> {
+        if !self.bot_ensure(account, space, now)? {
+            return Ok(false);
+        }
+        let value = list.map(|items| serde_json::to_string(items)).transpose()?;
+        // `column` is one of two constants above, never input.
+        let sql = format!(
+            "INSERT INTO bot_settings (account, space, {column}, updated_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (account, space) DO UPDATE SET {column} = excluded.{column}, updated_at = excluded.updated_at"
+        );
+        self.conn.execute(&sql, params![account, space, value, now])?;
+        Ok(true)
+    }
+
     /// Append a message and return its id. Oversized text or events are cut
     /// (events that cannot be cut safely are replaced by an empty list).
     #[allow(clippy::too_many_arguments)]
@@ -307,6 +333,16 @@ impl Store {
         rows.collect::<std::result::Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+    /// The state of the latest run of each bot of an account, by space (a bot that never ran is absent).
+    pub fn bot_last_run_states(&self, account: &str) -> Result<std::collections::BTreeMap<String, String>> {
+        let mut statement = self.conn.prepare(
+            "SELECT space, state FROM bot_runs AS run
+             WHERE account = ?1 AND id = (SELECT max(id) FROM bot_runs WHERE account = run.account AND space = run.space)",
+        )?;
+        let rows = statement.query_map(params![account], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+        rows.collect::<std::result::Result<_, _>>().map_err(Into::into)
+    }
+
     /// Runs of a bot, oldest first.
     pub fn bot_runs_of(&self, account: &str, space: &str) -> Result<Vec<RunRow>> {
         let mut statement = self.conn.prepare(
@@ -316,5 +352,34 @@ impl Store {
             Ok(RunRow { id: row.get(0)?, parent: row.get(1)?, state: row.get(2)?, provider: row.get(3)? })
         })?;
         rows.collect::<std::result::Result<Vec<_>, _>>().map_err(Into::into)
+    }
+}
+
+/// The binding of a bot to a harness, a model and an effort (#264). `None`
+/// means "not set on this bot": the value is inherited from the parent space.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Binding {
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+impl Store {
+    /// Replace the provider, model and effort of a bot, keeping its token limits.
+    /// The bot is created when it does not exist yet. Returns false when it was
+    /// retired. A binding with every field empty removes the override.
+    pub fn bot_binding_set(&self, account: &str, space: &str, binding: &Binding, now: i64) -> Result<bool> {
+        if !self.bot_ensure(account, space, now)? {
+            return Ok(false);
+        }
+        self.conn.execute(
+            "INSERT INTO bot_settings (account, space, provider, model, effort, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (account, space) DO UPDATE SET
+                 provider = excluded.provider, model = excluded.model,
+                 effort = excluded.effort, updated_at = excluded.updated_at",
+            params![account, space, binding.provider, binding.model, binding.effort, now],
+        )?;
+        Ok(true)
     }
 }
