@@ -330,6 +330,12 @@ try {
     // truths tab: exception
     await openTab(page, "#/f/household-garden/truths");
     ok(!(await page.locator(".laws-root").innerText()).includes("Anciennes notes (à trier)") && (await page.locator(".law-pointer").count()) === 1, "legacy notes are not repeated in the truths tab");
+    const pointer = await page.locator(".law-pointer").evaluate((element) => {
+      const sentence = element.querySelector("span").getBoundingClientRect();
+      const link = element.querySelector("a").getBoundingClientRect();
+      return { text: element.querySelector("span").textContent, under: link.top >= sentence.bottom - 1 && Math.abs(link.left - sentence.left) <= 1 };
+    });
+    ok(!pointer.text.includes("onglet Lois") && pointer.under, "the pointer names the Laws tab once, with its link under the sentence");
     await page.getByRole("button", { name: "Ne vaut pas ici" }).first().click({ timeout: 5000 });
     await page.getByRole("button", { name: "Écarter" }).click();
     ok(await page.locator(".scrim .err").innerText().then((value) => value.includes("pourquoi")), "an exception needs a reason");
