@@ -98,7 +98,7 @@ try {
   await tool("space_create", { name: "projects", label: "Projects" });
 
   // The workspace offers Connections as a side tab (an embedded page) and as a header link.
-  await page.goto(url + "/");
+  await page.goto(url + "/legacy");
   await page.waitForSelector("#nav-connections");
   await page.click("#tab-connections");
   await page.waitForSelector('#pane-connections iframe[src*="/connexions"]', { state: "attached" });
@@ -196,7 +196,7 @@ try {
     await page.fill("#composer-input", text);
     await page.click('form.composer button[type="submit"]');
   };
-  await page.goto(url + "/#/s/garden");
+  await page.goto(url + "/legacy#/s/garden");
   await page.waitForSelector('.tree-item[data-id="garden"][aria-selected="true"], .tree-item[data-id="garden"]');
   await page.waitForSelector("#composer-input");
   await ask("mcp");
@@ -221,7 +221,7 @@ try {
   await page.waitForSelector("text=wrote: from e2e");
   assert.equal(readFileSync(join(work, "written.txt"), "utf8"), "from e2e\n");
   // The sibling branch cannot use it.
-  await page.goto(url + "/#/s/projects");
+  await page.goto(url + "/legacy#/s/projects");
   await page.waitForSelector("#composer-input");
   await ask('mcp fake echo {"text":"no"}');
   await page.waitForSelector("text=not granted");
@@ -253,7 +253,7 @@ try {
     const p = await ctx.newPage();
     watch(p);
     const tag = `${width}-${scheme}`;
-    await p.goto(url + "/");
+    await p.goto(url + "/legacy");
     await p.waitForSelector("#nav-connections");
     await noOverflow(p, `workspace ${tag}`);
     await shoot(p, `workspace-${tag}.png`);
