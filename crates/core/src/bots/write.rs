@@ -59,10 +59,7 @@ impl Store {
     /// Make sure a live bot exists for the space. Returns false when the bot
     /// was retired (it is never revived here).
     pub fn bot_ensure(&self, account: &str, space: &str, now: i64) -> Result<bool> {
-        self.conn.execute(
-            "INSERT OR IGNORE INTO bots (account, space, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
-            params![account, space, now],
-        )?;
+        crate::bots::lifecycle::insert_bot(&self.conn, account, space, now)?;
         let retired: Option<i64> = self.conn.query_row(
             "SELECT retired_at FROM bots WHERE account = ?1 AND space = ?2",
             params![account, space],

@@ -9,6 +9,7 @@
 //! the server side (configuration, routes) lives in `arcula-server`'s `bots` module.
 
 pub mod bootstrap;
+pub(crate) mod lifecycle;
 pub mod providers;
 pub mod schema;
 pub mod read;

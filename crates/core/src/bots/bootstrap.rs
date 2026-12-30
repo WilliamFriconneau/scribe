@@ -105,11 +105,24 @@ impl Store {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM events", [], |row| row.get::<_, i64>(0))? as usize)
     }
 
-    /// The lazy path: give every live folder without a bot its bot and default settings, and
-    /// nothing else. Cheap enough to run before a read. Returns the number of bots created.
+    /// The lazy path: give every live folder without a bot its bot and default settings, retire
+    /// a bot left live on a retired folder, and nothing else. Cheap enough to run before a read.
+    /// Returns the number of bots created.
     pub fn bots_ensure_missing(&self, state: &State, account: &str, provider: &str, now: i64) -> Result<usize> {
         let spaces = live_spaces(state, account);
-        let bots = self.bots_of(account)?;
+        let mut bots = self.bots_of(account)?;
+        // A space retired by a version that left its bot live is repaired here.
+        let stale: Vec<String> = bots
+            .iter()
+            .filter(|(space, bot)| bot.retired_at.is_none() && state.is_retired(account, space))
+            .map(|(space, _)| space.clone())
+            .collect();
+        for space in &stale {
+            crate::bots::lifecycle::retire_with_space(&self.conn, account, space, now)?;
+        }
+        if !stale.is_empty() {
+            bots = self.bots_of(account)?;
+        }
         let settings = self.bot_settings_of(account)?;
         let missing: Vec<&String> = spaces.keys().filter(|space| !bots.contains_key(*space)).collect();
         let unset: Vec<&String> = spaces
@@ -121,10 +134,7 @@ impl Store {
         }
         let tx = self.conn.unchecked_transaction()?;
         for space in &missing {
-            tx.execute(
-                "INSERT OR IGNORE INTO bots (account, space, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
-                params![account, space, now],
-            )?;
+            crate::bots::lifecycle::insert_bot(&tx, account, space, now)?;
         }
         for space in &unset {
             tx.execute(
@@ -170,10 +180,7 @@ impl Store {
         if !dry_run {
             let tx = self.conn.unchecked_transaction()?;
             for space in &report.spaces.created {
-                tx.execute(
-                    "INSERT OR IGNORE INTO bots (account, space, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
-                    params![account, space, now],
-                )?;
+                crate::bots::lifecycle::insert_bot(&tx, account, space, now)?;
             }
             for space in &missing_settings {
                 tx.execute(
