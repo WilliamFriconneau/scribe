@@ -109,6 +109,14 @@ impl Store {
     /// Recomputes the modes of the account from the tree, keeping the explicit settings, and
     /// forgets the folders that are gone. The queue reads the result.
     pub fn autonomy_modes_refresh(&self, account: &str, spaces: &BTreeMap<String, Option<String>>) -> Result<Vec<ModeRow>> {
+        let tx = self.conn().unchecked_transaction()?;
+        self.autonomy_adopt_legacy_modes(account)?;
+        let rows = self.autonomy_modes_recompute(account, spaces)?;
+        tx.commit()?;
+        Ok(rows)
+    }
+
+    fn autonomy_modes_recompute(&self, account: &str, spaces: &BTreeMap<String, Option<String>>) -> Result<Vec<ModeRow>> {
         let explicit = self.autonomy_explicit_modes(account)?;
         let rows = compute(spaces, &explicit);
         let keep: BTreeSet<&str> = rows.iter().map(|row| row.space.as_str()).collect();
@@ -130,7 +138,23 @@ impl Store {
         Ok(rows)
     }
 
-    /// Sets (or with `None` removes) the explicit mode of a folder, then recomputes.
+    /// An explicit mode written by an earlier build in `bot_settings.mode` (the prompt used to keep its own
+    /// copy) moves to `autonomy_modes`, where the engine reads it; the engine's value wins when both are
+    /// set, and the old column is emptied so that it can never come back. Idempotent; the caller holds the transaction.
+    fn autonomy_adopt_legacy_modes(&self, account: &str) -> Result<()> {
+        self.conn().execute(
+            "INSERT INTO autonomy_modes (account, space, explicit, effective, source)
+             SELECT account, space, mode, 'hybrid', '' FROM bot_settings WHERE account = ?1 AND mode IS NOT NULL
+             ON CONFLICT(account, space) DO UPDATE SET explicit = COALESCE(autonomy_modes.explicit, excluded.explicit)",
+            params![account],
+        )?;
+        self.conn().execute("UPDATE bot_settings SET mode = NULL WHERE account = ?1 AND mode IS NOT NULL", params![account])?;
+        Ok(())
+    }
+
+    /// Sets (or with `None` removes) the explicit mode of a folder, then recomputes. This is THE place
+    /// where a mode is written: `autonomy_modes` is what the engine enforces, and the settings that
+    /// build the prompt read the explicit mode from it (`bot_settings.mode` is no longer written).
     pub fn autonomy_mode_set(
         &self,
         account: &str,
@@ -141,12 +165,29 @@ impl Store {
         if !spaces.contains_key(space) {
             return Err(Error::NotFound("folder".into()));
         }
-        self.conn().execute(
+        // One transaction: the explicit mode of the engine and the row the prompt reads next to it.
+        let tx = self.conn().unchecked_transaction()?;
+        self.autonomy_adopt_legacy_modes(account)?;
+        tx.execute(
             "INSERT INTO autonomy_modes (account, space, explicit, effective, source) VALUES (?1, ?2, ?3, 'hybrid', '')
              ON CONFLICT(account, space) DO UPDATE SET explicit = excluded.explicit",
             params![account, space, mode.map(Mode::as_str)],
         )?;
-        self.autonomy_modes_refresh(account, spaces)
+        if mode.is_some() {
+            // The settings of the prompt read the mode of this table (`bot_settings_of`): the bot and
+            // its settings row must exist for them to be listed. A retired bot is left alone.
+            let now = crate::now();
+            let retired: Option<Option<i64>> = tx
+                .query_row("SELECT retired_at FROM bots WHERE account = ?1 AND space = ?2", params![account, space], |row| row.get(0))
+                .optional()?;
+            if retired.is_none_or(|at| at.is_none()) {
+                tx.execute("INSERT OR IGNORE INTO bots (account, space, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)", params![account, space, now])?;
+                tx.execute("INSERT OR IGNORE INTO bot_settings (account, space, updated_at) VALUES (?1, ?2, ?3)", params![account, space, now])?;
+            }
+        }
+        let rows = self.autonomy_modes_recompute(account, spaces)?;
+        tx.commit()?;
+        Ok(rows)
     }
 
     /// The mode that applies to a folder. A folder that was never looked at is `hybrid`.
@@ -246,5 +287,38 @@ mod tests {
         assert_eq!(store.autonomy_modes("a").unwrap().len(), 2);
         assert_eq!(store.autonomy_mode_of("a", "never-seen").unwrap(), Mode::Hybrid);
         assert!(store.autonomy_mode_set("a", "nowhere", Some(Mode::Exec), &spaces).is_err());
+    }
+
+    #[test]
+    fn one_store_holds_the_mode_and_the_prompt_settings_read_it_from_there() {
+        let store = Store::in_memory().unwrap();
+        let spaces = tree(&[("root", None), ("leaf", Some("root")), ("other", Some("root"))]);
+        store.autonomy_modes_refresh("a", &spaces).unwrap();
+        let prompt_mode = |space: &str| store.bot_settings_of("a").unwrap().get(space).and_then(|row| row.mode.clone());
+        // The engine sets a mode: the settings that build the prompt show the same one.
+        store.autonomy_mode_set("a", "leaf", Some(Mode::Plan), &spaces).unwrap();
+        assert_eq!(store.autonomy_mode_of("a", "leaf").unwrap(), Mode::Plan);
+        assert_eq!(prompt_mode("leaf").as_deref(), Some("plan"));
+        // Going back to the default clears it for both.
+        store.autonomy_mode_set("a", "leaf", None, &spaces).unwrap();
+        assert_eq!(store.autonomy_mode_of("a", "leaf").unwrap(), Mode::Hybrid);
+        assert_eq!(prompt_mode("leaf"), None);
+        // The old column is not a second copy: a value written there by an earlier build moves to the
+        // engine at the next refresh, and an explicit mode of the engine wins over it.
+        for space in ["other", "leaf"] {
+            store.bot_ensure("a", space, 1).unwrap();
+        }
+        store.conn().execute("INSERT INTO bot_settings (account, space, mode, updated_at) VALUES ('a', 'other', 'exec', 1)", []).unwrap();
+        store.conn().execute("INSERT INTO bot_settings (account, space, mode, updated_at) VALUES ('a', 'leaf', 'exec', 1) ON CONFLICT (account, space) DO UPDATE SET mode = 'exec'", []).unwrap();
+        store.autonomy_mode_set("a", "leaf", Some(Mode::Plan), &spaces).unwrap();
+        assert_eq!(store.autonomy_mode_of("a", "other").unwrap(), Mode::Exec);
+        assert_eq!(prompt_mode("other").as_deref(), Some("exec"));
+        assert_eq!(store.autonomy_mode_of("a", "leaf").unwrap(), Mode::Plan);
+        assert_eq!(prompt_mode("leaf").as_deref(), Some("plan"));
+        let left: i64 = store.conn().query_row("SELECT COUNT(*) FROM bot_settings WHERE mode IS NOT NULL", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0, "the old column is emptied");
+        // Clearing does not bring the old value back.
+        store.autonomy_mode_set("a", "other", None, &spaces).unwrap();
+        assert_eq!(prompt_mode("other"), None);
     }
 }

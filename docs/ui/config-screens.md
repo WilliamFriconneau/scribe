@@ -16,23 +16,30 @@ harness and account screens), `page-onboarding.js` (first run), `page-roles.js`.
 | Import of a previous tool's keys | `harness/legacy-import`, `harness/legacy-import/run`, CLI `scribe bots import-legacy-accounts` |
 | Onboarding | `harness/overview` (`needs_setup`), `harness/bind`, `tree` |
 
-## Contracts without a backend yet (fixture, shown as "Bientôt")
+## Served routes in a shape of their own, and contracts without a backend yet
 
-The screens are written against these routes. While a route answers 404 the value is kept in this
-browser (`localStorage`, key `scribe.fixture.*`) and the group shows a "Soon" chip. When the route
-exists the same code uses it. Shape of every route below: `GET spaces/<id>/<name>` returns
+Served and used for real (no browser copy, no "Soon"; adapters in `modules/config/served.js` and `modules/roles/store.js`):
+
+| Screen | Routes |
+|---|---|
+| Config, Mode | read `GET autonomy/modes` (`explicit`, effective `mode`, `source`), write `PUT spaces/<id>/mode` `{ mode }`. One store: the autonomy engine's table; the prompt reads the explicit mode from it (`bot_settings.mode` is no longer written, a value found there is moved over once) |
+| Config, Roles worn | `GET/PUT spaces/<id>/roles` (`{ own, from, roles, available }`, `{ roles }`) |
+| Roles page | `GET roles`, `GET roles/<name>`, `POST roles/<name>/skills`, `PUT spaces/<role>/mode`, `PUT spaces/<role>/tool-ceiling`, `POST spaces/<role>/binding[/clear]`. A role is identified by its folder name |
+| Config, task source and repository link | `GET/POST spaces/<id>/todo-source` (`{ source, repo }`; `repo: ""` unlinks). One choice per folder, not inherited, and "not chosen" cannot be restored |
+
+Not served (the screens say so): create, rename, duplicate and delete a role, its working method, editing existing skills, the text of laws and truths from the Roles page (edited in the role folder).
+
+The remaining contracts have no route. The screens are written against them: while the route is absent the value is kept in this
+browser (`localStorage`, key `scribe.fixture.*`), the group shows a "Soon" chip, and the route is not called (`served: false` in
+`contract.js`, so the console stays clean). Shape of every route below: `GET spaces/<id>/<name>` returns
 `{ own, effective: { value, from } }`, `PUT` takes `{ value }` (`null` goes back to inheritance).
 
 | Name | Value | Inherited | Ticket |
 |---|---|---|---|
 | `icon` | `{ icon, color }` | no | #279 |
 | `browser` | `{ granted, allow: [domain], block: [domain], session: "isolated" or "profile:<name>" }`; `browser/profiles` lists profile names | yes | #294 |
-| `todo-source` | `"native"`, `"git"` or `"none"` | yes | |
-| `repository` | `{ repo: "owner/name", branch, write }`; "Lier un dépôt" | no | |
+| `repository` options | `{ branch, write }` of the linked repository (the repository itself is in `todo-source`) | no | |
 | `budget` | tokens per session | yes | |
-| `mode` | `"plan"`, `"exec"`, `"hybrid"`; default by tree position (root or folder with sub-folders: plan; leaf: hybrid), not inherited | no | prompt organisation |
-| `roles` (per folder) | list of role ids, inherited | yes | prompt organisation |
-| `roles` (library) | see `roles/store.js`: `GET/POST roles`, `PUT/DELETE roles/<id>`, `POST roles/<id>/duplicate` | | prompt organisation |
 | `POST spaces/<id>/retire` | danger zone, asks for the folder name | | |
 | `POST spaces` | first-run folder creation | | |
 | per-client reach (add client, step 3) | list of server names | | #270 |

@@ -12,7 +12,7 @@ The Todo tab of a folder shows one source, chosen per folder in Config.
 
 `GET /api/bots/v1/spaces/{space}/todo-source` answers `{ "source": null | "native" | "git" | "none", "repo": null | "owner/name" }`.
 `null` means the folder has not chosen: the tab shows "No todo yet" with the choices.
-`POST` with `{ "source", "repo"? }` records the choice (`repo` must look like `owner/name`; a repository not given keeps the one linked).
+`POST` with `{ "source", "repo"? }` records the choice (`repo` must look like `owner/name`; a repository not given keeps the one linked; `""` unlinks it).
 Same guard as every route (credential, origin, CSRF). A server without this route is read as `native`.
 Code: `crates/core/src/bots/todo_source.rs` (own table `bot_todo_source`, created on first use, outside the bot schema) and
 `crates/server/src/bots/todo_source_routes.rs`. The Config screen presents and writes this setting.

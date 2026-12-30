@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Global page "Roles": the library of permanent reusable profiles (list, create, duplicate, edit,
-// delete) and the editor of one role (`#/roles/<id>`): identity, default engine and mode, tool
-// ceiling, working method, laws, truths, skills, and the folders that wear it.
+// Global page "Roles": the library of permanent reusable profiles and the editor of one role
+// (`#/roles/<id>`, the id is the folder name of the role): default engine and mode, tool ceiling,
+// skills, and the folders that wear it. Everything shown and saved here goes through the server
+// (see store.js); creating, renaming, duplicating and deleting a role, the working method and the
+// text of laws and truths are not served yet and say so.
 
 import harnessStrings from "../harness/strings.js";
 import configStrings from "../config/strings.js";
 import { describeProviders, harnessApi, quietAbort } from "../harness/data.js";
 import strings from "./strings.js";
-import { blankRole, rolesStore } from "./store.js";
+import { rolesStore } from "./store.js";
 
 const MODES = ["plan", "exec", "hybrid"];
+// Tool names a ceiling can name (the built-ins of the harnesses); any other name already in a ceiling stays.
+const TOOLS = ["read", "grep", "find", "ls", "bash", "edit", "write"];
 
 export default {
   id: "roles",
@@ -32,20 +36,20 @@ export default {
     root.append(h("div", { "aria-label": tr("roles.loading") }, skeleton({ rows: 3 })));
     const folderLabels = new Map((await ctx.api.tree({ signal: ctx.signal }).catch(() => ({ tree: [] }))).tree?.flatMap(function walk(node) { return [[node.id, node.label], ...(node.children || []).flatMap(walk)]; }) || []);
 
-    let loaded;
+    let roles;
     try {
-      loaded = await store.list();
+      roles = await store.list();
     } catch (error) {
       if (error?.name === "AbortError") throw error;
       root.replaceChildren(statusPage({ icon: "warn", title: tr("roles.error.title"), text: tr("roles.error.text"), action: { label: tr("a.retry"), onClick: () => ctx.router.go("#/roles") } }));
       return;
     }
-    const { data: roles, soon } = loaded;
     const wantedId = ctx.route.rest?.[0];
-    const soonNote = soon ? [banner({ kind: "info", inline: true, text: tr("roles.soon") })] : [];
+    const soonNote = [banner({ kind: "info", inline: true, text: tr("roles.soon") })];
 
     if (wantedId) {
-      const role = wantedId === "new" ? blankRole(tr("roles.default.name")) : roles.find((r) => r.id === wantedId);
+      const found = roles.find((r) => r.id === wantedId);
+      const role = found ? await store.read(found.id).catch(() => found) : null;
       if (!role) return void root.replaceChildren(statusPage({ icon: "briefcase", title: tr("roles.error.title"), text: tr("roles.error.text"), action: { label: tr("roles.back"), href: "#/roles" } }));
       await editor(role, soonNote);
       return;
@@ -56,31 +60,13 @@ export default {
     function list() {
       const rows = roles.map((role) => {
         const n = role.worn_by.length;
-        const sub = [tr("roles.row.sub", { laws: role.laws.length, truths: role.truths.length, skills: role.skills.length }), n ? tr("roles.row.worn", { n }) : tr("roles.row.worn.none")].join(" · ");
-        const li = row({ icon: "briefcase", title: role.name, subtitle: role.description ? `${role.description} ${sub}` : sub, onActivate: () => ctx.router.go(`#/roles/${encodeURIComponent(role.id)}`), clamp: 1, suffix: [chip({ label: tr(`config.mode.${role.mode || "hybrid"}`), outline: true })], label: role.name });
-        const menu = iconButton({ icon: "more", label: tr("roles.menu", { name: role.name }), ariaHasPopup: "menu", onClick: (e) => openMenu(e.currentTarget, [
-          { label: tr("roles.edit"), icon: "edit", onSelect: () => ctx.router.go(`#/roles/${encodeURIComponent(role.id)}`) },
-          { label: tr("roles.duplicate"), icon: "copy", onSelect: async () => { await store.duplicate(role).catch(() => ctx.toast({ message: tr("roles.save.failed") })); ctx.router.go("#/roles"); location.reload(); } },
-          "-",
-          { label: tr("roles.delete"), icon: "trash", danger: true, onSelect: () => confirmDelete(role) },
-        ], { align: "end" }) });
-        li.append(h("span", { class: "suffix roles-menu" }, menu));
-        return li;
+        const sub = [tr("roles.row.sub", { laws: role.counts.laws, truths: role.counts.truths, skills: role.counts.skills }), n ? tr("roles.row.worn", { n }) : tr("roles.row.worn.none")].join(" · ");
+        return row({ icon: "briefcase", title: role.name, subtitle: sub, onActivate: () => ctx.router.go(`#/roles/${encodeURIComponent(role.id)}`), clamp: 1, suffix: [chip({ label: tr(`config.mode.${role.mode || "hybrid"}`), outline: true })], label: role.name });
       });
       root.replaceChildren(
-        h("header", { class: "set-subhead" }, h("div", null, h("h2", null, tr("roles.title")), h("p", null, tr("roles.intro"))), button({ label: tr("roles.new"), icon: "plus", variant: "suggested", href: "#/roles/new" })),
+        h("header", { class: "set-subhead" }, h("div", null, h("h2", null, tr("roles.title")), h("p", null, tr("roles.intro")))),
         ...soonNote,
         rows.length ? boxedList(rows, { label: tr("roles.title") }) : statusPage({ icon: "briefcase", title: tr("roles.empty.title"), text: tr("roles.empty.text"), compact: true }));
-    }
-
-    function confirmDelete(role) {
-      const go = button({ label: tr("roles.delete"), variant: "destructive", onClick: async () => {
-        dialog.close();
-        await store.remove(role.id).catch(() => {});
-        ctx.toast({ message: tr("roles.deleted") });
-        location.reload();
-      } });
-      const dialog = openDialog({ title: tr("roles.delete.title"), body: h("p", null, tr("roles.delete.text", { name: role.name })), footer: [button({ label: tr("roles.cancel"), onClick: () => dialog.close() }), go] });
     }
 
     // ---- the editor of one role ----
@@ -88,16 +74,15 @@ export default {
       const draft = structuredClone(role);
       const { field, input, textarea, select, toggleSwitch } = ui;
       const overview = await harnessApi(ctx.api).overview({ signal: ctx.signal }).catch(() => null);
-      const servers = (await ctx.api.get("mcp-servers", { signal: ctx.signal }).catch(() => ({ servers: [] }))).servers || [];
       const providers = overview ? describeProviders(overview).filter((p) => p.kind !== "demo") : [];
       const problem = h("div", { "aria-live": "polite" });
 
-      const name = input("text", { value: draft.name, maxlength: "80", autocomplete: "off" });
-      name.addEventListener("input", () => { draft.name = name.value; });
-      const description = textarea({ rows: 2, maxlength: "400" });
-      description.value = draft.description;
-      description.addEventListener("input", () => { draft.description = description.value; });
-      const identity = group({ title: tr("roles.e.identity"), content: h("div", { class: "roles-card" }, field({ label: tr("roles.e.name"), control: name }), field({ label: tr("roles.e.description"), control: description })) });
+      // Name, description and working method are shown, not edited: the server has no route for them.
+      const identity = group({ title: tr("roles.e.identity"), content: h("div", { class: "roles-card" },
+        h("p", null, h("strong", null, role.name)),
+        role.method ? h("p", { class: "cfg-reach" }, role.method) : h("p", { class: "conn-note" }, tr("roles.e.method.none")),
+        h("p", { class: "conn-note" }, tr("roles.e.counts", { laws: role.counts.laws, truths: role.counts.truths })),
+        button({ label: tr("roles.e.laws.open"), variant: "flat", size: "sm", href: `#/f/${encodeURIComponent(role.id)}/laws` })) });
 
       const mode = select(MODES.map((m) => ({ value: m, label: tr(`config.mode.${m}`) })), { value: draft.mode || "hybrid" });
       mode.addEventListener("change", () => { draft.mode = mode.value; });
@@ -109,53 +94,35 @@ export default {
       effort.addEventListener("input", () => { draft.effort = effort.value.trim(); });
       const defaults = group({ title: tr("roles.e.defaults"), description: tr("roles.e.defaults.text"), content: h("div", { class: "roles-card" }, field({ label: tr("roles.e.mode"), control: mode }), field({ label: tr("roles.e.harness"), control: provider }), field({ label: tr("roles.e.model"), control: model }), field({ label: tr("roles.e.effort"), control: effort })) });
 
-      const ceilingRows = servers.length ? servers.map((server) => row({ icon: "plug", title: server.name, clamp: 1, suffix: toggleSwitch({ label: tr("roles.e.ceiling.switch", { name: server.name }), checked: (draft.ceiling || []).includes(server.name), onChange: (on) => { draft.ceiling = on ? [...new Set([...(draft.ceiling || []), server.name])] : (draft.ceiling || []).filter((n) => n !== server.name); } }) })) : [row({ title: tr("roles.e.ceiling.none") })];
+      const tools = [...new Set([...TOOLS, ...(role.ceiling || [])])];
+      const ceilingRows = tools.map((tool) => row({ icon: "plug", title: tool, clamp: 1, suffix: toggleSwitch({ label: tr("roles.e.ceiling.switch", { name: tool }), checked: (draft.ceiling || []).includes(tool), onChange: (on) => { const next = on ? [...new Set([...(draft.ceiling || []), tool])] : (draft.ceiling || []).filter((n) => n !== tool); draft.ceiling = next.length ? next : null; } }) }));
       const ceiling = group({ title: tr("roles.e.ceiling"), description: tr("roles.e.ceiling.text"), content: boxedList(ceilingRows, { label: tr("roles.e.ceiling") }) });
 
-      const method = textarea({ rows: 4, maxlength: "4000" });
-      method.value = draft.method || "";
-      method.addEventListener("input", () => { draft.method = method.value; });
-      const methodGroup = group({ title: tr("roles.e.method"), description: tr("roles.e.method.text"), content: h("div", { class: "roles-card" }, field({ label: tr("roles.e.method"), control: method, hideLabel: true })) });
-
-      // laws and truths: a list of short texts (the Laws and Truths editors take over when they are shared)
-      const textList = (key, titleKey, textKey) => {
-        const slot = h("div");
-        const draw = () => {
-          const rows = draft[key].map((item, i) => {
-            const entry = input("text", { value: item.text, maxlength: "500", autocomplete: "off", "aria-label": `${tr(titleKey)} ${i + 1}` });
-            entry.addEventListener("input", () => { item.text = entry.value; });
-            return h("li", { class: "row cfg-row roles-item" }, entry, iconButton({ icon: "trash", label: tr("roles.e.item.remove", { text: item.text.slice(0, 40) }), onClick: () => { draft[key].splice(i, 1); draw(); } }));
-          });
-          slot.replaceChildren(rows.length ? h("ul", { class: "boxed" }, rows) : h("p", { class: "conn-note" }, tr("roles.e.item.empty")),
-            button({ label: tr("roles.e.item.add"), icon: "plus", variant: "flat", size: "sm", onClick: () => { draft[key].push({ id: `${key}-${Date.now()}`, text: "" }); draw(); slot.querySelector("li:last-child input")?.focus(); } }));
-        };
-        draw();
-        return group({ title: tr(titleKey), description: tr(textKey), content: slot });
-      };
-      const laws = textList("laws", "roles.e.laws", "roles.e.laws.text");
-      const truths = textList("truths", "roles.e.truths", "roles.e.truths.text");
-
-      // skills: name, one-line description, text
+      // skills: the server lists them and adds one; it has no route to edit or remove one
       const skillSlot = h("div");
       const drawSkills = () => {
-        const rows = draft.skills.map((skill, i) => row({ icon: "notes", title: skill.name, subtitle: skill.description, clamp: 1, onActivate: () => skillDialog(skill, i), label: skill.name,
-          suffix: iconButton({ icon: "trash", label: tr("roles.e.skill.remove", { name: skill.name }), onClick: (e) => { e.stopPropagation(); draft.skills.splice(i, 1); drawSkills(); } }) }));
-        rows.push(row({ icon: "plus", title: tr("roles.e.skill.add"), onActivate: () => skillDialog(null, -1) }));
+        const rows = draft.skills.map((skill) => row({ icon: "notes", title: skill.name, subtitle: skill.description, clamp: 1, label: skill.name }));
+        rows.push(row({ icon: "plus", title: tr("roles.e.skill.add"), onActivate: () => skillDialog() }));
         skillSlot.replaceChildren(boxedList(rows, { label: tr("roles.e.skills") }));
       };
-      function skillDialog(skill, at) {
-        const n = input("text", { value: skill?.name || "", maxlength: "80", autocomplete: "off" });
-        const d = input("text", { value: skill?.description || "", maxlength: "200", autocomplete: "off" });
+      function skillDialog() {
+        const n = input("text", { value: "", maxlength: "80", autocomplete: "off" });
+        const d = input("text", { value: "", maxlength: "200", autocomplete: "off" });
         const t = textarea({ rows: 6, maxlength: "6000" });
-        t.value = skill?.text || "";
-        const save = button({ label: tr("roles.e.skill.save"), variant: "suggested", onClick: () => {
-          if (!n.value.trim()) return void n.setAttribute("aria-invalid", "true");
-          const next = { id: skill?.id || `skill-${Date.now()}`, name: n.value.trim(), description: d.value.trim(), text: t.value };
-          if (at >= 0) draft.skills[at] = next; else draft.skills.push(next);
-          dialog.close();
-          drawSkills();
+        const save = button({ label: tr("roles.e.skill.save"), variant: "suggested", onClick: async () => {
+          if (!n.value.trim() || !d.value.trim()) return void (n.value.trim() ? d : n).setAttribute("aria-invalid", "true");
+          save.disabled = true;
+          try {
+            await store.addSkill(role.id, { name: n.value.trim(), description: d.value.trim(), text: t.value.trim() });
+            draft.skills.push({ id: n.value.trim(), name: n.value.trim(), description: d.value.trim(), text: t.value });
+            dialog.close();
+            drawSkills();
+          } catch (error) {
+            save.disabled = false;
+            ctx.toast({ message: `${tr("roles.save.failed")} ${error?.message || ""}`.trim() });
+          }
         } });
-        const dialog = openDialog({ title: skill ? skill.name : tr("roles.e.skill.add"), body: [field({ label: tr("roles.e.skill.name"), control: n }), field({ label: tr("roles.e.skill.description"), control: d }), field({ label: tr("roles.e.skill.text.field"), control: t })], footer: [button({ label: tr("roles.cancel"), onClick: () => dialog.close() }), save] });
+        const dialog = openDialog({ title: tr("roles.e.skill.add"), body: [field({ label: tr("roles.e.skill.name"), control: n }), field({ label: tr("roles.e.skill.description"), control: d }), field({ label: tr("roles.e.skill.text.field"), control: t })], footer: [button({ label: tr("roles.cancel"), onClick: () => dialog.close() }), save] });
       }
       drawSkills();
       const skills = group({ title: tr("roles.e.skills"), description: tr("roles.e.skills.text"), content: skillSlot });
@@ -163,18 +130,17 @@ export default {
       const wornBy = (role.worn_by || []).map((id) => row({ icon: "folder", title: folderLabels.get(id) || id, clamp: 1, onActivate: () => ctx.router.go(`#/f/${encodeURIComponent(id)}/config`), suffix: ui.icon("chevR") }));
       const worn = group({ title: tr("roles.e.worn"), description: tr("roles.e.worn.text"), content: wornBy.length ? boxedList(wornBy, { label: tr("roles.e.worn") }) : h("p", { class: "conn-note" }, tr("roles.e.worn.none")) });
 
+      const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
       const save = button({ label: tr("roles.e.save"), variant: "suggested", onClick: async () => {
         problem.replaceChildren();
-        if (!draft.name.trim()) {
-          name.setAttribute("aria-invalid", "true");
-          problem.replaceChildren(banner({ kind: "danger", inline: true, text: tr("roles.e.name.missing") }));
-          return name.focus();
-        }
         save.disabled = true;
         try {
-          const { data } = await store.save({ ...draft, name: draft.name.trim() });
+          // Only what changed is written, each to its own route.
+          if (!same(draft.mode, role.mode)) await store.setMode(role.id, draft.mode);
+          if (!same(draft.ceiling, role.ceiling)) await store.setCeiling(role.id, draft.ceiling);
+          if (draft.provider !== role.provider || draft.model !== role.model || draft.effort !== role.effort) await store.setEngine(role.id, draft);
           ctx.toast({ message: tr("roles.saved") });
-          ctx.router.go(`#/roles/${encodeURIComponent(data.id)}`);
+          location.reload();
         } catch (error) {
           save.disabled = false;
           problem.replaceChildren(banner({ kind: "danger", inline: true, text: `${tr("roles.save.failed")} ${error?.message || ""}`.trim() }));
@@ -182,8 +148,8 @@ export default {
       } });
       root.classList.add("wide");
       root.replaceChildren(
-        h("header", { class: "set-subhead" }, button({ label: tr("roles.back"), icon: "arrowL", variant: "flat", href: "#/roles" }), h("div", null, h("h2", null, role.id ? role.name : tr("roles.new")))),
-        ...notes, identity, defaults, ceiling, methodGroup, laws, truths, skills, worn, problem, h("div", { class: "roles-save" }, save));
+        h("header", { class: "set-subhead" }, button({ label: tr("roles.back"), icon: "arrowL", variant: "flat", href: "#/roles" }), h("div", null, h("h2", null, role.name))),
+        ...notes, identity, defaults, ceiling, skills, worn, problem, h("div", { class: "roles-save" }, save));
       void icon;
     }
   }),

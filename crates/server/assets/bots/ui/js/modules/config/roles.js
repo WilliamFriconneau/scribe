@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Roles" row of the Config tab: the roles the folder's bot wears (one or several), inherited like the
-// harness binding, with a preview of what each adds. Roles come from the library (`roles` module).
+// harness binding, with a preview of what each adds. Roles come from the library (`roles` module) and
+// are read and written on the server.
 
 import { settingRow } from "../harness/setting-row.js";
 import { rolesStore } from "../roles/store.js";
 
-export function rolesGroup(ctx, folderId, labelOf, { onSoon }) {
+export function rolesGroup(ctx, folderId, labelOf) {
   const { ui } = ctx;
   const { h, group, boxedList, toggleSwitch, skeleton, button } = ui;
   const tr = ctx.t;
@@ -15,8 +16,7 @@ export function rolesGroup(ctx, folderId, labelOf, { onSoon }) {
   const hasParent = Boolean(ctx.folder?.parent);
 
   async function draw() {
-    const [{ data: roles, soon: soonList }, { data: worn, soon: soonWorn }] = await Promise.all([store.list(), store.worn(folderId)]);
-    if (soonList || soonWorn) onSoon?.();
+    const [roles, worn] = await Promise.all([store.list(), store.worn(folderId)]);
     const byId = new Map(roles.map((role) => [role.id, role]));
     const own = Array.isArray(worn.own) ? worn.own : null;
     const effective = (own || (Array.isArray(worn.effective?.value) ? worn.effective.value : [])).filter((id) => byId.has(id));
@@ -26,7 +26,7 @@ export function rolesGroup(ctx, folderId, labelOf, { onSoon }) {
       draw();
     };
     const preview = (role) => h("li", { class: "roles-preview" }, h("strong", null, role.name),
-      h("span", null, tr("roles.row.adds", { laws: role.laws.length, truths: role.truths.length, skills: role.skills.length })),
+      h("span", null, tr("roles.row.adds", { laws: role.counts.laws, truths: role.counts.truths, skills: role.counts.skills })),
       h("span", null, tr("roles.row.mode", { mode: tr(`config.mode.${role.mode || "hybrid"}`) })));
     const picks = roles.length ? roles.map((role) => h("label", { class: "cfg-inline" },
       toggleSwitch({ label: tr("roles.row.switch", { name: role.name }), checked: effective.includes(role.id), onChange: (on) => save(on ? [...effective, role.id] : effective.filter((id) => id !== role.id)) }),
