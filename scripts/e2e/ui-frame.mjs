@@ -9,7 +9,8 @@
 // Asserts: one panel width on every tab and after a reload, a tab strip that never wraps, no
 // horizontal overflow at 1440, 1280, 390 and 360 px, no large radius around more than one line
 // of text, keyboard use of the tree and the tabs, theme and language switches, phone pages,
-// deep links, and no serious accessibility violation reported by axe-core.
+// deep links, no serious accessibility violation reported by axe-core, and, with large text,
+// nothing clipped, covered or printed as "null", a raw key or an untranslated word.
 import { skipOnboarding } from "./skip-onboarding.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -360,6 +361,92 @@ try {
       }
     }
   }
+  // ---- large text (150 %), stray values and wording, with some content -------------------------
+  await section("large text", async () => {
+    let csrf = null;
+    const api = async (path, body) => {
+      const headers = { authorization: `Bearer ${SECRET}`, "content-type": "application/json" };
+      csrf ??= (await (await fetch(`${url}/api/bots/v1/session`, { headers })).json()).csrf;
+      const response = await fetch(`${url}/api/bots/v1/${path}`, { method: "POST", headers: { ...headers, "x-csrf-token": csrf }, body: JSON.stringify(body) });
+      if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+      return response.json();
+    };
+    const space = "household-garden";
+    await api(`spaces/${space}/todo-source`, { source: "native" });
+    // A ticket with a priority is also a step of the plan: the plan is then taller than the panel.
+    for (const title of ["Prepare the beds for spring planting", "Repair the irrigation network", "Order compost and seeds", "Clean the greenhouse"]) {
+      const top = (await api(`spaces/${space}/tickets`, { title, priority: 1 })).ticket;
+      for (let at = 1; at <= 6; at += 1) await api(`spaces/${space}/tickets`, { title: `Step ${at} of the work: ${title.toLowerCase()}`, priority: 1, parent: top.id });
+    }
+    await api(`spaces/${space}/laws/items`, { kind: "law", text: "Check the greenhouse temperature before opening the windows, and write it down." });
+    for (let at = 1; at <= 4; at += 1) await tool("remember", { space, text: `Watering schedule of the greenhouse ${at}\nThe seedlings are watered every evening in the warm months.`, tags: ["watering", "greenhouse", "season"] });
+
+    const PAGES = [...["status", "plan", "memory", "todo", "laws", "truths", "config"].map((tab) => `#/f/${space}/${tab}`), "#/tree", "#/settings", "#/connections", "#/roles", "#/veilleur", "#/onboarding/3"];
+    for (const [width, height, size] of [[1440, 900, 16], [1440, 900, 24], [390, 844, 24]]) {
+      const phone = width < 700;
+      const context = await browser.newContext({ viewport: { width, height }, locale: "en-US", ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+      await context.addInitScript(() => localStorage.setItem("scribe.ui.lang", "en"));
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Page.enable");
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: size, fixed: size } });
+      await page.goto(`${url}/#token=${SECRET}`);
+      await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+      for (const route of PAGES) {
+        await page.goto(`${url}/${route}`);
+        await page.reload();
+        await page.locator("#app[data-page]").waitFor();
+        await page.waitForTimeout(500);
+        const tag = `${width}x${height} text ${size} ${route}`;
+        const found = await page.evaluate(() => {
+          const seen = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+          const texts = [];
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) if (seen(walker.currentNode.parentElement)) texts.push(walker.currentNode.textContent.trim());
+          const stray = texts.filter((text) => /^(null|undefined|NaN)$/.test(text) || /^(config|set|live|plan|todo|tree|conn|roles|nav|veilleur)(\.[a-z_]+)+$/.test(text) || /Veilleur/.test(text));
+          const cut = (selector) => [...document.querySelectorAll(selector)].filter((el) => seen(el) && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)).length;
+          const tabs = [...document.querySelectorAll(".inspector .itabs [role=tab]")].filter(seen).filter((el) => {
+            const box = el.getBoundingClientRect();
+            const strip = el.parentElement.getBoundingClientRect();
+            return box.left < strip.left - 1 || box.right > strip.right + 1;
+          }).length;
+          let outer = 0;
+          for (let el = document.querySelector(".plan")?.parentElement; el && el !== document.body; el = el.parentElement) {
+            if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1) outer += 1;
+          }
+          // A note row has a fixed height: a preview squeezed by it runs into the tags below.
+          const rows = [...document.querySelectorAll(".nrow-hit .ns")].filter((el) => seen(el) && el.scrollHeight > el.clientHeight + 2).length;
+          const legend = document.querySelector(".tv-legend")?.getBoundingClientRect();
+          const map = document.querySelector(".tv")?.getBoundingClientRect();
+          const tools = [...document.querySelectorAll(".tv-pal > *, .tv-tools button")].filter(seen).filter((el) => el.getBoundingClientRect().right > innerWidth + 1).length;
+          const sideways = [...document.querySelectorAll(".pane-body, .module-root")].filter((el) => seen(el) && getComputedStyle(el).overflowX !== "visible" && el.scrollWidth > el.clientWidth + 1).length;
+          return { sideways, stray, tabs, outer, rows, settings: location.hash === "#/settings" ? cut(".row .rt, .row .rs") : 0, legendOver: legend && map ? legend.height > 0 && map.height > 0 && legend.top < map.bottom - 1 : false, tools };
+        });
+        ok(found.stray.length === 0, `stray value, raw key or untranslated word ${tag}: ${found.stray.slice(0, 3).join(", ")}`);
+        ok(found.tabs === 0, `${found.tabs} panel tabs clipped ${tag}`);
+        ok(found.sideways === 0, `the panel scrolls sideways ${tag}`);
+        ok(found.outer === 0, `the plan sits in a second scroll area ${tag}`);
+        ok(found.rows === 0, `${found.rows} note previews squeezed ${tag}`);
+        ok(found.settings === 0, `${found.settings} settings labels cut ${tag}`);
+        ok(!found.legendOver, `the tree legend covers the tree ${tag}`);
+        ok(found.tools === 0, `${found.tools} tree tools cut off ${tag}`);
+        const m = await measure(page);
+        if (route !== "#/tree") ok(!m.scrollOverflow && !m.overflowing.length, `horizontal overflow ${tag} ${JSON.stringify(m.overflowing)}`);
+        if (route === "#/onboarding/3") ok(await page.locator(".cfg-icons").first().evaluate((el) => ["grid", "flex"].includes(getComputedStyle(el).display)), `the icon picker is not laid out ${tag}`);
+        if (route === "#/tree") {
+          // The parent counts the cards of its sub-folders. Only the cards near the view exist:
+          // search for the folder to bring its card in.
+          await page.getByPlaceholder("Find a folder").fill("Household");
+          await page.keyboard.press("Enter");
+          const count = page.locator('.tnode[data-id="household"] .tn3 > span:first-child .num');
+          const counted = await count.waitFor({ state: "attached", timeout: 5000 }).then(() => count.textContent(), () => null);
+          ok(Number(counted) >= 15, `the tree does not count the todo cards (${counted}) ${tag}`);
+        }
+        if (shots) await page.screenshot({ path: join(shots, `${width}-text${size}-${route.replace(/[^a-z0-9]+/gi, "_")}.png`) });
+      }
+      await context.close();
+    }
+  });
 } finally {
   await browser?.close();
   server.kill();
