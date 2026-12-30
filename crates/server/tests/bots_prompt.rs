@@ -457,3 +457,44 @@ async fn a_folder_cannot_widen_the_tool_ceiling_of_its_role() {
     let reply = text_of(&ask(&mut cuisine, "hello").await);
     assert!(reply.contains("--tools read,grep,bash,write"), "{reply}");
 }
+
+#[tokio::test]
+async fn the_mode_of_a_bot_is_one_setting_seen_by_the_prompt_and_the_engine() {
+    use arcula_core::bots::autonomy::modes::Mode as EngineMode;
+    let rig = rig().await;
+    let tree: std::collections::BTreeMap<String, Option<String>> =
+        arcula_core::bots::bootstrap::live_spaces(&rig.store().state().unwrap(), "alice");
+    let engine = |space: &str| rig.store().autonomy_mode_of("alice", space).unwrap();
+    let prompt = |space: &str| {
+        let rig = &rig;
+        let space = space.to_string();
+        async move { rig.prompt(&space).await["prompt"]["mode"].clone() }
+    };
+    // By default both follow the place in the tree: a leaf is hybrid.
+    rig.store().autonomy_modes_refresh("alice", &tree).unwrap();
+    assert_eq!(engine("jardin"), EngineMode::Hybrid);
+    assert_eq!(prompt("jardin").await, "hybrid");
+
+    // Set by the route of the prompt organisation: the engine enforces it too.
+    let (status, body) = rig.call("PUT", "/api/bots/v1/spaces/jardin/mode", Some(json!({ "mode": "plan" }))).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(engine("jardin"), EngineMode::Plan);
+    assert_eq!(prompt("jardin").await, "plan");
+    let (_, modes) = rig.call("GET", "/api/bots/v1/autonomy/modes", None).await;
+    let row = modes["modes"].as_array().unwrap().iter().find(|m| m["space"] == "jardin").unwrap().clone();
+    assert_eq!((row["mode"].as_str(), row["explicit"].as_str()), (Some("plan"), Some("plan")));
+
+    // Set by the route of the engine: the prompt says it too.
+    let (status, body) = rig.call("PUT", "/api/bots/v1/autonomy/modes/jardin", Some(json!({ "mode": "exec" }))).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(engine("jardin"), EngineMode::Exec);
+    assert_eq!(prompt("jardin").await, "exec");
+
+    // Set by the CLI helper, then cleared: both go back to the default of the place.
+    admin::set_mode(&rig.store(), "alice", "jardin", "hybrid", 5).unwrap();
+    assert_eq!((engine("jardin"), prompt("jardin").await), (EngineMode::Hybrid, json!("hybrid")));
+    admin::set_mode(&rig.store(), "alice", "maison", "inherit-default", 6).unwrap();
+    assert_eq!((engine("maison"), prompt("maison").await), (EngineMode::Plan, json!("plan")));
+    let (status, _) = rig.call("PUT", "/api/bots/v1/spaces/jardin/mode", Some(json!({ "mode": "boss" }))).await;
+    assert_eq!(status, 400);
+}

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Task source, repository link, code options and budget. Contracts (not served yet):
-//   `todo-source`: own value "native" | "git" | "none", inherited
-//   `repository`:  own value { repo: "owner/name", branch: string|null, write: bool }, per folder
-//   `budget`:      own value number (tokens per session), inherited
+// Task source, repository link, code options and budget.
+//   `todo-source` and the linked repository: served (served.js). One choice per folder, not inherited;
+//                 "not chosen" cannot be restored, so there is no "back to inherited" on that row.
+//   `repository` options { branch, write }: not served yet, kept in this browser and shown as "Soon"
+//   `budget`:      not served yet, own value number (tokens per session), inherited, "Soon"
 // Code options appear only for a folder linked to a repository.
 
 import { settingRow } from "../harness/setting-row.js";
 import { contract } from "./contract.js";
+import { todoSourceStore } from "./served.js";
 
 /** `owner/name` from `owner/name` or a GitHub address. `null` when it is neither. */
 export function parseRepo(text) {
@@ -19,13 +21,13 @@ export function tasksGroups(ctx, folderId, labelOf, { onSoon, refreshAll }) {
   const { ui } = ctx;
   const { h, boxedList, row, group, select, input, toggleSwitch, field, button, skeleton, openDialog } = ui;
   const tr = ctx.t;
-  const source = contract(ctx, { name: "todo-source", path: "todo-source", inherits: true });
-  const repository = contract(ctx, { name: "repository", path: "repository" });
-  const budget = contract(ctx, { name: "budget", path: "budget", inherits: true });
+  const source = todoSourceStore(ctx);
+  // Branch and write access of the linked repository: no route yet.
+  const repository = contract(ctx, { name: "repository", path: "repository", served: false });
+  const budget = contract(ctx, { name: "budget", path: "budget", inherits: true, served: false });
   const codeSlot = h("div");
   const taskSlot = h("div", null, skeleton({ rows: 2 }));
   const budgetSlot = h("div");
-  const hasParent = Boolean(ctx.folder?.parent);
 
   async function linkDialog(current) {
     const entry = input("text", { value: current?.repo || "", placeholder: tr("config.link.placeholder"), autocomplete: "off", spellcheck: "false", autocapitalize: "off", maxlength: "200" });
@@ -41,7 +43,8 @@ export function tasksGroups(ctx, folderId, labelOf, { onSoon, refreshAll }) {
       }
       dialog.close(true);
       try {
-        await repository.put(folderId, { repo, branch: current?.branch || null, write: current?.write ?? false });
+        // An unchosen folder that links a repository wants its git tickets.
+        await source.put(folderId, current?.source || "git", repo);
         ctx.toast({ message: tr("config.link.done") });
       } catch {
         ctx.toast({ message: tr("hx.save.failed") });
@@ -54,22 +57,23 @@ export function tasksGroups(ctx, folderId, labelOf, { onSoon, refreshAll }) {
 
   async function draw() {
     const [src, repo, bud] = await Promise.all([source.get(folderId), repository.get(folderId), budget.get(folderId)]);
-    if (src.soon || repo.soon || bud.soon) onSoon?.();
-    const linked = repo.own;
+    if (bud.soon) onSoon?.("budget");
+    const linked = src.repo ? { repo: src.repo, source: src.own, branch: repo.own?.branch ?? null, write: repo.own?.write ?? false } : null;
 
     // --- code options: only for a folder linked to a repository ---
     if (linked) {
       const branch = input("text", { value: linked.branch || "", placeholder: "main", maxlength: "100", autocomplete: "off", spellcheck: "false" });
       branch.addEventListener("change", () => repository.put(folderId, { ...linked, branch: branch.value.trim() || null }).catch(() => ctx.toast({ message: tr("hx.save.failed") })));
       const write = toggleSwitch({ label: tr("config.code.write"), checked: !!linked.write, onChange: (checked) => repository.put(folderId, { ...linked, write: checked }).catch(() => ctx.toast({ message: tr("hx.save.failed") })) });
-      codeSlot.replaceChildren(group({
+      const codeGroup = group({
         title: tr("config.code.title"),
         content: boxedList([
           row({ icon: "branch", title: tr("config.code.repo"), subtitle: linked.repo, suffix: [
             button({ label: tr("config.code.change"), variant: "flat", size: "sm", ariaLabel: `${tr("config.code.change")} : ${linked.repo}`, onClick: () => linkDialog(linked) }),
             button({ label: tr("config.code.unlink"), variant: "flat", size: "sm", ariaLabel: `${tr("config.code.unlink")} : ${linked.repo}`, onClick: async () => {
               await repository.put(folderId, null).catch(() => {});
-              if (src.own === "git") await source.put(folderId, null).catch(() => {});
+              // The server cannot leave "git" without a repository: the folder goes back to native tickets.
+              await source.put(folderId, src.own === "git" ? "native" : src.own || "native", "").catch(() => ctx.toast({ message: tr("hx.save.failed") }));
               ctx.toast({ message: tr("config.link.removed") });
               refreshAll();
             } }),
@@ -77,12 +81,15 @@ export function tasksGroups(ctx, folderId, labelOf, { onSoon, refreshAll }) {
           h("li", { class: "row cfg-row" }, field({ label: tr("config.code.branch"), control: branch, hint: tr("config.code.branch.hint") })),
           row({ title: tr("config.code.write"), subtitle: tr("config.code.write.text"), suffix: write }),
         ], { label: tr("config.code.title") }),
-      }));
+      });
+      codeSlot.replaceChildren(codeGroup);
+      // The repository is linked on the server; the branch and write access are not served yet.
+      onSoon?.("code", codeGroup);
     } else codeSlot.replaceChildren();
 
     // --- task source ---
     const value = src.effective.value;
-    const state = src.own ? { kind: "own", from: folderId } : value ? { kind: "inherited", from: src.effective.from } : { kind: "unset", from: null };
+    const state = src.own ? { kind: "own", from: folderId } : { kind: "unset", from: null };
     const choose = select([
       { value: "native", label: tr("config.tasks.native") },
       { value: "git", label: linked ? tr("config.tasks.git") : tr("config.tasks.git.off"), disabled: !linked },
@@ -96,13 +103,13 @@ export function tasksGroups(ctx, folderId, labelOf, { onSoon, refreshAll }) {
     const label = (v) => (v ? tr(`config.tasks.${v}`) : tr("config.tasks.none.value"));
     const rows = [settingRow(ui, tr, {
       name: tr("config.tasks.source"), state, labelOf, display: label(value), control: choose,
-      onOverride: async () => { await source.put(folderId, value || "native").catch(() => {}); refreshAll(); },
-      onRevert: hasParent ? async () => { await source.put(folderId, null).catch(() => {}); refreshAll(); } : undefined,
+      onOverride: async () => { await source.put(folderId, value || "native").catch(() => ctx.toast({ message: tr("hx.save.failed") })); refreshAll(); },
     })];
-    if (!linked) rows.push(row({ icon: "branch", title: tr("config.tasks.link"), subtitle: tr("config.tasks.link.text"), onActivate: () => linkDialog(null) }));
+    if (!linked) rows.push(row({ icon: "branch", title: tr("config.tasks.link"), subtitle: tr("config.tasks.link.text"), onActivate: () => linkDialog({ source: src.own }) }));
     taskSlot.replaceChildren(boxedList(rows, { label: tr("config.tasks.title") }));
 
     // --- budget ---
+    const hasParent = Boolean(ctx.folder?.parent);
     const bState = bud.own ? { kind: "own", from: folderId } : bud.effective.value ? { kind: "inherited", from: bud.effective.from } : { kind: "unset", from: null };
     const cap = input("number", { value: bud.own ?? "", min: "1000", step: "1000", inputmode: "numeric", "aria-label": tr("config.budget.field") });
     cap.addEventListener("change", async () => {

@@ -26,12 +26,12 @@ export function browserGroup(ctx, folderId, labelOf, { onSoon }) {
   const { ui } = ctx;
   const { h, boxedList, group, toggleSwitch, textarea, field, select, skeleton } = ui;
   const tr = ctx.t;
-  const store = contract(ctx, { name: "browser", path: "browser", inherits: true });
+  const store = contract(ctx, { name: "browser", path: "browser", inherits: true, served: false });
   const slot = h("div", null, skeleton({ rows: 1 }));
   const section = group({ title: tr("config.browser.title"), description: tr("config.browser.text"), content: slot });
 
   async function draw() {
-    const profiles = (await contract(ctx, { name: "browser-profiles", path: "browser/profiles" }).get(folderId).catch(() => null))?.effective?.value || [];
+    const profiles = (await contract(ctx, { name: "browser-profiles", path: "browser/profiles", served: false }).get(folderId).catch(() => null))?.effective?.value || [];
     const data = await store.get(folderId);
     if (data.soon) onSoon?.();
     const value = data.effective.value;

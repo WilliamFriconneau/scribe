@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Mode" of the folder's bot: planner, executor or hybrid. Not inherited as a value: the default
 // comes from the position in the tree (a root folder or a folder with sub-folders plans, a leaf is
-// hybrid), and a folder can replace it. Contract `mode` (the field lands with the prompt
-// organisation work): own value "plan" | "exec" | "hybrid", per folder. A fixture holds it until then.
+// hybrid), and a folder can replace it. Read and written on the server (served.js): the mode the
+// autonomy engine enforces and the prompt states.
 
 import { settingRow } from "../harness/setting-row.js";
-import { contract } from "./contract.js";
+import { modeStore } from "./served.js";
 
 export const MODES = ["plan", "exec", "hybrid"];
 
@@ -16,18 +16,18 @@ export function defaultMode(folder) {
   return { mode: "hybrid", why: "leaf" };
 }
 
-export function modeGroup(ctx, folderId, labelOf, { onSoon }) {
+export function modeGroup(ctx, folderId, labelOf) {
   const { ui } = ctx;
   const { h, group, boxedList, select, skeleton } = ui;
   const tr = ctx.t;
-  const store = contract(ctx, { name: "mode", path: "mode" });
+  const store = modeStore(ctx);
   const slot = h("div", null, skeleton({ rows: 1 }));
   const section = group({ title: tr("config.mode.title"), description: tr("config.mode.text"), content: slot });
-  const fallback = defaultMode(ctx.folder);
 
   async function draw() {
     const data = await store.get(folderId);
-    if (data.soon) onSoon?.();
+    // The default is the server's reading of the place in the tree; the local one only fills in when it has no row.
+    const fallback = !data.own && data.why && MODES.includes(data.effective.value) ? { mode: data.effective.value, why: data.why } : defaultMode(ctx.folder);
     const own = MODES.includes(data.own) ? data.own : null;
     const value = own || fallback.mode;
     const explain = h("p", { class: "cfg-reach" }, tr(`config.mode.${value}.text`));

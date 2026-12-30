@@ -222,9 +222,10 @@ pub async fn set_mode(State(state): State<BotsState>, Extension(identity): Exten
     if input.mode.as_deref().is_some_and(|m| Mode::parse(m).is_none()) {
         return invalid("mode", "mode must be `plan`, `exec`, `hybrid` or null.");
     }
-    match found.store.bot_settings_set_mode(&identity.account, &space, input.mode.as_deref(), arcula_core::now()) {
-        Ok(true) => Json(json!({ "space": space, "mode": input.mode })).into_response(),
-        Ok(false) => error(StatusCode::CONFLICT, "refused", "The bot of this folder was retired."),
+    // The mode lives in the table of the autonomy engine; the settings of the prompt read it from there.
+    let explicit = input.mode.as_deref().and_then(arcula_core::bots::autonomy::modes::Mode::parse);
+    match found.store.autonomy_mode_set(&identity.account, &space, explicit, &found.tree.parents) {
+        Ok(_) => Json(json!({ "space": space, "mode": input.mode })).into_response(),
         Err(_) => unavailable(),
     }
 }

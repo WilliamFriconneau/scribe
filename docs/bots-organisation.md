@@ -62,7 +62,11 @@ The prefix of the priority order that fits is kept (binary search over the live 
 comment), `hybrid` (both). The mode of a folder is its explicit setting (`bots bind --mode`,
 `PUT /spaces/{id}/mode`); without one, the strictest mode of the roles it wears; without those, the
 place in the tree: **root folders and folders that have sub-folders plan, leaf folders are hybrid**.
-`--mode inherit-default` clears the setting.
+`--mode inherit-default` clears the setting. The explicit mode has one store, the `autonomy_modes`
+table that the autonomy engine enforces (`PUT /autonomy/modes/{space}` writes the same row); the
+prompt reads it from there (`bot_settings_of`), and the old `bot_settings.mode` column is no longer
+written (a value found in it is moved to the engine table at the next refresh). The role-derived
+default is still computed by the prompt only: the engine does not apply it.
 
 **Cache and invalidation.** The section is computed from the live tree on every turn and the result is
 cached per account and viewer (`OrgCache`). The key includes a fingerprint of everything the text

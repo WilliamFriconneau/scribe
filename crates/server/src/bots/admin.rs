@@ -185,19 +185,16 @@ fn live_folder(store: &Store, account: &str, space: &str) -> Result<std::sync::A
 }
 
 /// Set the explicit mode of the bot of a folder; `inherit-default` clears it.
-pub fn set_mode(store: &Store, account: &str, space: &str, mode: &str, now: i64) -> Result<Value, String> {
-    live_folder(store, account, space)?;
+pub fn set_mode(store: &Store, account: &str, space: &str, mode: &str, _now: i64) -> Result<Value, String> {
+    let state = live_folder(store, account, space)?;
     let value = if mode == "inherit-default" { None } else { Some(mode) };
-    if let Some(value) = value {
-        if arcula_core::org::Mode::parse(value).is_none() {
-            return Err(format!("unknown mode `{value}` (plan, exec, hybrid or inherit-default)"));
-        }
-    }
-    match store.bot_settings_set_mode(account, space, value, now) {
-        Ok(true) => Ok(json!(value)),
-        Ok(false) => Err(format!("the bot of `{space}` was retired")),
-        Err(error) => Err(error.to_string()),
-    }
+    let parsed = match value {
+        Some(value) => Some(arcula_core::bots::autonomy::modes::Mode::parse(value).ok_or_else(|| format!("unknown mode `{value}` (plan, exec, hybrid or inherit-default)"))?),
+        None => None,
+    };
+    // The one place a mode is written: what the engine enforces and what the prompt says.
+    store.autonomy_mode_set(account, space, parsed, &live_spaces(&state, account)).map_err(|e| e.to_string())?;
+    Ok(json!(value))
 }
 
 /// Set the permanent roles worn by a folder: names, `none`, or `inherit`. Every name must be a role

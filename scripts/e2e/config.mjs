@@ -74,7 +74,8 @@ async function section(name, fn) {
 }
 
 const LONG = "A folder whose name is deliberately very very long to check the truncation in the chip, the rows and the breadcrumb of the Config tab, and then some more words to be sure";
-const FOLDERS = [["dev", "Development"], ["dev-app", "Application", "dev"], ["dev-lib", "Library", "dev-app"], ["house", "Household"], ["long", LONG],
+const FOLDERS = [["assistants", "Assistants"], ["roles", "Rôles", "assistants"], ["developer", "Développeur", "roles"], ["reviewer", "Relecteur", "roles"],
+  ["dev", "Development"], ["dev-app", "Application", "dev"], ["dev-lib", "Library", "dev-app"], ["house", "Household"], ["long", LONG],
   ...Array.from({ length: 55 }, (_, at) => [`bulk-${at}`, `Bulk ${at}`, "house"])];
 for (const [name, label, parent] of FOLDERS) await tool("space_create", { name, label, ...(parent ? { parent } : {}) });
 
@@ -104,11 +105,6 @@ try {
   browser = await chromium.launch({ headless: true });
   const newPage = async (width = 1440, height = 900, scheme = "light", extra = {}) => {
     const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: "fr-FR", ...extra });
-    // These screens were written against contracts that the server does not serve in that shape yet
-    // (roles library, mode, task source): they run on their browser fixtures, as when the route is
-    // missing. See "Contracts to align" in the release notes of the integration branch.
-    await context.route(/\/api\/bots\/v1\/(roles(\/|\?|$)|spaces\/[^/]+\/(roles|mode|todo-source)(\?|$))/, (route) =>
-      route.fulfill({ status: 404, contentType: "application/json", body: '{"error":{"code":"not_found","message":"not served yet"}}' }));
     const page = await context.newPage();
     page.errors = [];
     page.on("pageerror", (error) => page.errors.push(error.message));
@@ -175,8 +171,18 @@ try {
     ok((await roleRow.innerText()).includes("par défaut : dossier feuille"), "a leaf folder is hybrid by default");
     await roleRow.getByRole("button", { name: /Remplacer ici/ }).click();
     await page.waitForTimeout(400);
+    const modeOf = async (space) => (await api("GET", "autonomy/modes")).json.modes.find((m) => m.space === space);
+    ok((await modeOf("dev-lib")).explicit === "hybrid", "Override here writes the mode on the server (the store of the engine)");
+    await page.locator('.cfg-row:has-text("Mode")').locator("select").selectOption("plan");
+    await page.waitForTimeout(400);
+    ok((await modeOf("dev-lib")).explicit === "plan", "changing the mode is written, not kept in the browser");
+    ok((await api("GET", "spaces/dev-lib/laws")).json.prompt.mode === "plan", "the prompt states the mode the engine enforces");
+    await page.reload();
+    await page.locator('.cfg-row:has-text("Mode")').waitFor();
+    ok((await page.locator('.cfg-row:has-text("Mode") select').inputValue()) === "plan", "the mode is still there after a reload");
     await page.locator('.cfg-row:has-text("Mode")').getByRole("button", { name: "Revenir au défaut" }).click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
+    ok((await modeOf("dev-lib")).explicit === null, "back to the default clears it on the server");
     // override, then back to inherited
     await page.locator('.cfg-row:has-text("Modèle")').getByRole("button", { name: /Remplacer ici/ }).click();
     await page.waitForFunction(() => document.querySelector('.cfg-row:has(.rt)')?.textContent !== null);
@@ -215,7 +221,7 @@ try {
     grants = (await api("GET", `mcp-servers/${id}/grants`)).json;
     ok((grants.effective["dev-lib"] || []).length > 0, "switching on goes back to the inherited access");
 
-    // tasks: link a repository (fixture while the route does not exist)
+    // tasks: link a repository, it is written on the server
     await page.getByRole("button", { name: /Lier un dépôt|^Lier un dépôt$/ }).first().click().catch(async () => page.locator('text=Lier un dépôt').first().click());
     await page.getByRole("textbox", { name: "Dépôt" }).fill("not a repo");
     await page.getByRole("button", { name: "Lier", exact: true }).click();
@@ -224,10 +230,23 @@ try {
     await page.getByRole("button", { name: "Lier", exact: true }).click();
     await page.waitForFunction(() => document.querySelector(".cfg-root")?.innerText.includes("example-owner/example-repo"));
     ok((await page.locator(".cfg-root").innerText()).includes("Dépôt de code"), "code options appear once a repository is linked");
-    await page.locator('.cfg-row:has-text("Source des tâches")').getByRole("button", { name: /Définir ici/ }).click();
-    await page.locator('option[value="git"]').waitFor({ state: "attached" });
-    ok(!(await page.locator('option[value="git"]').isDisabled()), "git tickets become a possible task source");
-    ok((await page.locator(".cfg-root").innerText()).includes("Bientôt"), "the missing backend is shown as Soon");
+    let todo = (await api("GET", "spaces/dev-lib/todo-source")).json;
+    ok(todo.repo === "example-owner/example-repo" && todo.source === "git", `the repository and the git source are on the server (${JSON.stringify(todo)})`);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector(".cfg-root")?.innerText.includes("example-owner/example-repo"));
+    ok(!(await page.locator('option[value="git"]').isDisabled()), "git tickets are a possible task source, after a reload too");
+    ok((await page.locator('.cfg-row:has-text("Source des tâches") select').inputValue()) === "git", "the task source read back is git");
+    await page.locator('.cfg-row:has-text("Source des tâches") select').selectOption("none");
+    await page.waitForTimeout(500);
+    todo = (await api("GET", "spaces/dev-lib/todo-source")).json;
+    ok(todo.source === "none" && todo.repo === "example-owner/example-repo", "changing the source is written and keeps the repository");
+    const soonOn = async (title) => (await page.locator(".group", { has: page.locator(`h3:text-is("${title}")`) }).first().locator("header").innerText()).includes("Bientôt");
+    ok(!(await soonOn("Tâches")) && !(await soonOn("Mode du bot")) && !(await soonOn("Rôles")), "task source, mode and roles are not Soon");
+    ok((await soonOn("Budget")) && (await soonOn("Dépôt de code")), "budget and the branch/write options are still Soon");
+    await page.getByRole("button", { name: /Délier|Retirer le lien|Dissocier/ }).first().click().catch(() => {});
+    await page.waitForTimeout(500);
+    todo = (await api("GET", "spaces/dev-lib/todo-source")).json;
+    ok(todo.repo === null, `unlinking clears the repository on the server (${JSON.stringify(todo)})`);
     await shoot(page, "config-1440-light");
 
     // icon picker
@@ -315,32 +334,57 @@ try {
     await page.context().close();
   });
 
+  // ---- Opening the Config tab is quiet: no request fails and nothing is logged as an error ------------------------------
+  await section("console", async () => {
+    for (const hash of ["#/f/dev-lib/config", "#/f/dev/config", "#/roles"]) {
+      const page = await newPage();
+      const bad = [];
+      page.on("response", (response) => response.status() >= 400 && bad.push(`${response.status()} ${new URL(response.url()).pathname}`));
+      page.on("console", (message) => message.type() === "error" && bad.push(`console: ${message.text().slice(0, 120)}`));
+      await page.goto(`${url}/${hash}`);
+      await page.locator(hash.includes("config") ? ".cfg-root .group" : ".roles-page .boxed, .roles-page").first().waitFor();
+      await page.waitForTimeout(1500);
+      ok(bad.length === 0, `${hash} opens with no 4xx/5xx and no console error (${bad.join(" | ")})`);
+      await page.context().close();
+    }
+  });
+
   // ---- Roles: the library and the row of the Config tab ------------------------------------------------------------------
   await section("roles", async () => {
     const page = await newPage();
     await page.goto(`${url}/#/roles`);
     await page.locator(".roles-page .boxed").waitFor();
-    ok((await page.locator(".roles-page").innerText()).includes("Développeur"), "the library starts with a sample role");
-    await page.getByRole("link", { name: "Nouveau rôle" }).click();
-    await page.getByRole("textbox", { name: "Nom" }).first().fill("Relecteur");
-    await page.getByRole("button", { name: "Ajouter", exact: true }).first().click();
-    await page.getByRole("textbox", { name: /Lois 1/ }).fill("Relis avant de répondre.");
-    await page.getByRole("button", { name: "Ajouter une compétence" }).click();
-    await page.getByRole("textbox", { name: "Nom" }).last().fill("Vérifier un texte");
-    await page.getByRole("button", { name: "Enregistrer la compétence" }).click();
-    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-    await page.waitForURL(/#\/roles\/role-/);
-    await page.goto(`${url}/#/roles`);
+    const library = await page.locator(".roles-page").innerText();
+    ok(library.includes("Développeur") && library.includes("Relecteur"), "the library lists the roles of the server");
+    ok(!library.includes("Bientôt") && library.includes("pas encore possibles"), "what the server cannot do is said plainly");
+    ok((await page.getByRole("link", { name: "Nouveau rôle" }).count()) === 0, "no creation button for a route that does not exist");
+    await api("POST", "roles/developer/skills", { name: "release", description: "Cut a release", procedure: "Tag, build, publish." });
+    await page.reload();
     await page.locator(".roles-page .boxed").waitFor();
-    ok((await page.locator(".roles-page").innerText()).includes("Relecteur"), "a created role is listed");
+    await page.locator(".roles-page .boxed").getByText("Développeur", { exact: true }).click();
+    await page.locator(".roles-card").first().waitFor();
+    await page.locator("select").first().selectOption("exec");
+    await page.getByRole("switch", { name: "Plafond : read" }).click();
+    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await page.waitForTimeout(800);
+    const library2 = (await api("GET", "roles")).json.roles.find((r) => r.name === "developer");
+    ok(library2.mode === "exec" && JSON.stringify(library2.tool_ceiling) === '["read"]', `mode and ceiling of a role are written (${library2.mode} ${JSON.stringify(library2.tool_ceiling)})`);
+    await page.goto(`${url}/#/roles/developer`);
+    await page.locator(".roles-card").first().waitFor();
+    ok((await page.locator("body").innerText()).includes("release"), "a skill added through the server is listed");
     await shoot(page, "roles-1440-light");
-    await page.goto(`${url}/#/f/dev-lib/config`);
+    // worn by a folder: written on the server, inherited by the folders below
+    await page.goto(`${url}/#/f/dev/config`);
     const row = page.locator('.cfg-row:has-text("Rôles du bot")');
     await row.waitFor();
     await row.getByRole("button", { name: /Remplacer ici|Définir ici/ }).click();
     await page.locator('.cfg-row:has-text("Rôles du bot")').getByRole("switch", { name: "Porter le rôle Développeur" }).click();
     await page.locator(".roles-preview").first().waitFor();
-    ok((await page.locator(".roles-preview").first().innerText()).includes("Ajoute : lois 1"), "a role shows what it adds");
+    ok((await page.locator(".roles-preview").first().innerText()).includes("Ajoute : lois 0"), "a role shows what it adds");
+    ok((await api("GET", "spaces/dev/roles")).json.own?.includes("developer"), "the role worn is written on the server");
+    await page.goto(`${url}/#/f/dev-lib/config`);
+    await page.locator('.cfg-row:has-text("Rôles du bot")').waitFor();
+    ok((await page.locator('.cfg-row:has-text("Rôles du bot")').innerText()).includes("Développeur"), "a folder below inherits the role, after a reload");
     ok(page.errors.length === 0, `roles errors ${page.errors.slice(0, 2).join(" | ")}`);
     await page.context().close();
   });
