@@ -240,6 +240,7 @@ pub fn cost_micro(input_tokens: u64, output_tokens: u64, input_rate: u64, output
 /// Tokens of a run that is going and not yet in the ledger.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LiveUsage {
+    pub space: String,
     pub harness: String,
     pub credential: String,
     pub input_tokens: u64,
@@ -371,7 +372,7 @@ impl Store {
         Ok(rows)
     }
 
-    fn autonomy_rate(&self, account: &str, harness: &str) -> Result<Option<(u64, u64)>> {
+    pub(super) fn autonomy_rate(&self, account: &str, harness: &str) -> Result<Option<(u64, u64)>> {
         Ok(self
             .conn()
             .query_row(
@@ -389,6 +390,7 @@ impl Store {
         account: &str,
         run_id: Option<i64>,
         card_id: Option<&str>,
+        space: Option<&str>,
         harness: &str,
         credential: &str,
         input_tokens: u64,
@@ -397,8 +399,8 @@ impl Store {
     ) -> Result<Option<u64>> {
         let cost = self.autonomy_rate(account, harness)?.map(|(i, o)| cost_micro(input_tokens, output_tokens, i, o));
         self.conn().execute(
-            "INSERT INTO autonomy_ledger (account, run_id, card_id, harness, credential, at, input_tokens, output_tokens, cost_micro)
-             VALUES (?1, ?2, ?9, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO autonomy_ledger (account, run_id, card_id, space, harness, credential, at, input_tokens, output_tokens, cost_micro)
+             VALUES (?1, ?2, ?9, ?10, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 account,
                 run_id,
@@ -408,7 +410,8 @@ impl Store {
                 input_tokens.min(i64::MAX as u64) as i64,
                 output_tokens.min(i64::MAX as u64) as i64,
                 cost.map(|v| v.min(i64::MAX as u64) as i64),
-                card_id
+                card_id,
+                space
             ],
         )?;
         Ok(cost)
@@ -590,7 +593,7 @@ mod tests {
     const MONDAY: i64 = 1_767_571_200;
 
     fn live(harness: &str, input: u64, output: u64) -> LiveUsage {
-        LiveUsage { harness: harness.into(), credential: "c".into(), input_tokens: input, output_tokens: output }
+        LiveUsage { space: String::new(), harness: harness.into(), credential: "c".into(), input_tokens: input, output_tokens: output }
     }
 
     fn limit(max_tokens: Option<u64>, max_cost: Option<u64>) -> Limit {
@@ -685,10 +688,10 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let a = "alice";
         store.autonomy_rate_set(a, "pi", 3_000_000, 15_000_000).unwrap();
-        assert_eq!(store.autonomy_ledger_add(a, None, None, "pi", "acct1", 1_000_000, 100_000, MONDAY + 10).unwrap(), Some(4_500_000));
-        assert_eq!(store.autonomy_ledger_add(a, None, None, "demo", "", 50, 50, MONDAY + 20).unwrap(), None);
+        assert_eq!(store.autonomy_ledger_add(a, None, None, None, "pi", "acct1", 1_000_000, 100_000, MONDAY + 10).unwrap(), Some(4_500_000));
+        assert_eq!(store.autonomy_ledger_add(a, None, None, None, "demo", "", 50, 50, MONDAY + 20).unwrap(), None);
         // Yesterday's usage counts for the week, not for the day.
-        store.autonomy_ledger_add(a, None, None, "pi", "acct1", 10, 10, MONDAY - 3600).unwrap();
+        store.autonomy_ledger_add(a, None, None, None, "pi", "acct1", 10, 10, MONDAY - 3600).unwrap();
         let day = store.autonomy_usage(a, "harness", "pi", Period::Day, MONDAY + 30).unwrap();
         assert_eq!((day.tokens, day.cost_micro, day.priced), (1_100_000, 4_500_000, true));
         let global = store.autonomy_usage(a, "global", "", Period::Day, MONDAY + 30).unwrap();

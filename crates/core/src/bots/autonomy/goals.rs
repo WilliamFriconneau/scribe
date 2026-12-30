@@ -588,15 +588,15 @@ mod tests {
         assert!(store.autonomy_candidates(A, 53).unwrap().iter().any(|c| c.card_id == a));
         // Spending: priced usage under the cap passes, at the cap it blocks.
         store.autonomy_rate_set(A, "demo", 1_000_000, 1_000_000).unwrap();
-        store.autonomy_ledger_add(A, None, Some(&a), "demo", "", 400_000, 100_000, 54).unwrap();
+        store.autonomy_ledger_add(A, None, Some(&a), None, "demo", "", 400_000, 100_000, 54).unwrap();
         assert_eq!(store.autonomy_goal_block(A, &a).unwrap().0, None);
-        store.autonomy_ledger_add(A, None, Some(&plan), "demo", "", 300_000, 200_000, 55).unwrap();
+        store.autonomy_ledger_add(A, None, Some(&plan), None, "demo", "", 300_000, 200_000, 55).unwrap();
         assert_eq!(store.autonomy_goal_spent(A, &goal).unwrap(), (1_000_000, true));
         assert_eq!(store.autonomy_goal_block(A, &a).unwrap().0, Some("goal_budget"));
         // Raising the cap frees it; removing the rate makes new usage unpriced.
         store.autonomy_goal_update(A, goal.id, &GoalPatch { budget_cap_micro: Some(Some(5_000_000)), ..Default::default() }, 56).unwrap();
         assert_eq!(store.autonomy_goal_block(A, &a).unwrap().0, None);
-        store.autonomy_ledger_add(A, None, Some(&a), "other", "", 10, 10, 57).unwrap();
+        store.autonomy_ledger_add(A, None, Some(&a), None, "other", "", 10, 10, 57).unwrap();
         assert_eq!(store.autonomy_goal_block(A, &a).unwrap().0, Some("goal_unpriced"));
         // Cancelling closes it for good.
         store.autonomy_goal_close(A, goal.id, "cancelled", "owner", 58).unwrap();

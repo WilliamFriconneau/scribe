@@ -18,6 +18,8 @@
 //! - [`watchdog`]: the pure rules that find stuck work, and the short journal.
 //! - [`pacing`]: the usage ledger, the caps and the decision go, slow down or stop.
 //! - [`control`]: pause, resume, the kill switch, the heartbeat and the status snapshot.
+//! - [`budgets`]: pools per folder, allocated by the parent, and what a manager may do with them.
+//! - [`workers`]: disposable workers that a manager creates for one task.
 //! - [`goals`]: what the owner tells the Veilleur: durable goals, their plan ticket, their progress.
 
 pub mod clock;
@@ -26,6 +28,8 @@ pub mod goals;
 pub mod pacing;
 pub mod queue;
 pub mod roles;
+pub mod budgets;
+pub mod workers;
 pub mod schedule;
 pub mod watchdog;
 
@@ -169,6 +173,7 @@ CREATE TABLE IF NOT EXISTS autonomy_ledger (
     account TEXT NOT NULL,
     run_id INTEGER,
     card_id TEXT,
+    space TEXT,
     harness TEXT NOT NULL,
     credential TEXT NOT NULL DEFAULT '',
     at INTEGER NOT NULL,
@@ -178,6 +183,7 @@ CREATE TABLE IF NOT EXISTS autonomy_ledger (
 );
 CREATE INDEX IF NOT EXISTS autonomy_ledger_by_time ON autonomy_ledger (account, at);
 CREATE INDEX IF NOT EXISTS autonomy_ledger_by_card ON autonomy_ledger (card_id);
+CREATE INDEX IF NOT EXISTS autonomy_ledger_by_space ON autonomy_ledger (account, space, at);
 CREATE TABLE IF NOT EXISTS autonomy_limits (
     account TEXT NOT NULL,
     scope TEXT NOT NULL CHECK (scope IN ('global', 'harness', 'credential')),
@@ -188,6 +194,57 @@ CREATE TABLE IF NOT EXISTS autonomy_limits (
     soft_percent INTEGER NOT NULL DEFAULT 80 CHECK (soft_percent BETWEEN 1 AND 100),
     PRIMARY KEY (account, scope, key, period)
 );
+-- Pools of the folders: what a parent allocated to a folder, per period (budgets.rs).
+CREATE TABLE IF NOT EXISTS autonomy_pools (
+    account TEXT NOT NULL,
+    space TEXT NOT NULL,
+    period TEXT NOT NULL CHECK (period IN ('day', 'week')),
+    max_tokens INTEGER CHECK (max_tokens IS NULL OR max_tokens >= 0),
+    max_cost_micro INTEGER CHECK (max_cost_micro IS NULL OR max_cost_micro >= 0),
+    soft_percent INTEGER NOT NULL DEFAULT 80 CHECK (soft_percent BETWEEN 1 AND 100),
+    PRIMARY KEY (account, space, period)
+);
+CREATE TABLE IF NOT EXISTS autonomy_pool_flags (
+    account TEXT NOT NULL,
+    space TEXT NOT NULL,
+    paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+    slow INTEGER NOT NULL DEFAULT 0 CHECK (slow IN (0, 1)),
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account, space)
+);
+-- Disposable workers: runs with a temporary identity, created by a manager (workers.rs).
+CREATE TABLE IF NOT EXISTS autonomy_workers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    creator TEXT NOT NULL,
+    creator_worker INTEGER,
+    depth INTEGER NOT NULL DEFAULT 1,
+    space TEXT NOT NULL,
+    ticket TEXT,
+    task TEXT NOT NULL,
+    harness TEXT NOT NULL,
+    model TEXT,
+    tools TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tools)),
+    max_tokens INTEGER,
+    max_cost_micro INTEGER,
+    wall_secs INTEGER NOT NULL,
+    ttl_until INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'created' CHECK (state IN ('created', 'running', 'reported', 'disposed')),
+    outcome TEXT NOT NULL DEFAULT '',
+    result TEXT NOT NULL DEFAULT '',
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    bot_run_id INTEGER,
+    owner_pid INTEGER,
+    owner_start INTEGER,
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    last_event_at INTEGER,
+    finished_at INTEGER,
+    disposed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS autonomy_workers_live ON autonomy_workers (account, state);
 CREATE TABLE IF NOT EXISTS autonomy_rates (
     account TEXT NOT NULL,
     harness TEXT NOT NULL,
@@ -219,6 +276,9 @@ pub(crate) const DOWN: &str = r#"
 DROP TABLE IF EXISTS autonomy_harness_state;
 DROP TABLE IF EXISTS autonomy_quota;
 DROP TABLE IF EXISTS autonomy_rates;
+DROP TABLE IF EXISTS autonomy_workers;
+DROP TABLE IF EXISTS autonomy_pool_flags;
+DROP TABLE IF EXISTS autonomy_pools;
 DROP TABLE IF EXISTS autonomy_limits;
 DROP TABLE IF EXISTS autonomy_ledger;
 DROP TABLE IF EXISTS autonomy_goals;
