@@ -240,9 +240,10 @@ try {
     await page.waitForTimeout(500);
     todo = (await api("GET", "spaces/dev-lib/todo-source")).json;
     ok(todo.source === "none" && todo.repo === "example-owner/example-repo", "changing the source is written and keeps the repository");
-    const soonOn = async (title) => (await page.locator(".group", { has: page.locator(`h3:text-is("${title}")`) }).first().locator("header").innerText()).includes("Bientôt");
+    const soonOn = async (title) => (await page.locator(".group", { has: page.locator(`h3:text-is("${title}")`) }).first().locator("header").innerText()).includes("Ce navigateur seulement");
     ok(!(await soonOn("Tâches")) && !(await soonOn("Mode du bot")) && !(await soonOn("Rôles")), "task source, mode and roles are not Soon");
-    ok((await soonOn("Budget")) && (await soonOn("Dépôt de code")), "budget and the branch/write options are still Soon");
+    ok((await soonOn("Budget")) && (await soonOn("Dépôt de code")), "budget and the branch/write options are still kept in this browser");
+    ok(await page.evaluate(() => [...document.querySelectorAll(".cfg-root .row .rs")].every((el) => el.scrollHeight <= el.clientHeight + 1)), "no explanation of the config tab is cut");
     await page.getByRole("button", { name: /Délier|Retirer le lien|Dissocier/ }).first().click().catch(() => {});
     await page.waitForTimeout(500);
     todo = (await api("GET", "spaces/dev-lib/todo-source")).json;
