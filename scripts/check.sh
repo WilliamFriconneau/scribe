@@ -45,7 +45,7 @@ node scripts/e2e/search.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/goals.mjs examples/apps/training.app.html
 node scripts/e2e/bots-migration.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 # The Scribe 2 interface: unit tests of the front end, then the browser scripts of each screen.
-node --test scripts/ui-unit
+node --test scripts/ui-unit/*.test.mjs
 node scripts/e2e/ui-frame.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/chat.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/lawstodo.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"

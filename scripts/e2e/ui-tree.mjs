@@ -357,7 +357,8 @@ try {
     await page.locator(".vl-heart").waitFor();
     ok((await page.locator(".vl-heart").textContent()).includes("en file"), "the heartbeat strip shows the queue");
     ok(await page.locator(".vl-goal").count() >= 3, "goals are listed");
-    ok((await page.locator('.vl-goal [role=progressbar]').first().getAttribute("aria-valuenow")) !== null, "goals show a rolled-up progress");
+    // Live goals have no tasks yet: the row says so instead of a progress bar (the fixture had one).
+    ok((await page.locator(".vl-goal", { hasText: "Pas encore de tâches" }).count()) >= 3, "goals without a plan say so");
     await page.getByRole("switch", { name: "Tout mettre en pause" }).click();
     await page.locator(".banner", { hasText: "Tout est en pause" }).waitFor();
     ok(true, "pausing shows the banner");
