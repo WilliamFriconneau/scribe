@@ -25,6 +25,8 @@ a.todo-source:hover { background: var(--press); }
 .todo-col > header { display: flex; align-items: center; justify-content: space-between; gap: var(--g1); padding: 2px 4px; min-height: 28px; }
 .todo-col > header h3 { font-size: var(--t-body); font-weight: 650; min-width: 0; }
 @container insp (max-width: 520px) { .todo-col { flex-basis: min(264px, 82%); } }
+/* The default side panel shows two whole columns. */
+@container insp (min-width: 31em) and (max-width: 40em) { .todo-col { flex-basis: 46%; } }
 .todo-stack { display: grid; gap: var(--g1); }
 .todo-card { position: relative; min-width: 0; }
 .todo-hit { display: grid; gap: 6px; width: 100%; text-align: left; padding: 8px var(--g2); background: var(--view); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r1); box-shadow: var(--shadow); min-width: 0; cursor: pointer; align-content: start; }
