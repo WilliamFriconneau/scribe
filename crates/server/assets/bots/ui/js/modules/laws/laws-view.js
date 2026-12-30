@@ -101,7 +101,9 @@ export function mountLaws(kind, container, ctx) {
     wrap.append(h("p", { class: "law-def" }, kk("laws.def")));
     if (data.is_general) wrap.append(h("p", { class: "caption law-general-note" }, icon("globe"), kk("laws.general.here")));
     const size = budgetOf(effective.size, kind);
-    const text = tr("laws.size", { n: size.lines, lines: size.lines, tokens: size.tokens, budget: size.budget });
+    // The size counts what the bot receives, inherited lines included: say how many, the list below shows the own ones apart.
+    const inherited = [...arranged.groups, arranged.general].flatMap((group) => group?.items || []).filter((entry) => entry.included !== false).length;
+    const text = tr(inherited ? "laws.size.inherited" : "laws.size", { n: size.lines, lines: size.lines, inherited, tokens: size.tokens, budget: size.budget });
     wrap.append(h("div", { class: "law-size" },
       h("div", { class: "law-size-line" }, h("span", { class: "num", "data-tip": tr("laws.size.estimate") }, text)),
       h("div", { class: `law-meter${size.over ? " over" : ""}`, role: "img", "aria-label": `${tr("laws.size.label")}: ${text}` }, h("span", { style: { width: `${Math.round(size.ratio * 100)}%` } })),

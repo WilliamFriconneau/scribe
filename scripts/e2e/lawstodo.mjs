@@ -224,7 +224,7 @@ try {
     await openTab(page, "#/f/household-garden/laws");
     const text = await page.locator(".laws-root").innerText();
     ok(text.includes("Une loi est permanente"), "definition text of a law");
-    ok(/lignes?, ~\d+ jetons de 3000/.test(text), `size line: ${text.slice(0, 200)}`);
+    ok(/\d+ lignes, dont héritées : \d+, ~\d+ jetons de 3000/.test(text), `size line says what is inherited: ${text.slice(0, 200)}`);
     ok(await page.locator(".law-list").first().locator("li.law-row[data-id]").count() === 4, "four own laws");
     ok((await page.locator(".law-collapse-head").count()) >= 2, "inherited and legacy sections");
     ok(!(await page.locator(".laws-root").innerText()).includes("Level three fact"), "a truth is not shown in the laws tab");
