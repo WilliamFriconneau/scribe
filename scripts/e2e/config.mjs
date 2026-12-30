@@ -270,15 +270,13 @@ try {
     await page.getByRole("button", { name: "Choisir" }).click();
     await page.waitForTimeout(300);
 
-    // danger zone
-    await page.getByRole("button", { name: "Retirer ce dossier", exact: true }).click();
-    const go = page.getByRole("button", { name: "Retirer le dossier" });
-    ok(await go.isDisabled(), "retiring needs the folder name");
-    await page.getByLabel("Nom du dossier").fill("Library");
-    ok(await go.isEnabled(), "typing the name enables the confirmation");
-    await go.click();
-    await page.locator(".toast", { hasText: "bientôt" }).first().waitFor();
-    ok(true, "a missing retire route says so and changes nothing");
+    // danger zone: nothing here retires a folder, so nothing is asked and the existing way is linked
+    ok((await page.getByRole("button", { name: /Retirer/ }).count()) === 0, "no retire form is offered");
+    ok((await page.getByRole("link", { name: "Ouvrir l'explorateur" }).getAttribute("href")) === "/app/explorer/dev-lib/fichiers", "a folder inside another one points to the file explorer");
+    await page.goto(`${url}/#/f/house/config`);
+    const assistant = page.getByRole("link", { name: "Connecter un assistant" });
+    await assistant.waitFor();
+    ok((await assistant.getAttribute("href")) === "#/connections?add=client", "a top folder points to a connected assistant");
     ok(page.errors.length === 0, `config errors ${page.errors.slice(0, 2).join(" | ")}`);
     await page.context().close();
   });

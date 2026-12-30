@@ -40,11 +40,14 @@ browser (`localStorage`, key `scribe.fixture.*`), the group shows a "Soon" chip,
 | `browser` | `{ granted, allow: [domain], block: [domain], session: "isolated" or "profile:<name>" }`; `browser/profiles` lists profile names | yes | #294 |
 | `repository` options | `{ branch, write }` of the linked repository (the repository itself is in `todo-source`) | no | |
 | `budget` | tokens per session | yes | |
-| `POST spaces/<id>/retire` | danger zone, asks for the folder name | | |
-| `POST spaces` | first-run folder creation | | |
 | per-client reach (add client, step 3) | list of server names | | #270 |
 
 The GitHub preset of "Ajouter une source" is read only; its write mode is another ticket.
+
+No route creates or retires a folder either, and there the screens ask for nothing: the first run offers existing folders
+only and links to the add-client wizard (a connected assistant with the write right has `space_create`), and the danger zone
+links to the file explorer (bins an empty folder that sits inside another one) or, for a top folder, to the same wizard
+(`space_retire`).
 
 ## Reusable parts for the tree view
 
