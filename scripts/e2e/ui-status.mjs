@@ -206,6 +206,7 @@ try {
     ok(!/Une tâche posée à la main/.test(await page.locator(".live-sugs").innerText()), "a ticket made by a person is not a suggestion");
     ok(/Feuille de route/.test(text) && (await page.locator(".live-sec", { hasText: "Feuille de route" }).locator(".live-finished").count()) === 1 && !(await page.locator(".live-finished").evaluate((el) => el.open)), "roadmap section, finished phases folded");
     ok(await page.getByRole("link", { name: "Ouvrir le plan" }).count() === 1, "the compact plan links to the Plan tab");
+    ok(/^Voir (l’étape terminée|les \d+ étapes terminées)$/.test((await page.locator(".live-sec", { hasText: "Feuille de route" }).locator(".live-finished summary").innerText()).trim()), "the folded phases are offered as something to open");
     ok(await page.locator(".live-phase.current").count() === 1 && /fabrication/.test(await page.locator(".live-phase.current").innerText()), "the current phase is the one being worked on");
     ok(await page.locator(".live-phase .live-tag.wait").count() === 1, "the phase that waits for the owner is tagged");
     ok(/Une maquette complète/.test(text), "the final goal is shown");

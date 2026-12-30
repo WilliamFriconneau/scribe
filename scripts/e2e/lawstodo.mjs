@@ -374,6 +374,7 @@ try {
     await openTab(page, "#/f/tasks/todo");
     ok((await page.locator(".todo-col").count()) === 5, "five native columns without the done one");
     ok((await page.locator(".todo-hit").count()) >= 7, "cards of the folder and its subfolder");
+    ok((await page.locator(".todo-ms", { hasText: "Subfolder of tasks" }).count()) >= 1 && !(await page.locator(".todo-scroll").innerText()).includes("tasks-sub"), "a card of a subfolder shows the folder name, not its identifier");
     const title = page.locator(".todo-title").nth(1);
     ok(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), "a long board title is shown whole");
     ok(await page.locator(".todo-blocked > span").first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), "a blocked reason is shown whole");
