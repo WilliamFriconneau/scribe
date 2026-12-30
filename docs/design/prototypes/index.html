@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scribe 2 design prototype</title>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#eceff2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/screens.css">
+<script>
+  (function () { try { var t = localStorage.getItem('sc2.theme') || 'auto'; var d = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.setAttribute('data-theme', d ? 'dark' : 'light'); } catch (e) { /* storage blocked */ } })();
+</script>
+</head>
+<body>
+<a class="skip" href="#content" id="skiplink">Skip</a>
+<div class="app" id="app" data-view="content">
+  <nav class="sidebar" id="sidebar" aria-label="Folders"></nav>
+  <main class="content" id="content" tabindex="-1"></main>
+</div>
+<div id="layer"></div>
+<div class="toasts" id="toasts" aria-live="polite" role="status"></div>
+<div class="proto" id="proto"></div>
+<script src="js/icons.js"></script>
+<script src="locales/fixtures-fr.js"></script>
+<script src="locales/fr.js"></script>
+<script src="locales/en.js"></script>
+<script src="js/core.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/folder.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/globals.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

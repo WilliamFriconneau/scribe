@@ -1,0 +1,21 @@
+{
+  "name": "Scribe",
+  "short_name": "Scribe",
+  "description": "Personal memory with one assistant per folder",
+  "start_url": "./index.html#/f/scribe/chat",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eceff2",
+  "theme_color": "#eceff2",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "monochrome" }
+  ],
+  "shortcuts": [
+    { "name": "New message", "url": "./index.html#/f/scribe/chat" },
+    { "name": "Search", "url": "./index.html#/home?search=1" }
+  ],
+  "share_target": { "action": "./index.html#/f/inbox/memory", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } }
+}
