@@ -138,7 +138,7 @@ export default {
         roleHit: Boolean(S.roleFilter) && Boolean(roles) && roles.roles.includes(S.roleFilter),
         todo,
         laws,
-        cost: money(data.costs.get(id)),
+        cost: data.costs.get(id) === null || data.costs.get(id) === undefined ? null : money(data.costs.get(id)),
         dispatcher: id === dispatcherId,
         budget: poolInfo(budgetState.value?.pools?.[id]),
         overlay: S.overlay,

@@ -166,6 +166,18 @@ try {
   await section("tree", async () => {
     const { context, page } = await open(browser, 1440, 900, "light", "#/");
     await page.locator(".tnode").first().waitFor();
+    await page.waitForTimeout(300);
+    const framing = await page.evaluate(() => {
+      const view = document.querySelector(".tv-canvas").parentElement.getBoundingClientRect();
+      const cards = [...document.querySelectorAll(".tnode")].map((el) => el.getBoundingClientRect());
+      const sel = document.querySelector(".tnode.sel").getBoundingClientRect();
+      const selected = sel.left >= view.left && sel.right <= view.right && sel.top >= view.top && sel.bottom <= view.bottom;
+      return { selected, left: Math.min(...cards.map((c) => c.left)) - view.left, top: Math.min(...cards.map((c) => c.top)) - view.top, edges: document.querySelector(".tv-edges path.in").getAttribute("d") || "" };
+    });
+    ok(framing.selected && framing.left <= 48 && framing.top <= 48, `the tree opens with the selected folder in view and no blank band: ${JSON.stringify([framing.selected, framing.left, framing.top])}`);
+    ok(!framing.edges.includes("-"), "no edge leads to a parent that is not drawn");
+    const counts = await page.locator(".tnode.sel .tn3").textContent();
+    ok(/tâches?/.test(counts) && /lois?/.test(counts) && !counts.includes("–"), `the counts of a card say what they count: ${counts}`);
     await page.locator('input[type=search]').fill("household");
     await page.locator('.tnode[data-id="house"]').waitFor();
     await page.locator('input[type=search]').fill("");

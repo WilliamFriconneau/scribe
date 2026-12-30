@@ -62,9 +62,9 @@ export function createOutline({ L, getLayout, info, on, money }) {
     ];
     const budget = data.budget ? h("span", { class: `rs pbudget ${data.overlay ? `use-${data.budget.day.level}` : ""}` }, budgetTip(data.budget, L, money)) : null;
     const counts = h("span", { class: "rs pcounts" },
-      h("span", null, icon("todo"), h("span", { class: "num" }, data.todo === null ? "–" : String(data.todo))),
-      h("span", null, icon("law"), h("span", { class: "num" }, data.laws === null ? "–" : String(data.laws))),
-      h("span", { class: "num" }, data.cost));
+      h("span", null, icon("todo"), h("span", { class: "num" }, data.todo === null ? "–" : String(data.todo)), h("span", null, L("tree.todo.word", { n: data.todo ?? 0 }))),
+      h("span", null, icon("law"), h("span", { class: "num" }, data.laws === null ? "–" : String(data.laws)), h("span", null, L("tree.laws.word", { n: data.laws ?? 0 }))),
+      data.cost ? h("span", { class: "num", "data-tip": L("tree.cost") }, data.cost) : null);
     const open = h("a", { class: "pname clamp-2", href: data.href, "data-tip": data.label, tabindex: "-1" }, data.label);
     const menu = h("button", { type: "button", class: "btn icon flat", "aria-haspopup": "menu", "aria-label": L("tree.node.menu", { name: data.label }), onclick: (event) => {
       event.stopPropagation();
