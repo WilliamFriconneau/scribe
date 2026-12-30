@@ -75,9 +75,10 @@ fn line(item: &DomainItem, labels: &BTreeMap<String, String>) -> String {
     }
     out
 }
-
+#[allow(clippy::too_many_arguments)]
 /// The shared todo of the domain of `viewer`. `parents` is the live tree, `labels` the labels
 /// of the folders. A store that cannot be read gives the notes only.
+#[allow(clippy::too_many_arguments)]
 pub fn domain_todo(
     store: Option<&Store>,
     state: &State,

@@ -199,10 +199,6 @@ impl Ctx<'_> {
         self.checked(space.unwrap_or(self.root), result)
     }
 
-    pub fn create(&self, space: Option<&str>, title: &str, body: &str, parent: Option<&str>) -> Result<Ticket, Failure> {
-        self.create_with(space, title, body, parent, 0)
-    }
-
     /// Creates a ticket with a priority; above 0 it is on the shared todo of the domain. The
     /// folder must be in the perimeter of the caller (its own folder or one below it), and the
     /// creator is recorded as the author.

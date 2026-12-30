@@ -109,7 +109,7 @@ fn two_folders_wearing_the_same_role_get_identical_role_sections_and_an_edit_cha
     assert!(render(&roles_a, ROLES_BUDGET).contains("- refactor — Change structure without changing behaviour"));
 
     // Edit the role: both folders change.
-    let (state, tree) = tree(&fx);
+    let (state, _tree) = tree(&fx);
     let id = laws::own(&state, ACCOUNT, "developer").items[0].id.clone();
     laws::update_item(&mut fx.store, &state, ACCOUNT, "developer", &id, None, Some("Write a failing test first."), "t", 20).unwrap();
     skill(&mut fx, "developer", "release", "Cut a release");
@@ -158,7 +158,7 @@ fn a_missing_role_is_reported_and_skipped() {
 
 #[test]
 fn the_ceiling_is_the_intersection_and_a_folder_cannot_widen_it() {
-    let mut fx = fixture();
+    let fx = fixture();
     let mut set = settings(&[("app-a", Some(&["developer", "reviewer"]))]);
     for (role, tools) in [("developer", vec!["read", "grep", "bash"]), ("reviewer", vec!["read", "grep", "write"])] {
         let mut row = settings(&[(role, None)]).remove(role).unwrap();
