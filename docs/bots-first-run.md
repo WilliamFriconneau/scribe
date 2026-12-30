@@ -126,6 +126,41 @@ answers `No API key found for opencode-go`. Put the literal key in the file, own
 mode 0600 (the file is only checked for existence by `provider list`; its content is never read or
 shown by Scribe).
 
+## Delegation by the bot itself (design, not built)
+
+`/ask` is explicit. For a bot that judges by itself that a child folder should answer, the plan is a
+`delegate` tool in the scoped STDIO memory process, offered only when the folder has children
+(or ancestors/siblings the perimeter allows) and only in turns the server started:
+
+- The tool takes `folder` and `question` (text, bounded). The memory process does not answer it
+  itself: it hands the call to the server over a second pair of pipes next to the memory ones, and waits.
+- The server runs the same `delegate()` as `/ask`: perimeter and route checks, depth limit, a child run
+  with its own binding, memory perimeter and no conversation. Nested events stream under an agent id.
+  The short answer (400 characters) goes back as the tool result; a refusal goes back as an error result.
+- Budgets (#251): one delegation in flight per turn and a small maximum number of delegations per turn,
+  counted by the server, not by the prompt.
+- Open question: the asking harness is blocked while the child runs, so its idle timeout must be
+  suspended during a delegation.
+
+It is not built here because it needs a server-to-process back channel that the memory pipes do not
+have today.
+
+## Verified with a real model
+
+Throwaway instance, own data directory, real pi 1.10.0 in the sandbox, `opencode-go/deepseek-v4.1-flash`,
+low effort. Memory is read only; the tools are declared `direct` to pi, otherwise pi leaves MCP tools to
+its `codemode` and the model looks for them with the shell instead of calling them.
+
+| Step | Result |
+|---|---|
+| `provider test` | ok, 536 in / 46 out tokens, 3.0 s, $0.000108 |
+| memory recall (`mcp__scribe__recall`) | the note of the folder, 3.1 s |
+| general question | answered, 2.7 s |
+| `/ask` to a sibling through the parent | answered by the sibling's own bot with its own memory tool, 12 s |
+| recall in a sibling folder | refused by the memory process (`outside_perimeter`) and journaled |
+| writing `notes.md` | the file was moved to quarantine, the run failed with `memory_outside_scribe`, shown as a plain error |
+| secret grep over the data directory | no key, no path of the provider home |
+
 ## Limits of this slice
 
 - Encrypted accounts are not reachable by a harness (its memory process needs the database file).
