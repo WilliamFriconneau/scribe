@@ -155,12 +155,14 @@ export default {
       }
     }
 
+    let engineRow = null;
     /** The provider chip and the state agree with Connections: one rule, `providerHealth`. */
     async function refreshEngine() {
       if (!node.provider) return;
       try {
         const overview = await ctx.api.get("harness/overview", { signal });
         const row = (overview?.providers || []).find((entry) => entry.id === node.provider);
+        engineRow = row;
         engineHealth = providerHealth(row);
         engineChip.classList.toggle("bad", engineHealth === "error");
         paintState();
@@ -180,7 +182,8 @@ export default {
         label = tr("chat.state.reconnecting");
       } else if (engineHealth === "error") {
         kind = "danger";
-        label = tr("chat.state.account");
+        // Says what is missing and opens the screen that sets it up.
+        label = h("a", { class: "chat-fix", href: "#/settings/harnesses", "data-tip": tr("chat.state.fix.tip") }, tr(engineRow?.executable_present === false ? "chat.state.noprogram" : "chat.state.nocred"));
       } else if (turnRunning) {
         kind = "busy";
         label = tr("chat.state.writing");

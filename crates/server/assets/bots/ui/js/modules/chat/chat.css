@@ -12,6 +12,7 @@
 .chat-pane .hb .end { min-width: 0; }
 .chat-pane .hb .end > * { flex: none; }
 .chat-state { margin-right: var(--g1); }
+.chat-fix { color: inherit; text-decoration: underline; }
 .chip.rules, .chip.engine-chip { height: 28px; }
 .chip.engine-chip { max-width: 210px; }
 .chip.engine-chip.bad { box-shadow: inset 0 0 0 1px var(--danger); }

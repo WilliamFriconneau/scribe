@@ -176,7 +176,7 @@ const rowKind = (ticket) => (ticket.state === "in_progress" ? "working" : ticket
  * Rows of "bots at work", in four groups: `working`, `waiting` (for someone), `todo` (not started) and `done` (the latest first).
  * `runs` are the live runs of `autonomy/status`, `workers` those of `autonomy/workers`; they give the elapsed time and,
  * when a worker has a wall-clock budget, the time left at most. Both may be absent.
- * `limit` caps the rows shown in total (working and waiting always come first); `hidden` counts the ones left out.
+ * `limit` caps the rows shown in total (working and waiting always come first); `hidden` counts the open ones left out.
  */
 export function workRows(tickets, { labels, runs = [], workers = [], nowSec, doneLimit = 3, todoLimit = 4, limit = 10 }) {
   const list = counted(tickets);
@@ -213,7 +213,7 @@ export function workRows(tickets, { labels, runs = [], workers = [], nowSec, don
   const done = doneAll.slice(0, Math.min(doneLimit, Math.max(0, room - todo.length)));
   return {
     working, waiting, todo, done: done.reverse(),
-    hidden: todoAll.length - todo.length + doneAll.length - done.length,
+    hidden: todoAll.length - todo.length,
     doneAll: doneAll.length,
   };
 }

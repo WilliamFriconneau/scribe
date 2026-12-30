@@ -175,7 +175,7 @@ export async function mountStatus(container, ctx) {
       h("p", { class: "live-summary num" }, L("live.work.summary", { working: counts.working, done: counts.done, open: counts.open })),
       progress,
       h("ul", { class: "live-rows", "aria-label": L("live.work.list") }, ...items),
-      groups.hidden && team ? h("p", { class: "live-dim live-small" }, L("live.work.more", { n: groups.hidden })) : null);
+      groups.hidden ? h("a", { class: "live-link", href: ctx.router.href({ view: "folder", folder: folder.id, tab: "todo" }) }, L("live.work.more", { n: groups.hidden })) : null);
   }
 
   /** A compact line: a done step (check) or a step to come (hollow circle). */
@@ -183,8 +183,8 @@ export async function mountStatus(container, ctx) {
     const done = row.kind === "done";
     return h("li", { class: `live-line-row ${row.kind}` },
       h("span", { class: `live-step ${done ? "done" : ""}`, "aria-hidden": "true" }, done ? icon("check") : ""),
-      h("span", { class: "live-step-title clamp-2", "data-tip": row.doing }, row.doing),
-      withBot ? h("span", { class: "live-dim live-small clamp-1 live-step-bot", "data-tip": row.bot }, row.bot) : null,
+      h("span", { class: "live-step-title clamp-3", "data-tip": row.doing }, row.doing),
+      withBot ? h("span", { class: "live-dim live-small live-step-bot" }, row.bot) : null,
       h("span", { class: "sr-only" }, L(`live.state.${row.state}`)));
   }
 
@@ -194,11 +194,11 @@ export async function mountStatus(container, ctx) {
     const dot = row.kind === "working" ? "busy" : "warn";
     return h("li", { class: `live-row ${row.kind}` },
       h("div", { class: "live-row-head" },
-        withBot ? h("span", { class: "live-bot clamp-1", "data-tip": row.bot }, row.bot) : null,
-        withBot && role ? h("span", { class: "live-role clamp-1", "data-tip": L("live.work.role", { role }) }, role) : null,
-        !withBot && role ? h("span", { class: "live-role clamp-1" }, role) : null,
+        withBot ? h("span", { class: "live-bot" }, row.bot) : null,
+        withBot && role ? h("span", { class: "live-role", "data-tip": L("live.work.role", { role }) }, role) : null,
+        !withBot && role ? h("span", { class: "live-role" }, role) : null,
         row.elapsed !== null ? h("span", { class: "live-clock num" }, clock(row.elapsed)) : null),
-      h("div", { class: "live-doing clamp-2", "data-tip": row.doing }, row.doing),
+      h("div", { class: "live-doing clamp-3", "data-tip": row.doing }, row.doing),
       row.question ? h("div", { class: "live-dim live-small clamp-2" }, row.question) : null,
       h("div", { class: "live-row-foot" },
         ui.status({ kind: dot, label: L(`live.state.${row.state}`) }),
@@ -268,7 +268,11 @@ export async function mountStatus(container, ctx) {
       root.replaceChildren(ui.statusPage({ icon: "offline", title: L("live.error.title"), text: L("live.error.text"), action: { label: L("a.retry"), onClick: () => { load(); } } }));
       return;
     }
-    const parts = [approvalBanner(), budgets(), work(), suggestionsSection(), roadmapSection()].filter(Boolean);
+    const parts = [approvalBanner(), budgets(), work(), suggestionsSection()].filter(Boolean);
+    const road = roadmapSection();
+    // A folder with nothing but an empty roadmap says what this panel is for.
+    if (!parts.length && road && !planOf(data.tickets).phases.length) parts.push(ui.statusPage({ icon: "chart", title: L("live.empty.title"), text: L("live.empty.text"), compact: true }));
+    if (road) parts.push(road);
     ctx.setBadge(data.approvals.length);
     if (!parts.length) {
       root.replaceChildren(ui.statusPage({ icon: "chart", title: L("live.empty.title"), text: L("live.empty.text") }));
