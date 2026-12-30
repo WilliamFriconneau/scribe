@@ -125,11 +125,22 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         Some(provider) => ChatHub::with_provider(provider),
         None => ChatHub::demo(),
     }
-    .with_general(&runtime.config.general_space);
+    .with_general(&runtime.config.general_space)
+    .with_dispatcher(&std::env::var(super::autonomy::goals::ENV_DISPATCHER).unwrap_or_default());
     let providers_config = runtime.providers_config();
     let harness_runtime = Arc::new(HarnessRuntime::new(providers_config.clone()));
     let provider_runtime = Arc::new(ProvidersRuntime::new(providers_config));
     let state = BotsState { app: app.clone(), runtime: Arc::new(runtime), chat: Arc::new(chat), providers: provider_runtime, harness: harness_runtime };
+    // The autonomy loop runs only when the owner switched it on; it needs the runtime of the server.
+    if super::autonomy::enabled_in(|name| std::env::var(name).ok()) && tokio::runtime::Handle::try_current().is_ok() {
+        let supervisor = super::autonomy::Supervisor::new(
+            state.app.clone(),
+            state.chat.clone(),
+            super::autonomy::Config::standard(&state.app),
+            Arc::new(arcula_core::bots::autonomy::SystemClock),
+        );
+        tokio::spawn(supervisor.run_loop());
+    }
     let mut router: Router<BotsState> = Router::new().route("/", get(home)).route("/harnesses", get(harnesses_page));
     for asset in ASSETS {
         // The shell and its files hold no data: they are the same for everyone, and the
@@ -173,6 +184,7 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/providers/{id}/test", post(providers::test))
         .route("/api/bots/v1/{*rest}", any(api::unknown));
     // The registry of MCP servers (#265, #270) has its own routes; they sit behind the same guard.
+    let api = super::autonomy::routes::mount(api);
     let api = super::harness::routes::mount(super::mcp::routes::mount(api)).layer(middleware::from_fn_with_state(state.clone(), guard));
     router.merge(api).with_state(state)
 }

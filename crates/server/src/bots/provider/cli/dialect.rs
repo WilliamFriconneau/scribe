@@ -129,6 +129,10 @@ pub trait Dialect: Send + Sync + 'static {
     fn system_read_only(&self) -> &'static [&'static str] {
         &[]
     }
+    /// The tools of the program that only read: all that a plan bot is given.
+    fn read_only_tools(&self) -> &'static [&'static str] {
+        &["Read", "Glob", "Grep"]
+    }
     fn plan(&self, ctx: &PlanCtx<'_>) -> Result<Plan, String>;
     /// Line written right after start; the answer goes to `StreamParser::startup`.
     fn startup_line(&self) -> Option<Vec<u8>> {

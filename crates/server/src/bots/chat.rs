@@ -67,7 +67,7 @@ pub struct Attach {
 }
 
 impl Channel {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (tx, _) = broadcast::channel(BROADCAST_CAPACITY);
         Channel { state: Mutex::new(ChannelState { seq: 0, buffer: VecDeque::new(), running: None }), tx }
     }
@@ -147,6 +147,7 @@ pub struct ChatHub {
     channels: Mutex<HashMap<(String, String), Arc<Channel>>>,
     swept: Mutex<HashSet<String>>,
     general_space: String,
+    dispatcher_space: String,
 }
 
 impl ChatHub {
@@ -160,6 +161,20 @@ impl ChatHub {
         &self.general_space
     }
 
+    /// Folder of the Veilleur, the dispatcher bot: the general folder unless another is named.
+    pub fn with_dispatcher(mut self, name: &str) -> Self {
+        self.dispatcher_space = name.trim().to_string();
+        self
+    }
+
+    pub fn dispatcher_space(&self) -> &str {
+        if self.dispatcher_space.is_empty() {
+            &self.general_space
+        } else {
+            &self.dispatcher_space
+        }
+    }
+
     /// A hub with the demo provider as the only (and default) provider.
     pub fn demo() -> Self {
         Self::with_provider(super::demo_script::shared_provider())
@@ -170,7 +185,7 @@ impl ChatHub {
         let mut registry = ProviderRegistry::new();
         registry.register(provider).expect("one provider");
         registry.set_default("demo").expect("registered above");
-        ChatHub { registry, channels: Mutex::new(HashMap::new()), swept: Mutex::new(HashSet::new()), general_space: String::new() }
+        ChatHub { registry, channels: Mutex::new(HashMap::new()), swept: Mutex::new(HashSet::new()), general_space: String::new(), dispatcher_space: String::new() }
     }
 
     pub fn provider(&self, name: &str) -> Result<Arc<dyn Provider>, ProviderError> {
@@ -183,10 +198,10 @@ impl ChatHub {
     }
 
     /// Runs that a previous process left `running` can never finish: close them, once per account.
-    fn sweep(&self, state: &BotsState, account: &str) {
+    pub(super) fn sweep(&self, app: &crate::App, account: &str) {
         let first = self.swept.lock().unwrap_or_else(|e| e.into_inner()).insert(account.to_string());
         if first {
-            if let Some(store) = state.app.memory(account) {
+            if let Some(store) = app.memory(account) {
                 let _ = store.bot_runs_fail_stale(account, arcula_core::now());
             }
         }
@@ -238,7 +253,7 @@ pub async fn chat(
     }
     drop(store);
     let hub = state.chat.clone();
-    hub.sweep(&state, &account);
+    hub.sweep(&state.app, &account);
     upgrade
         .protocols([SUBPROTOCOL])
         .max_message_size(MAX_CLIENT_FRAME)

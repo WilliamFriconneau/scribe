@@ -281,6 +281,36 @@ enum BotsCmd {
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
     },
+    /// The autonomy engine: heartbeat, pause, resume, kill switch, one pass.
+    Autonomy {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::AutonomyCmd,
+    },
+    /// Goals told to the Veilleur.
+    Goal {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::GoalCmd,
+    },
+    /// Autonomous work per folder.
+    Folder {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::FolderCmd,
+    },
+    /// Pools of tokens and cost per folder, allocated by the parent.
+    Budget {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::BudgetCmd,
+    },
+    /// Disposable workers.
+    Worker {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::WorkerCmd,
+    },
+    /// The mode of the bot of a folder: plan, exec or hybrid.
+    Mode {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::ModeCmd,
+    },
 }
 
 #[cfg(feature = "bots")]
@@ -975,6 +1005,30 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
         #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Autonomy { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_autonomy(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Goal { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_goal(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Folder { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_folder(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Budget { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_budget(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Worker { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_worker(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Mode { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_mode(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
         Command::Bots { cmd } => {
             run_bots_admin(&path, cmd).await?;
         }
@@ -1309,6 +1363,9 @@ async fn run_bots_admin(path: &Path, cmd: BotsCmd) -> Result<(), Box<dyn std::er
     };
     match cmd {
         BotsCmd::Bootstrap { .. } => unreachable!("handled by its own arm"),
+        BotsCmd::Autonomy { .. } | BotsCmd::Goal { .. } | BotsCmd::Folder { .. } | BotsCmd::Budget { .. } | BotsCmd::Worker { .. } | BotsCmd::Mode { .. } => {
+            unreachable!("handled by their own arms")
+        }
         BotsCmd::Provider { cmd } => match cmd {
             ProviderCmd::Add {
                 account, id, kind, label, executable, credential_ref, default_model, effort, budget_usd,

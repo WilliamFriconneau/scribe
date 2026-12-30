@@ -17,7 +17,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::error::Result;
 
 /// Version written by [`migrate_up`].
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 const UP: &str = r#"
 CREATE TABLE IF NOT EXISTS bots_schema_version (version INTEGER NOT NULL);
@@ -170,6 +170,7 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
     let outcome = (|| -> Result<()> {
         conn.execute_batch(UP)?;
         conn.execute_batch(super::mcp::UP)?;
+        conn.execute_batch(super::autonomy::UP)?;
         let version: Option<i64> = conn
             .query_row("SELECT version FROM bots_schema_version LIMIT 1", [], |row| row.get(0))
             .optional()?;
@@ -180,7 +181,7 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
                     params![SCHEMA_VERSION],
                 )?;
             }
-            // Versions 2 to 5 only add tables (`bot_audit`, `ticket_meta`, the MCP registry, `bot_providers`), created above.
+            // Versions 2 to 6 only add tables (`bot_audit`, `ticket_meta`, the MCP registry, `bot_providers`, the autonomy engine), created above.
             Some(found) if found < SCHEMA_VERSION => {
                 conn.execute("UPDATE bots_schema_version SET version = ?1", params![SCHEMA_VERSION])?;
             }
@@ -195,7 +196,8 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
 pub fn migrate_down(conn: &Connection) -> Result<()> {
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let outcome = conn
-        .execute_batch(super::mcp::DOWN)
+        .execute_batch(super::autonomy::DOWN)
+        .and_then(|()| conn.execute_batch(super::mcp::DOWN))
         .and_then(|()| conn.execute_batch(DOWN))
         .map_err(Into::into);
     finish(conn, outcome)
