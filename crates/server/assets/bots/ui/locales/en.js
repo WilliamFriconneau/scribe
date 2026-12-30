@@ -22,7 +22,7 @@ export default {
   "nav.badge": "{n} waiting",
   "nav.approvals": "To approve",
   "nav.tree": "Tree",
-  "nav.veilleur": "Veilleur",
+  "nav.veilleur": "Watcher",
   "nav.bottom": "Folder navigation",
 
   "tab.chat": "Chat",

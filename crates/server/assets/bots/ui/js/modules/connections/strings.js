@@ -2,7 +2,7 @@
 // Strings of the Connections page and its add flows. Keys are prefixed `conn.`.
 export default {
   fr: {
-    "conn.intro": "Ce que Scribe utilise à gauche, ce qui utilise Scribe à droite.",
+    "conn.intro": "Ce que Scribe utilise, et ce qui utilise Scribe.",
     "conn.add.source": "Ajouter une source",
     "conn.add.client": "Ajouter un client",
     "conn.sources": "Sources et outils",
@@ -173,7 +173,7 @@ export default {
     "conn.cli.reach.none": "Aucune source déclarée.",
   },
   en: {
-    "conn.intro": "What Scribe uses on the left, what uses Scribe on the right.",
+    "conn.intro": "What Scribe uses, and what uses Scribe.",
     "conn.add.source": "Add a source",
     "conn.add.client": "Add a client",
     "conn.sources": "Sources and tools",

@@ -187,7 +187,7 @@ export default {
     "tree.legend.inherit": "Inherited from the parent",
     "tree.legend.own": "Own choice",
     "tree.legend.badge": "Solid: chosen here. Faded: inherited.",
-    "tree.veilleur": "Veilleur",
+    "tree.veilleur": "Watcher",
     "tree.todo": "Open tasks",
     "tree.laws": "Laws that apply",
     "tree.cost": "Cost today",
