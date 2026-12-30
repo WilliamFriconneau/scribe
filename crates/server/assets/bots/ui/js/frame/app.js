@@ -82,7 +82,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
       const where = entry.path.slice(0, -1).map((part) => part.label).join(" / ");
       if (!query || fold(`${entry.label} ${where}`).includes(query)) hits.push({ group: "search.group.folders", title: entry.label, subtitle: where, icon: "folder", hash: router.href({ view: "folder", folder: entry.id, tab: "chat" }) });
     }
-    for (const [page, iconName, key] of [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"], ["approvals", "shield", "nav.approvals"]]) {
+    for (const [page, iconName, key] of [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["connections", "plug", "nav.connections"], ["files", "archive", "nav.files"], ["settings", "gear", "nav.settings"], ["approvals", "shield", "nav.approvals"]]) {
       if (!query || fold(t(key)).includes(query)) hits.push({ group: "search.group.pages", title: t(key), icon: iconName, hash: `#/${page}` });
     }
     return hits.sort((a, b) => (a.group === b.group ? 0 : a.group === "search.group.pages" ? 1 : -1)).slice(0, 30);

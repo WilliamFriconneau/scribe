@@ -317,6 +317,8 @@ try {
     await page.locator(".tabbar button", { hasText: "Plus" }).click();
     await page.getByRole("dialog").waitFor();
     ok(await page.getByRole("dialog").getByText("Vérités").isVisible(), "More opens a sheet with the other tabs");
+    const sheetIcons = await page.getByRole("dialog").locator(".row svg").evaluateAll((icons) => icons.map((svg) => svg.innerHTML));
+    ok(sheetIcons.length > 5 && new Set(sheetIcons).size === sheetIcons.length, "every entry of the sheet has its own icon");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "detached" });
     await page.locator(".phone-head .btn").first().click();
