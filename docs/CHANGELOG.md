@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- Health: an entry that was retired stays retired when a client sends it again with the same id.
+
 ## 2.1.0
 
 - New interface: a frame with a folder tree on the side and six tabs per folder (memory, files, todo, laws, truths, config), one layout for desktop, tablet and phone. The previous interface stays available at `/legacy`.

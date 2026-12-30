@@ -25,6 +25,8 @@ pub(super) const MAX_ROWS_PER_BASE: usize = 20_000;
 struct BaseIndex {
     rows: usize,
     by_key: HashMap<(String, String), Map<String, Value>>,
+    /// Entries with no active row left and at least one retired: they are not written again.
+    retired: HashSet<(String, String)>,
 }
 
 impl BaseIndex {
@@ -38,11 +40,11 @@ impl BaseIndex {
 
     fn new(base: Option<&Base>, target: Target) -> Self {
         let Some(base) = base else {
-            return Self { rows: 0, by_key: HashMap::new() };
+            return Self { rows: 0, by_key: HashMap::new(), retired: HashSet::new() };
         };
         let column = Self::key_column(target);
         let table = Table::from_base(base);
-        let mut index = Self { rows: 0, by_key: HashMap::new() };
+        let mut index = Self { rows: 0, by_key: HashMap::new(), retired: HashSet::new() };
         for row in table.rows() {
             index.rows += 1;
             if let (Some(key), Some(source)) = (
@@ -54,7 +56,26 @@ impl BaseIndex {
                     .insert((key.to_owned(), source.to_owned()), row);
             }
         }
+        // A day is keyed by its date, not by the id of an entry: it can be sent again.
+        if target != Target::Daily {
+            for row in table.retired_rows() {
+                if let (Some(key), Some(source)) = (
+                    row.get(column).and_then(Value::as_str),
+                    row.get("source").and_then(Value::as_str),
+                ) {
+                    let entry = (key.to_owned(), source.to_owned());
+                    if !index.by_key.contains_key(&entry) {
+                        index.retired.insert(entry);
+                    }
+                }
+            }
+        }
         index
+    }
+
+    /// Whether this source had the entry and it was retired.
+    fn retired(&self, key: &str, source: &str) -> bool {
+        self.retired.contains(&(key.to_owned(), source.to_owned()))
     }
 
     /// The row this source already holds for the key, if any.
@@ -369,13 +390,20 @@ fn run_model(
         Target::Symptom => symptoms_index.as_ref().unwrap(),
     };
     for group in &mut groups {
-        let stored = index(group.target).stored(&group.key, ctx.source);
-        group.stats = group.analyze(stored, records);
+        let index = index(group.target);
+        group.stats = if index.retired(&group.key, ctx.source) {
+            // Counted as replays of what is already known: nothing will be written.
+            let replays = group.members.len() as u64;
+            Stats { duplicates: replays, identical: replays, ..Stats::default() }
+        } else {
+            group.analyze(index.stored(&group.key, ctx.source), records)
+        };
     }
     if dry_run {
         for group in &mut groups {
             let index = index(group.target);
-            if !index.holds(&group.key, ctx.source) && index.rows >= MAX_ROWS_PER_BASE {
+            let known = index.holds(&group.key, ctx.source) || index.retired(&group.key, ctx.source);
+            if !known && index.rows >= MAX_ROWS_PER_BASE {
                 let name = match group.target {
                     Target::Daily => DAILY,
                     Target::Activity => ACTIVITIES,
@@ -401,6 +429,11 @@ fn run_model(
     let mut created_symptoms = 0usize;
     for slice in groups.chunks_mut(GROUP_SLICE) {
         for group in slice {
+            if index(group.target).retired(&group.key, ctx.source) {
+                written.rows.tally(Change::Unchanged);
+                summary.take(std::mem::take(&mut group.stats));
+                continue;
+            }
             let (slot, name, model_columns, index_rows, created) = match group.target {
                 Target::Daily => (
                     &mut daily, DAILY, DAILY_COLUMNS, daily_index.as_ref().unwrap().rows, &mut created_daily,

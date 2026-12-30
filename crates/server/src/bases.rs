@@ -808,12 +808,14 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         .ok_or(("internal_error", "Internal error".to_string()))?;
                     let mut answer = Vec::new();
                     for (key, source, outcome) in lookups {
+                        let same = |row: &&BaseRow| {
+                            row.values.get("id_entree").and_then(Value::as_str) == Some(key.as_str())
+                                && row.values.get("source").and_then(Value::as_str) == Some(source.as_str())
+                        };
                         let row = target
                             .active_rows()
-                            .find(|row| {
-                                row.values.get("id_entree").and_then(Value::as_str) == Some(key.as_str())
-                                    && row.values.get("source").and_then(Value::as_str) == Some(source.as_str())
-                            })
+                            .find(same)
+                            .or_else(|| target.row_log.iter().rev().filter(|row| row.status == RowStatus::Retired).find(same))
                             .ok_or(("internal_error", "Internal error".to_string()))?;
                         answer.push(json!({"row": row_json(row), "outcome": outcome, "warning": warning}));
                     }
