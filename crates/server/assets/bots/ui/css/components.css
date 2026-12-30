@@ -239,3 +239,9 @@ button.chip:hover { background: var(--press); }
   .dialog, .popover, .boxed, .toast, .entry { border: 1px solid CanvasText; }
   :focus-visible { outline: 2px solid Highlight; }
 }
+
+/* ---- density (Settings): tighter lists on a mouse screen; touch targets never shrink ---------- */
+@media (pointer: fine) {
+  :root[data-density="compact"] .boxed > li, :root[data-density="compact"] .boxed > .row { min-height: 40px; padding-block: 4px; }
+  :root[data-density="compact"] .trow { min-height: 30px; }
+}
