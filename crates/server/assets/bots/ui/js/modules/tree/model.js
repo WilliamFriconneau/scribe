@@ -173,7 +173,9 @@ export function defaultCollapsed(model) {
 }
 
 /**
- * Left to right layout: one row per visible leaf, parents centred on their children.
+ * Left to right layout: one row per visible leaf, parents centred on their children. A size with an
+ * `indent` asks for the stacked layout of narrow screens instead: one row per node, children below
+ * their parent and indented, as in a file list.
  * `focus` limits the diagram to one subtree. `workers` (creator folder to live disposable bots)
  * adds them as dotted leaves under their creator. Returns `{ nodes: Map(id -> {x, y, depth}),
  * edges, order, w, h }` where `order` is the visible nodes in reading order.
@@ -192,18 +194,16 @@ export function layout(model, { collapsed = new Set(), focus = null, workers = n
     if (!isWorkerId(id) && !collapsed.has(id)) {
       kids = [...model.byId.get(id).children, ...(workers.get(id) || []).map((worker) => WORKER_PREFIX + worker.id)];
     }
-    let y;
-    if (!kids.length) {
-      y = row * size.rowH;
-      row += 1;
-    } else {
+    let y = row * size.rowH;
+    if (size.indent || !kids.length) row += 1;
+    if (kids.length) {
       const ys = kids.map((kid) => {
         edges.push([id, kid]);
         return place(kid, depth + 1);
       });
-      y = (ys[0] + ys[ys.length - 1]) / 2;
+      if (!size.indent) y = (ys[0] + ys[ys.length - 1]) / 2;
     }
-    nodes.set(id, { x: depth * size.colW, y, depth });
+    nodes.set(id, { x: depth * (size.indent || size.colW), y, depth });
     return y;
   };
   const roots = focus && model.byId.has(focus) ? [focus] : model.roots;
@@ -222,14 +222,17 @@ export function visibleIds(lay, rect) {
   return out;
 }
 
-/** The elbow path of an edge, from the right middle of the parent to the left middle of the child. */
+/**
+ * The elbow path of an edge: from the right middle of the parent to the left middle of the child, or,
+ * stacked, down from under the parent and across to the child.
+ */
 export function edgePath(a, b, size = SIZE) {
-  const x1 = a.x + size.w;
-  const y1 = a.y + size.h / 2;
+  const x1 = size.indent ? a.x + size.indent / 2 : a.x + size.w;
+  const y1 = size.indent ? a.y + size.h : a.y + size.h / 2;
   const x2 = b.x;
   const y2 = b.y + size.h / 2;
-  const xm = x1 + (size.colW - size.w) / 2;
-  return { d: `M${x1} ${y1}H${xm}V${y2}H${x2}`, arrow: `M${x2 - 6} ${y2 - 4}L${x2} ${y2}L${x2 - 6} ${y2 + 4}`, y1, y2, x1, x2 };
+  const turn = size.indent ? "" : `H${x1 + (size.colW - size.w) / 2}`;
+  return { d: `M${x1} ${y1}${turn}V${y2}H${x2}`, arrow: `M${x2 - 6} ${y2 - 4}L${x2} ${y2}L${x2 - 6} ${y2 + 4}`, y1, y2, x1, x2 };
 }
 
 /** The mode of one folder, locally (null goes back to the default). */

@@ -31,6 +31,14 @@ export function mountTodo(container, ctx) {
   const { h, icon, button, iconButton, banner, statusPage, skeleton, toast, openDialog, openMenu, field, input, textarea } = ctx.ui;
   const tr = (key, params) => ctx.t(key, params);
   const space = ctx.folder.id;
+  // Tickets carry the identifier of their folder; a card shows the folder's name.
+  const folderNames = new Map();
+  (function walk(node) {
+    if (!node) return;
+    folderNames.set(node.id, node.label);
+    for (const child of node.children || []) walk(child);
+  })(ctx.folder.node);
+  const folderName = (id) => folderNames.get(id) || id;
   const base = `spaces/${enc(space)}`;
   const fixtureName = ctx.route?.query?.fixture || null;
   const prefs = readPrefs();
@@ -337,7 +345,7 @@ export function mountTodo(container, ctx) {
       if (card.milestone && columnMode() !== "milestone") bits.push(h("span", { class: "wrap todo-ms" }, card.milestone));
     } else {
       if (card.claimedBy) bits.push(h("span", { class: "todo-bit", "data-tip": tr("todo.lease.by", { name: holderName(card.claimedBy) }) }, icon("user"), h("span", { class: "wrap" }, holderName(card.claimedBy))));
-      if (card.space && card.space !== space) bits.push(h("span", { class: "wrap todo-ms", "data-tip": tr("todo.space.sub", { name: card.space }) }, card.space));
+      if (card.space && card.space !== space) bits.push(h("span", { class: "wrap todo-ms", "data-tip": tr("todo.space.sub", { name: folderName(card.space) }) }, folderName(card.space)));
       if (card.openChildren) bits.push(h("span", { class: "todo-bit num", "data-tip": tr("todo.children.n", { n: card.openChildren }) }, icon("list"), String(card.openChildren)));
     }
     bits.push(h("span", { class: "todo-spacer" }));
@@ -690,7 +698,7 @@ export function mountTodo(container, ctx) {
     const columns = currentColumns();
     const column = columns.find((item) => item.cards.includes(card));
     const head = h("header", { class: "todo-sheet-head" },
-      h("div", { class: "todo-sheet-id caption" }, card.source === "git" ? tr("todo.sheet.number", { n: card.number }) : card.space && card.space !== space ? tr("todo.space.sub", { name: card.space }) : tr("todo.source.native")),
+      h("div", { class: "todo-sheet-id caption" }, card.source === "git" ? tr("todo.sheet.number", { n: card.number }) : card.space && card.space !== space ? tr("todo.space.sub", { name: folderName(card.space) }) : tr("todo.source.native")),
       iconButton({ icon: "x", label: tr("todo.sheet.close"), onClick: closeSheet }));
     const body = h("div", { class: "todo-sheet-body" });
     body.append(h("h3", { class: "todo-sheet-title wrap" }, plainSummary(card.title)));

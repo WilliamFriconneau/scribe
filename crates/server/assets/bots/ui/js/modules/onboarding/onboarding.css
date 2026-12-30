@@ -24,3 +24,5 @@
 @media (forced-colors: active) { .onb-progress > span.on { background: Highlight; } }
 .onb-card, .onb-body, .onb-examples, .onb-ideas { grid-template-columns: minmax(0, 1fr); }
 .onb-actions .btn { min-width: 0; max-width: 100%; }
+.onb-create { display: grid; gap: var(--g1); justify-items: start; min-width: 0; }
+.onb-create .btn { max-width: 100%; height: auto; min-height: var(--hit); white-space: normal; text-align: left; }

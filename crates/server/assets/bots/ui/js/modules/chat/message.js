@@ -112,7 +112,7 @@ const DEMO_REPLY = /^\s*This is the demo bot\./;
 const isDemoReply = (text) => DEMO_REPLY.test(text);
 
 function demoNote(env) {
-  return h("div", { class: "demo-note" }, h("span", { class: "chip outline" }, h("span", null, env.tr("chat.demo.chip"))), h("p", null, env.tr("chat.demo.note")));
+  return h("div", { class: "demo-note" }, h("span", { class: "chip outline" }, h("span", null, env.tr("chat.demo.chip"))), h("p", null, env.tr("chat.demo.note"), " ", h("a", { href: env.folderHref(env.folderId, "config") }, env.tr("chat.demo.link"))));
 }
 
 function buildItem(item, env, cache, depth) {

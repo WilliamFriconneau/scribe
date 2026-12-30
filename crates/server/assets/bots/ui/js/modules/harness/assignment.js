@@ -9,6 +9,7 @@
 //
 // `data` is `{ overview, folders, S }`; `reload()` fetches the data again and redraws.
 
+import { modelName } from "../../core/text.js";
 import { describeProviders, explain, harnessApi, providerHealth } from "./data.js";
 import { indexFolders, reachOf, stateOf } from "./inherit.js";
 import { settingRow } from "./setting-row.js";
@@ -110,7 +111,7 @@ export function harnessAssignment({ ctx, folderId, data, reload }) {
   }
   rows.push(settingRow(ui, tr, {
     name: tr("hx.model"), state: modelState, labelOf, busy,
-    display: modelState.value || effectiveProvider?.default_model || tr("hx.model.default"),
+    display: modelName(modelState.value || effectiveProvider?.default_model) || tr("hx.model.default"),
     control: h("div", { class: "cfg-input" }, modelInput, datalist),
     onOverride: () => save({ model: modelState.value || effectiveProvider?.default_model || "default" }),
     onRevert: hasParentValue("model") ? revert("model") : undefined, reach: reachOf(index, folderId, "model"),
@@ -140,7 +141,7 @@ export function harnessAssignment({ ctx, folderId, data, reload }) {
     try {
       const reply = await api.testProvider(effectiveProvider.id);
       result.textContent = reply.ok
-        ? tr("hx.test.ok", { model: reply.report?.model || effectiveProvider.default_model || "" })
+        ? tr("hx.test.ok", { model: modelName(reply.report?.model || effectiveProvider.default_model) })
         : `${tr("hx.test.failed")} ${explain(S, reply.error || {}).title}`;
     } catch (error) {
       result.textContent = `${tr("hx.test.failed")} ${explain(S, error).title}`;

@@ -17,11 +17,11 @@
 .chip.engine-chip { max-width: 210px; }
 .chip.engine-chip.bad { box-shadow: inset 0 0 0 1px var(--danger); }
 .chip.rules .rl { display: inline; }
-@container chat (max-width: 640px) { .chat-pane .chip.engine-chip, .chat-pane .chip.rules .rl, .chat-pane .chat-state { display: none; } }
+@container chat (max-width: 640px) { .chat-pane .chip.engine-chip, .chat-pane .chat-state { display: none; } }
 .chat-pane { container-type: inline-size; container-name: chat; }
 @media (max-width: 720px) {
   .chip.rules { height: 36px; min-width: 44px; justify-content: center; }
-  .chip.rules .rl, .chip.engine-chip, .chat-state { display: none; }
+  .chip.engine-chip, .chat-state { display: none; }
 }
 
 /* ---- thread ----------------------------------------------------------------------------- */

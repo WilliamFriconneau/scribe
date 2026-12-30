@@ -82,7 +82,7 @@ export default {
       pauseSwitch.disabled = st.state === "killed";
       const banners = [];
       if (S.auto?.fixture) banners.push(ui.banner({ kind: "info", text: L("veilleur.fixture"), inline: true }));
-      if (never) banners.push(ui.banner({ kind: "warn", text: L("veilleur.never"), inline: true }));
+      if (never) banners.push(ui.banner({ kind: "warn", text: L("veilleur.never"), inline: true, action: { label: L("veilleur.never.action"), href: "https://github.com/WilliamFriconneau/scribe/blob/main/docs/bots-autonomy.md" } }));
       if (silent) banners.push(ui.banner({ kind: "warn", text: L("veilleur.silent"), inline: true }));
       if (st.state === "paused") banners.push(ui.banner({ kind: "warn", text: L("veilleur.paused.banner"), action: { label: L("veilleur.resume"), onClick: () => control("resume") }, inline: true }));
       if (st.state === "killed") banners.push(ui.banner({ kind: "danger", text: L("veilleur.killed.banner"), action: { label: L("veilleur.resume"), onClick: () => control("resume") }, inline: true }));
@@ -190,7 +190,7 @@ export default {
     function limitRow(period) {
       const limit = limitOf(period);
       const entry = (S.status?.pacing || []).find((p) => p.limit?.scope === "global" && p.limit?.period === period);
-      const input = ui.input("number", { min: "0", step: "1", inputmode: "decimal", value: limit?.max_cost ?? "", placeholder: L("veilleur.pace.nocap"), "aria-label": L("veilleur.pace.amount") });
+      const input = ui.input("number", { min: "0", step: "1", inputmode: "decimal", value: limit?.max_cost ?? "", "aria-label": L("veilleur.pace.amount") });
       const save = ui.button({ label: L("veilleur.pace.save"), size: "sm", onClick: async () => {
         const value = input.value === "" ? null : Number(input.value);
         if (value !== null && (!Number.isFinite(value) || value < 0)) {

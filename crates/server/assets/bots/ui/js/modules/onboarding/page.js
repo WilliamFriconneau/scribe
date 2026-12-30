@@ -10,12 +10,10 @@ import setStrings from "../settings/strings.js";
 import { openAddAccount } from "../settings/accounts.js";
 import { openInstall } from "../settings/install.js";
 import strings from "./strings.js";
-import configStrings from "../config/strings.js";
 
 const TOTAL = 4;
 /** What the person chose so far; kept while the screens change. */
-const state = { choice: "demo", folder: null, icon: "folder" };
-const ICONS = ["folder", "home", "briefcase", "book", "heart", "leaf", "wallet", "bolt"];
+const state = { choice: "demo", folder: null };
 const KIND_OF = { claude: "claude", pi: "pi" };
 
 export default {
@@ -25,15 +23,13 @@ export default {
   titleKey: "page.onboarding.title",
   mount: quietAbort(async (container, ctx) => {
     const { ui } = ctx;
-    const { h, icon, button, field, input, select, banner, status } = ui;
+    const { h, icon, button, field, select, banner, status } = ui;
     ctx.i18n.add(harnessStrings);
     ctx.i18n.add(connStrings);
     ctx.i18n.add(setStrings);
-    ctx.i18n.add(configStrings);
     ctx.i18n.add(strings);
     ctx.useStyle(new URL("../connections/connections.css", import.meta.url));
     ctx.useStyle(new URL("../settings/settings.css", import.meta.url));
-    ctx.useStyle(new URL("../config/config.css", import.meta.url));
     ctx.useStyle(new URL("./onboarding.css", import.meta.url));
     const tr = ctx.t;
     const api = harnessApi(ctx.api);
@@ -134,51 +130,18 @@ export default {
     if (n === 3) {
       const tree = await ctx.api.tree({ signal: ctx.signal }).catch(() => ({ tree: [] }));
       const roots = tree.tree || [];
-      const name = input("text", { value: state.folder?.label || "", maxlength: "80", autocomplete: "off" });
-      const iconRow = h("div", { class: "cfg-icons", role: "radiogroup", "aria-label": tr("onb.3.icon") });
-      const paintIcons = () => [...iconRow.children].forEach((b) => { b.setAttribute("aria-checked", String(b.dataset.value === state.icon)); b.tabIndex = b.dataset.value === state.icon ? 0 : -1; });
-      for (const value of ICONS) {
-        iconRow.append(h("button", { type: "button", role: "radio", class: "cfg-icon", "data-value": value, "aria-label": ctx.t(`config.icon.name.${value}`) || value, onclick: () => { state.icon = value; paintIcons(); } }, icon(value)));
-      }
-      iconRow.addEventListener("keydown", (event) => {
-        const at = ICONS.indexOf(document.activeElement?.dataset?.value);
-        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-        if (at < 0 || !step) return;
-        event.preventDefault();
-        state.icon = ICONS[(at + step + ICONS.length) % ICONS.length];
-        paintIcons();
-        [...iconRow.children].find((b) => b.dataset.value === state.icon)?.focus();
-      });
-      paintIcons();
-      // Nothing is chosen for the person: a name creates a folder, the list picks an existing one, never both.
-      const existing = select([{ value: "", label: tr("onb.3.existing.none") }, ...roots.map((r) => ({ value: r.id, label: r.label }))], { value: "" });
-      existing.addEventListener("change", () => { if (existing.value) name.value = ""; });
-      name.addEventListener("input", () => { existing.value = ""; });
-      const note = h("div", { "aria-live": "polite" });
-      const proceed = async () => {
-        const label = name.value.trim();
-        const match = roots.find((r) => r.label.toLowerCase() === label.toLowerCase());
-        if (match) state.folder = { id: match.id, label: match.label };
-        else if (label) {
-          const id = label.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "premier-dossier";
-          try {
-            await ctx.api.post("spaces", { name: id, label });
-            state.folder = { id, label };
-            ctx.toast({ message: tr("onb.3.created") });
-          } catch (error) {
-            if (error?.status === 404 && roots.length) {
-              note.replaceChildren(banner({ kind: "info", inline: true, text: tr("onb.3.soon") }));
-              return;
-            }
-            state.folder = roots[0] ? { id: roots[0].id, label: roots[0].label } : null;
-          }
-        } else state.folder = existing.value ? { id: existing.value, label: roots.find((r) => r.id === existing.value)?.label } : null;
+      // Nothing is chosen for the person. No route creates a folder yet, so no name is asked for:
+      // the screen says so and links to the way that exists.
+      const existing = select([{ value: "", label: tr("onb.3.existing.none") }, ...roots.map((r) => ({ value: r.id, label: r.label }))], { value: state.folder?.id || "" });
+      const proceed = () => {
+        const chosen = roots.find((r) => r.id === existing.value);
+        state.folder = chosen ? { id: chosen.id, label: chosen.label } : null;
         go(4);
       };
-      const parts = [field({ label: tr("onb.3.name"), control: name, hint: tr("onb.3.name.hint") }), h("div", { class: "field" }, h("span", { class: "label" }, tr("onb.3.icon")), iconRow)];
-      if (roots.length) parts.push(field({ label: tr("onb.3.existing"), control: existing }));
-      else parts.push(h("p", { class: "conn-note" }, tr("onb.3.none")));
-      root.append(shell(tr("onb.3.title"), tr("onb.3.text"), h("div", { class: "onb-body" }, ...parts, note), [back(), next(tr("onb.next"), proceed)]));
+      const choice = roots.length ? field({ label: tr("onb.3.existing"), control: existing }) : h("p", { class: "conn-note" }, tr("onb.3.none"));
+      const create = h("div", { class: "onb-create" }, h("p", { class: "conn-note" }, tr("onb.3.create")),
+        button({ label: tr("onb.3.create.link"), size: "sm", onClick: () => leave("#/connections?add=client") }));
+      root.append(shell(tr("onb.3.title"), tr("onb.3.text"), h("div", { class: "onb-body" }, choice, create), [back(), next(tr("onb.next"), proceed)]));
     }
 
     // ---- 4: first question ----

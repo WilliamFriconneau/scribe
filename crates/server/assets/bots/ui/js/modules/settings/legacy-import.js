@@ -5,7 +5,7 @@
 
 import { explain, harnessApi } from "../harness/data.js";
 
-export function legacyGroup(ctx, S, { onChanged, openLogin }) {
+export function legacyGroup(ctx, S, { onChanged, addKey, openLogin }) {
   const { ui } = ctx;
   const { h, button, banner, group, boxedList, row, toggleSwitch, skeleton, chip } = ui;
   const tr = ctx.t;
@@ -68,7 +68,7 @@ export function legacyGroup(ctx, S, { onChanged, openLogin }) {
     state.overview = overview;
     try {
       const data = await api.legacy();
-      if (!data.configured) return slot.replaceChildren(banner({ kind: "info", inline: true, text: tr("set.legacy.unconfigured") }), h("p", { class: "conn-note" }, tr("set.legacy.subscriptions")));
+      if (!data.configured) return slot.replaceChildren(banner({ kind: "info", inline: true, text: tr("set.legacy.unconfigured") }), h("div", { class: "conn-actions" }, button({ label: S("account.add"), onClick: addKey })), h("p", { class: "conn-note" }, tr("set.legacy.subscriptions")));
       state.report = data.report;
       for (const entry of data.report?.found || []) if (!entry.present_before && !entry.imported) picked.add(entry.name);
       drawReport(state, state.report, data.readable ? [] : [h("p", { class: "conn-note" }, tr("set.legacy.privilege")), commandBlock(data.command)]);

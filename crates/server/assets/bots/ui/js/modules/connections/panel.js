@@ -2,7 +2,8 @@
 // Detail panel of a node: status, scope, last use, facts, tools with one switch each (MCP servers),
 // and the actions that apply (test, revoke, switch off, remove).
 
-import { KIND_ICON, STATUS_DOT, when } from "./model.js";
+import { KIND_ICON, STATUS_DOT, statusKey, when } from "./model.js";
+import { modelName } from "../../core/text.js";
 
 const enc = encodeURIComponent;
 
@@ -17,12 +18,16 @@ export function renderPanel({ ctx, node, container, reload, close, overview }) {
     iconButton({ icon: "x", label: tr("conn.panel.close"), onClick: close }));
   container.setAttribute("aria-labelledby", "conn-detail-h");
 
-  const facts = [[tr("conn.panel.status"), status({ kind: STATUS_DOT[node.status] || "neutral", label: tr(`conn.status.${node.status}`) })]];
+  const facts = [[tr("conn.panel.status"), status({ kind: STATUS_DOT[node.status] || "neutral", label: tr(statusKey(node)) })]];
   if (node.scope) facts.push([tr("conn.panel.scope"), node.scope]);
   if (node.kind === "key" || node.kind === "assistant" || node.kind === "mcp") facts.push([tr("conn.panel.last"), when(ctx, node.last_use, tr("conn.panel.never"))]);
   if (node.kind === "key") facts.push([tr("conn.panel.ends"), node.expires ? when(ctx, node.expires) : tr("conn.panel.none")]);
   if (node.created) facts.push([tr("conn.panel.created"), when(ctx, node.created)]);
-  for (const fact of node.facts || []) facts.push([fact.name, fact.value]);
+  for (const fact of node.facts || []) {
+    // The server names its own facts in the reader's language; those added here are named here.
+    const name = node.origin === "server" ? fact.name : tr(`conn.fact.${fact.name}`);
+    facts.push([name, name === tr("conn.fact.model") ? modelName(fact.value) : fact.value]);
+  }
   const dl = h("dl", { class: "conn-facts" });
   for (const [name, value] of facts) dl.append(h("div", null, h("dt", null, name), h("dd", null, value)));
 
@@ -33,6 +38,7 @@ export function renderPanel({ ctx, node, container, reload, close, overview }) {
   if (node.kind === "harness") body.push(h("p", { class: "conn-note" }, tr("conn.harness.text")));
   if (node.kind === "account") body.push(h("p", { class: "conn-note" }, tr("conn.account.text")));
   if (node.kind === "setup") body.push(h("p", { class: "conn-note" }, tr("conn.setup.text")));
+  if (node.kind === "provider") body.push(h("p", { class: "conn-note" }, tr("conn.provider.text")));
 
   const actions = h("div", { class: "conn-actions" });
   const result = h("p", { class: "conn-result", role: "status", "aria-live": "polite" });
@@ -59,6 +65,7 @@ export function renderPanel({ ctx, node, container, reload, close, overview }) {
     }) }));
   }
   if (node.kind === "storage" || node.kind === "markdown") actions.append(button({ label: tr("conn.action.storage"), href: "/storage" }));
+  if (node.kind === "provider") actions.append(button({ label: tr("conn.action.providers"), href: "/providers" }));
   if (node.kind === "harness" || node.provider) actions.append(button({ label: tr("conn.action.manage"), href: "#/settings/harnesses" }));
   if (node.provider) {
     actions.append(button({ label: tr("conn.action.test"), onClick: async (event) => {
@@ -66,7 +73,7 @@ export function renderPanel({ ctx, node, container, reload, close, overview }) {
       target.disabled = true;
       try {
         const reply = await ctx.api.post(`providers/${enc(node.provider.id)}/test`, {});
-        result.textContent = reply.ok ? tr("hx.test.ok", { model: reply.report?.model || "" }) : tr("hx.test.failed");
+        result.textContent = reply.ok ? tr("hx.test.ok", { model: modelName(reply.report?.model) }) : tr("hx.test.failed");
       } catch {
         result.textContent = tr("hx.test.failed");
       }

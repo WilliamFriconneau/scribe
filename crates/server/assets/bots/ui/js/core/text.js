@@ -33,11 +33,13 @@ export function plainSummary(text) {
     .replace(/^[ \t]*(?:```|~~~)[\w+-]*[ \t]*$/gm, "")
     .replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/gm, "")
     .replace(/^[ \t]*(?:>[ \t]?)+/gm, "");
-  const listed = /^\s*[-*+][ \t]+\S/.test(out);
+  // A title followed by its list, flattened: "Weekend — - tent - stove".
+  const listed = /^\s*[-*+][ \t]+\S/.test(out) || /—[ \t]+[-*+][ \t]+\S/.test(out);
   out = out
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
     .replace(/(^|\s)#{2,6}[ \t]+(?=\S)/g, "$1")
     .replace(/^[ \t]*[-*+][ \t]+(?:\[[ xX]\][ \t]+)?/gm, "")
+    .replace(/—[ \t]+[-*+•][ \t]+(?:\[[ xX]\][ \t]+)?(?=\S)/g, "— ")
     .replace(/(^|\s)[-*+][ \t]+\[[ xX]\][ \t]+/g, "$1");
   if (listed) out = out.replace(/[ \t]+[-*+][ \t]+(?=\S)/g, " · ");
   if (TABLE.test(out)) {
@@ -55,7 +57,25 @@ export function plainSummary(text) {
     .replace(/~~(?=\S)([^~\n]*\S)~~/g, "$1")
     .replace(/`+/g, "")
     .replace(/\s*\n\s*/g, " ")
+    .replace(/—[ \t]*(?:·[ \t]*)+/g, "— ")
     .trim();
+}
+
+const MODEL_WORDS = { deepseek: "DeepSeek", glm: "GLM", gpt: "GPT", kimi: "Kimi", mimo: "MiMo", minimax: "MiniMax" };
+
+/**
+ * A model identifier as a name people can read: "vendor/sample-4-5-20250101" is "Sample 4.5".
+ * Only for display: what is sent to the server stays the identifier.
+ */
+export function modelName(id) {
+  const [base, ...tags] = String(id ?? "").split("/").pop().split(":");
+  const words = [];
+  for (const part of base.replace(/-\d{8}$/, "").split("-").filter(Boolean)) {
+    const last = words.length - 1;
+    if (/^\d{1,2}$/.test(part) && /^\d{1,2}(\.\d{1,2})*$/.test(words[last] ?? "")) words[last] += `.${part}`;
+    else words.push(MODEL_WORDS[part.toLowerCase()] ?? part[0].toUpperCase() + part.slice(1));
+  }
+  return [words.join(" "), ...tags].join(":");
 }
 
 /** "12 B", "3.4 KB", "5.1 MB" (decimal point or comma follows the language). */

@@ -66,25 +66,26 @@ export function nodeElement(info, L, on, money) {
 }
 
 /**
- * The card size for these folder names: it follows the text size, and grows by the lines the
- * longest name needs, so that no name and no row of a card is cut.
+ * The size of the cards, measured on the very cards to show (`cards`, not yet in the page): as tall
+ * as the fullest one needs, so that no name and no row is cut and no card is padded with blank room.
+ * It follows the text size. `deepest` is null for the left to right diagram; on a narrow screen it
+ * is the depth of the deepest card, and the size then describes a stacked layout that fits the width.
  */
-export function cardSize(labels) {
+export function cardSize(cards, deepest = null) {
   const k = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
-  const w = Math.round(SIZE.w * k);
-  const name = h("span", { class: "tname" }, "x");
-  const probe = h("div", { class: "tnode probe", "aria-hidden": "true", style: `width:${w}px` },
-    h("div", { class: "tn1" }, icon("folder", "ficon"), name, h("span", { class: "chip" }, icon("eye")), h("span", { class: "tnm" })));
-  document.body.append(probe);
-  const one = name.offsetHeight;
-  let extra = 0;
-  for (const label of labels) {
-    name.textContent = label;
-    extra = Math.max(extra, name.offsetHeight - one);
+  const indent = deepest === null ? 0 : Math.round(16 * k);
+  const full = Math.round(SIZE.w * k);
+  const w = indent ? Math.min(full, Math.max(Math.round(200 * k), innerWidth - 32 - indent * deepest)) : full;
+  for (const card of cards) {
+    card.classList.add("probe");
+    card.removeAttribute("id");
+    card.style.width = `${w}px`;
   }
-  probe.remove();
-  const height = Math.round(SIZE.h * k) + extra;
-  return { w, h: height, colW: Math.round(SIZE.colW * k), rowH: height + Math.round((SIZE.rowH - SIZE.h) * k) };
+  const box = h("div", { "aria-hidden": "true" }, ...cards);
+  document.body.append(box);
+  const height = cards.reduce((most, card) => Math.max(most, card.offsetHeight), 0);
+  box.remove();
+  return { w, h: height, colW: Math.round(SIZE.colW * k), rowH: height + Math.round((SIZE.rowH - SIZE.h) * k), indent };
 }
 
 export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, money }) {
@@ -190,13 +191,13 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
 
   /**
    * Scale the diagram to the window, never below `least`. When the tree is too big to fit at that scale
-   * the view opens on the selected folder (or the top left) instead of shrinking the text. A phone
-   * fits the whole width whatever `least` says: no card starts cut at the side.
+   * the view opens on the selected folder (or the top left) instead of shrinking the text. A diagram
+   * narrower than the window is centred. On a phone the stacked layout fits the width.
    */
   function fit(least = MIN_ZOOM) {
     const { w, h: height } = size();
     const narrow = matchMedia("(max-width: 720px)").matches;
-    const floor = typeof least === "number" && !narrow ? least : MIN_ZOOM;
+    const floor = typeof least === "number" ? least : MIN_ZOOM;
     const raw = narrow ? (w - 32) / lay.w : Math.min(w / (lay.w + 80), height / (lay.h + 60));
     const s = clamp(raw, floor, 1);
     animate();
@@ -205,8 +206,13 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
     // nothing more to show: the offset stays between the near edge and the far edge of the diagram.
     const along = (wanted, span, room) => Math.max(Math.min(24, wanted), Math.min(24, room - span * s - 24));
     const edge = narrow ? 16 : 24;
-    const tx = (x) => (narrow ? edge : along(x, lay.w, w));
-    view = at ? { s, tx: tx(w / 2 - (at.x + lay.size.w / 2) * s), ty: along(height / 2 - (at.y + lay.size.h / 2) * s, lay.h, height) } : { s, tx: edge, ty: edge };
+    const spare = w - lay.w * s;
+    let tx = edge;
+    // Stacked (phone): the left edge, or further left when the selected card would be cut on the right.
+    if (narrow) tx = at ? Math.min(edge, w - (at.x + lay.size.w) * s - edge) : edge;
+    else if (spare > 96) tx = spare / 2;
+    else if (at) tx = along(w / 2 - (at.x + lay.size.w / 2) * s, lay.w, w);
+    view = { s, tx, ty: at ? along(height / 2 - (at.y + lay.size.h / 2) * s, lay.h, height) : edge };
     render();
   }
 
@@ -339,23 +345,28 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
   miniToggle.setAttribute("aria-pressed", "false");
   controls.append(miniToggle);
   const MW = 170;
-  const MH = 110;
-  let mscale = 1;
+  // One scale per axis: a long, narrow tree drawn at a single scale would be a thin line.
+  let mh = 110;
+  let msx = 1;
+  let msy = 1;
   let mx = 0;
   let my = 0;
   mini = {
     paintNodes() {
       const bw = lay.w + 40;
       const bh = lay.h + 40;
-      mscale = Math.min(MW / bw, MH / bh);
-      mx = (MW - bw * mscale) / 2 + 20 * mscale;
-      my = (MH - bh * mscale) / 2 + 20 * mscale;
+      msx = Math.min(MW / bw, 0.2);
+      mh = Math.round(clamp(bh * msx, 60, 200));
+      msy = Math.min(mh / bh, msx);
+      mx = (MW - bw * msx) / 2 + 20 * msx;
+      my = (mh - bh * msy) / 2 + 20 * msy;
       miniSvg.setAttribute("width", String(MW));
-      miniSvg.setAttribute("height", String(MH));
+      miniSvg.setAttribute("height", String(mh));
       let rest = "";
       let own = "";
       for (const [id, at] of lay.nodes) {
-        const rect = `M${(mx + at.x * mscale).toFixed(1)} ${(my + at.y * mscale).toFixed(1)}h${(lay.size.w * mscale).toFixed(1)}v${Math.max(1, lay.size.h * mscale).toFixed(1)}h${(-lay.size.w * mscale).toFixed(1)}z`;
+        const width = (lay.size.w * msx).toFixed(1);
+        const rect = `M${(mx + at.x * msx).toFixed(1)} ${(my + at.y * msy).toFixed(1)}h${width}v${Math.max(1, lay.size.h * msy).toFixed(1)}h-${width}z`;
         if (isOverride(id)) own += rect;
         else rest += rect;
       }
@@ -364,16 +375,21 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
     },
     paintView() {
       const { w, h: height } = size();
-      miniView.setAttribute("x", (mx - (view.tx / view.s) * mscale).toFixed(1));
-      miniView.setAttribute("y", (my - (view.ty / view.s) * mscale).toFixed(1));
-      miniView.setAttribute("width", ((w / view.s) * mscale).toFixed(1));
-      miniView.setAttribute("height", ((height / view.s) * mscale).toFixed(1));
+      // Kept inside the map, so that its outline shows when the window holds more than the tree.
+      const x = clamp(mx - (view.tx / view.s) * msx, 1, MW - 1);
+      const y = clamp(my - (view.ty / view.s) * msy, 1, mh - 1);
+      const right = clamp(mx + ((w - view.tx) / view.s) * msx, 1, MW - 1);
+      const bottom = clamp(my + ((height - view.ty) / view.s) * msy, 1, mh - 1);
+      miniView.setAttribute("x", x.toFixed(1));
+      miniView.setAttribute("y", y.toFixed(1));
+      miniView.setAttribute("width", Math.max(0, right - x).toFixed(1));
+      miniView.setAttribute("height", Math.max(0, bottom - y).toFixed(1));
     },
   };
   const fromMini = (event) => {
     const box = miniSvg.getBoundingClientRect();
-    const wx = (event.clientX - box.left - mx) / mscale;
-    const wy = (event.clientY - box.top - my) / mscale;
+    const wx = (event.clientX - box.left - mx) / msx;
+    const wy = (event.clientY - box.top - my) / msy;
     const { w, h: height } = size();
     view = { s: view.s, tx: w / 2 - wx * view.s, ty: height / 2 - wy * view.s };
     schedule();

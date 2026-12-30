@@ -3,11 +3,12 @@
 // Plan (outline), with the assistant of each branch, inheritance, and assignment by drag and drop
 // or by menu. The data model is in tree/model.js, the live and fixture sources in tree/.
 
+import { modelName } from "../core/text.js";
 import strings from "./tree/strings.js";
 import { resolveBinding, resolveMode, resolveRoles, MODES, descendants, layout, search, defaultCollapsed, ancestors, setOwn, setMode, setRoles, isWorkerId, shorten, WORKER_PREFIX } from "./tree/model.js";
 import { groupByCreator, workerInfo, openWorkersDialog } from "./tree/workers.js";
 import { poolInfo, openBudgetDialog } from "./tree/budgets.js";
-import { createDiagram, cardSize, ASSISTANT_TYPE, READABLE_ZOOM } from "./tree/diagram.js";
+import { createDiagram, nodeElement, cardSize, ASSISTANT_TYPE, READABLE_ZOOM } from "./tree/diagram.js";
 import { createOutline } from "./tree/outline.js";
 import { openAssign, openPickBranch } from "./tree/assign.js";
 import { liveSource, loadStates, loadBudgets } from "./tree/source.js";
@@ -85,14 +86,19 @@ export default {
       roleFilter: "",
       overlay: false,
     };
+    const dispatcherId = data.dispatcher && model.byId.has(data.dispatcher) ? data.dispatcher : null;
+    const money = (value) => (value === null || value === undefined ? "–" : ctx.i18n.number(value, { style: "currency", currency: "EUR" }));
+    const narrow = matchMedia("(max-width: 720px)");
     const relayout = () => {
-      const size = cardSize([...model.byId.values()].map((folder) => folder.label));
-      S.lay = layout(model, { collapsed: S.collapsed, focus: S.focus, workers: groupByCreator(workerState.list), size });
+      const options = { collapsed: S.collapsed, focus: S.focus, workers: groupByCreator(workerState.list) };
+      // A first pass says which cards are shown; they are measured, then laid out at their real size.
+      S.lay = layout(model, options);
+      const cards = S.lay.order.map((id) => nodeElement(nodeInfo(id), L, {}, money));
+      const deepest = narrow.matches ? Math.max(0, ...[...S.lay.nodes.values()].map((node) => node.depth)) : null;
+      S.lay = layout(model, { ...options, size: cardSize(cards, deepest) });
       return S.lay;
     };
     relayout();
-    const dispatcherId = data.dispatcher && model.byId.has(data.dispatcher) ? data.dispatcher : null;
-    const money = (value) => (value === null || value === undefined ? "–" : ctx.i18n.number(value, { style: "currency", currency: "EUR" }));
 
     function nodeInfo(id) {
       if (isWorkerId(id)) return workerNodeInfo(id);
@@ -105,7 +111,7 @@ export default {
       let engineLabel = L("tree.engine.none");
       let engineTip = L("tree.engine.none.tip");
       if (binding) {
-        engineLabel = providerLabel(binding.provider) + (binding.model ? ` · ${binding.model}` : "");
+        engineLabel = providerLabel(binding.provider) + (binding.model ? ` · ${modelName(binding.model)}` : "");
         engineTip = binding.explicit ? L("tree.engine.here", { name: engineLabel }) : L("tree.engine.from", { name: model.byId.get(binding.from).label });
       }
       const mode = resolveMode(model, id);
@@ -208,9 +214,9 @@ export default {
       if (S.view === "plan") outline.refresh();
       if (!keepView) diagram.fit(READABLE_ZOOM);
     }
+    // What a card holds decides its size, so new content means a new layout.
     function refreshNodes() {
-      diagram.refresh();
-      if (S.view === "plan") outline.refresh();
+      redrawAll();
     }
     function toggle(id, { fromKey = false } = {}) {
       if (S.collapsed.has(id)) S.collapsed.delete(id);
@@ -531,7 +537,7 @@ export default {
     palette.append(paletteHead);
     if (!providers.length) palette.append(h("span", { class: "caption" }, L(data.providersFailed ? "tree.palette.failed" : "tree.palette.none")));
     for (const provider of providers) {
-      const pill = h("button", { type: "button", class: "pal", draggable: "true", "data-as": provider.id, "aria-label": L("tree.palette.pick", { name: provider.label }), "data-tip": `${provider.label}${provider.default_model ? ` · ${provider.default_model}` : ""}`, onclick: () => {
+      const pill = h("button", { type: "button", class: "pal", draggable: "true", "data-as": provider.id, "aria-label": L("tree.palette.pick", { name: provider.label }), "data-tip": `${provider.label}${provider.default_model ? ` · ${modelName(provider.default_model)}` : ""}`, onclick: () => {
         openPickBranch({ ctx, L, model, order: layout(model, { collapsed: new Set() }).order, provider, onPick: (id) => startAssign(id, provider.id) });
       } }, ui.icon("bot"), h("span", null, provider.label));
       pill.addEventListener("dragstart", (event) => {
@@ -606,7 +612,11 @@ export default {
         }
       }, 15000);
     }
+    // Crossing the phone width (a rotation, a resized window) changes the shape of the diagram.
+    const reshape = () => redrawAll({ keepView: false });
+    narrow.addEventListener("change", reshape);
     return () => {
+      narrow.removeEventListener("change", reshape);
       clearInterval(timer);
       clearInterval(workerTimer);
       diagram.destroy();

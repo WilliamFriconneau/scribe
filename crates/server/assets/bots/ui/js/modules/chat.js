@@ -2,6 +2,7 @@
 // Folder chat, the central surface of a folder: history, live stream of the chat WebSocket, widgets,
 // composer, rules chip, message menu. The parts live in `chat/`; this file wires them together.
 import { h } from "../core/dom.js";
+import { modelName } from "../core/text.js";
 import { icon } from "../icons.js";
 import { STRINGS } from "../../locales/chat.js";
 import { applyAction, applyEvent, findWidget, fromStored, newMessage, plainText, retryTextFor } from "./chat/events.js";
@@ -129,7 +130,7 @@ export default {
     const statusEl = h("span", { class: "status chat-state" });
     const rulesChip = h("button", { type: "button", class: "chip outline rules", "data-tip": tr("chat.rules.tip"), onclick: () => ctx.router.go({ view: "folder", folder: id, tab: "laws" }) });
     const node = folder.node || {};
-    const engineLabel = node.provider ? (node.model ? `${node.provider} · ${node.model}` : node.provider) : tr("chat.engine.default");
+    const engineLabel = node.provider ? (node.model ? `${node.provider} · ${modelName(node.model)}` : node.provider) : tr("chat.engine.default");
     const engineChip = h("button", { type: "button", class: "chip outline engine-chip", "data-tip": tr("chat.engine.tip"), "aria-label": tr("chat.engine.label", { name: engineLabel }), onclick: () => ctx.router.go({ view: "folder", folder: id, tab: "config" }) }, icon("bot"), h("span", null, engineLabel));
     const headerItems = [statusEl, engineChip, rulesChip];
     if (end) {

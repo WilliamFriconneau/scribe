@@ -198,6 +198,11 @@ export function installTooltips(root = document) {
     const text = el.getAttribute("data-tip");
     if (!text) return;
     hide();
+    // A tip that only repeats a label shown whole would be a stray bubble over the page.
+    const cut = [el, ...el.querySelectorAll("*")].some((node) => node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).textOverflow === "ellipsis");
+    const label = el.querySelector(".tl"); // a tab's label: some narrow strips hide it
+    const shown = !label ? el.innerText : label.getBoundingClientRect().width > 1 ? label.innerText : "";
+    if (!cut && shown?.trim() === text.trim()) return;
     tip = h("div", { class: "tooltip", role: "tooltip", id: uid("tip") }, text);
     document.body.append(tip);
     owner = el;

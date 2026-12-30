@@ -5,12 +5,38 @@
 
 const enc = encodeURIComponent;
 
+// The server's table is shared with the previous interface; here a "harness" is a bot program.
+const PLAIN = {
+  fr: {
+    "account.for": "Pour le programme",
+    "harness.job_running": "Une installation de ce programme est déjà en cours. Rechargez la page dans un instant.",
+    "bind.effort_none": "Ce programme ne propose pas de niveaux fixes.",
+    "err.not_installed": "Ce programme n’est pas installé.",
+    "err.not_configured": "Le dossier des programmes de bot n’est pas configuré.",
+    "err.not_configured.hint": "La personne qui administre le serveur doit le définir, puis redémarrer Scribe.",
+    "err.version_refused.hint": "Installez la version testée depuis la liste des programmes de bot.",
+    "err.executable_unavailable.hint": "Réinstallez-le depuis la liste des programmes de bot.",
+    "err.disk_space.hint": "Libérez de l’espace dans le dossier des programmes de bot.",
+  },
+  en: {
+    "account.for": "For the program",
+    "harness.job_running": "An installation of this program is already running. Reload the page in a moment.",
+    "bind.effort_none": "This program offers no fixed levels.",
+    "err.not_installed": "This program is not installed.",
+    "err.not_configured": "The folder of the bot programs is not configured.",
+    "err.not_configured.hint": "The person who runs the server has to set it, then restart Scribe.",
+    "err.version_refused.hint": "Install the tested version from the list of bot programs.",
+    "err.executable_unavailable.hint": "Install it again from the list of bot programs.",
+    "err.disk_space.hint": "Free some space in the folder of the bot programs.",
+  },
+};
+
 /** Translator over the server's harness table. `S("key", { name })`; a missing key shows itself. */
 export async function loadServerStrings(api, lang, options) {
   let table = {};
   try {
     const data = await api.get(`harness/strings?lang=${enc(lang)}`, options);
-    table = data.strings || {};
+    table = { ...data.strings, ...PLAIN[lang] };
   } catch (error) {
     if (error?.name === "AbortError") throw error;
   }

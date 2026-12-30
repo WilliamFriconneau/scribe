@@ -153,12 +153,12 @@ export async function mountPlan(container, ctx) {
     const head = h("header", { class: "plan-head" },
       h("h3", { class: "live-h" }, L("plan.title")),
       h("p", { class: "live-dim live-small" }, L("plan.sub")),
-      plan.phases.length ? h("p", { class: "live-summary num" }, L("plan.summary", { done: plan.finished, total: plan.phases.length, percent: plan.percent })) : null,
-      plan.percent !== null ? h("div", { class: "live-bar ok", role: "meter", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(plan.percent), "aria-label": L("plan.summary", { done: plan.finished, total: plan.phases.length, percent: plan.percent }) }, h("i", { style: { width: `${plan.percent}%` } })) : null);
+      plan.phases.length ? h("p", { class: "live-summary num" }, L("plan.summary", { done: plan.finished, n: plan.phases.length, percent: plan.percent })) : null,
+      plan.percent !== null ? h("div", { class: "live-bar ok", role: "meter", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(plan.percent), "aria-label": L("plan.summary", { done: plan.finished, n: plan.phases.length, percent: plan.percent }) }, h("i", { style: { width: `${plan.percent}%` } })) : null);
     const body = plan.phases.length
       ? [
         open.length ? h("ul", { class: "plan-list", "aria-label": L("plan.list") }, ...open.map((step) => node(step, 0))) : null,
-        finished.length ? h("details", { class: "live-finished" }, h("summary", null, L("plan.finished", { n: finished.length })), h("ul", { class: "plan-list", "aria-label": L("plan.finished", { n: finished.length }) }, ...finished.map((step) => node(step, 0)))) : null,
+        finished.length ? h("details", { class: "live-finished" }, h("summary", null, L("plan.finished.show", { n: finished.length })), h("ul", { class: "plan-list", "aria-label": L("plan.finished", { n: finished.length }) }, ...finished.map((step) => node(step, 0)))) : null,
       ].filter(Boolean) // replaceChildren would write a null as the text "null"
       : [ui.statusPage({ icon: "list", title: L("plan.empty.title"), text: L("plan.empty.text"), compact: true })];
     root.replaceChildren(head, ...body, h("div", { class: "plan-add" }, h("h4", { class: "sr-only" }, L("plan.add.step")), form({ key: "step", label: L("plan.add.step.label"), submitLabel: L("plan.add.step"), onSubmit: (text) => create(text, { key: "step" }) })));

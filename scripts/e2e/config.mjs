@@ -137,8 +137,10 @@ try {
     await page.getByRole("button", { name: "Continuer" }).click();
     await page.waitForURL(/#\/onboarding\/3/);
     ok(await page.getByRole("button", { name: "Passer" }).isVisible(), "Skip on step 3");
-    await page.locator(".onb-body input").waitFor();
-    ok(await page.evaluate(() => [...document.querySelectorAll(".onb-body input, .onb-body select")].every((el) => el.value === "")), "step 3 chooses no folder for the person");
+    await page.locator(".onb-body select").waitFor();
+    ok((await page.locator(".onb-body select").inputValue()) === "", "step 3 chooses no folder for the person");
+    ok((await page.locator(".onb-body input, .onb-body [role=radio]").count()) === 0, "step 3 asks for no folder name or icon: nothing here creates one");
+    ok((await page.locator(".onb-create").innerText()).includes("ne crée pas encore de dossier"), "step 3 says it cannot create a folder");
     await shoot(page, "onboarding-3-light");
     await page.getByRole("button", { name: "Passer" }).click();
     await page.waitForURL(/#\/onboarding\/4/);
@@ -151,6 +153,12 @@ try {
     ok(!page.url().includes("onboarding"), "the first-run screens do not come back once seen");
     ok(page.errors.length === 0, `onboarding errors ${page.errors.slice(0, 2).join(" | ")}`);
     await page.context().close();
+    const other = await newPage();
+    await other.goto(`${url}/#/onboarding/3`);
+    await other.getByRole("button", { name: "Quitter et connecter un assistant" }).click();
+    await other.locator(".dialog", { hasText: "Ajouter un client" }).waitFor();
+    ok(other.url().includes("#/connections"), "step 3 leads to the way that can create a folder");
+    await other.context().close();
   });
 
   // ---- data: an account, a setup bound to the root of the development branch ----------------------------
@@ -244,7 +252,7 @@ try {
     await page.waitForTimeout(500);
     todo = (await api("GET", "spaces/dev-lib/todo-source")).json;
     ok(todo.source === "none" && todo.repo === "example-owner/example-repo", "changing the source is written and keeps the repository");
-    const soonOn = async (title) => (await page.locator(".group", { has: page.locator(`h3:text-is("${title}")`) }).first().locator("header").innerText()).includes("Ce navigateur seulement");
+    const soonOn = async (title) => (await page.locator(".group", { has: page.locator(`h3:text-is("${title}")`) }).first().locator("header").innerText()).includes("Pas encore appliqué");
     ok(!(await soonOn("Tâches")) && !(await soonOn("Mode du bot")) && !(await soonOn("Rôles")), "task source, mode and roles are not Soon");
     ok((await soonOn("Budget")) && (await soonOn("Dépôt de code")), "budget and the branch/write options are still kept in this browser");
     ok(await page.evaluate(() => [...document.querySelectorAll(".cfg-root .row .rs")].every((el) => el.scrollHeight <= el.clientHeight + 1)), "no explanation of the config tab is cut");
@@ -262,15 +270,13 @@ try {
     await page.getByRole("button", { name: "Choisir" }).click();
     await page.waitForTimeout(300);
 
-    // danger zone
-    await page.getByRole("button", { name: "Retirer ce dossier", exact: true }).click();
-    const go = page.getByRole("button", { name: "Retirer le dossier" });
-    ok(await go.isDisabled(), "retiring needs the folder name");
-    await page.getByLabel("Nom du dossier").fill("Library");
-    ok(await go.isEnabled(), "typing the name enables the confirmation");
-    await go.click();
-    await page.locator(".toast", { hasText: "bientôt" }).first().waitFor();
-    ok(true, "a missing retire route says so and changes nothing");
+    // danger zone: nothing here retires a folder, so nothing is asked and the existing way is linked
+    ok((await page.getByRole("button", { name: /Retirer/ }).count()) === 0, "no retire form is offered");
+    ok((await page.getByRole("link", { name: "Ouvrir l'explorateur" }).getAttribute("href")) === "/app/explorer/dev-lib/fichiers", "a folder inside another one points to the file explorer");
+    await page.goto(`${url}/#/f/house/config`);
+    const assistant = page.getByRole("link", { name: "Connecter un assistant" });
+    await assistant.waitFor();
+    ok((await assistant.getAttribute("href")) === "#/connections?add=client", "a top folder points to a connected assistant");
     ok(page.errors.length === 0, `config errors ${page.errors.slice(0, 2).join(" | ")}`);
     await page.context().close();
   });
@@ -285,6 +291,9 @@ try {
     ok((await page.locator(".conn-col.clients .conn-node").count()) >= 1, "the key is on the right");
     ok((await page.locator(".conn-node .status .dot").count()) === (await page.locator(".conn-node").count()), "every node has a status dot and a word");
     await shoot(page, "connections-1440-light");
+    // A status word says what was checked: nothing is only "connected".
+    const words = (await page.locator(".conn-node .status").allInnerTexts()).map((w) => w.trim());
+    ok(words.includes("Disponible") && !words.includes("Connecté"), `each status says what was checked: ${words.join(", ")}`);
     const linked = await page.locator('.conn-node[data-status="connected"], .conn-node[data-status="idle"], .conn-node[data-status="error"]').count();
     ok((await page.locator(".conn-edges .conn-edge").count()) === linked, "only what is in use has a line to Scribe");
     ok((await page.getByRole("button", { name: "Ajouter une source" }).count()) === 1 && (await page.getByRole("button", { name: "Ajouter un client" }).count()) === 1, "each add flow has one button");
@@ -403,7 +412,8 @@ try {
     await page.goto(`${url}/#/settings`);
     await page.locator(".page .group").first().waitFor();
     const text = await page.locator(".page").innerText();
-    for (const word of ["Apparence", "Langue", "Densité", "Harnais et comptes", "Raccourcis clavier", "Compte et sessions", "Données et export", "À propos"]) ok(text.includes(word), `Settings shows ${word}`);
+    for (const word of ["Apparence", "Langue", "Densité", "Programmes de bot et comptes", "Raccourcis clavier", "Compte et sessions", "Données", "À propos"]) ok(text.includes(word), `Settings shows ${word}`);
+    ok(!text.includes("Exporter"), "no export row that leads to a page without an export");
     await page.getByRole("radio", { name: "Compacte" }).click();
     ok((await page.evaluate(() => document.documentElement.dataset.density)) === "compact", "density applies at once");
     await page.getByRole("radio", { name: "Confortable" }).click();
@@ -420,6 +430,7 @@ try {
     await page.goto(`${url}/#/settings/harnesses`);
     await page.locator(".set-subhead").waitFor();
     ok((await page.locator(".page").innerText()).match(/Claude Code/), "the harness screen lists the harnesses");
+    ok(!/harnais/i.test(await page.locator(".page").innerText()), "the harness screen uses plain words");
     ok((await page.locator(".set-subhead > .btn").innerText()).trim() === "", "the way back does not repeat the page title");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator(".set-subhead").waitFor();
@@ -442,6 +453,7 @@ try {
     await page.getByRole("button", { name: "Voir ce qui peut être importé" }).click();
     await page.locator(".set-legacy .boxed").waitFor();
     const legacy = await page.locator(".set-legacy").innerText();
+    ok(!/harnais/i.test(legacy), "the import group uses plain words");
     ok(legacy.includes("OPENCODE_API_KEY") && legacy.includes("MISTRAL_API_KEY"), "key names are listed");
     ok(!legacy.includes("CLOUDFLARE") && !legacy.includes(FAKE_KEY), "other entries and values are never listed");
     await page.getByRole("button", { name: "Lancer l'import" }).click();

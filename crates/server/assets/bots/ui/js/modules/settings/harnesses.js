@@ -2,6 +2,7 @@
 // Settings, "Harnesses and accounts": harness rows (install, update, roll back), accounts, ready-to-use
 // setups with a test, and the import of a previous tool's keys.
 
+import { modelName } from "../../core/text.js";
 import { explain, harnessApi, loadServerStrings } from "../harness/data.js";
 import { openAddAccount } from "./accounts.js";
 import { openInstall } from "./install.js";
@@ -85,12 +86,12 @@ export async function mountHarnesses(root, ctx) {
       out.textContent = S("test.running");
       try {
         const data = await api.testProvider(p.id);
-        out.textContent = data.ok ? S("test.ok") + (data.report?.model ? ` ${data.report.model}` : "") : explain(S, data.error || {}).title;
+        out.textContent = data.ok ? S("test.ok") + (data.report?.model ? ` ${modelName(data.report.model)}` : "") : explain(S, data.error || {}).title;
       } catch (error) { out.textContent = explain(S, error).title; }
       results.set(p.id, out.textContent);
       run.disabled = false;
     } });
-    const subtitle = [p.default_model || S("provider.no_model"), p.executable_present === false ? S("provider.program_missing") : null, p.credentials_present === false ? S("provider.no_credentials") : null].filter(Boolean).join(" · ");
+    const subtitle = [p.default_model ? modelName(p.default_model) : S("provider.no_model"), p.executable_present === false ? S("provider.program_missing") : null, p.credentials_present === false ? S("provider.no_credentials") : null].filter(Boolean).join(" · ");
     return row({ icon: "sliders", title: p.label, subtitle, suffix: [out, run, iconButton({ icon: "trash", label: `${S("provider.delete")} : ${p.label}`, onClick: () => confirmDelete(p.label, () => api.deleteProvider(p.id)) })] });
   });
   if (!setupRows.length) setupRows.push(row({ icon: "sliders", title: tr("set.h.setups.empty") }));
@@ -124,11 +125,12 @@ export async function mountHarnesses(root, ctx) {
     const dialog = openDialog({ title: tr("set.h.new"), body: [field({ label: tr("set.h.new.harness"), control: harness }), field({ label: tr("set.h.new.account"), control: account }), field({ label: S("bind.model"), control: model, hint: S("bind.model_hint") }), problem], footer: [button({ label: tr("set.acc.cancel"), onClick: () => dialog.close() }), save] });
   }
 
-  const legacy = legacyGroup(ctx, S, { onChanged: reload, openLogin: () => openAddAccount(ctx, S, overview, { onDone: reload }) });
+  const addAccount = (method) => openAddAccount(ctx, S, overview, { onDone: reload, method });
+  const legacy = legacyGroup(ctx, S, { onChanged: reload, addKey: () => addAccount("key"), openLogin: () => addAccount("login") });
   legacy.load(overview);
 
   root.replaceChildren(
-    h("header", { class: "set-subhead" }, iconButton({ icon: "arrowL", label: tr("set.back"), href: "#/settings" }), h("div", null, h("h2", null, S("page.title")), h("p", null, tr("set.harness.text")))),
+    h("header", { class: "set-subhead" }, iconButton({ icon: "arrowL", label: tr("set.back"), href: "#/settings" }), h("div", null, h("h2", null, tr("set.harness.title")), h("p", null, tr("set.harness.text")))),
     ...(overview.platform ? [] : [banner({ kind: "warn", inline: true, text: tr("set.h.platform") })]),
     harnessGroup, accountGroup, setupGroup, legacy.el);
 }

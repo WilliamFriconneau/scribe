@@ -34,7 +34,8 @@ export default {
     const root = h("div", { class: "module-root page roles-page" });
     container.append(root);
     root.append(h("div", { "aria-label": tr("roles.loading") }, skeleton({ rows: 3 })));
-    const folderLabels = new Map((await ctx.api.tree({ signal: ctx.signal }).catch(() => ({ tree: [] }))).tree?.flatMap(function walk(node) { return [[node.id, node.label], ...(node.children || []).flatMap(walk)]; }) || []);
+    const account = await ctx.api.tree({ signal: ctx.signal }).catch(() => ({ tree: [] }));
+    const folderLabels = new Map(account.tree?.flatMap(function walk(node) { return [[node.id, node.label], ...(node.children || []).flatMap(walk)]; }) || []);
 
     let roles;
     try {
@@ -67,7 +68,7 @@ export default {
         h("header", { class: "set-subhead" }, h("div", null, h("p", null, tr("roles.intro")))),
         // What can be changed on a role only means something once there is one.
         ...(rows.length ? soonNote : []),
-        rows.length ? boxedList(rows, { label: tr("roles.title") }) : statusPage({ icon: "briefcase", title: tr("roles.empty.title"), text: tr("roles.empty.text"), compact: true }));
+        rows.length ? boxedList(rows, { label: tr("roles.title") }) : statusPage({ icon: "briefcase", title: tr("roles.empty.title"), text: tr("roles.empty.text", { general: folderLabels.get(account.general) || "Assistants" }), action: { label: tr("roles.empty.action"), href: "#/connections" }, compact: true }));
     }
 
     // ---- the editor of one role ----

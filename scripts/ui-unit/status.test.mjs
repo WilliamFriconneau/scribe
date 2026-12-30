@@ -5,7 +5,7 @@ import {
   DISCARD_RESULT, findBudget, periodView, budgetView, windowOf, level, approvalsIn, stats, segments, workRows,
   suggestions, roadmap, planOf, stepTag, PLAN_PRIORITY, finalGoal, layoutOf, subtreeLabels, hasChildren, clock, durationParts,
 } from "../../crates/server/assets/bots/ui/js/modules/status/model.js";
-import { plainSummary } from "../../crates/server/assets/bots/ui/js/core/text.js";
+import { plainSummary, modelName } from "../../crates/server/assets/bots/ui/js/core/text.js";
 import statusStrings from "../../crates/server/assets/bots/ui/js/modules/status/strings.js";
 import planStrings from "../../crates/server/assets/bots/ui/js/modules/plan/strings.js";
 import { strings as todoStrings } from "../../crates/server/assets/bots/ui/js/modules/todo/strings.js";
@@ -165,6 +165,19 @@ test("summaries lose their Markdown markers and keep their identifiers and patte
   assert.equal(plainSummary("| Plant | Water |\n|---|---|\n| Fern | **daily** |"), "Plant · Water · Fern · daily");
   assert.equal(plainSummary("Sizes | Plant | Water | |:--|--:| | Fern | dai…"), "Sizes · Plant · Water · Fern · dai…", "a flattened, shortened table");
   assert.equal(plainSummary("Run `ls | wc -l` first"), "Run ls | wc -l first", "a pipe outside a table stays");
+  assert.equal(plainSummary("Garden — - water the plants"), "Garden — water the plants", "a list right after a title");
+  assert.equal(plainSummary("Garden — - [ ] water - feed"), "Garden — water · feed");
+  assert.equal(plainSummary("Garden — · water · feed"), "Garden — water · feed");
+  assert.equal(plainSummary("Garden — water · feed"), "Garden — water · feed");
+});
+
+test("model identifiers are shown as names", () => {
+  assert.equal(modelName("vendor/sample-4-5-20250101"), "Sample 4.5");
+  assert.equal(modelName("sample-v4.1-flash"), "Sample V4.1 Flash");
+  assert.equal(modelName("deepseek-chat"), "DeepSeek Chat");
+  assert.equal(modelName("local/tiny:8b"), "Tiny:8b");
+  assert.equal(modelName(""), "");
+  assert.equal(modelName(null), "");
 });
 
 test("the final goal is the open goal whose plan ticket is among the tickets", () => {

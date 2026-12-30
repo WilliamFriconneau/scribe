@@ -168,7 +168,7 @@ export async function mountStatus(container, ctx) {
     const progress = h("div", { class: "live-segs", role: "img", "aria-label": L("live.work.progress", { done: counts.done, total: counts.total }) }, ...cells.map((kind) => h("i", { class: kind })));
     const done = team
       ? groups.done.map((row) => line(row, true))
-      : groups.doneAll ? [h("li", null, h("details", { class: "live-finished" }, h("summary", null, L("live.work.steps.done", { n: groups.doneAll })), h("ul", { class: "live-rows", "aria-label": L("live.work.steps.done", { n: groups.doneAll }) }, ...groups.done.map((row) => line(row, false)))))] : [];
+      : groups.doneAll ? [h("li", null, h("details", { class: "live-finished" }, h("summary", null, L("live.work.steps.done.show", { n: groups.doneAll })), h("ul", { class: "live-rows", "aria-label": L("live.work.steps.done", { n: groups.doneAll }) }, ...groups.done.map((row) => line(row, false)))))] : [];
     const items = [...done, ...groups.working.map((row) => card(row, team)), ...groups.waiting.map((row) => card(row, team)), ...groups.todo.map((row) => line(row, team))];
     return h("section", { class: `live-sec live-work ${team ? "team" : "agent"}`, "aria-labelledby": "live-work" },
       h("h3", { id: "live-work", class: "live-h" }, L(team ? "live.work.title" : "live.work.title.agent")),
@@ -253,9 +253,9 @@ export async function mountStatus(container, ctx) {
         tag);
     };
     return section("road", L("live.road.title"),
-      h("div", { class: "live-line" }, h("span", { class: "live-dim num" }, L("live.road.summary", { done: map.finished, total: map.phases.length })), h("span", { class: "live-pct ok num" }, L("live.road.percent", { percent: map.percent }))),
+      h("div", { class: "live-line" }, h("span", { class: "live-dim num" }, L("live.road.summary", { done: map.finished, n: map.phases.length })), h("span", { class: "live-pct ok num" }, L("live.road.percent", { percent: map.percent }))),
       bar(map.percent, "ok", L("live.road.percent", { percent: map.percent })),
-      finished.length ? h("details", { class: "live-finished" }, h("summary", null, L("live.road.finished", { n: finished.length })), h("ol", { class: "live-phases" }, ...finished.map(item))) : null,
+      finished.length ? h("details", { class: "live-finished" }, h("summary", null, L("live.road.finished.show", { n: finished.length })), h("ol", { class: "live-phases" }, ...finished.map(item))) : null,
       h("ol", { class: "live-phases" }, ...rest.map(item)),
       goal ? h("div", { class: "live-goal" }, h("span", { class: "live-dim live-small" }, L("live.road.goal")), h("span", null, goal)) : null,
       h("a", { class: "live-link", href: open }, L("live.road.open")));
