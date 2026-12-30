@@ -7,7 +7,7 @@ import { createTree } from "../components/tree.js";
 import { iconButton } from "../components/button.js";
 import { statusPage, skeleton } from "../components/feedback.js";
 
-const PAGES = [["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"]];
+const PAGES = [["approvals", "shield", "nav.approvals"], ["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"]];
 
 export function createSidebar({ services, store, openSearch, openMainMenu }) {
   const { i18n, router } = services;
@@ -29,7 +29,7 @@ export function createSidebar({ services, store, openSearch, openMainMenu }) {
   const searchButton = h("button", { type: "button", onclick: () => openSearch() }, icon("search"), h("span", null, t("a.search")), h("kbd", { class: "only-pointer" }, "Ctrl K"));
   const foot = h("nav", { class: "side-foot", "aria-label": t("nav.bottom") });
   for (const [page, iconName, key] of PAGES) {
-    foot.append(h("a", { class: "nav-item", href: `#/${page}`, "data-page": page }, icon(iconName), h("span", null, t(key))));
+    foot.append(h("a", { class: "nav-item", href: `#/${page}`, "data-page": page }, icon(iconName), h("span", null, t(key)), h("span", { class: "badge accent num", hidden: true, "data-badge": page })));
   }
   el.append(
     h("header", { class: "hb" }, h("div", { class: "brand" }, icon("quill", "brand-mark"), h("span", null, t("app.title"))), menuButton),
@@ -67,6 +67,16 @@ export function createSidebar({ services, store, openSearch, openMainMenu }) {
       }
       paintTree();
       paintCurrent();
+    },
+    /** Count next to a global entry (0 or null hides it). The link gets the count in its accessible name. */
+    setBadge(page, count) {
+      const link = foot.querySelector(`a[data-page="${page}"]`);
+      const badge = link?.querySelector("[data-badge]");
+      if (!link || !badge) return;
+      badge.hidden = !count;
+      badge.textContent = count > 99 ? "99+" : String(count || "");
+      if (count) link.setAttribute("aria-label", `${t(`nav.${page}`)}, ${t("nav.badge", { n: count })}`);
+      else link.removeAttribute("aria-label");
     },
     setRoute(next) {
       route = next;

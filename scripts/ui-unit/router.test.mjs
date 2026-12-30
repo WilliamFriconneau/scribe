@@ -27,7 +27,7 @@ test("folder routes", () => {
 });
 
 test("page routes", () => {
-  for (const page of ["connections", "files", "settings"]) assert.equal(parseHash(`#/${page}`).page, page);
+  for (const page of ["connections", "files", "settings", "approvals"]) assert.equal(parseHash(`#/${page}`).page, page);
   assert.deepEqual(parseHash("#/settings/accounts/3").rest, ["accounts", "3"]);
 });
 

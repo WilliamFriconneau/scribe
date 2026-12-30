@@ -15,6 +15,7 @@ import { watchViewport } from "./viewport.js";
 import { createSidebar } from "./sidebar.js";
 import { createFolderView } from "./folder-view.js";
 import { openSearch, addSearchProvider } from "./search.js";
+import { watchApprovals } from "./approvals-badge.js";
 import { openMainMenu, openShortcuts } from "./menus.js";
 import { MODULES } from "../modules/index.js";
 import fr from "../../locales/fr.js";
@@ -61,6 +62,12 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
   let pageHost = createHost({ onError: drawModuleError });
   let content = null;
   let viewport = null;
+  const badges = new Map(); // global page id to the count shown next to its entry
+  let approvalsWatch = null;
+  const setPageBadge = (page, count) => {
+    badges.set(page, count);
+    sidebar?.setBadge(page, count);
+  };
   const banners = h("div", { class: "banners" });
 
   function drawModuleError(container, error, retry) {
@@ -73,7 +80,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
       const where = entry.path.slice(0, -1).map((part) => part.label).join(" / ");
       if (!query || `${entry.label} ${where}`.toLowerCase().includes(query)) hits.push({ group: "search.group.folders", title: entry.label, subtitle: where, icon: "folder", hash: router.href({ view: "folder", folder: entry.id, tab: "chat" }) });
     }
-    for (const [page, iconName, key] of [["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"]]) {
+    for (const [page, iconName, key] of [["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"], ["approvals", "shield", "nav.approvals"]]) {
       if (!query || t(key).toLowerCase().includes(query)) hits.push({ group: "search.group.pages", title: t(key), icon: iconName, hash: `#/${page}` });
     }
     return hits.sort((a, b) => (a.group === b.group ? 0 : a.group === "search.group.pages" ? 1 : -1)).slice(0, 30);
@@ -89,6 +96,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     content = h("main", { class: "content", id: "content", tabindex: "-1" });
     mount.append(sidebar.el, content);
     sidebar.setTree(tree.status === "ready" ? { status: tree.nodes.length ? "ready" : "empty" } : tree, tree.nodes);
+    for (const [page, count] of badges) sidebar.setBadge(page, count);
     folderView = null;
   }
 
@@ -113,6 +121,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
   async function render() {
     const route = router.current;
     const mode = viewport.mode;
+    approvalsWatch?.refresh(false);
     sidebar.setRoute(route);
     mount.dataset.view = route.view;
     mount.dataset.page = route.view === "home" ? "tree" : route.view === "folder" ? (route.tab === "chat" ? "chat" : "panel") : "global";
@@ -146,7 +155,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
       doc.title = `${t(def.titleKey)} · ${t("app.title")}`;
       const body = h("div", { class: "pane-body", tabindex: "0", "aria-label": t(def.titleKey), role: "region" });
       content.replaceChildren(phoneHeader(t(def.titleKey)), banners, body);
-      await pageHost.show(def, body, () => buildCtx(services, { folder: null, route, setBadge: () => {}, loadStyle }));
+      await pageHost.show(def, body, () => buildCtx(services, { folder: null, route, setBadge: (count) => setPageBadge(route.page, count), loadStyle }));
       return;
     }
     doc.title = t("app.title");
@@ -170,6 +179,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
       }
     }
     sidebar.setTree(tree, tree.nodes);
+    if (tree.status === "ready" && !approvalsWatch) approvalsWatch = watchApprovals({ api, onCount: (count) => setPageBadge("approvals", count) });
     await render();
   }
 

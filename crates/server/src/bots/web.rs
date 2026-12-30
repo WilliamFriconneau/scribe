@@ -16,6 +16,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use super::api;
+use super::approval_routes as approvals;
 use super::laws_routes as laws;
 use super::chat::{self, ChatHub};
 use super::harness::HarnessRuntime;
@@ -214,6 +215,7 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/spaces/{id}/laws/exceptions/{exception}/remove", post(laws::unexcept))
         .route("/api/bots/v1/spaces/{id}/laws/import", post(laws::import))
         .route("/api/bots/v1/spaces/{id}/laws/promote", post(laws::promote))
+        .route("/api/bots/v1/approvals", get(approvals::list))
         .route("/api/bots/v1/spaces/{id}/chat", get(chat::chat))
         .route("/api/bots/v1/providers", get(providers::list).post(providers::create))
         .route(

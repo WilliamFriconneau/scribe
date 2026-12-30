@@ -19,6 +19,7 @@
 pub mod admin;
 mod api;
 pub mod autonomy;
+mod approval_routes;
 mod auth;
 mod binding;
 mod chat;

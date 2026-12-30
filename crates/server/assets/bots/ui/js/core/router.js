@@ -4,11 +4,11 @@
 //   #/f/<folder>            the folder chat (desktop: the panel keeps its last tab)
 //   #/f/<folder>/<tab>      one of the six panel tabs, or "chat"; more segments go to the tab
 //   #/f/<folder>/todo/12?x=1  `rest` = ["12"], `query` = { x: "1" }
-//   #/connections, #/files, #/settings   global pages (more segments go to the page)
+//   #/connections, #/files, #/settings, #/approvals   global pages (more segments go to the page)
 // A fragment that does not start with `#/` (for example the local sign-in token) is home.
 
 export const TABS = ["memory", "files", "todo", "laws", "truths", "config"];
-export const PAGES = ["connections", "files", "settings"];
+export const PAGES = ["connections", "files", "settings", "approvals"];
 
 const decode = (part) => {
   try {
