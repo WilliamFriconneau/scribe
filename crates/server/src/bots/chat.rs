@@ -367,6 +367,7 @@ fn spawn_turn(state: &BotsState, channel: &Arc<Channel>, account: &str, space: &
     let slot = TurnSlotGuard(channel.clone());
     let hub = state.chat.clone();
     let app = state.app.clone();
+    let providers = state.providers.clone();
     let channel = channel.clone();
     let account = account.to_string();
     let space = space.to_string();
@@ -374,7 +375,7 @@ fn spawn_turn(state: &BotsState, channel: &Arc<Channel>, account: &str, space: &
         let _slot = slot;
         let engine = Engine::new(hub, app, channel.clone(), &account, cancel);
         let mut engine = match engine {
-            Ok(engine) => engine,
+            Ok(engine) => engine.with_providers(providers),
             Err(unavailable) => {
                 channel.publish(json!({ "type": "error", "code": "unavailable", "message": unavailable.0 }));
                 channel.publish(json!({ "type": "done", "stop": "error" }));

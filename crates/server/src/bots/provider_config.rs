@@ -30,6 +30,9 @@ pub const ENV_PROVIDERS_HOME: &str = "ARCULA_BOTS_PROVIDERS_HOME";
 pub const ENV_WORKSPACE_ROOT: &str = "ARCULA_BOTS_WORKSPACE_ROOT";
 /// Environment variable naming where harnesses are installed (the harness manager).
 pub const ENV_HARNESS_HOME: &str = "ARCULA_BOTS_HARNESS_HOME";
+/// Environment variable naming the server program that runs the sandbox helper and the scoped
+/// memory process (default: the running program). Tests that are not the server set it.
+pub const ENV_SERVER_EXE: &str = "ARCULA_BOTS_SERVER_EXE";
 
 pub const KINDS: &[&str] = &["pi", "claude", "opencode", "demo"];
 pub const VERSION_POLICIES: &[&str] = &["warn", "refuse_newer", "pin"];
@@ -51,6 +54,7 @@ pub struct ProvidersConfig {
     pub registry_base: Option<String>,
     /// Test seam: a catalogue instead of the shipped one.
     pub catalogue: Option<Arc<super::harness::catalogue::Catalogue>>,
+    pub server_exe: Option<PathBuf>,
 }
 
 impl ProvidersConfig {
@@ -79,6 +83,15 @@ impl ProvidersConfig {
             harness_home: lookup(ENV_HARNESS_HOME).map(|v| PathBuf::from(v.trim())).filter(|p| p.is_absolute()),
             registry_base: None,
             catalogue: None,
+            server_exe: lookup(ENV_SERVER_EXE).map(|v| PathBuf::from(v.trim())).filter(|p| p.is_absolute()),
+        }
+    }
+
+    /// The program that runs the sandbox helper and the scoped memory process.
+    pub fn server_program(&self) -> std::io::Result<PathBuf> {
+        match &self.server_exe {
+            Some(path) => Ok(path.clone()),
+            None => std::env::current_exe(),
         }
     }
 }
@@ -371,7 +384,7 @@ impl ProvidersRuntime {
         let dialect = dialect_for(&row.kind)
             .ok_or_else(|| BuildError::Other(format!("`{}` runs no program", row.kind)))?;
         let home = self.config.home.clone().ok_or(BuildError::NoHome)?;
-        let helper = std::env::current_exe().map_err(|e| BuildError::Other(e.to_string()))?;
+        let helper = self.config.server_program().map_err(|e| BuildError::Other(e.to_string()))?;
         let availability = self.availability(&helper).await;
         let policy = super::provider::cli::recommended_policy(workspace).with_forbidden(home.clone());
         let journal = FileJournal::new(home.join("unconfined-journal.jsonl"));
