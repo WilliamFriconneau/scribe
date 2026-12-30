@@ -20,6 +20,7 @@ pub mod admin;
 mod api;
 mod auth;
 mod binding;
+mod binding_routes;
 mod chat;
 mod config;
 mod demo_script;
