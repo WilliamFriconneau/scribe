@@ -217,7 +217,7 @@ try {
   same("deep, Laws: inherited items are read-only", await page.$$eval('#pane-laws .law-item[data-via="inherited"] [data-action="edit"], #pane-laws .law-item[data-via="inherited"] [data-action="retire"]', (e) => e.length), 0);
   check("deep, Laws: a link leads to the folder of an inherited item", (await page.$$eval("#pane-laws .folder-link", (e) => e.length)) === 3);
   check("deep, Laws: the follows line explains the inheritance", (await page.textContent('#pane-laws [data-role="follows"]')).includes("App"));
-  check("deep, Laws: size report shown", (await page.textContent('#pane-laws [data-role="size"]')).includes("tokens"));
+  check("deep, Laws: size report shown", (await page.textContent('#pane-laws [data-role="size"]')).includes("%"));
   same("a sibling branch and the general subfolders do not leak", (await texts(page, "laws")).some((t) => t.includes("Harness")), false);
   await shot(page, "deep-laws");
 
