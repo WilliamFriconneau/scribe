@@ -94,6 +94,7 @@ impl Rig {
             workspace_root: self.dir.path().join("work"),
             admin: AdminOverride::enabled(),
             server_exe: Some(PathBuf::from(env!("CARGO_BIN_EXE_scribe"))),
+            ..Default::default()
         }
     }
 }
