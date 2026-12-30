@@ -384,6 +384,7 @@ try {
     await shot(page, "todo-list-light");
     await axe(page, "todo list");
     // create
+    ok(await page.getByRole("button", { name: "Nouvelle tâche" }).count() === 1, "an empty todo offers one button to add a task");
     await page.getByRole("button", { name: "Nouvelle tâche" }).click();
     await page.locator(".scrim input").fill("A task made by the test");
     await page.getByRole("button", { name: "Créer" }).click();

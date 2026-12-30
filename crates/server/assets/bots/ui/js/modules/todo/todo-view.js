@@ -249,7 +249,8 @@ export function mountTodo(container, ctx) {
     if (isGit()) {
       return statusPage({ icon: "branch", title: tr("todo.empty.git.title"), text: tr("todo.empty.git.text", { repo: st.proxy?.repo || "" }), action: st.proxy?.repoUrl ? { label: tr("todo.empty.git.open"), href: st.proxy.repoUrl, variant: "default" } : undefined, compact: true });
     }
-    return statusPage({ icon: "todo", title: tr("todo.empty.title"), text: tr("todo.empty.text"), action: { label: tr("todo.new"), onClick: openNew }, compact: true });
+    // The toolbar already holds the button that adds a task.
+    return statusPage({ icon: "todo", title: tr("todo.empty.title"), text: tr("todo.empty.text"), compact: true });
   }
 
   function toolbar() {

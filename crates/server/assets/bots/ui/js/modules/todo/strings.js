@@ -3,7 +3,7 @@
 import { stateWords } from "../shared/states.js";
 export const strings = {
   fr: {
-    "todo.source.native": "Todo native",
+    "todo.source.native": "Tenue dans Scribe",
     "todo.source.git": "Tickets git",
     "todo.source.tip": "Tickets lus depuis GitHub",
     "todo.view": "Affichage",
@@ -47,7 +47,7 @@ export const strings = {
     "todo.empty.git.open": "Ouvrir sur GitHub",
     "todo.choose.title": "Pas encore de todo",
     "todo.choose.text": "Choisissez d’où viennent les tâches de ce dossier.",
-    "todo.choose.native": "Todo native",
+    "todo.choose.native": "Tenir les tâches dans Scribe",
     "todo.choose.git": "Tickets git",
     "todo.choose.link": "Lier un dépôt",
     "todo.none.title": "La todo est désactivée",
@@ -129,7 +129,7 @@ export const strings = {
     "todo.fixture": "Données d’exemple (aucun serveur de tickets git n’est encore branché).",
   },
   en: {
-    "todo.source.native": "Native todo",
+    "todo.source.native": "Kept in Scribe",
     "todo.source.git": "Git tickets",
     "todo.source.tip": "Tickets read from GitHub",
     "todo.view": "View",
@@ -173,7 +173,7 @@ export const strings = {
     "todo.empty.git.open": "Open on GitHub",
     "todo.choose.title": "No todo yet",
     "todo.choose.text": "Choose where the tasks of this folder come from.",
-    "todo.choose.native": "Native todo",
+    "todo.choose.native": "Keep tasks in Scribe",
     "todo.choose.git": "Git tickets",
     "todo.choose.link": "Link a repository",
     "todo.none.title": "The todo is off",
