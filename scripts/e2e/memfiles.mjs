@@ -252,6 +252,7 @@ try {
     ok((await page.locator(".fl-scope a").getAttribute("href")) === "#/files", "the scope line links to the global page");
     await shot("files-list-light");
     // enter a sub-folder
+    ok(await page.locator(".folder-row").evaluateAll((els) => els.length > 0 && els.every((el) => el.querySelector(".rs") !== null)), "every sub-folder says how many files it holds, none included");
     await page.locator(".folder-row .frow-hit").first().click();
     await page.locator(".fl-trail .c.last", { hasText: "Spring vegetable bed" }).waitFor();
     ok((await page.locator(".fl-trail .c").count()) === 2, "the breadcrumb grows inside the subtree");
@@ -375,6 +376,8 @@ try {
     ok((await page.locator(".all-files .banner").innerText()).includes("Chaque dossier ne voit que les siens"), "the page states its scope");
     ok((await page.locator(".all-files .group").count()) >= 5, "files are grouped by folder");
     ok((await page.locator(".ga-group a").first().getAttribute("href")).includes("/files"), "each group links to its folder");
+    ok((await page.locator("h1").count()) === 1, "the page is titled once");
+    ok((await page.locator(".all-files .frow .rt, .ga-group h3").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1).length)) === 0, "file and folder names are read whole");
     await page.locator(".all-files .search-entry input").fill("BUDGET");
     await page.locator(".all-files .frow", { hasText: "budget" }).waitFor();
     await page.waitForFunction(() => document.querySelectorAll(".all-files .frow").length === 1);

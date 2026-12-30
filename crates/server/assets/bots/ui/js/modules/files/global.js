@@ -23,7 +23,6 @@ export function mountAllFiles(container, ctx, tx) {
   const search = ui.input("search", { placeholder: tx("files.global.search"), "aria-label": tx("files.global.search"), autocomplete: "off" });
   const content = h("div", { class: "ga-content" });
   const page = h("div", { class: "page wide all-files" },
-    h("header", { class: "ga-head" }, h("h1", { class: "title-2" }, tx("files.global.title"))),
     ui.banner({ kind: "info", inline: true, text: tx("files.global.banner") }),
     h("div", { class: "search-entry" }, icon("search"), search),
     content);
@@ -61,9 +60,9 @@ export function mountAllFiles(container, ctx, tx) {
     for (const [space, list] of groups) {
       const rows = list.map((file) => h("li", { class: "row frow" }, h("button", { type: "button", class: "frow-hit", onclick: () => openPreview({ ctx, tx, file, siblings: list, api, actions: null }) },
         h("span", { class: "prefix" }, icon(KIND_ICON[file.kind] || "file")),
-        h("span", { class: "body" }, h("span", { class: "rt clamp-1", "data-tip": file.name }, file.name), h("span", { class: "rs clamp-1" }, `${formatSize(file.size, lang)} · ${shortDate(file.created_at, lang)}`)))));
+        h("span", { class: "body" }, h("span", { class: "rt whole", "data-tip": file.name }, file.name), h("span", { class: "rs clamp-1" }, `${formatSize(file.size, lang)} · ${shortDate(file.created_at, lang)}`)))));
       content.append(h("section", { class: "group" },
-        h("header", { class: "ga-group" }, h("h3", { class: "clamp-1", "data-tip": list[0].path.join(" / ") }, list[0].path.join(" / ")), h("a", { href: ctx.router.href({ view: "folder", folder: space, tab: "files" }) }, tx("files.global.open"))),
+        h("header", { class: "ga-group" }, h("h3", { class: "whole", "data-tip": list[0].path.join(" / ") }, list[0].path.join(" / ")), h("a", { href: ctx.router.href({ view: "folder", folder: space, tab: "files" }) }, tx("files.global.open"))),
         h("ul", { class: "boxed frows", "aria-label": list[0].path.join(" / ") }, rows)));
     }
     if (files.length < total) content.append(ui.button({ label: tx("files.more", { n: total - files.length }), onClick: () => load(true) }));
