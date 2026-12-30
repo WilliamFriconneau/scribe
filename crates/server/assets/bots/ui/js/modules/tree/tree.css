@@ -92,6 +92,8 @@
 .pmeta, .pcounts { display: flex; align-items: center; flex-wrap: wrap; gap: 2px var(--g2); }
 .pcounts > span { display: inline-flex; gap: 4px; align-items: center; }
 .prow .eng, .prow .mode, .rolebadge { height: 20px; }
+/* A row of the Plan has the width: engine and role names are written in full. */
+.prow :is(.eng, .mode, .rolebadge) { max-width: 100%; }
 
 /* dialogs */
 .tv-assign { display: grid; gap: var(--g2); }

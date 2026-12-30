@@ -209,6 +209,12 @@ pre.code code { display: block; min-width: max-content; }
   .suggest .chip { height: 44px; }
   .composer textarea { font-size: 1rem; }
 }
+/* With a mouse there is room for every suggestion in full; a touch screen keeps the one-line strip. */
+@media (min-width: 721px) {
+  .composer-wrap .suggest { flex-wrap: wrap; overflow-x: visible; -webkit-mask-image: none; mask-image: none; }
+  .composer-wrap .suggest .chip { height: auto; min-height: 32px; max-width: 100%; padding-block: 4px; white-space: normal; text-align: left; }
+  .composer-wrap .suggest .chip > span { white-space: normal; }
+}
 @media (max-height: 420px) { .suggest { display: none; } }
 
 .row-between { display: flex; justify-content: flex-end; }
