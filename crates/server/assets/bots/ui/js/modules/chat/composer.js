@@ -54,7 +54,7 @@ export function createComposer({ tr, ui, placeholder, shortPlaceholder = placeho
   });
   const box = h("div", { class: "composer" }, law, input, counter, dictate, send);
   // Quick chips stay at the bottom, above the field, whether or not there are messages. They fold
-  // away with the toggle (the choice is remembered) and fade at the edge when more of them scroll.
+  // away with the toggle (the choice is remembered).
   const chipRow = h("div", { class: "suggest", role: "group", "aria-label": tr("chat.sugg") }, suggestions.map((text) => {
     const chip = h("button", { type: "button", class: "chip" }, h("span", null, text));
     chip.addEventListener("click", () => submit(text));
@@ -86,21 +86,24 @@ export function createComposer({ tr, ui, placeholder, shortPlaceholder = placeho
     }
     paintFold(on);
   });
-  function paintEdges() {
-    const max = chipRow.scrollWidth - chipRow.clientWidth;
-    chips.dataset.start = String(chipRow.scrollLeft > 4);
-    chips.dataset.end = String(max > 4 && chipRow.scrollLeft < max - 4);
-  }
-  chipRow.addEventListener("scroll", paintEdges, { passive: true });
-  const watcher = typeof ResizeObserver === "function" ? new ResizeObserver(paintEdges) : null;
-  watcher?.observe(chipRow);
   paintFold(folded());
   const status = h("div", { class: "composer-status", role: "status" });
   const el = h("div", { class: "composer-wrap" }, status, suggestions.length ? h("div", { class: "suggest-bar" }, chips, fold) : null, box, help);
-  const onNarrow = () => {
-    input.placeholder = narrow.matches ? shortPlaceholder : placeholder;
+  // The long hint names the folder: where it does not fit on one line, the short one is shown whole.
+  const measure = document.createElement("canvas").getContext("2d");
+  const paintHint = () => {
+    const style = getComputedStyle(input);
+    const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    let fits = !input.clientWidth;
+    if (!fits && measure) {
+      measure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      fits = measure.measureText(placeholder).width <= room;
+    }
+    input.placeholder = !narrow.matches && fits ? placeholder : shortPlaceholder;
   };
-  narrow.addEventListener("change", onNarrow);
+  const sized = typeof ResizeObserver === "function" ? new ResizeObserver(paintHint) : null;
+  sized?.observe(input);
+  narrow.addEventListener("change", paintHint);
 
   const state = { running: false, disabled: null };
 
@@ -178,8 +181,8 @@ export function createComposer({ tr, ui, placeholder, shortPlaceholder = placeho
     },
     submit,
     destroy() {
-      narrow.removeEventListener("change", onNarrow);
-      watcher?.disconnect();
+      narrow.removeEventListener("change", paintHint);
+      sized?.disconnect();
       writeDraft(draftKey, input.value);
     },
   };

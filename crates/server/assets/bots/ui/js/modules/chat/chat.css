@@ -3,7 +3,7 @@
 
 .chat-root { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; overflow: hidden; }
 .thread-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; min-width: 0; position: relative; }
-.thread-slot > .status-page { flex: 1; margin-inline: 0; align-self: flex-start; justify-items: start; text-align: left; align-content: start; padding-top: 12vh; max-width: min(480px, calc(100% - var(--g3) * 2)); width: 100%; margin-left: max(var(--g3), calc((100% - 760px) / 2)); }
+.thread-slot > .status-page { overflow-y: auto; min-height: 0; flex: 1; margin-inline: 0; align-self: flex-start; justify-items: start; text-align: left; align-content: start; padding-top: 12vh; max-width: min(480px, calc(100% - var(--g3) * 2)); width: 100%; margin-left: max(var(--g3), calc((100% - 760px) / 2)); }
 .thread-slot > .status-page .ic.xl { margin-left: 0; }
 .thread-slot > .skeleton-list { width: min(760px, 100%); margin: 0 auto; }
 
@@ -129,7 +129,7 @@
 .tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r1); max-width: 100%; }
 table.tbl { border-collapse: collapse; width: 100%; font-size: .8125rem; }
 .tbl th, .tbl td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
-.tbl th { font-weight: 600; color: var(--ink-2); background: var(--well); white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.tbl th { font-weight: 600; color: var(--ink-2); background: var(--well); }
 .tbl tr:last-child td { border-bottom: 0; }
 .tbl td.r, .tbl th.r { text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -184,21 +184,19 @@ pre.code code { display: block; min-width: max-content; }
 .suggest-fold { flex: none; margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r1); background: transparent; color: var(--ink-2); padding: 0; }
 .suggest-fold:hover { background: var(--hover); color: var(--ink); }
 .suggest-fold .ic { width: 14px; height: 14px; }
-.composer-wrap .suggest { display: flex; gap: var(--g1); overflow-x: auto; scrollbar-width: none; width: 100%; --fade-start: 0px; --fade-end: 0px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent); }
-.suggest-wrap[data-end="true"] .suggest { --fade-end: 32px; }
-.suggest-wrap[data-start="true"] .suggest { --fade-start: 32px; }
+/* Every suggestion shows in full: they wrap, and a long list scrolls downwards. */
+.composer-wrap .suggest { display: flex; flex-wrap: wrap; gap: var(--g1); max-height: 34vh; overflow-y: auto; width: 100%; }
 @media (pointer: coarse), (max-width: 720px) { .suggest-fold { width: 44px; height: 44px; } }
 .demo-note { display: flex; gap: var(--g1); align-items: flex-start; color: var(--ink-2); }
 .demo-note p { margin: 0; min-width: 0; }
 .demo-note .chip { flex: none; }
-.suggest::-webkit-scrollbar { display: none; }
-.suggest .chip { height: 32px; padding: 0 12px; flex: none; max-width: 280px; font-size: .8125rem; background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.suggest .chip { min-height: 32px; padding: 4px 12px; flex: none; max-width: 100%; text-align: left; font-size: .8125rem; background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .suggest .chip:hover { background: var(--hover); }
 .composer-status { max-width: 760px; width: 100%; margin: 0 auto; }
 .composer-status:empty { display: none; }
 .composer { max-width: 760px; width: 100%; margin: 0 auto; display: flex; align-items: flex-end; gap: 2px; border: 1px solid var(--edge); border-radius: var(--r2); background: var(--view); padding: 4px; min-width: 0; }
 .composer:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; }
-.composer textarea { flex: 1; border: 0; background: transparent; resize: none; min-height: 36px; max-height: 160px; padding: 7px 4px; line-height: 1.45; outline: none; min-width: 0; overflow-y: hidden; }
+.composer textarea { flex: 1; border: 0; background: transparent; resize: none; min-height: var(--hit); max-height: 160px; padding: max(2px, calc((var(--hit) - 1.45em) / 2)) 4px; line-height: 1.45; outline: none; min-width: 0; overflow-y: hidden; }
 .composer textarea::placeholder { color: var(--ink-2); }
 .composer .btn { flex: none; }
 .composer .count { align-self: center; padding: 0 4px; }
@@ -207,14 +205,8 @@ pre.code code { display: block; min-width: max-content; }
 .composer .btn.is-off:hover { background: transparent; }
 @media (max-width: 720px) {
   .composer-wrap { padding: var(--g1) var(--g2) var(--g1); }
-  .suggest .chip { height: 44px; }
+  .suggest .chip { min-height: 44px; }
   .composer textarea { font-size: 1rem; }
-}
-/* With a mouse there is room for every suggestion in full; a touch screen keeps the one-line strip. */
-@media (min-width: 721px) {
-  .composer-wrap .suggest { flex-wrap: wrap; overflow-x: visible; -webkit-mask-image: none; mask-image: none; }
-  .composer-wrap .suggest .chip { height: auto; min-height: 32px; max-width: 100%; padding-block: 4px; white-space: normal; text-align: left; }
-  .composer-wrap .suggest .chip > span { white-space: normal; }
 }
 @media (max-height: 420px) { .suggest { display: none; } }
 
