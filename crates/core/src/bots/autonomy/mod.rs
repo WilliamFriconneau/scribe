@@ -11,6 +11,7 @@
 //! database unchanged. Nothing here writes a card except through the ticket operations of
 //! [`crate::tickets`], so the card board, the journal and the lease rules stay the only truth.
 //!
+//! - [`roles`]: plan, exec or hybrid: what a bot may take, and the default that its place in the tree gives.
 //! - [`queue`]: which tickets are feasible, in which order, within which caps; per-ticket
 //!   flags (later, on hold, back-off); the supervision record of a run.
 //! - [`schedule`]: interval, cron and event triggers, persisted with their next fire time.
@@ -24,6 +25,7 @@ pub mod control;
 pub mod goals;
 pub mod pacing;
 pub mod queue;
+pub mod roles;
 pub mod schedule;
 pub mod watchdog;
 
@@ -52,11 +54,21 @@ CREATE TABLE IF NOT EXISTS autonomy_folders (
     max_concurrent INTEGER NOT NULL DEFAULT 1 CHECK (max_concurrent >= 0),
     PRIMARY KEY (account, space)
 );
+-- The role of the bot of a folder: what the owner set, and what applies (see `roles.rs`).
+CREATE TABLE IF NOT EXISTS autonomy_roles (
+    account TEXT NOT NULL,
+    space TEXT NOT NULL,
+    explicit TEXT CHECK (explicit IS NULL OR explicit IN ('plan', 'exec', 'hybrid')),
+    effective TEXT NOT NULL CHECK (effective IN ('plan', 'exec', 'hybrid')),
+    source TEXT NOT NULL,
+    PRIMARY KEY (account, space)
+);
 -- What a card has no column for, as far as autonomous work goes.
 CREATE TABLE IF NOT EXISTS autonomy_tickets (
     card_id TEXT PRIMARY KEY,
     account TEXT NOT NULL,
     milestone TEXT,
+    kind TEXT NOT NULL DEFAULT 'exec' CHECK (kind IN ('exec', 'plan')),
     on_hold INTEGER NOT NULL DEFAULT 0 CHECK (on_hold IN (0, 1)),
     not_before INTEGER,
     wake_at INTEGER,
@@ -100,7 +112,7 @@ CREATE TABLE IF NOT EXISTS autonomy_triggers (
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     kind TEXT NOT NULL CHECK (kind IN ('interval', 'cron', 'event')),
     spec TEXT NOT NULL CHECK (length(spec) > 0),
-    action TEXT NOT NULL DEFAULT 'pass' CHECK (action IN ('pass', 'ticket')),
+    action TEXT NOT NULL DEFAULT 'pass' CHECK (action IN ('pass', 'ticket', 'planning')),
     space TEXT,
     payload TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(payload)),
     enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
@@ -215,6 +227,7 @@ DROP TABLE IF EXISTS autonomy_events;
 DROP TABLE IF EXISTS autonomy_triggers;
 DROP TABLE IF EXISTS autonomy_runs;
 DROP TABLE IF EXISTS autonomy_tickets;
+DROP TABLE IF EXISTS autonomy_roles;
 DROP TABLE IF EXISTS autonomy_folders;
 DROP TABLE IF EXISTS autonomy_control;
 "#;

@@ -264,8 +264,20 @@ pub struct Fired {
     pub missed: u32,
 }
 
+/// The task of a planning pass: a planner orders and clarifies, it never does the work.
+pub fn planning_body(space: &str) -> String {
+    format!(
+        "Planning pass for folder {space}. You are a planner: you do not do the work, run commands or write files.\n\
+         1. Read the open tickets of your folder and of the folders below it (ticket_list).\n\
+         2. Order them by priority, dependencies, age and budget. Express a dependency by moving the ticket that has to wait to `waiting` on the one it needs; say the order you suggest in a comment.\n\
+         3. Split a ticket that is too large into smaller child tickets (ticket_create with the parent set) that one bot can finish.\n\
+         4. Flag a ticket that has not moved for a month, and a duplicate, with a comment; close a duplicate only if it is identical, as `done` with the result `duplicate of <id>`.\n\
+         5. Finish with one comment on this ticket that proposes the next three actions, then move it to `done`."
+    )
+}
+
 /// Events that triggers can listen to, besides `webhook:<name>`.
-pub const EVENT_KINDS: [&str; 4] = ["ticket_created", "ticket_changed", "run_finished", "note_changed"];
+pub const EVENT_KINDS: [&str; 5] = ["ticket_created", "ticket_changed", "run_finished", "note_changed", "wake"];
 
 fn event_known(spec: &str) -> bool {
     EVENT_KINDS.contains(&spec) || spec.strip_prefix("webhook:").is_some_and(|name| !name.is_empty() && name.len() <= 60)
@@ -333,10 +345,19 @@ impl Store {
             ("ticket-created", "event", "ticket_created"),
             ("ticket-changed", "event", "ticket_changed"),
             ("run-finished", "event", "run_finished"),
+            ("wake-requested", "event", "wake"),
         ] {
             self.autonomy_trigger_add(
                 account,
                 &NewTrigger { name, kind, spec, action: "pass", space: None, payload: json!({}), run_once_when_missed: true },
+                now,
+            )?;
+        }
+        // Planning passes for the plan bots: every morning, and when tickets were created.
+        for (name, kind, spec) in [("planning-daily", "cron", "0 6 * * *"), ("planning-on-new-tickets", "event", "ticket_created")] {
+            self.autonomy_trigger_add(
+                account,
+                &NewTrigger { name, kind, spec, action: "planning", space: None, payload: json!({}), run_once_when_missed: false },
                 now,
             )?;
         }
@@ -547,6 +568,40 @@ impl Store {
         Ok(Some(ticket.id))
     }
 
+    /// Creates the planning-pass ticket of each folder in `folders` (the folders of plan bots,
+    /// chosen by the caller from the roles), unless one is still open or the last one is less than
+    /// `min_gap` seconds old. Returns the tickets created.
+    pub fn autonomy_fire_planning(&self, account: &str, folders: &[String], min_gap: i64, now: i64) -> Result<Vec<String>> {
+        let mut made = Vec::new();
+        for space in folders {
+            let recent: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM cards c JOIN autonomy_tickets t ON t.card_id = c.id
+                 WHERE c.account = ?1 AND c.space = ?2 AND t.kind = 'plan' AND c.title LIKE 'Planning pass%'
+                   AND (c.state <> 'fait' OR c.created_at > ?3)",
+                params![account, space, now - min_gap],
+                |row| row.get(0),
+            )?;
+            if recent > 0 {
+                continue;
+            }
+            let open: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM cards WHERE account = ?1 AND space = ?2 AND retired_reason IS NULL AND state <> 'fait'",
+                params![account, space],
+                |row| row.get(0),
+            )?;
+            if open == 0 {
+                continue;
+            }
+            let ticket = self
+                .ticket_create(account, &[space.clone()], space, "Planning pass", &planning_body(space), None, &Actor::Bot(space.clone()), now)
+                .map_err(|error| Error::Invalid(format!("the planning pass could not be created: {error:?}")))?;
+            self.autonomy_ticket_set(account, &ticket.id, &super::queue::TicketFlags { kind: Some("plan".into()), ..Default::default() }, now)?;
+            self.autonomy_journal(account, now, "planning", &ticket.id, &format!("Planning pass created in {space}."))?;
+            made.push(ticket.id);
+        }
+        Ok(made)
+    }
+
     /// The next things that will wake the engine, soonest first.
     pub fn autonomy_next_wakeups(&self, account: &str, now: i64, limit: usize) -> Result<Vec<Value>> {
         let mut out: Vec<(i64, Value)> = Vec::new();
@@ -720,7 +775,7 @@ mod tests {
         let store = store();
         store.autonomy_ensure_defaults("a", 1000).unwrap();
         store.autonomy_ensure_defaults("a", 1001).unwrap();
-        assert_eq!(store.autonomy_triggers("a").unwrap().len(), 4);
+        assert_eq!(store.autonomy_triggers("a").unwrap().len(), 7);
         store.autonomy_emit("a", "run_finished", "r1", &json!({}), 1010).unwrap();
         store.autonomy_emit("a", "run_finished", "r2", &json!({}), 1011).unwrap();
         let fired = store.autonomy_triggers_due("a", 1012).unwrap();
@@ -784,6 +839,25 @@ mod tests {
             .ticket_transition("a", &["s".into()], &first, TicketState::Done, version, &Actor::Person("a".into()), &Default::default(), 12)
             .unwrap();
         assert!(store.autonomy_fire_ticket("a", &fired, 13).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_planning_pass_is_made_once_and_only_where_there_is_something_to_plan() {
+        let store = store();
+        let folders = vec!["boss".to_string(), "empty".to_string()];
+        assert!(store.autonomy_fire_planning("a", &folders, 3600, 10).unwrap().is_empty(), "nothing open, nothing to plan");
+        store.ticket_create("a", &["boss".into()], "boss", "work", "", None, &Actor::Person("a".into()), 11).unwrap();
+        let made = store.autonomy_fire_planning("a", &folders, 3600, 12).unwrap();
+        assert_eq!(made.len(), 1);
+        assert_eq!(store.autonomy_ticket(&made[0]).unwrap().kind, "plan");
+        // Still open: no second one. Done a minute ago: not before the gap is over.
+        assert!(store.autonomy_fire_planning("a", &folders, 3600, 13).unwrap().is_empty());
+        let version = store.ticket_get("a", &["boss".into()], &made[0], 14).unwrap().ticket.version;
+        store
+            .ticket_transition("a", &["boss".into()], &made[0], TicketState::Done, version, &Actor::Bot("boss".into()), &Default::default(), 14)
+            .unwrap();
+        assert!(store.autonomy_fire_planning("a", &folders, 3600, 100).unwrap().is_empty());
+        assert_eq!(store.autonomy_fire_planning("a", &folders, 3600, 4000).unwrap().len(), 1);
     }
 
     #[test]

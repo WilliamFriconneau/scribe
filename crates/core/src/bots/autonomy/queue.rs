@@ -87,6 +87,8 @@ pub struct NewRun<'a> {
 /// Per-ticket flags. `None` leaves a field as it is; `Some(None)` clears it.
 #[derive(Clone, Debug, Default)]
 pub struct TicketFlags {
+    /// `plan` or `exec` (the default): who may take the ticket, see [`super::roles`].
+    pub kind: Option<String>,
     pub milestone: Option<Option<String>>,
     pub on_hold: Option<bool>,
     pub not_before: Option<Option<i64>>,
@@ -96,6 +98,7 @@ pub struct TicketFlags {
 /// What the engine remembers of one ticket.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct TicketState2 {
+    pub kind: String,
     pub milestone: Option<String>,
     pub on_hold: bool,
     pub not_before: Option<i64>,
@@ -180,8 +183,11 @@ impl Store {
              LEFT JOIN ticket_meta m ON m.card_id = c.id
              LEFT JOIN autonomy_tickets t ON t.card_id = c.id
              LEFT JOIN autonomy_folders f ON f.account = c.account AND f.space = c.space
+             LEFT JOIN autonomy_roles ro ON ro.account = c.account AND ro.space = c.space
              WHERE c.account = ?1 AND c.retired_reason IS NULL
                AND c.state IN ('a_faire', 'en_cours')
+               AND (COALESCE(ro.effective, 'hybrid') = 'hybrid' OR COALESCE(ro.effective, 'hybrid') = 'plan' AND COALESCE(t.kind, 'exec') = 'plan'
+                    OR COALESCE(ro.effective, 'hybrid') = 'exec' AND COALESCE(t.kind, 'exec') = 'exec')
                AND c.blocked_reason IS NULL AND m.hold IS NULL AND k.card_id IS NULL
                AND NOT EXISTS (SELECT 1 FROM card_deps d JOIN cards o ON o.id = d.depends_on
                    WHERE d.card_id = c.id AND o.state <> 'fait' AND o.retired_reason IS NULL)
@@ -394,6 +400,12 @@ impl Store {
                 params![card_id, milestone.as_deref().map(|text| text.trim().to_lowercase())],
             )?;
         }
+        if let Some(kind) = &flags.kind {
+            if !matches!(kind.as_str(), "plan" | "exec") {
+                return Err(crate::error::Error::Invalid("a ticket kind is plan or exec".into()));
+            }
+            self.conn().execute("UPDATE autonomy_tickets SET kind = ?2 WHERE card_id = ?1", params![card_id, kind])?;
+        }
         if let Some(on_hold) = flags.on_hold {
             self.conn().execute(
                 "UPDATE autonomy_tickets SET on_hold = ?2 WHERE card_id = ?1",
@@ -415,7 +427,7 @@ impl Store {
         Ok(self
             .conn()
             .query_row(
-                "SELECT milestone, on_hold, not_before, wake_at, strikes, attempts, last_outcome
+                "SELECT milestone, on_hold, not_before, wake_at, strikes, attempts, last_outcome, kind
                  FROM autonomy_tickets WHERE card_id = ?1",
                 params![card_id],
                 |row| {
@@ -427,6 +439,7 @@ impl Store {
                         strikes: row.get(4)?,
                         attempts: row.get(5)?,
                         last_outcome: row.get(6)?,
+                        kind: row.get(7)?,
                     })
                 },
             )
@@ -552,6 +565,16 @@ impl Store {
             one(&format!(
                 "SELECT COUNT(*) FROM cards c LEFT JOIN ticket_meta m ON m.card_id = c.id
                  WHERE {open} AND (m.hold IS NOT NULL OR c.blocked_reason IS NOT NULL) AND ?2 = ?2"
+            ))?,
+        );
+        out.insert(
+            "not_for_role".to_string(),
+            one(&format!(
+                "SELECT COUNT(*) FROM cards c JOIN autonomy_roles ro ON ro.account = c.account AND ro.space = c.space
+                 LEFT JOIN autonomy_tickets t ON t.card_id = c.id
+                 WHERE {open} AND ?2 = ?2 AND c.blocked_reason IS NULL
+                   AND NOT (ro.effective = 'hybrid' OR (ro.effective = 'plan' AND COALESCE(t.kind, 'exec') = 'plan')
+                            OR (ro.effective = 'exec' AND COALESCE(t.kind, 'exec') = 'exec'))"
             ))?,
         );
         Ok(out)
@@ -702,6 +725,30 @@ mod tests {
         let later = 100 + crate::tickets::LEASE_SECONDS + 1;
         store.ticket_reap(A, later).unwrap();
         assert!(ids(&store, later).contains(&"old".to_string()));
+    }
+
+    #[test]
+    fn the_queue_never_hands_an_execution_ticket_to_a_plan_bot() {
+        use crate::bots::autonomy::roles::Role;
+        let store = rig(&["boss", "worker", "mixed"]);
+        let spaces: BTreeMap<String, Option<String>> = ["boss", "worker", "mixed"].iter().map(|s| (s.to_string(), None)).collect();
+        // `boss` plans, `worker` executes, `mixed` does both (explicit, whatever the tree says).
+        store.autonomy_role_set(A, "boss", Some(Role::Plan), &spaces).unwrap();
+        store.autonomy_role_set(A, "worker", Some(Role::Exec), &spaces).unwrap();
+        store.autonomy_role_set(A, "mixed", Some(Role::Hybrid), &spaces).unwrap();
+        let mut plan_ids = Vec::new();
+        for space in ["boss", "worker", "mixed"] {
+            ticket(&store, space, &format!("{space} exec"), 10);
+            let id = ticket(&store, space, &format!("{space} plan"), 11);
+            store.autonomy_ticket_set(A, &id, &TicketFlags { kind: Some("plan".into()), ..Default::default() }, 12).unwrap();
+            plan_ids.push(id);
+        }
+        let mut got = ids(&store, 100);
+        got.sort();
+        assert_eq!(got, ["boss plan", "mixed exec", "mixed plan", "worker exec"]);
+        assert_eq!(store.autonomy_blocked_counts(A, 100).unwrap()["not_for_role"], 2);
+        assert!(store.autonomy_ticket_set(A, &plan_ids[0], &TicketFlags { kind: Some("both".into()), ..Default::default() }, 13).is_err());
+        assert_eq!(store.autonomy_ticket(&plan_ids[0]).unwrap().kind, "plan");
     }
 
     #[test]

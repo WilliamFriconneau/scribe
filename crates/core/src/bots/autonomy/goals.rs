@@ -184,6 +184,7 @@ impl Store {
             }
         };
         self.conn().execute("UPDATE cards SET priority = ?2 WHERE id = ?1", params![ticket.id, priority])?;
+        self.autonomy_ticket_set(account, &ticket.id, &super::queue::TicketFlags { kind: Some("plan".into()), ..Default::default() }, now)?;
         self.conn().execute("UPDATE autonomy_goals SET plan_card = ?2 WHERE id = ?1", params![id, ticket.id])?;
         self.autonomy_journal(account, now, "goal", &id.to_string(), &format!("Goal {id} created by {owner}; its plan ticket is in {dispatcher}."))?;
         self.autonomy_goal(account, id)?.ok_or_else(|| Error::NotFound("goal".into()))
