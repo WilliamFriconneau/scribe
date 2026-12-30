@@ -239,13 +239,13 @@ try {
   const panel2 = page.locator(".conn-panel:not([hidden])");
   await panel2.getByRole("button", { name: "Disable" }).click();
   await page.waitForLoadState("networkidle");
-  assert.equal(await page.locator(".node[data-node^=mcp-]").getAttribute("data-status"), "disabled");
+  await page.waitForSelector(".node[data-node^=mcp-][data-status=disabled]", { timeout: 15000 });
   await page.locator(".conn-panel:not([hidden])").getByRole("button", { name: "Enable" }).click();
   await page.waitForLoadState("networkidle");
   const panel3 = page.locator(".conn-panel:not([hidden])");
   await panel3.getByRole("button", { name: "Test again" }).click();
   await page.waitForLoadState("networkidle");
-  assert.equal(await page.locator(".node[data-node^=mcp-]").getAttribute("data-status"), "connected");
+  await page.waitForSelector(".node[data-node^=mcp-][data-status=connected]", { timeout: 15000 });
 
   // Phone width and both themes: the same screens, nothing wider than the screen.
   for (const [width, height, scheme] of [[390, 844, "dark"], [390, 844, "light"], [1280, 800, "dark"]]) {
