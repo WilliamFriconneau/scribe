@@ -7,7 +7,7 @@ import { plainSummary, shortDate } from "../../core/text.js";
 import { debounce } from "../shared/http.js";
 
 const PAGE = 100;
-const ROW_PX = 96; // height of a note row at the default text size; it grows with it
+const ROW_PX = 96; // smallest height of a note row at the default text size; longer text makes it taller
 const SORTS = [
   ["updated", "desc", "memory.sort.recent"],
   ["updated", "asc", "memory.sort.oldest"],
@@ -32,6 +32,9 @@ export function mountMemory(container, ctx, tx) {
   let focusIndex = 0;
   let wantFocus = null;
   const rows = new Map();
+  const tall = new Map(); // row index -> measured height above ROW
+  // A row can grow after it was placed (a web font arrives, a style loads): place them again then.
+  const resized = typeof ResizeObserver === "function" ? new ResizeObserver(() => placeRows()) : null;
 
   // ---- skeleton of the screen -----------------------------------------------------------------
   const root = h("div", { class: "mem-root", "data-view": "list" });
@@ -113,6 +116,7 @@ export function mountMemory(container, ctx, tx) {
     const generation = model.generation;
     model.pages.clear();
     model.loading.clear();
+    tall.clear();
     model.loaded = false;
     model.error = null;
     paint();
@@ -201,60 +205,75 @@ export function mountMemory(container, ctx, tx) {
 
   function rowFor(index) {
     const item = model.pages.get(Math.floor(index / PAGE))?.[index % PAGE];
-    const el = h("div", { class: "nrow", role: "listitem", style: { top: `${index * ROW}px`, height: `${ROW}px` }, "data-i": index, "aria-posinset": index + 1, "aria-setsize": model.total });
+    const el = h("div", { class: "nrow", role: "listitem", "data-i": index, "aria-posinset": index + 1, "aria-setsize": model.total });
     if (!item) {
       el.append(h("div", { class: "nrow-hit skeleton-row", "aria-hidden": "true" }, h("div", { class: "skeleton", style: { width: "55%" } }), h("div", { class: "skeleton", style: { width: "80%", height: "10px" } })));
       el.dataset.pending = "1";
       return el;
     }
     const tags = h("span", { class: "nm-tags", "data-total": item.tags.length }, item.tags.slice(0, 2).map((tag) => h("span", { class: "chip" }, h("span", null, tag))), h("span", { class: "caption nm-more", hidden: item.tags.length <= 2 }, `+${item.tags.length - 2}`));
-    const where = item.space !== folder.id ? h("span", { class: "nm-where clamp-1", "data-tip": item.space_label }, item.space_label) : null;
+    const where = item.space !== folder.id ? h("span", { class: "nm-where wrap" }, item.space_label) : null;
     const button = h("button", { type: "button", class: "nrow-hit", tabindex: index === focusIndex ? "0" : "-1", "data-id": item.id, "data-tip": item.title.length > 70 ? plainSummary(item.title) : undefined, onclick: () => {
       focusIndex = index;
       ctx.router.go({ view: "folder", folder: folder.id, tab: "memory", rest: [item.id] });
     } },
-    h("span", { class: "nt" }, item.pinned ? h("span", { class: "pin", role: "img", "aria-label": tx("memory.pinned.mark") }, icon("pin")) : null, h("span", { class: "clamp-2" }, plainSummary(item.title) || tx("memory.untitled"))),
+    h("span", { class: "nt" }, item.pinned ? h("span", { class: "pin", role: "img", "aria-label": tx("memory.pinned.mark") }, icon("pin")) : null, h("span", { class: "wrap" }, plainSummary(item.title) || tx("memory.untitled"))),
     item.excerpt ? h("span", { class: "ns clamp-1" }, plainSummary(item.excerpt)) : null,
     h("span", { class: "nm" }, where, tags, h("span", { class: "nd num caption", title: undefined }, shortDate(item.updated_at, lang()))));
     el.append(button);
     return el;
   }
 
-  // A tag is shown whole or counted in "+n": never cut.
-  function fitTags(row) {
-    const box = row.querySelector(".nm-tags");
-    if (!box) return;
-    const chips = [...box.querySelectorAll(".chip")];
-    const more = box.querySelector(".nm-more");
-    const total = Number(box.dataset.total);
-    let shown = chips.length;
-    const paintTags = () => {
-      chips.forEach((chip, at) => { chip.hidden = at >= shown; });
-      more.hidden = shown === total;
-      more.textContent = `+${total - shown}`;
-    };
-    paintTags();
-    while (shown > 0 && box.scrollWidth > box.clientWidth + 1) {
-      shown -= 1;
-      paintTags();
+  const offsetOf = (index) => {
+    let y = index * ROW;
+    for (const [at, extra] of tall) if (at < index) y += extra;
+    return y;
+  };
+  function indexAt(y) {
+    let low = 0;
+    let high = model.total - 1;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (offsetOf(mid) <= y) low = mid;
+      else high = mid - 1;
     }
+    return low;
+  }
+
+  // Rows grow with their text, so each one is placed from the measured heights of those above it.
+  function placeRows() {
+    const top = scroll.scrollTop - list.offsetTop;
+    let shift = 0;
+    for (const [index, el] of rows) {
+      const height = el.getBoundingClientRect().height;
+      if (!height) continue; // the list is hidden
+      const before = ROW + (tall.get(index) || 0);
+      if (Math.abs(height - before) < 0.5) continue;
+      if (offsetOf(index) + before <= top) shift += height - before; // keep what is on screen still
+      tall.set(index, height - ROW);
+    }
+    for (const [index, el] of rows) el.style.top = `${offsetOf(index)}px`;
+    list.style.height = `${offsetOf(model.total)}px`;
+    if (shift) scroll.scrollTop += shift;
   }
 
   function paintRows() {
     if (!model.total) {
       list.style.height = "0";
       list.replaceChildren();
+      resized?.disconnect();
       rows.clear();
       return;
     }
-    list.style.height = `${model.total * ROW}px`;
+    list.style.setProperty("--row", `${ROW}px`);
     const top = Math.max(0, scroll.scrollTop - list.offsetTop);
-    const first = Math.max(0, Math.floor(top / ROW) - 4);
-    const last = Math.min(model.total - 1, Math.ceil((top + scroll.clientHeight) / ROW) + 4);
+    const first = Math.max(0, indexAt(top) - 4);
+    const last = Math.min(model.total - 1, indexAt(top + scroll.clientHeight) + 5);
     for (const [index, el] of rows) {
       const stale = index < first || index > last || Boolean(el.dataset.pending) === model.pages.has(Math.floor(index / PAGE));
       if (stale && !el.contains(document.activeElement)) {
         el.remove();
+        resized?.unobserve(el);
         rows.delete(index);
       }
     }
@@ -263,10 +282,11 @@ export function mountMemory(container, ctx, tx) {
       const el = rowFor(index);
       rows.set(index, el);
       list.append(el);
-      fitTags(el);
+      resized?.observe(el);
       const page = Math.floor(index / PAGE);
       if (!model.pages.has(page)) fetchPage(page, model.generation);
     }
+    placeRows();
     list.setAttribute("aria-busy", String(model.loading.size > 0));
     if (wantFocus !== null) {
       const hit = rows.get(wantFocus)?.querySelector(".nrow-hit[data-id]");
@@ -334,10 +354,15 @@ export function mountMemory(container, ctx, tx) {
     else return;
     event.preventDefault();
     focusIndex = target;
-    const y = list.offsetTop + target * ROW;
-    if (y < scroll.scrollTop) scroll.scrollTop = y - 8;
-    else if (y + ROW > scroll.scrollTop + scroll.clientHeight) scroll.scrollTop = y + ROW - scroll.clientHeight + 8;
+    const reveal = () => {
+      const y = list.offsetTop + offsetOf(target);
+      const height = ROW + (tall.get(target) || 0);
+      if (y < scroll.scrollTop) scroll.scrollTop = y - 8;
+      else if (y + height > scroll.scrollTop + scroll.clientHeight) scroll.scrollTop = y + height - scroll.clientHeight + 8;
+    };
+    reveal();
     paintRows();
+    reveal(); // again, now that the row has been measured
     wantFocus = target;
     paintRows();
   });
@@ -381,7 +406,6 @@ export function mountMemory(container, ctx, tx) {
         icon: "table",
         title: table.name,
         subtitle: `${table.space === folder.id ? "" : `${table.space_label} · `}${tx("memory.table.meta", { cols: table.columns.length, n: table.rows })}`,
-        clamp: 1,
         suffix: icon("chevR"),
         label: table.name,
         onActivate: () => ctx.router.go({ view: "folder", folder: folder.id, tab: "memory", rest: ["table", table.id] }),
@@ -468,7 +492,7 @@ export function mountMemory(container, ctx, tx) {
   // wide panel: list and reader side by side
   const observer = new ResizeObserver(([entry]) => {
     root.classList.toggle("split", entry.contentRect.width >= 820);
-    rows.forEach(fitTags);
+    tall.clear(); // another width, other heights
     paintRows();
   });
   observer.observe(root);
@@ -489,6 +513,7 @@ export function mountMemory(container, ctx, tx) {
   return () => {
     off();
     observer.disconnect();
+    resized?.disconnect();
     controller.abort();
     container.removeEventListener("keydown", onKey);
     reader.close();

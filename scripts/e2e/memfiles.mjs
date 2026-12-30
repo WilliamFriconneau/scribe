@@ -496,6 +496,8 @@ try {
     await page.locator(".nrow-hit[data-id]", { hasText: "Invented note" }).waitFor();
     ok((await page.locator(".nm-tags").evaluateAll((boxes) => boxes.filter((box) => box.scrollWidth > box.clientWidth + 1).length)) === 0, "a tag is shown whole or counted");
     ok((await page.locator(".nrow-hit").evaluateAll((rows) => rows.filter((row) => row.scrollHeight > row.clientHeight + 1).length)) === 0, "two-line titles fit their row");
+    await page.waitForTimeout(400);
+    ok(await page.evaluate(() => [...document.querySelectorAll(".nrow")].map((el) => el.getBoundingClientRect()).sort((a, b) => a.top - b.top).every((box, at, all) => !at || box.top >= all[at - 1].bottom - 1)), "no note row covers the next one");
     await page.locator(".nrow-hit[data-id]", { hasText: "Invented note" }).click();
     await page.locator(".reader .note-title").waitFor();
     ok((await page.locator(".reader .note-title").innerText()) === line, "the note page shows the whole first line");

@@ -36,7 +36,7 @@ export function createReader({ ctx, tx, data, suggestions, onChanged, onClose, o
 
   function bar(title, ...end) {
     const back = ui.iconButton({ icon: "arrowL", label: tx("memory.back"), onClick: () => leave() });
-    return h("header", { class: "hb reader-bar" }, back, h("h2", { class: "title clamp-1" }, title), h("div", { class: "end" }, end));
+    return h("header", { class: "hb reader-bar" }, back, h("h2", { class: "title wrap" }, title), h("div", { class: "end" }, end));
   }
 
   // ---- reading ---------------------------------------------------------------------------
