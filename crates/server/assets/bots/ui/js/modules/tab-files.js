@@ -1,5 +1,3 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Panel tab "files". Placeholder: replace this file with the real module (see docs/ui-frame.md).
-import { tabPlaceholder } from "./placeholder.js";
-
-export default tabPlaceholder("files", "files");
+// Panel tab "files": the files of the folder and its subtree only (see ./files/).
+export { default } from "./files/index.js";
