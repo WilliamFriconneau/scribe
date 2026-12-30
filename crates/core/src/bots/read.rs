@@ -29,6 +29,8 @@ pub struct SettingsRow {
     pub provider: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
+    /// Explicit mode (`plan`, `exec`, `hybrid`); `None` means the default of the place in the tree.
+    pub mode: Option<String>,
     pub context_tokens: Option<i64>,
     pub budget_tokens: Option<i64>,
     pub updated_at: i64,
@@ -73,7 +75,7 @@ impl Store {
     /// The settings of every bot of an account, by space.
     pub fn bot_settings_of(&self, account: &str) -> Result<BTreeMap<String, SettingsRow>> {
         let mut statement = self.conn.prepare(
-            "SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at
+            "SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at, mode
              FROM bot_settings WHERE account = ?1",
         )?;
         let rows = statement.query_map(params![account], |row| {
@@ -86,6 +88,7 @@ impl Store {
                     context_tokens: row.get(4)?,
                     budget_tokens: row.get(5)?,
                     updated_at: row.get(6)?,
+                    mode: row.get(7)?,
                 },
             ))
         })?;

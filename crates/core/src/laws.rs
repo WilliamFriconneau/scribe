@@ -309,7 +309,7 @@ pub struct LegacyNote {
     pub via: &'static str,
 }
 
-fn legacy_in(state: &State, account: &str, space: &str) -> Vec<(LegacyKind, crate::state::Note)> {
+pub(crate) fn legacy_in(state: &State, account: &str, space: &str) -> Vec<(LegacyKind, crate::state::Note)> {
     let mut found: Vec<(LegacyKind, crate::state::Note)> = state
         .notes
         .values()

@@ -50,6 +50,7 @@ mod tests {
             provider: provider.map(str::to_string),
             model: model.map(str::to_string),
             effort: None,
+            mode: None,
             context_tokens: None,
             budget_tokens: None,
             updated_at: 0,

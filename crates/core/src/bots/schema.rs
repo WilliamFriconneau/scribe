@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS bot_settings (
     provider TEXT CHECK (provider IS NULL OR length(provider) > 0),
     model TEXT,
     effort TEXT,
+    mode TEXT CHECK (mode IS NULL OR mode IN ('plan', 'exec', 'hybrid')),
     context_tokens INTEGER CHECK (context_tokens IS NULL OR context_tokens > 0),
     budget_tokens INTEGER CHECK (budget_tokens IS NULL OR budget_tokens >= 0),
     updated_at INTEGER NOT NULL,
@@ -164,12 +165,13 @@ DROP TABLE IF EXISTS bots_schema_version;
 pub fn migrate_up(conn: &Connection) -> Result<()> {
     // Already installed: no write lock, so a normal open stays a read.
     if version(conn)? == Some(SCHEMA_VERSION) {
-        return Ok(());
+        return ensure_mode_column(conn);
     }
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let outcome = (|| -> Result<()> {
         conn.execute_batch(UP)?;
         conn.execute_batch(super::mcp::UP)?;
+        add_mode_column(conn)?;
         let version: Option<i64> = conn
             .query_row("SELECT version FROM bots_schema_version LIMIT 1", [], |row| row.get(0))
             .optional()?;
@@ -188,6 +190,39 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
         }
         Ok(())
     })();
+    finish(conn, outcome)
+}
+
+/// The explicit mode of a bot (`plan`, `exec` or `hybrid`; unset means the default of its place in
+/// the tree). It is a column added to `bot_settings` without a version bump, so that it cannot
+/// collide with other schema changes: [`migrate_up`] adds it to a table made before it existed.
+fn add_mode_column(conn: &Connection) -> Result<()> {
+    let present: i64 = conn.query_row(
+        "SELECT count(*) FROM pragma_table_info('bot_settings') WHERE name = 'mode'",
+        [],
+        |row| row.get(0),
+    )?;
+    if present == 0 {
+        conn.execute_batch(
+            "ALTER TABLE bot_settings ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('plan', 'exec', 'hybrid'))",
+        )?;
+    }
+    Ok(())
+}
+
+/// Same as [`add_mode_column`] for a database already at the current version: a write only when
+/// the column is missing, so a normal open stays a read.
+fn ensure_mode_column(conn: &Connection) -> Result<()> {
+    let present: i64 = conn.query_row(
+        "SELECT count(*) FROM pragma_table_info('bot_settings') WHERE name = 'mode'",
+        [],
+        |row| row.get(0),
+    )?;
+    if present > 0 {
+        return Ok(());
+    }
+    conn.execute_batch("BEGIN IMMEDIATE")?;
+    let outcome = add_mode_column(conn);
     finish(conn, outcome)
 }
 

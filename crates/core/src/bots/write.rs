@@ -108,6 +108,26 @@ impl Store {
         Ok(changed == 1)
     }
 
+    /// Set or clear the explicit mode of a bot (`plan`, `exec`, `hybrid`; `None` goes back to the
+    /// default of its place in the tree). The other settings are kept. Returns false when the bot
+    /// was retired, and an error for a value that is not a mode.
+    pub fn bot_settings_set_mode(&self, account: &str, space: &str, mode: Option<&str>, now: i64) -> Result<bool> {
+        if let Some(mode) = mode {
+            if !matches!(mode, "plan" | "exec" | "hybrid") {
+                return Err(crate::error::Error::Invalid(format!("unknown mode `{mode}`")));
+            }
+        }
+        if !self.bot_ensure(account, space, now)? {
+            return Ok(false);
+        }
+        self.conn.execute(
+            "INSERT INTO bot_settings (account, space, mode, updated_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (account, space) DO UPDATE SET mode = excluded.mode, updated_at = excluded.updated_at",
+            params![account, space, mode, now],
+        )?;
+        Ok(true)
+    }
+
     /// Append a message and return its id. Oversized text or events are cut
     /// (events that cannot be cut safely are replaced by an empty list).
     #[allow(clippy::too_many_arguments)]
