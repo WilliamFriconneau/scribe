@@ -17,7 +17,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::error::Result;
 
 /// Version written by [`migrate_up`].
-pub const SCHEMA_VERSION: i64 = 5;
+/// Version 6 is taken by the autonomy engine branch (tables only); the step below is version 7.
+pub const SCHEMA_VERSION: i64 = 7;
 
 const UP: &str = r#"
 CREATE TABLE IF NOT EXISTS bots_schema_version (version INTEGER NOT NULL);
@@ -167,13 +168,14 @@ DROP TABLE IF EXISTS bots_schema_version;
 pub fn migrate_up(conn: &Connection) -> Result<()> {
     // Already installed: no write lock, so a normal open stays a read.
     if version(conn)? == Some(SCHEMA_VERSION) {
-        return ensure_extra_columns(conn);
+        return Ok(());
     }
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let outcome = (|| -> Result<()> {
         conn.execute_batch(UP)?;
         conn.execute_batch(super::mcp::UP)?;
-        add_extra_columns(conn)?;
+        // One function per version: each step is additive and idempotent.
+        migrate_v7_settings_columns(conn)?;
         let version: Option<i64> = conn
             .query_row("SELECT version FROM bots_schema_version LIMIT 1", [], |row| row.get(0))
             .optional()?;
@@ -195,51 +197,52 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
     finish(conn, outcome)
 }
 
-/// Columns added to `bot_settings` after version 5, without a version bump so that they cannot
-/// collide with other schema changes: [`migrate_up`] adds those missing from a table made before.
+/// Version 7 adds three columns to `bot_settings`:
 ///
 /// - `mode`: the explicit mode of the bot (`plan`, `exec`, `hybrid`; unset means the default of
 ///   its place in the tree).
 /// - `roles`: JSON array of the permanent roles worn by the folder (unset: inherited from the
 ///   nearest ancestor that sets it; an empty array: none).
-/// - `tool_ceiling`: JSON array of the tools a bot of this folder may be granted at most; used on
-///   the folders of the permanent roles, where it is the ceiling of every bot wearing the role.
-const EXTRA_COLUMNS: [(&str, &str); 3] = [
+/// - `tool_ceiling`: JSON array of the tools a bot of a role folder may be granted at most.
+///
+/// All three are nullable with no default, so existing rows keep their meaning and a binary of
+/// version 5 or 6 can still read and write the table. Additive and idempotent.
+const V7_COLUMNS: [(&str, &str); 3] = [
     ("mode", "mode TEXT CHECK (mode IS NULL OR mode IN ('plan', 'exec', 'hybrid'))"),
     ("roles", "roles TEXT CHECK (roles IS NULL OR json_valid(roles))"),
     ("tool_ceiling", "tool_ceiling TEXT CHECK (tool_ceiling IS NULL OR json_valid(tool_ceiling))"),
 ];
 
-fn missing_columns(conn: &Connection) -> Result<Vec<&'static str>> {
-    let mut missing = Vec::new();
-    for (name, ddl) in EXTRA_COLUMNS {
-        let present: i64 = conn.query_row(
-            "SELECT count(*) FROM pragma_table_info('bot_settings') WHERE name = ?1",
-            params![name],
-            |row| row.get(0),
-        )?;
-        if present == 0 {
-            missing.push(ddl);
-        }
-    }
-    Ok(missing)
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
+    let present: i64 =
+        conn.query_row("SELECT count(*) FROM pragma_table_info(?1) WHERE name = ?2", params![table, column], |row| row.get(0))?;
+    Ok(present > 0)
 }
 
-fn add_extra_columns(conn: &Connection) -> Result<()> {
-    for ddl in missing_columns(conn)? {
-        conn.execute_batch(&format!("ALTER TABLE bot_settings ADD COLUMN {ddl}"))?;
+fn migrate_v7_settings_columns(conn: &Connection) -> Result<()> {
+    for (name, ddl) in V7_COLUMNS {
+        if !has_column(conn, "bot_settings", name)? {
+            conn.execute_batch(&format!("ALTER TABLE bot_settings ADD COLUMN {ddl}"))?;
+        }
     }
     Ok(())
 }
 
-/// Same as [`add_extra_columns`] for a database already at the current version: a write only
-/// when a column is missing, so a normal open stays a read.
-fn ensure_extra_columns(conn: &Connection) -> Result<()> {
-    if missing_columns(conn)?.is_empty() {
-        return Ok(());
-    }
+/// Undo version 7 only: drops the three columns it added and sets the version back to 6. The data
+/// of the other columns and tables is untouched. Idempotent.
+pub fn migrate_down_v7(conn: &Connection) -> Result<()> {
     conn.execute_batch("BEGIN IMMEDIATE")?;
-    let outcome = add_extra_columns(conn);
+    let outcome = (|| -> Result<()> {
+        for (name, _) in V7_COLUMNS {
+            if has_column(conn, "bot_settings", name)? {
+                conn.execute_batch(&format!("ALTER TABLE bot_settings DROP COLUMN {name}"))?;
+            }
+        }
+        if version(conn)? == Some(7) {
+            conn.execute("UPDATE bots_schema_version SET version = 6", [])?;
+        }
+        Ok(())
+    })();
     finish(conn, outcome)
 }
 
@@ -313,34 +316,68 @@ mod tests {
         rows.map(|row| row.unwrap()).collect()
     }
 
+    /// The version-5 shape of the table, as a database at the previous version has it.
+    const V5_SETTINGS: &str = "CREATE TABLE bot_settings (account TEXT NOT NULL, space TEXT NOT NULL, provider TEXT CHECK (provider IS NULL OR length(provider) > 0),
+        model TEXT, effort TEXT, context_tokens INTEGER, budget_tokens INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (account, space));";
+
     #[test]
-    fn a_settings_table_made_before_mode_and_roles_gains_the_columns_without_a_version_change() {
+    fn version_seven_adds_the_columns_to_a_database_at_the_previous_version_and_keeps_its_rows() {
         let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE bots_schema_version (version INTEGER NOT NULL); INSERT INTO bots_schema_version VALUES (5);").unwrap();
+        conn.execute_batch(V5_SETTINGS).unwrap();
         conn.execute_batch(
-            "CREATE TABLE bots_schema_version (version INTEGER NOT NULL);
-             INSERT INTO bots_schema_version VALUES (5);
-             CREATE TABLE bot_settings (account TEXT NOT NULL, space TEXT NOT NULL, provider TEXT, model TEXT, effort TEXT,
-                context_tokens INTEGER, budget_tokens INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (account, space));
-             INSERT INTO bot_settings (account, space, provider, updated_at) VALUES ('a', 's', 'demo', 1);",
+            "INSERT INTO bot_settings VALUES ('a', 's1', 'pi-go', 'm1', 'low', 100, 200, 11);
+             INSERT INTO bot_settings VALUES ('a', 's2', NULL, NULL, NULL, NULL, NULL, 12);",
         )
         .unwrap();
         migrate_up(&conn).unwrap();
-        let columns: Vec<String> = conn
-            .prepare("SELECT name FROM pragma_table_info('bot_settings')")
-            .unwrap()
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .map(|c| c.unwrap())
-            .collect();
-        for wanted in ["mode", "roles", "tool_ceiling"] {
-            assert!(columns.iter().any(|c| c == wanted), "{wanted} in {columns:?}");
+        assert_eq!(version(&conn).unwrap(), Some(SCHEMA_VERSION));
+        for column in ["mode", "roles", "tool_ceiling"] {
+            assert!(has_column(&conn, "bot_settings", column).unwrap(), "{column}");
         }
-        assert_eq!(version(&conn).unwrap(), Some(5));
-        // The old row is kept and the new columns are unset; a second call changes nothing.
-        let mode: Option<String> = conn.query_row("SELECT mode FROM bot_settings WHERE space = 's'", [], |r| r.get(0)).unwrap();
-        assert_eq!(mode, None);
+        // The rows are intact and the new columns are unset (NULL).
+        let rows: Vec<(String, Option<String>, Option<String>, Option<i64>, i64, Option<String>, Option<String>, Option<String>)> = conn
+            .prepare("SELECT space, provider, model, context_tokens, updated_at, mode, roles, tool_ceiling FROM bot_settings ORDER BY space")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(rows[0], ("s1".into(), Some("pi-go".into()), Some("m1".into()), Some(100), 11, None, None, None));
+        assert_eq!(rows[1], ("s2".into(), None, None, None, 12, None, None, None));
+        // The previous binary still reads and writes the table with its own statements.
+        conn.execute("INSERT INTO bot_settings (account, space, provider, updated_at) VALUES ('a', 's3', 'demo', 13)", []).unwrap();
+        conn.execute("UPDATE bot_settings SET provider = NULL, model = NULL, effort = NULL WHERE space = 's1'", []).unwrap();
+        let old: i64 = conn.query_row("SELECT count(*) FROM (SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at FROM bot_settings)", [], |r| r.get(0)).unwrap();
+        assert_eq!(old, 3);
+        // A second run changes nothing, and a binary of version 5 opening it only re-runs its own
+        // idempotent statements, whatever version number it finds.
         migrate_up(&conn).unwrap();
+        conn.execute_batch(UP).unwrap();
+        assert_eq!(version(&conn).unwrap(), Some(SCHEMA_VERSION));
+        // New values are checked.
+        conn.execute("UPDATE bot_settings SET mode = 'plan', roles = '[\"dev\"]' WHERE space = 's2'", []).unwrap();
         assert!(constraint(conn.execute("UPDATE bot_settings SET mode = 'boss'", [])));
+        assert!(constraint(conn.execute("UPDATE bot_settings SET roles = 'not json'", [])));
+    }
+
+    #[test]
+    fn rolling_back_version_seven_removes_only_its_columns() {
+        let conn = db();
+        conn.execute("INSERT INTO bots (account, space, created_at, updated_at) VALUES ('a', 's', 1, 1)", []).unwrap();
+        conn.execute("INSERT INTO bot_settings (account, space, provider, mode, roles, updated_at) VALUES ('a', 's', 'pi-go', 'plan', '[\"dev\"]', 2)", []).unwrap();
+        migrate_down_v7(&conn).unwrap();
+        for column in ["mode", "roles", "tool_ceiling"] {
+            assert!(!has_column(&conn, "bot_settings", column).unwrap(), "{column}");
+        }
+        assert_eq!(version(&conn).unwrap(), Some(6));
+        let kept: (String, i64) = conn.query_row("SELECT provider, updated_at FROM bot_settings WHERE space = 's'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(kept, ("pi-go".to_string(), 2));
+        migrate_down_v7(&conn).unwrap();
+        // Going up again restores the columns (unset).
+        migrate_up(&conn).unwrap();
+        assert!(has_column(&conn, "bot_settings", "mode").unwrap());
+        assert_eq!(version(&conn).unwrap(), Some(SCHEMA_VERSION));
     }
 
     #[test]
