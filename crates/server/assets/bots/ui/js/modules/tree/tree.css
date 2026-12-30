@@ -4,6 +4,7 @@
 .tv-root > .banner { flex: none; margin: var(--g1) var(--g2) 0; }
 .tv-bar { display: flex; align-items: center; gap: var(--g1); padding: var(--g1) var(--g2); border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
 .tv-bar .sp { flex: 1; }
+.tv-optbtn { display: none; }
 .tv-search { flex: 1 1 220px; max-width: 320px; min-width: 160px; }
 .tv-focus { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .tv-found { padding: 0 var(--g2); min-height: 0; }
@@ -61,6 +62,7 @@
 .eng.faded > span, .eng.none > span, .mode.faded > span, .rolebadge.faded > span { padding-inline-end: 3px; }
 .tv-tools { position: absolute; right: var(--g2); top: var(--g2); display: grid; gap: 4px; }
 .tv-tools .btn { background: var(--view); box-shadow: 0 0 0 1px var(--line); }
+.tv-tools .btn[aria-pressed="true"] { background: var(--select); color: var(--accent); }
 .tv-mini { position: absolute; right: var(--g2); bottom: var(--g2); background: var(--ground); border: 1px solid var(--line); border-radius: var(--r1); cursor: pointer; line-height: 0; touch-action: none; }
 .tv-mini .mr { fill: var(--ink-2); opacity: .45; }
 .tv-mini .mo { fill: var(--accent); }
@@ -68,7 +70,7 @@
 .tv-legend { flex: none; display: flex; flex-wrap: wrap; gap: var(--g1) var(--g2); align-items: center; background: var(--ground); border-top: 1px solid var(--line); padding: 4px var(--g2); font-size: var(--t-caption); color: var(--ink-2); }
 .tv-legend[hidden] { display: none; }
 /* A narrow window, or large text (em here follows the browser's text size): no room for the mini map over the cards. */
-@media (max-width: 62em) { .tv-mini { display: none; } }
+@media (max-width: 62em) { .tv-mini, .tv-tools .tv-minibtn { display: none; } }
 .tv-legend > span { display: inline-flex; align-items: center; gap: 4px; }
 .tv-legend .lg { display: inline-block; width: 22px; border-top: 1.5px solid var(--edge); margin-right: 4px; }
 .tv-legend .lg.ov { border-top: 3px solid var(--accent); }
@@ -104,9 +106,13 @@
 
 @media (max-width: 720px) {
   .tv-pal > * { flex: 0 1 auto; min-width: 0; }
-  .tv-legend, .tv-mini { display: none; }
+  .tv-legend, .tv-mini, .tv-tools .tv-minibtn { display: none; }
   .tv-assign .two { grid-template-columns: minmax(0, 1fr); }
   .tv-search { max-width: none; flex-basis: 100%; }
+  .tv-optbtn { display: inline-flex; margin-left: auto; }
+  .tv-bar .sp, .tv-pal > .caption { display: none; }
+  .tv-bar > :is(.tv-mode-filter, .tv-overlay, .tv-focus, .tv-count) { order: 1; }
+  :not(.tv-open) > .tv-bar > :is(.tv-mode-filter, .tv-overlay, .tv-count), :not(.tv-open) > .tv-pal { display: none; }
   .tnm, .tog { min-height: var(--hit); }
   .tnm { width: var(--hit); }
 }

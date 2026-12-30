@@ -518,6 +518,13 @@ export default {
       onChange: (value) => showView(value),
     });
 
+    // On a phone the filters and the assistants stay folded, so the tree keeps the screen.
+    root.classList.remove("tv-open");
+    const optionsButton = ui.button({ label: L("tree.options"), icon: "sliders", ariaExpanded: false, onClick: () => {
+      optionsButton.setAttribute("aria-expanded", String(root.classList.toggle("tv-open")));
+    } });
+    optionsButton.classList.add("tv-optbtn");
+
     const palette = h("div", { class: "tv-pal", role: "group", "aria-label": L("tree.palette") });
     const paletteHead = h("span", { class: "caption" }, L("tree.palette.title"));
     palette.append(paletteHead);
@@ -540,7 +547,7 @@ export default {
     const notice = source.kind === "fixture" ? ui.banner({ kind: "info", text: L("tree.fixture", { n: model.byId.size }), inline: true }) : null;
     root.replaceChildren(
       ...(notice ? [notice] : []),
-      h("div", { class: "tv-bar" }, searchBox, modeBox, roleBox, overlayBox, focusSlot, h("span", { class: "sp" }), h("span", { class: "caption" }, L("tree.count", { n: model.byId.size })), viewSwitch.el),
+      h("div", { class: "tv-bar" }, searchBox, modeBox, roleBox, overlayBox, focusSlot, h("span", { class: "sp" }), h("span", { class: "caption tv-count" }, L("tree.count", { n: model.byId.size })), viewSwitch.el, optionsButton),
       h("div", { class: "tv-line" }, found, rootPool),
       palette,
       body,

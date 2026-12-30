@@ -303,6 +303,15 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
   const miniView = svg("rect", { class: "mv" });
   miniSvg.append(miniRest, miniOwn, miniView);
   const miniBox = h("div", { class: "tv-mini" }, miniSvg);
+  // Closed until asked for: an open map covers the cards under it.
+  miniBox.hidden = true;
+  const miniToggle = button("grid", L("tree.mini"), () => {
+    miniBox.hidden = !miniBox.hidden;
+    miniToggle.setAttribute("aria-pressed", String(!miniBox.hidden));
+  });
+  miniToggle.classList.add("tv-minibtn");
+  miniToggle.setAttribute("aria-pressed", "false");
+  controls.append(miniToggle);
   const MW = 170;
   const MH = 110;
   let mscale = 1;

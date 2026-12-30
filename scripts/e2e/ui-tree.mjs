@@ -234,7 +234,9 @@ try {
     // zoom and fit
     await page.getByRole("button", { name: "Zoom arrière" }).click();
     await page.getByRole("button", { name: "Tout voir" }).click();
-    ok(await page.locator(".tv-mini").isVisible(), "the mini map is visible on desktop");
+    ok(await page.locator(".tv-mini").isHidden(), "the mini map covers no card until it is asked for");
+    await page.locator(".tv-minibtn").click();
+    ok(await page.locator(".tv-mini").isVisible(), "the mini map opens on desktop");
     // outline: same data and actions
     await page.getByRole("radio", { name: "Plan" }).click();
     await page.locator('.prow[data-id="house"]').waitFor();
@@ -341,6 +343,10 @@ try {
     const target = await page.locator(".prow .btn").first().boundingBox();
     ok(target.width >= 43 && target.height >= 43, `touch targets are 44 px: ${target.width}x${target.height}`);
     await shot(page, "390-light-tree-plan");
+    ok(await page.locator(".tv-pal").isHidden(), "the assistants are folded on a phone");
+    const bar = await page.locator(".tv-bar").boundingBox();
+    ok(bar.height <= 140, `the folded toolbar is compact: ${bar.height}px`);
+    await page.locator(".tv-optbtn").click();
     await page.locator('.pal[data-as="claude-main"]').click();
     await page.locator(".tv-pick").waitFor();
     await shot(page, "390-light-pick");
