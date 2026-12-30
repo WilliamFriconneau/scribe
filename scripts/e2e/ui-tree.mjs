@@ -172,15 +172,32 @@ try {
       const cards = [...document.querySelectorAll(".tnode")].map((el) => el.getBoundingClientRect());
       const sel = document.querySelector(".tnode.sel").getBoundingClientRect();
       const selected = sel.left >= view.left && sel.right <= view.right && sel.top >= view.top && sel.bottom <= view.bottom;
-      return { selected, left: Math.min(...cards.map((c) => c.left)) - view.left, top: Math.min(...cards.map((c) => c.top)) - view.top, edges: document.querySelector(".tv-edges path.in").getAttribute("d") || "" };
+      return { selected, left: Math.min(...cards.map((c) => c.left)) - view.left, right: view.right - Math.max(...cards.map((c) => c.right)), top: Math.min(...cards.map((c) => c.top)) - view.top, edges: document.querySelector(".tv-edges path.in").getAttribute("d") || "" };
     });
-    ok(framing.selected && framing.left <= 48 && framing.top <= 48, `the tree opens with the selected folder in view and no blank band: ${JSON.stringify([framing.selected, framing.left, framing.top])}`);
+    // A diagram narrower than the window is centred; a wider one starts at the left edge.
+    const centred = Math.abs(framing.left - framing.right) <= 8;
+    ok(framing.selected && (centred || framing.left <= 48) && framing.top <= 48, `the tree opens with the selected folder in view, centred or from the edge: ${JSON.stringify([framing.selected, framing.left, framing.right, framing.top])}`);
     ok(!framing.edges.includes("-"), "no edge leads to a parent that is not drawn");
     const counts = await page.locator(".tnode.sel .tn3").textContent();
     ok(/tâches?/.test(counts) && /lois?/.test(counts) && !counts.includes("–"), `the counts of a card say what they count: ${counts}`);
     await page.locator('input[type=search]').fill("household");
     await page.locator('.tnode[data-id="house"]').waitFor();
     await page.locator('input[type=search]').fill("");
+    // One branch alone: its cards are as tall as what they hold, not a fixed height.
+    await page.locator('.tnode[data-id="house"]').focus();
+    await page.keyboard.press("f");
+    await page.locator('.tnode[data-id="house-kitchen"]').waitFor();
+    await page.waitForTimeout(400);
+    const branch = await page.evaluate(() => {
+      const card = (id) => document.querySelector(`.tnode[data-id="${id}"]`);
+      const blank = [...document.querySelectorAll(".tnode")].map((el) => el.offsetHeight - (el.lastElementChild.getBoundingClientRect().bottom - el.firstElementChild.getBoundingClientRect().top));
+      return { row: card("house-kitchen").getBoundingClientRect().top - card("house-garden").getBoundingClientRect().top, height: document.querySelector(".tv").clientHeight, blank: Math.max(...blank) };
+    });
+    ok(branch.row * 5 + 24 <= branch.height, `a folder and five sub-folders fit the height of the window: ${branch.row}px a row in ${branch.height}px`);
+    ok(branch.blank <= 24, `a card is no taller than what it holds: ${branch.blank}px blank`);
+    await page.keyboard.press("f");
+    await page.locator('.tnode[data-id="house"]').waitFor();
+    await page.waitForTimeout(400);
     ok(page.url().endsWith("#/") && (await page.locator("#app .nav-item[aria-current=page]").getAttribute("data-page")) === "tree", "the start page is the tree");
     ok(await page.locator('.tnode[data-id="house"]').count() === 1, "roots are drawn");
     ok(await page.locator('.tnode[data-id="house-garden"]').count() === 1, "the first level is open by default");
@@ -249,6 +266,8 @@ try {
     ok(await page.locator(".tv-mini").isHidden(), "the mini map covers no card until it is asked for");
     await page.locator(".tv-minibtn").click();
     ok(await page.locator(".tv-mini").isVisible(), "the mini map opens on desktop");
+    const marks = await page.locator(".tv-mini path.mr").evaluate((path) => path.getBBox().width);
+    ok(marks >= 40, `the mini map stays readable with many rows: ${marks}px wide`);
     // outline: same data and actions
     await page.getByRole("radio", { name: "Plan" }).click();
     await page.locator('.prow[data-id="house"]').waitFor();
@@ -284,6 +303,35 @@ try {
     }));
     ok(cards.length > 0 && cards.every((card) => card.inside), `no card is cut at the side: ${cards.filter((card) => !card.inside).length}`);
     ok(cards.every((card) => card.named), "folder names are whole on the cards");
+    const small = await page.locator(".tnode .tname").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    // Text at 150 %: the cards are drawn at full size and grow with it, a row per folder.
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 24 } });
+    await page.reload();
+    await page.getByRole("radio", { name: "Arbre" }).click();
+    await page.locator(".tnode").first().waitFor();
+    await page.waitForTimeout(600);
+    const large = await page.evaluate(() => [...document.querySelectorAll(".tnode")].map((el) => {
+      const box = el.getBoundingClientRect();
+      return { scale: box.width / el.offsetWidth, font: parseFloat(getComputedStyle(el.querySelector(".tname")).fontSize), inside: box.left >= 0 && box.right <= innerWidth, whole: el.scrollHeight <= el.clientHeight + 1, top: box.top };
+    }));
+    ok(large.length > 0 && large.every((card) => Math.abs(card.scale - 1) < 0.01 && card.font > small * 1.3), `large text is large on the cards of a phone: ${JSON.stringify(large[0])}`);
+    ok(large.every((card) => card.inside && card.whole), `no card is cut with large text: ${large.filter((card) => !card.inside || !card.whole).length}`);
+    ok(new Set(large.map((card) => Math.round(card.top))).size === large.length, "the phone diagram stacks one folder per row");
+    await shot(page, "390-large-tree-diagram");
+    // The Plan reaches every folder of the deepest branch, unfolded, with large text.
+    await page.evaluate(() => localStorage.setItem("scribe.tree.collapsed", "[]"));
+    await page.reload();
+    await page.locator(".prow").first().waitFor();
+    const rows = await page.evaluate(() => [...document.querySelectorAll(".prow")].map((row) => {
+      const menu = row.querySelector(".suffix button").getBoundingClientRect();
+      return { id: row.dataset.id, level: Number(row.getAttribute("aria-level")), usable: menu.right <= innerWidth && menu.width >= 43 && row.querySelector(".body").getBoundingClientRect().width >= 60 };
+    }));
+    ok(rows.length === FOLDERS.length && rows.some((row) => row.level === 6), `every folder has its row: ${rows.length} of ${FOLDERS.length}`);
+    ok(rows.every((row) => row.usable), `every row keeps its name and menu on screen: ${rows.filter((row) => !row.usable).map((row) => row.id).slice(0, 4)}`);
+    const last = page.locator(".prow").last();
+    await last.scrollIntoViewIfNeeded();
+    ok(await last.locator(".suffix button").isVisible(), "the last folder can be scrolled to");
     await context.close();
   });
 

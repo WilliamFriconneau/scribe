@@ -36,7 +36,7 @@
 .tn1, .tn2, .tn2b, .tn3, .tn-budget { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* A name is shown whole: the card grows with the lines of the longest one (diagram.js cardSize). */
 .tn1 .tname { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.tnode.probe { visibility: hidden; position: fixed; }
+.tnode.probe { visibility: hidden; position: fixed; height: auto; }
 /* A worker is named by its task, a text of any length: two lines of it, the whole in its tooltip and list. */
 .tnode.worker .tname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .tn1 .ficon { color: var(--ink-2); }

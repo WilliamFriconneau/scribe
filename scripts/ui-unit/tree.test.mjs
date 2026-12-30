@@ -6,7 +6,7 @@ import { buildModel, resolveBinding, previewAssignment, layout, search, defaultC
 import { makeFixture } from "../../crates/server/assets/bots/ui/js/modules/tree/fixture.js";
 import treeStrings from "../../crates/server/assets/bots/ui/js/modules/tree/strings.js";
 import veilleurStrings from "../../crates/server/assets/bots/ui/js/modules/veilleur/strings.js";
-import { resolveMode, defaultMode, resolveRoles, layout as lay2, WORKER_PREFIX } from "../../crates/server/assets/bots/ui/js/modules/tree/model.js";
+import { resolveMode, defaultMode, resolveRoles, layout as lay2, edgePath, SIZE, WORKER_PREFIX } from "../../crates/server/assets/bots/ui/js/modules/tree/model.js";
 import { groupByCreator, workerInfo, durationParts } from "../../crates/server/assets/bots/ui/js/modules/tree/workers.js";
 import { usageLevel, poolInfo, currentShares, shareChanges, makeBudgets } from "../../crates/server/assets/bots/ui/js/modules/tree/budgets.js";
 import { usageOf, ageParts, goalStatus } from "../../crates/server/assets/bots/ui/js/modules/veilleur/autonomy.js";
@@ -61,6 +61,17 @@ test("layout: one row per visible leaf, parents centred, folding hides the child
   assert.deepEqual(focused.order, ["kitchen", "oven"]);
   assert.deepEqual(defaultCollapsed(model).has("house"), true);
   assert.equal(defaultCollapsed(model).has("root"), false);
+});
+
+test("stacked layout (narrow screens): a row per node, children below their parent and indented", () => {
+  const model = buildModel(nodes, overview);
+  const size = { ...SIZE, w: 320, h: 100, rowH: 112, indent: 16 };
+  const lay = layout(model, { size });
+  assert.deepEqual(lay.order.map((id) => lay.nodes.get(id).y), lay.order.map((_, row) => row * 112), "one row each, in reading order");
+  assert.deepEqual(lay.order.map((id) => lay.nodes.get(id).x), [0, 16, 32, 32, 48, 16, 0]);
+  assert.equal(lay.w, 48 + 320, "as wide as the deepest card, not one column per level");
+  const edge = edgePath(lay.nodes.get("root"), lay.nodes.get("house"), size);
+  assert.deepEqual([edge.x1, edge.y1, edge.x2, edge.y2], [8, 100, 16, 162], "from under the parent to the side of the child");
 });
 
 test("search ignores accents and case, and keeps tree order", () => {

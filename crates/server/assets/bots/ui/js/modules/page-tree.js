@@ -7,7 +7,7 @@ import strings from "./tree/strings.js";
 import { resolveBinding, resolveMode, resolveRoles, MODES, descendants, layout, search, defaultCollapsed, ancestors, setOwn, setMode, setRoles, isWorkerId, shorten, WORKER_PREFIX } from "./tree/model.js";
 import { groupByCreator, workerInfo, openWorkersDialog } from "./tree/workers.js";
 import { poolInfo, openBudgetDialog } from "./tree/budgets.js";
-import { createDiagram, cardSize, ASSISTANT_TYPE, READABLE_ZOOM } from "./tree/diagram.js";
+import { createDiagram, nodeElement, cardSize, ASSISTANT_TYPE, READABLE_ZOOM } from "./tree/diagram.js";
 import { createOutline } from "./tree/outline.js";
 import { openAssign, openPickBranch } from "./tree/assign.js";
 import { liveSource, loadStates, loadBudgets } from "./tree/source.js";
@@ -85,14 +85,19 @@ export default {
       roleFilter: "",
       overlay: false,
     };
+    const dispatcherId = data.dispatcher && model.byId.has(data.dispatcher) ? data.dispatcher : null;
+    const money = (value) => (value === null || value === undefined ? "–" : ctx.i18n.number(value, { style: "currency", currency: "EUR" }));
+    const narrow = matchMedia("(max-width: 720px)");
     const relayout = () => {
-      const size = cardSize([...model.byId.values()].map((folder) => folder.label));
-      S.lay = layout(model, { collapsed: S.collapsed, focus: S.focus, workers: groupByCreator(workerState.list), size });
+      const options = { collapsed: S.collapsed, focus: S.focus, workers: groupByCreator(workerState.list) };
+      // A first pass says which cards are shown; they are measured, then laid out at their real size.
+      S.lay = layout(model, options);
+      const cards = S.lay.order.map((id) => nodeElement(nodeInfo(id), L, {}, money));
+      const deepest = narrow.matches ? Math.max(0, ...[...S.lay.nodes.values()].map((node) => node.depth)) : null;
+      S.lay = layout(model, { ...options, size: cardSize(cards, deepest) });
       return S.lay;
     };
     relayout();
-    const dispatcherId = data.dispatcher && model.byId.has(data.dispatcher) ? data.dispatcher : null;
-    const money = (value) => (value === null || value === undefined ? "–" : ctx.i18n.number(value, { style: "currency", currency: "EUR" }));
 
     function nodeInfo(id) {
       if (isWorkerId(id)) return workerNodeInfo(id);
@@ -208,9 +213,9 @@ export default {
       if (S.view === "plan") outline.refresh();
       if (!keepView) diagram.fit(READABLE_ZOOM);
     }
+    // What a card holds decides its size, so new content means a new layout.
     function refreshNodes() {
-      diagram.refresh();
-      if (S.view === "plan") outline.refresh();
+      redrawAll();
     }
     function toggle(id, { fromKey = false } = {}) {
       if (S.collapsed.has(id)) S.collapsed.delete(id);
@@ -606,7 +611,11 @@ export default {
         }
       }, 15000);
     }
+    // Crossing the phone width (a rotation, a resized window) changes the shape of the diagram.
+    const reshape = () => redrawAll({ keepView: false });
+    narrow.addEventListener("change", reshape);
     return () => {
+      narrow.removeEventListener("change", reshape);
       clearInterval(timer);
       clearInterval(workerTimer);
       diagram.destroy();
