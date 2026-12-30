@@ -93,11 +93,12 @@ const homeLink = h("a", { href: "#/", class: "switch-link" }, "Home");
 const memoryLink = h("a", { href: "#/", class: "switch-link" }, "Memory");
 const nav = h("nav", { class: "switch", "aria-label": "Scribe sections" }, homeLink, memoryLink);
 const connectionsLink = h("a", { href: "#/", id: "nav-connections", class: "btn btn-quiet" }, "Connections");
+const harnessesLink = h("a", { href: "harnesses", class: "btn btn-quiet" }, "Harnesses");
 const settingsLink = h("a", { href: `${memUrl}/account`, class: "btn btn-quiet" }, "Settings");
 const header = h("header", { class: "header" },
   menuBtn,
   h("a", { class: "brand brand-link", href: "./" }, h("img", { src: "/logo.svg", alt: "", width: 28, height: 28 }), h("span", { class: "brand-name", text: "Loculus Scribe" })),
-  nav, h("span", { class: "header-links" }, connectionsLink, settingsLink), themeBtn);
+  nav, h("span", { class: "header-links" }, connectionsLink, harnessesLink, settingsLink), themeBtn);
 
 const root = document.getElementById("app");
 root.replaceChildren(

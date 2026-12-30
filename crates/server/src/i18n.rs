@@ -1961,3 +1961,8 @@ pub(crate) mod mcp {
     pub(crate) const GH_DOC_LINK: Label = Label("https://github.com/github/github-mcp-server#installation", "https://github.com/github/github-mcp-server#installation");
     pub(crate) const FIELD_REQUIRED: Label = Label("Champ obligatoire.", "Required field.");
 }
+
+/// Texts of the harness manager screens of the bots workspace.
+#[cfg(feature = "bots")]
+#[path = "i18n_harness.rs"]
+pub(crate) mod harness;

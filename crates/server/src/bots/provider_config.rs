@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::provider::cli::claude::{self, ClaudeDialect};
+use super::provider::cli::opencode::{self, OpenCodeDialect};
 use super::provider::cli::pi::{self, PiDialect};
 use super::provider::cli::stage::{resolve_reference, CredentialSource};
 use super::provider::cli::version::{PolicyMode, Version};
@@ -27,8 +28,10 @@ use super::sandbox::{
 pub const ENV_PROVIDERS_HOME: &str = "ARCULA_BOTS_PROVIDERS_HOME";
 /// Environment variable naming where the workspaces of provider tests are made.
 pub const ENV_WORKSPACE_ROOT: &str = "ARCULA_BOTS_WORKSPACE_ROOT";
+/// Environment variable naming where harnesses are installed (the harness manager).
+pub const ENV_HARNESS_HOME: &str = "ARCULA_BOTS_HARNESS_HOME";
 
-pub const KINDS: &[&str] = &["pi", "claude", "demo"];
+pub const KINDS: &[&str] = &["pi", "claude", "opencode", "demo"];
 pub const VERSION_POLICIES: &[&str] = &["warn", "refuse_newer", "pin"];
 
 const SECRET_PREFIXES: &[&str] = &[
@@ -41,11 +44,24 @@ pub struct ProvidersConfig {
     pub home: Option<PathBuf>,
     pub workspace_root: PathBuf,
     pub admin: AdminOverride,
+    /// Where the harness manager installs programs (readable by the sandbox).
+    pub harness_home: Option<PathBuf>,
+    /// Test seam: download from this base instead of the package registry. Not
+    /// readable from the environment, so a deployment cannot be redirected.
+    pub registry_base: Option<String>,
+    /// Test seam: a catalogue instead of the shipped one.
+    pub catalogue: Option<Arc<super::harness::catalogue::Catalogue>>,
 }
 
 impl ProvidersConfig {
+    /// The environment, with the harness manager's folders defaulting to
+    /// `bots/providers` and `bots/harnesses` under the data directory.
     pub fn from_env() -> Self {
-        Self::from_lookup(|name| std::env::var(name).ok())
+        let mut config = Self::from_lookup(|name| std::env::var(name).ok());
+        let data = crate::paths::data_dir().join("bots");
+        config.home.get_or_insert_with(|| data.join("providers"));
+        config.harness_home.get_or_insert_with(|| data.join("harnesses"));
+        config
     }
 
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
@@ -60,6 +76,9 @@ impl ProvidersConfig {
             home,
             workspace_root,
             admin: AdminOverride::from_lookup(&lookup),
+            harness_home: lookup(ENV_HARNESS_HOME).map(|v| PathBuf::from(v.trim())).filter(|p| p.is_absolute()),
+            registry_base: None,
+            catalogue: None,
         }
     }
 }
@@ -225,7 +244,9 @@ pub fn validate(row: &ProviderRow) -> Result<(), Invalid> {
             "claude" => claude::EFFORTS,
             _ => &[],
         };
-        if !allowed.contains(&effort.as_str()) {
+        // OpenCode's efforts are the variants of the chosen model: a plain word.
+        let known = if row.kind == "opencode" { opencode::effort_ok(effort) } else { allowed.contains(&effort.as_str()) };
+        if !known {
             return Err(bad("effort", format!("for {} one of: {}", row.kind, allowed.join(", "))));
         }
     }
@@ -409,6 +430,7 @@ pub fn dialect_for(kind: &str) -> Option<Arc<dyn Dialect>> {
     match kind {
         "pi" => Some(Arc::new(PiDialect)),
         "claude" => Some(Arc::new(ClaudeDialect)),
+        "opencode" => Some(Arc::new(OpenCodeDialect)),
         _ => None,
     }
 }

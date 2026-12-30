@@ -1,0 +1,1094 @@
+{
+ "format": 1,
+ "packages": {
+  "node_modules/@anthropic-ai/sdk": {
+   "i": "sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw==",
+   "u": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-{v}.tgz",
+   "v": [
+    "0",
+    "129",
+    "0"
+   ]
+  },
+  "node_modules/@aws-sdk/client-bedrock-runtime": {
+   "i": "sha512-IDl/lrPb90aH+pZFHGNDmgH9nAUQj5PlZH1sJ3w7RikctyjHSnY3oNjZhrLoaBoQn/rNK0zsP6OHEqEhj2tdLA==",
+   "u": "https://registry.npmjs.org/@aws-sdk/client-bedrock-runtime/-/client-bedrock-runtime-{v}.tgz",
+   "v": [
+    "3",
+    "1127",
+    "0"
+   ]
+  },
+  "node_modules/@aws-sdk/core": {
+   "i": "sha512-f0J2GYcCwLBNlv4TtHnTvNRoxv/GtP50FHSwDQOt1x+TzmVIu3ytUo5oyBS3QkLtm3z9p2lyH7cQW4asMcbfIA==",
+   "u": "https://registry.npmjs.org/@aws-sdk/core/-/core-{v}.tgz",
+   "v": [
+    "3",
+    "982",
+    "4"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-env": {
+   "i": "sha512-yim+nMmyeqVF6lseOv7ER5niXeHuDG4Ht7cVKurVHLTcLVdg54O9JlaltIYz12mo8JmxWKYlViabUB5eIP07vQ==",
+   "u": "https://registry.npmjs.org/@aws-sdk/credential-provider-env/-/credential-provider-env-{v}.tgz",
+   "v": [
+    "3",
+    "972",
+    "93"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-http": {
+   "i": "sha512-3hPVWtX4Hi37p4q7BT/gz/eCKX0EB/Anb6ht0D9Eeok3YKoMiDAcQNJ+8vS3gb4TfvLF0U3gzybXqWl4tiypHg==",
+   "u": "https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-{v}.tgz",
+   "v": [
+    "3",
+    "973",
+    "4"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-http/node_modules/@smithy/node-http-handler": {
+   "i": "sha512-i1uORV1v3qBqP43ayRKzIdm1q5x14tf8N4Dd06/QUX1Szm6VxHMrTsu20X5E63UFsaNZCRjI4SXG0jDmqYa+3w==",
+   "u": "https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-{v}.tgz",
+   "v": [
+    "4",
+    "14",
+    "2"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-ini": {
+   "i": "sha512-ivf8JMZnbxIMUKoVdHKRi9Fdqnm3USN05OnTj6BIMvTJb9x1lkCsp8mbq+JOlIvCfERU4HNx/hCXe6zCquoo7w==",
+   "u": "https://registry.npmjs.org/@aws-sdk/credential-provider-ini/-/credential-provider-ini-{v}.tgz",
+   "v": [
+    "3",
+    "974",
+    "4"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-login": {
+   "i": "sha512-zQ5stIXQ4irhyr8Kps1pGsJByihK+P7MoONsftNM3Zw8WKjEj7wMU2PUnKa9Cwefhkh8XZiL9nEdYq+zhVgv/Q==",
+   "u": "https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-{v}.tgz",
+   "v": [
+    "3",
+    "973",
+    "4"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-node": {
+   "i": "sha512-znDkEOGXB8W3kG1LJUKP3foBZY/9qLM0eil/DxWXSp37XsdsRLQHE/d/OaCGGVgKpA6znR38h/+INk8do1FjiA==",
+   "u": "https://registry.npmjs.org/@aws-sdk/credential-provider-node/-/credential-provider-node-{v}.tgz",
+   "v": [
+    "3",
+    "972",
+    "82"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-process": {
+   "i": "sha512-7980FTyqVDjsJaALKwo1VVhEU/NyGO2Am8JQLTau60U8hQBW9hbL7jeQp7K18u/hWwGOJCB6VgNgGwI3U8zCqg==",
+   "u": "https://registry.npmjs.org/@aws-sdk/credential-provider-process/-/credential-provider-process-{v}.tgz",
+   "v": [
+    "3",
+    "972",
+    "93"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-sso": {
+   "i": "sha512-1kTYrTLQjh3rlvwZJfQAUTe0MU4e+QyPfa7i/D9yNlNyH+9QdozH/KBKxLbzI+aI97BvVVTePebmXjoVeCh4ww==",
+   "u": "https://registry.npmjs.org/@aws-sdk/credential-provider-sso/-/credential-provider-sso-{v}.tgz",
+   "v": [
+    "3",
+    "974",
+    "4"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-sso/node_modules/@aws-sdk/token-providers": {
+   "i": "sha512-4xmqWfI5FNxCvdin6JI3sABGF1cQPu3OsLkemoPzHbo1p7YMq/eFpv6gsjWB8AhcTy0bX7bOuz8fhHm3z6QEbA==",
+   "u": "https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-{v}.tgz",
+   "v": [
+    "3",
+    "1199",
+    "0"
+   ]
+  },
+  "node_modules/@aws-sdk/credential-provider-web-identity": {
+   "i": "sha512-THkaYLdR9D8AiiDa0hzbjAob6zS1w/owfQFo3zuUtRUmS3GdZVUW1sXGCqtqqJVPGwi3WkVWv/FSZsA8C4Xirw==",
+   "u": "https://registry.npmjs.org/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-{v}.tgz",
+   "v": [
+    "3",
+    "973",
+    "4"
+   ]
+  },
+  "node_modules/@aws-sdk/eventstream-handler-node": {
+   "i": "sha512-NzjG698Z1d2REMIW6pAYFseu1vdT8Qqt0/GEVgMAIJ5jTacRqGYDOfyCn+Oagf/dfb9xZ8sBIm3ffEZwYYGQPA==",
+   "u": "https://registry.npmjs.org/@aws-sdk/eventstream-handler-node/-/eventstream-handler-node-{v}.tgz",
+   "v": [
+    "3",
+    "972",
+    "47"
+   ]
+  },
+  "node_modules/@aws-sdk/middleware-eventstream": {
+   "i": "sha512-35RY/ZYB3ywBILwEY7kKXOPiST9rRfID68Rfz8kV7sDcKMcM0htf5hhdU9mxx4FfTxcmlEJfMZe5hW8DOVjZKA==",
+   "u": "https://registry.npmjs.org/@aws-sdk/middleware-eventstream/-/middleware-eventstream-{v}.tgz",
+   "v": [
+    "3",
+    "972",
+    "43"
+   ]
+  },
+  "node_modules/@aws-sdk/middleware-websocket": {
+   "i": "sha512-yXwlIXvZm1CsLXJ6WgJbPEdGlfiI+SIlRIUXQfeclJe3obp+Lu6Gh5A1OjU1XWgzg0Xw1HG+yowUlY5o6EPvDA==",
+   "u": "https://registry.npmjs.org/@aws-sdk/middleware-websocket/-/middleware-websocket-{v}.tgz",
+   "v": [
+    "3",
+    "972",
+    "75"
+   ]
+  },
+  "node_modules/@aws-sdk/nested-clients": {
+   "i": "sha512-FTEoawn0g4yDD3GOn0QV3i4MnpoIrDdEYpq67hzNZ/xdd2c9q0IMWvvOF4zRigHttJIrU+NQL92lhVT+vRYUNw==",
+   "u": "https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-{v}.tgz",
+   "v": [
+    "3",
+    "998",
+    "12"
+   ]
+  },
+  "node_modules/@aws-sdk/nested-clients/node_modules/@smithy/node-http-handler": {
+   "i": "sha512-i1uORV1v3qBqP43ayRKzIdm1q5x14tf8N4Dd06/QUX1Szm6VxHMrTsu20X5E63UFsaNZCRjI4SXG0jDmqYa+3w==",
+   "u": "https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-{v}.tgz",
+   "v": [
+    "4",
+    "14",
+    "2"
+   ]
+  },
+  "node_modules/@aws-sdk/signature-v4-multi-region": {
+   "i": "sha512-4u47yKxS2uI51BYAyLih7F8hECH+Qbl7eUIOqh+SLCPtQyhqQvNuSdPyLetmvFCkqxaxCGF3/UCgC4OwuMIc9Q==",
+   "u": "https://registry.npmjs.org/@aws-sdk/signature-v4-multi-region/-/signature-v4-multi-region-{v}.tgz",
+   "v": [
+    "3",
+    "996",
+    "55"
+   ]
+  },
+  "node_modules/@aws-sdk/token-providers": {
+   "i": "sha512-Dv2TMWBshJ+tF6ahs2Sy5bh4Iabsd4GAQqVvE9XZmYmnoaVbpS2QKIKE/HRacc7bTtbjEEvP+laGzHvHlf1CiQ==",
+   "u": "https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-{v}.tgz",
+   "v": [
+    "3",
+    "1127",
+    "0"
+   ]
+  },
+  "node_modules/@aws-sdk/types": {
+   "i": "sha512-5VCYVVtc7P0MBVX9JAPB314YecMNIgX0nHvyJkHEgJxRyD5E++5IJC/l+712+IVwvttf7gNkYV75bTomHi1EQw==",
+   "u": "https://registry.npmjs.org/@aws-sdk/types/-/types-{v}.tgz",
+   "v": [
+    "3",
+    "975",
+    "3"
+   ]
+  },
+  "node_modules/@aws-sdk/xml-builder": {
+   "i": "sha512-GTwfONXiq7zoer5FN8v24CBiJ2KtHJDuMdZJK9Lp9tBax6chbCoxtXKR4GqtNiw73U0ysjmlUCwjl5lvfKazYQ==",
+   "u": "https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-{v}.tgz",
+   "v": [
+    "3",
+    "972",
+    "47"
+   ]
+  },
+  "node_modules/@aws/lambda-invoke-store": {
+   "i": "sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ==",
+   "u": "https://registry.npmjs.org/@aws/lambda-invoke-store/-/lambda-invoke-store-{v}.tgz",
+   "v": [
+    "0",
+    "3",
+    "0"
+   ]
+  },
+  "node_modules/@babel/runtime": {
+   "i": "sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ==",
+   "u": "https://registry.npmjs.org/@babel/runtime/-/runtime-{v}.tgz",
+   "v": [
+    "7",
+    "29",
+    "20"
+   ]
+  },
+  "node_modules/@earendil-works/pi-agent-core": {
+   "i": "sha512-dxsOeeJIWmTJyWPFvQkfCZcQCLlmqcmRRNnxjzJ6RbgedqqPqs1XfxyXgKd1zllgk7oXAk54Iw6tFb+1F6GC5g==",
+   "u": "https://registry.npmjs.org/@earendil-works/pi-agent-core/-/pi-agent-core-{v}.tgz",
+   "v": [
+    "1",
+    "10",
+    "0"
+   ]
+  },
+  "node_modules/@earendil-works/pi-ai": {
+   "i": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g==",
+   "u": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-{v}.tgz",
+   "v": [
+    "1",
+    "10",
+    "0"
+   ]
+  },
+  "node_modules/@earendil-works/pi-codemode": {
+   "i": "sha512-IRnv8LrzH/6W7Eb84MZpOMZiMazBX6BrOvOeOGOoFVF09Aan7nAvv4RuFJ68PB33Jpt+GeZsdWKLqdA0ymXXBA==",
+   "u": "https://registry.npmjs.org/@earendil-works/pi-codemode/-/pi-codemode-{v}.tgz",
+   "v": [
+    "1",
+    "10",
+    "0"
+   ]
+  },
+  "node_modules/@earendil-works/pi-coding-agent": {
+   "i": "sha512-9300XHCA+1ZeRH8QeDhA2JVKhDhRAtyUZ5/goIzDMy0dfmNH+K4/wtLZczrSy10KyULW3c2a6E8XLmHqr6rArg==",
+   "u": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-{v}.tgz",
+   "v": [
+    "1",
+    "10",
+    "0"
+   ]
+  },
+  "node_modules/@earendil-works/pi-mcp": {
+   "i": "sha512-GI0f3pUrA1i2wk3kVlMslHeRwc+euBygW2EiZTWrUxRdRxgVZUSy4Z8sq87YwDpzYnUd0y22Atmm9ZGvzQJyVA==",
+   "u": "https://registry.npmjs.org/@earendil-works/pi-mcp/-/pi-mcp-{v}.tgz",
+   "v": [
+    "1",
+    "10",
+    "0"
+   ]
+  },
+  "node_modules/@earendil-works/pi-schema": {
+   "i": "sha512-G3moKAoiX9rrv6OXdT4JFyOuzJB7rqbqWE2iYFS+gu0brg+vttdL3iitEoTqztcmPBVMHwtmCSt0fDE1f7WCBQ==",
+   "u": "https://registry.npmjs.org/@earendil-works/pi-schema/-/pi-schema-{v}.tgz",
+   "v": [
+    "1",
+    "10",
+    "0"
+   ]
+  },
+  "node_modules/@earendil-works/pi-telemetry": {
+   "i": "sha512-70R8gy/oSRns1e58w1JJQiQjOtWcUdd7+uw5JJmtwRXkPZRsQGsJsmrZVs2qzlzadUKv8eNS9H7E4odUTXIqHw==",
+   "u": "https://registry.npmjs.org/@earendil-works/pi-telemetry/-/pi-telemetry-{v}.tgz",
+   "v": [
+    "1",
+    "10",
+    "0"
+   ]
+  },
+  "node_modules/@earendil-works/pi-tui": {
+   "i": "sha512-EGXnXCExtIJ8Zl0VjSyeFz64rJ7Zu4Myheknr53R2AsfcPOrnoKbC1NlrNFK5H92B8S9SInXbOQVCMOWcsPIdg==",
+   "u": "https://registry.npmjs.org/@earendil-works/pi-tui/-/pi-tui-{v}.tgz",
+   "v": [
+    "1",
+    "10",
+    "0"
+   ]
+  },
+  "node_modules/@google/genai": {
+   "i": "sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==",
+   "u": "https://registry.npmjs.org/@google/genai/-/genai-{v}.tgz",
+   "v": [
+    "3",
+    "6",
+    "1"
+   ]
+  },
+  "node_modules/@isaacs/nonrecursive-glob-match": {
+   "i": "sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==",
+   "u": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "14"
+   ]
+  },
+  "node_modules/@protobufjs/aspromise": {
+   "i": "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==",
+   "u": "https://registry.npmjs.org/@protobufjs/aspromise/-/aspromise-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "2"
+   ]
+  },
+  "node_modules/@protobufjs/base64": {
+   "i": "sha512-AZkcAA5vnN/v4PDqKyMR5lx7hZttPDgClv83E//FMNhR2TMcLUhfRUBHCmSl0oi9zMgDDqRUJkSxO3wm85+XLg==",
+   "u": "https://registry.npmjs.org/@protobufjs/base64/-/base64-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "2"
+   ]
+  },
+  "node_modules/@protobufjs/codegen": {
+   "i": "sha512-zgXFLzW3Ap33e6d0Wlj4MGIm6Ce8O89n/apUaGNB/jx+hw+ruWEp7EwGUshdLKVRCxZW12fp9r40E1mQrf/34g==",
+   "u": "https://registry.npmjs.org/@protobufjs/codegen/-/codegen-{v}.tgz",
+   "v": [
+    "2",
+    "0",
+    "5"
+   ]
+  },
+  "node_modules/@protobufjs/eventemitter": {
+   "i": "sha512-vW1GmwMZNnL+gMRaovlh9yZX74kc+TTU3FObkkurpMaRtBfLP3ldjS9KQWlwZgraRE0+dheEEoAxdzcJQ8eXZg==",
+   "u": "https://registry.npmjs.org/@protobufjs/eventemitter/-/eventemitter-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "1"
+   ]
+  },
+  "node_modules/@protobufjs/fetch": {
+   "i": "sha512-GpptLrs57adMSuHi3VNj0mAF8dwh36LMaYF6XyJ6JMWlVsc+t42tm1HSEDmOs3A8fC9yyeisgLhsTVQokOZ0zw==",
+   "u": "https://registry.npmjs.org/@protobufjs/fetch/-/fetch-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "1"
+   ]
+  },
+  "node_modules/@protobufjs/float": {
+   "i": "sha512-Ddb+kVXlXst9d+R9PfTIxh1EdNkgoRe5tOX6t01f1lYWOvJnSPDBlG241QLzcyPdoNTsblLUdujGSE4RzrTZGQ==",
+   "u": "https://registry.npmjs.org/@protobufjs/float/-/float-{v}.tgz",
+   "v": [
+    "1",
+    "0",
+    "2"
+   ]
+  },
+  "node_modules/@protobufjs/path": {
+   "i": "sha512-6JOcJ5Tm08dOHAbdR3GrvP+yUUfkjG5ePsHYczMFLq3ZmMkAD98cDgcT2iA1lJ9NVwFd4tH/iSSoe44YWkltEA==",
+   "u": "https://registry.npmjs.org/@protobufjs/path/-/path-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "2"
+   ]
+  },
+  "node_modules/@protobufjs/pool": {
+   "i": "sha512-0kELaGSIDBKvcgS4zkjz1PeddatrjYcmMWOlAuAPwAeccUrPHdUqo/J6LiymHHEiJT5NrF1UVwxY14f+fy4WQw==",
+   "u": "https://registry.npmjs.org/@protobufjs/pool/-/pool-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "0"
+   ]
+  },
+  "node_modules/@protobufjs/utf8": {
+   "i": "sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==",
+   "u": "https://registry.npmjs.org/@protobufjs/utf8/-/utf8-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "2"
+   ]
+  },
+  "node_modules/@silvia-odwyer/photon-node": {
+   "i": "sha512-bnly4BKB3KDTFxrUIcgCLbaeVVS8lrAkri1pEzskpmxu9MdfGQTy8b8EgcD83ywD3RPMsIulY8xJH5Awa+t9fA==",
+   "u": "https://registry.npmjs.org/@silvia-odwyer/photon-node/-/photon-node-{v}.tgz",
+   "v": [
+    "0",
+    "3",
+    "4"
+   ]
+  },
+  "node_modules/@smithy/core": {
+   "i": "sha512-rBz3OHHN1i3rJhfAcYBszUwypKCyMOaSjlssV8ZnIusjsM8qUk4/kqcIejrArQWImLPC3+b4Axi+e0qZYJEzyQ==",
+   "u": "https://registry.npmjs.org/@smithy/core/-/core-{v}.tgz",
+   "v": [
+    "3",
+    "44",
+    "0"
+   ]
+  },
+  "node_modules/@smithy/credential-provider-imds": {
+   "i": "sha512-cqIzl6UkKl2O/KvGhO0Ebgq72POAsYp6n65n5Zh2CtCCcCaMsaG0D8f58j0uI/M7YlYn9Lplc6e/jtQzCc/bOA==",
+   "u": "https://registry.npmjs.org/@smithy/credential-provider-imds/-/credential-provider-imds-{v}.tgz",
+   "v": [
+    "4",
+    "6",
+    "0"
+   ]
+  },
+  "node_modules/@smithy/fetch-http-handler": {
+   "i": "sha512-h8BdMUrUBhMhMaeK7QqAdINRZezCGuYOCpcOZZ1ewxbHST9rdTd09xwNpvLTYfzDRehxQiReK4SKbdYZxBA+ew==",
+   "u": "https://registry.npmjs.org/@smithy/fetch-http-handler/-/fetch-http-handler-{v}.tgz",
+   "v": [
+    "5",
+    "8",
+    "1"
+   ]
+  },
+  "node_modules/@smithy/node-http-handler": {
+   "i": "sha512-ThMkboGeONWXAelq9FvGsuJC4rOi+qyC4/zhUF58xYpxUg5sQKx2VXZYJmtNjr4dSuBJ1HeJXETQILCz3wOHvw==",
+   "u": "https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-{v}.tgz",
+   "v": [
+    "4",
+    "12",
+    "1"
+   ]
+  },
+  "node_modules/@smithy/signature-v4": {
+   "i": "sha512-J4N6YJnf2Au5/AHrJOmICsDAXGyJ7iJbyIoypzefjaQwJ2/RPdl5kNEuv/+KsUSd71XnirRQZUcU1/qPaq1jfw==",
+   "u": "https://registry.npmjs.org/@smithy/signature-v4/-/signature-v4-{v}.tgz",
+   "v": [
+    "5",
+    "8",
+    "0"
+   ]
+  },
+  "node_modules/@smithy/types": {
+   "i": "sha512-ZIa7cVLJjL65a9B7n8iQiDTWdFb9vFduXBb+Q4P7qc5JVoyuH2p1JcG2ajR88kbcdsHv3SUFsa0xZymIS5hjcg==",
+   "u": "https://registry.npmjs.org/@smithy/types/-/types-{v}.tgz",
+   "v": [
+    "4",
+    "22",
+    "0"
+   ]
+  },
+  "node_modules/@types/node": {
+   "i": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==",
+   "u": "https://registry.npmjs.org/@types/node/-/node-{v}.tgz",
+   "v": [
+    "26",
+    "6",
+    "12"
+   ]
+  },
+  "node_modules/@types/retry": {
+   "i": "sha512-wWKOClTTiizcZhXnPY4wikVAwmdYHp8q6DmC+EJUzAMsycb7HB32Kh9RN4+0gExjmPmZSAQjgURXIGATPegAvA==",
+   "u": "https://registry.npmjs.org/@types/retry/-/retry-{v}.tgz",
+   "v": [
+    "0",
+    "12",
+    "0"
+   ]
+  },
+  "node_modules/agent-base": {
+   "i": "sha512-TQf59BsZnytt8GdJKLPfUZ54g/iaUL2OWDSFCCvMOhsHduDQxO8xC4PNeyIkVcA5KwL2phPSv0douC0fgWzmnA==",
+   "u": "https://registry.npmjs.org/agent-base/-/agent-base-{v}.tgz",
+   "v": [
+    "9",
+    "0",
+    "0"
+   ]
+  },
+  "node_modules/balanced-match": {
+   "i": "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==",
+   "u": "https://registry.npmjs.org/balanced-match/-/balanced-match-{v}.tgz",
+   "v": [
+    "4",
+    "0",
+    "4"
+   ]
+  },
+  "node_modules/base64-js": {
+   "i": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==",
+   "u": "https://registry.npmjs.org/base64-js/-/base64-js-{v}.tgz",
+   "v": [
+    "1",
+    "5",
+    "1"
+   ]
+  },
+  "node_modules/bignumber.js": {
+   "i": "sha512-Ko0uX15oIUS7wJ3Rb30Fs6SkVbLmPBAKdlm7q9+ak9bbIeFf0MwuBsQV6z7+X768/cHsfg+WlysDWJcmthjsjQ==",
+   "u": "https://registry.npmjs.org/bignumber.js/-/bignumber.js-{v}.tgz",
+   "v": [
+    "9",
+    "3",
+    "1"
+   ]
+  },
+  "node_modules/bowser": {
+   "i": "sha512-ma47ABeUiTsmG4McKDtGCgQSiTCatM97Mlbn13K42N1kPSFE14oN3WFMjtyL4KubhGvQTqYheKl4Qx2bJtMXLQ==",
+   "u": "https://registry.npmjs.org/bowser/-/bowser-{v}.tgz",
+   "v": [
+    "2",
+    "15",
+    "1"
+   ]
+  },
+  "node_modules/brace-expansion": {
+   "i": "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==",
+   "u": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-{v}.tgz",
+   "v": [
+    "5",
+    "0",
+    "12"
+   ]
+  },
+  "node_modules/buffer-equal-constant-time": {
+   "i": "sha512-zRpUiDwd/xk6ADqPMATG8vc9VPrkck7T07OIx0gnjmJAnHnTVXNQG3vfvWNuiZIkwu9KrKdA1iJKfsfTVxE6NA==",
+   "u": "https://registry.npmjs.org/buffer-equal-constant-time/-/buffer-equal-constant-time-{v}.tgz",
+   "v": [
+    "1",
+    "0",
+    "1"
+   ]
+  },
+  "node_modules/chalk": {
+   "i": "sha512-2uNTXIuTTxk7ciZgAU1BQcgnchcG0xXnrs6jzkQfj9SsRa9M2s5zE8WT96hS6KmG4MzWHSrvH43DF1m4XRkrFg==",
+   "u": "https://registry.npmjs.org/chalk/-/chalk-{v}.tgz",
+   "v": [
+    "6",
+    "0",
+    "0"
+   ]
+  },
+  "node_modules/cross-spawn": {
+   "i": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
+   "u": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-{v}.tgz",
+   "v": [
+    "7",
+    "1",
+    "2"
+   ]
+  },
+  "node_modules/data-uri-to-buffer": {
+   "i": "sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==",
+   "u": "https://registry.npmjs.org/data-uri-to-buffer/-/data-uri-to-buffer-{v}.tgz",
+   "v": [
+    "4",
+    "0",
+    "1"
+   ]
+  },
+  "node_modules/debug": {
+   "i": "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==",
+   "u": "https://registry.npmjs.org/debug/-/debug-{v}.tgz",
+   "v": [
+    "4",
+    "4",
+    "3"
+   ]
+  },
+  "node_modules/diff": {
+   "i": "sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw==",
+   "u": "https://registry.npmjs.org/diff/-/diff-{v}.tgz",
+   "v": [
+    "8",
+    "0",
+    "4"
+   ]
+  },
+  "node_modules/ecdsa-sig-formatter": {
+   "i": "sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ==",
+   "u": "https://registry.npmjs.org/ecdsa-sig-formatter/-/ecdsa-sig-formatter-{v}.tgz",
+   "v": [
+    "1",
+    "0",
+    "11"
+   ]
+  },
+  "node_modules/extend": {
+   "i": "sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==",
+   "u": "https://registry.npmjs.org/extend/-/extend-{v}.tgz",
+   "v": [
+    "3",
+    "0",
+    "2"
+   ]
+  },
+  "node_modules/fetch-blob": {
+   "i": "sha512-7yAQpD2UMJzLi1Dqv7qFYnPbaPx7ZfFK6PiIxQ4PfkGPyNyl2Ugx+a/umUonmKqjhM4DnfbMvdX6otXq83soQQ==",
+   "u": "https://registry.npmjs.org/fetch-blob/-/fetch-blob-{v}.tgz",
+   "v": [
+    "3",
+    "2",
+    "0"
+   ]
+  },
+  "node_modules/formdata-polyfill": {
+   "i": "sha512-buewHzMvYL29jdeQTVILecSaZKnt/RJWjoZCF5OW60Z67/GmSLBkOFM7qh1PI3zFNtJbaZL5eQu1vLfazOwj4g==",
+   "u": "https://registry.npmjs.org/formdata-polyfill/-/formdata-polyfill-{v}.tgz",
+   "v": [
+    "4",
+    "0",
+    "10"
+   ]
+  },
+  "node_modules/gaxios": {
+   "i": "sha512-kB3rzJV7d9juLZh8/56QTXCwQfxyhdOMdyYk1HdQKFtF8TJTDTZQJtixWIwXdE9Jji91mC41DUNpjleo4L4eAQ==",
+   "u": "https://registry.npmjs.org/gaxios/-/gaxios-{v}.tgz",
+   "v": [
+    "7",
+    "3",
+    "1"
+   ]
+  },
+  "node_modules/gaxios/node_modules/agent-base": {
+   "i": "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==",
+   "u": "https://registry.npmjs.org/agent-base/-/agent-base-{v}.tgz",
+   "v": [
+    "7",
+    "1",
+    "4"
+   ]
+  },
+  "node_modules/gaxios/node_modules/https-proxy-agent": {
+   "i": "sha512-4dSsCwudKOIIbrSiIobseg/r+lweE7/fM6i7pfyi3XfWfESIDDy2J2hPD8WkrYpQdMSUVXoneLItp6yU0+9pLQ==",
+   "u": "https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-{v}.tgz",
+   "v": [
+    "7",
+    "0",
+    "7"
+   ]
+  },
+  "node_modules/gcp-metadata": {
+   "i": "sha512-zV/5HKTfCeKWnxG0Dmrw51hEWFGfcF2xiXqcA3+J90WDuP0SvoiSO5ORvcBsifmx/FoIjgQN3oNOGaQ5PhLFkg==",
+   "u": "https://registry.npmjs.org/gcp-metadata/-/gcp-metadata-{v}.tgz",
+   "v": [
+    "8",
+    "1",
+    "2"
+   ]
+  },
+  "node_modules/get-east-asian-width": {
+   "i": "sha512-QRbvDIbx6YklUe6RxeTeleMR0yv3cYH6PsPZHcnVn7xv7zO1BHN8r0XETu8n6Ye3Q+ahtSarc3WgtNWmehIBfA==",
+   "u": "https://registry.npmjs.org/get-east-asian-width/-/get-east-asian-width-{v}.tgz",
+   "v": [
+    "1",
+    "6",
+    "0"
+   ]
+  },
+  "node_modules/google-auth-library": {
+   "i": "sha512-i1ydyHrqcIxXkWh/uBmVkzCvIuq5yiK2ATndIe5XxKholrG/MTYP9xGYka4sQhrbIAgGjL2B6NOE7rFaiF3fXw==",
+   "u": "https://registry.npmjs.org/google-auth-library/-/google-auth-library-{v}.tgz",
+   "v": [
+    "10",
+    "9",
+    "1"
+   ]
+  },
+  "node_modules/google-logging-utils": {
+   "i": "sha512-eAmLkjDjAFCVXg7A1unxHsLf961m6y17QFqXqAXGj/gVkKFrEICfStRfwUlGNfeCEjNRa32JEWOUTlYXPyyKvA==",
+   "u": "https://registry.npmjs.org/google-logging-utils/-/google-logging-utils-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "3"
+   ]
+  },
+  "node_modules/graceful-fs": {
+   "i": "sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==",
+   "u": "https://registry.npmjs.org/graceful-fs/-/graceful-fs-{v}.tgz",
+   "v": [
+    "4",
+    "2",
+    "12"
+   ]
+  },
+  "node_modules/highlight.js": {
+   "i": "sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A==",
+   "u": "https://registry.npmjs.org/highlight.js/-/highlight.js-{v}.tgz",
+   "v": [
+    "10",
+    "7",
+    "3"
+   ]
+  },
+  "node_modules/hosted-git-info": {
+   "i": "sha512-Hc+ghLoSt6QaYZUv0WBiIvmMDZuZZ7oaDvdH8MbfOO4lOsxdXLEvuC6ePoGs9H1X9oCLyq6+NVN0MKqD+ydxyg==",
+   "u": "https://registry.npmjs.org/hosted-git-info/-/hosted-git-info-{v}.tgz",
+   "v": [
+    "9",
+    "0",
+    "3"
+   ]
+  },
+  "node_modules/http-proxy-agent": {
+   "i": "sha512-2NxoveTT58mjYT4n3RPTEfCZGLMbidoO8XEieXfpSYxu+PQJ1qpx4ypwH6N+uF9twBPIvRRgvkvW5HUTYWENig==",
+   "u": "https://registry.npmjs.org/http-proxy-agent/-/http-proxy-agent-{v}.tgz",
+   "v": [
+    "9",
+    "1",
+    "0"
+   ]
+  },
+  "node_modules/https-proxy-agent": {
+   "i": "sha512-ag87y7cJJ9/3+GxFr8Oy4O5faDsGRGnBGsJj/YjOSsSx/5eadKLYTMPlzuR6obgoCDDm0abAAZitXXQkMOPSpA==",
+   "u": "https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-{v}.tgz",
+   "v": [
+    "9",
+    "1",
+    "0"
+   ]
+  },
+  "node_modules/ignore": {
+   "i": "sha512-YYNsSlXBjMk92SKnkwvB5LOVSa6OznlFUGcsvrFgNJbJCd0M1XKeFVRc8ZByeCqz32FivYNHJVooLmdqrmvp/Q==",
+   "u": "https://registry.npmjs.org/ignore/-/ignore-{v}.tgz",
+   "v": [
+    "7",
+    "0",
+    "8"
+   ]
+  },
+  "node_modules/isexe": {
+   "i": "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==",
+   "u": "https://registry.npmjs.org/isexe/-/isexe-{v}.tgz",
+   "v": [
+    "2",
+    "0",
+    "0"
+   ]
+  },
+  "node_modules/jiti": {
+   "i": "sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==",
+   "u": "https://registry.npmjs.org/jiti/-/jiti-{v}.tgz",
+   "v": [
+    "2",
+    "7",
+    "0"
+   ]
+  },
+  "node_modules/json-bigint": {
+   "i": "sha512-SiPv/8VpZuWbvLSMtTDU8hEfrZWg/mH/nV/b4o0CYbSxu1UIQPLdwKOCIyLQX+VIPO5vrLX3i8qtqFyhdPSUSQ==",
+   "u": "https://registry.npmjs.org/json-bigint/-/json-bigint-{v}.tgz",
+   "v": [
+    "1",
+    "0",
+    "0"
+   ]
+  },
+  "node_modules/json-schema-to-ts": {
+   "i": "sha512-+DWg8jCJG2TEnpy7kOm/7/AxaYoaRbjVB4LFZLySZlWn8exGs3A4OLJR966cVvU26N7X9TWxl+Jsw7dzAqKT6g==",
+   "u": "https://registry.npmjs.org/json-schema-to-ts/-/json-schema-to-ts-{v}.tgz",
+   "v": [
+    "3",
+    "1",
+    "1"
+   ]
+  },
+  "node_modules/jwa": {
+   "i": "sha512-mDU7wIfQ2BLa8FpQfK96Kj+yzTGklqQSVMv8lE4xxffUPtPU/IDPIAgvl+x8alQ0+/mqKmQYaQOHSB7WQO3HMg==",
+   "u": "https://registry.npmjs.org/jwa/-/jwa-{v}.tgz",
+   "v": [
+    "2",
+    "0",
+    "2"
+   ]
+  },
+  "node_modules/jws": {
+   "i": "sha512-EKI/M/yqPncGUUh44xz0PxSidXFr/+r0pA70+gIYhjv+et7yxM+s29Y+VGDkovRofQem0fs7Uvf4+YmAdyRduA==",
+   "u": "https://registry.npmjs.org/jws/-/jws-{v}.tgz",
+   "v": [
+    "4",
+    "0",
+    "1"
+   ]
+  },
+  "node_modules/long": {
+   "i": "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==",
+   "u": "https://registry.npmjs.org/long/-/long-{v}.tgz",
+   "v": [
+    "5",
+    "3",
+    "2"
+   ]
+  },
+  "node_modules/lovely-mermaid": {
+   "i": "sha512-EMLJS934qwt2MLO/a5o+T/89HGbuXZPwmCpHIhHO+DVrm+y5tHlEHgpZzlC2o4yW/rFPHRFO9xSMafzqH4wH5A==",
+   "u": "https://registry.npmjs.org/lovely-mermaid/-/lovely-mermaid-{v}.tgz",
+   "v": [
+    "0",
+    "3",
+    "3"
+   ]
+  },
+  "node_modules/lru-cache": {
+   "i": "sha512-i5hM0ZXY5JtjWdztpdosleuUR+K6aeGoSVFH/Z7lDjIqUnnBtE/2HtDUvlunLvWM1o/iGRUmjzV6mN1iDgtCyA==",
+   "u": "https://registry.npmjs.org/lru-cache/-/lru-cache-{v}.tgz",
+   "v": [
+    "11",
+    "6",
+    "8"
+   ]
+  },
+  "node_modules/marked": {
+   "i": "sha512-HnslJfsZkRPBDJRHvVtAaWlZHEpSu7u8LgQuJCELjRKuWR+hpq4A7sLq3p8HaI9ypVoXDXxV34CsQJEe1+J5Aw==",
+   "u": "https://registry.npmjs.org/marked/-/marked-{v}.tgz",
+   "v": [
+    "18",
+    "0",
+    "11"
+   ]
+  },
+  "node_modules/marked-cjk-friendly": {
+   "i": "sha512-GUj8HjiEbur9yhgUo52FBgKizggF1QtT6gVdrYdWW6ZB4lVVjgS3EyyXPyfyRD0V4ghGRPlO7MO80rgSWbm0eA==",
+   "u": "https://registry.npmjs.org/marked-cjk-friendly/-/marked-cjk-friendly-{v}.tgz",
+   "v": [
+    "0",
+    "1",
+    "2"
+   ]
+  },
+  "node_modules/minimatch": {
+   "i": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==",
+   "u": "https://registry.npmjs.org/minimatch/-/minimatch-{v}.tgz",
+   "v": [
+    "11",
+    "0",
+    "9"
+   ]
+  },
+  "node_modules/ms": {
+   "i": "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==",
+   "u": "https://registry.npmjs.org/ms/-/ms-{v}.tgz",
+   "v": [
+    "2",
+    "1",
+    "3"
+   ]
+  },
+  "node_modules/node-domexception": {
+   "i": "sha512-/jKZoMpw0F8GRwl4/eLROPA3cfcXtLApP0QzLmUT/HuPCZWyB7IY9ZrMeKw2O/nFIqPQB3PVM9aYm0F312AXDQ==",
+   "u": "https://registry.npmjs.org/node-domexception/-/node-domexception-{v}.tgz",
+   "v": [
+    "1",
+    "0",
+    "0"
+   ]
+  },
+  "node_modules/node-fetch": {
+   "i": "sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA==",
+   "u": "https://registry.npmjs.org/node-fetch/-/node-fetch-{v}.tgz",
+   "v": [
+    "3",
+    "3",
+    "2"
+   ]
+  },
+  "node_modules/openai": {
+   "i": "sha512-wPYKJkLPFEdNJ2tThSg4jE1Ptsv4X3u8g8LIvu0Qz/UIhsKeCzl73rl48PtQsDVrJL/ku0liXOsbyd2TsRsPJw==",
+   "u": "https://registry.npmjs.org/openai/-/openai-{v}.tgz",
+   "v": [
+    "7",
+    "59",
+    "0"
+   ]
+  },
+  "node_modules/p-retry": {
+   "i": "sha512-312Id396EbJdvRONlngUx0NydfrIQ5lsYu0znKVUzVvArzEIt08V1qhtyESbGVd1FGX7UKtiFp5uwKZdM8wIuQ==",
+   "u": "https://registry.npmjs.org/p-retry/-/p-retry-{v}.tgz",
+   "v": [
+    "4",
+    "6",
+    "2"
+   ]
+  },
+  "node_modules/partial-json": {
+   "i": "sha512-Njv/59hHaokb/hRUjce3Hdv12wd60MtM9Z5Olmn+nehe0QDAsRtRbJPvJ0Z91TusF0SuZRIvnM+S4l6EIP8leA==",
+   "u": "https://registry.npmjs.org/partial-json/-/partial-json-{v}.tgz",
+   "v": [
+    "0",
+    "1",
+    "7"
+   ]
+  },
+  "node_modules/path-key": {
+   "i": "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==",
+   "u": "https://registry.npmjs.org/path-key/-/path-key-{v}.tgz",
+   "v": [
+    "3",
+    "1",
+    "1"
+   ]
+  },
+  "node_modules/proper-lockfile": {
+   "i": "sha512-TjNPblN4BwAWMXU8s9AEz4JmQxnD1NNL7bNOY/AKUzyamc379FWASUhc/K1pL2noVb+XmZKLL68cjzLsiOAMaA==",
+   "u": "https://registry.npmjs.org/proper-lockfile/-/proper-lockfile-{v}.tgz",
+   "v": [
+    "4",
+    "1",
+    "2"
+   ]
+  },
+  "node_modules/proper-lockfile/node_modules/retry": {
+   "i": "sha512-9LkiTwjUh6rT555DtE9rTX+BKByPfrMzEAtnlEtdEwr3Nkffwiihqe2bWADg+OQRjt9gl6ICdmB/ZFDCGAtSow==",
+   "u": "https://registry.npmjs.org/retry/-/retry-{v}.tgz",
+   "v": [
+    "0",
+    "12",
+    "0"
+   ]
+  },
+  "node_modules/protobufjs": {
+   "i": "sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==",
+   "u": "https://registry.npmjs.org/protobufjs/-/protobufjs-{v}.tgz",
+   "v": [
+    "7",
+    "6",
+    "6"
+   ]
+  },
+  "node_modules/proxy-agent-negotiate": {
+   "i": "sha512-N8IBcM3UgCVzz2L2Lqv8DVntDnnC8/hiV4nEDUPkqq72TPUgYWjQc+bdZlBPZK9LzPAvOY//gAt0S0DApoOXWQ==",
+   "u": "https://registry.npmjs.org/proxy-agent-negotiate/-/proxy-agent-negotiate-{v}.tgz",
+   "v": [
+    "1",
+    "1",
+    "0"
+   ]
+  },
+  "node_modules/quickjs-wasi": {
+   "i": "sha512-FCqGtGOrMgzUiIrMNMA2YnsOxCNwo31dzqXvclXUC6xeT35NJLKXQJsvbeCTjvoFAwZgEAPg8U6+KAPDGXn8Mg==",
+   "u": "https://registry.npmjs.org/quickjs-wasi/-/quickjs-wasi-{v}.tgz",
+   "v": [
+    "3",
+    "6",
+    "2"
+   ]
+  },
+  "node_modules/retry": {
+   "i": "sha512-XQBQ3I8W1Cge0Seh+6gjj03LbmRFWuoszgK9ooCpwYIrhhoO80pfq4cUkU5DkknwfOfFteRwlZ56PYOGYyFWdg==",
+   "u": "https://registry.npmjs.org/retry/-/retry-{v}.tgz",
+   "v": [
+    "0",
+    "13",
+    "1"
+   ]
+  },
+  "node_modules/safe-buffer": {
+   "i": "sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ==",
+   "u": "https://registry.npmjs.org/safe-buffer/-/safe-buffer-{v}.tgz",
+   "v": [
+    "5",
+    "2",
+    "1"
+   ]
+  },
+  "node_modules/semver": {
+   "i": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
+   "u": "https://registry.npmjs.org/semver/-/semver-{v}.tgz",
+   "v": [
+    "7",
+    "8",
+    "5"
+   ]
+  },
+  "node_modules/shebang-command": {
+   "i": "sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==",
+   "u": "https://registry.npmjs.org/shebang-command/-/shebang-command-{v}.tgz",
+   "v": [
+    "2",
+    "0",
+    "0"
+   ]
+  },
+  "node_modules/shebang-regex": {
+   "i": "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==",
+   "u": "https://registry.npmjs.org/shebang-regex/-/shebang-regex-{v}.tgz",
+   "v": [
+    "3",
+    "0",
+    "0"
+   ]
+  },
+  "node_modules/signal-exit": {
+   "i": "sha512-wnD2ZE+l+SPC/uoS0vXeE9L1+0wuaMqKlfz9AMUo38JsyLSBWSFcHR1Rri62LZc12vLr1gb3jl7iwQhgwpAbGQ==",
+   "u": "https://registry.npmjs.org/signal-exit/-/signal-exit-{v}.tgz",
+   "v": [
+    "3",
+    "0",
+    "7"
+   ]
+  },
+  "node_modules/standardwebhooks": {
+   "i": "sha512-o+vfJtMhDfyEYh9d8qdPcr4OWN7uhru7CARM+sGaGtvc4c8+Sc/tCCFIsixuZK+lGFexM1TRXY4rAKUe7QUHbA==",
+   "u": "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-{v}.tgz",
+   "v": [
+    "1",
+    "4",
+    "2"
+   ]
+  },
+  "node_modules/ts-algebra": {
+   "i": "sha512-FPAhNPFMrkwz76P7cdjdmiShwMynZYN6SgOujD1urY4oNm80Ou9oMdmbR45LotcKOXoy7wSmHkRFE6Mxbrhefw==",
+   "u": "https://registry.npmjs.org/ts-algebra/-/ts-algebra-{v}.tgz",
+   "v": [
+    "2",
+    "0",
+    "0"
+   ]
+  },
+  "node_modules/tslib": {
+   "i": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
+   "u": "https://registry.npmjs.org/tslib/-/tslib-{v}.tgz",
+   "v": [
+    "2",
+    "9",
+    "1"
+   ]
+  },
+  "node_modules/typebox": {
+   "i": "sha512-zu+jc1pcy4UiNThxikUr36f0Rybk9PEeCg/NE6adeWr/SKsdNO4EzZHYRDlv2YCVAfj3Odq3dESSo/jNyoBXzA==",
+   "u": "https://registry.npmjs.org/typebox/-/typebox-{v}.tgz",
+   "v": [
+    "1",
+    "3",
+    "27"
+   ]
+  },
+  "node_modules/undici": {
+   "i": "sha512-8Mx+uNKKER2bA4AdtedkqRbwUCIJFr2nJckXRe5yrDqzePqwLP7VNcctN8/XdmDSbF7mS+jJKIszlL+vbam1VA==",
+   "u": "https://registry.npmjs.org/undici/-/undici-{v}.tgz",
+   "v": [
+    "8",
+    "12",
+    "4"
+   ]
+  },
+  "node_modules/undici-types": {
+   "i": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==",
+   "u": "https://registry.npmjs.org/undici-types/-/undici-types-{v}.tgz",
+   "v": [
+    "8",
+    "9",
+    "0"
+   ]
+  },
+  "node_modules/web-streams-polyfill": {
+   "i": "sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw==",
+   "u": "https://registry.npmjs.org/web-streams-polyfill/-/web-streams-polyfill-{v}.tgz",
+   "v": [
+    "3",
+    "3",
+    "3"
+   ]
+  },
+  "node_modules/which": {
+   "i": "sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==",
+   "u": "https://registry.npmjs.org/which/-/which-{v}.tgz",
+   "v": [
+    "2",
+    "0",
+    "2"
+   ]
+  },
+  "node_modules/ws": {
+   "i": "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==",
+   "u": "https://registry.npmjs.org/ws/-/ws-{v}.tgz",
+   "v": [
+    "8",
+    "23",
+    "4"
+   ]
+  },
+  "node_modules/yaml": {
+   "i": "sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==",
+   "u": "https://registry.npmjs.org/yaml/-/yaml-{v}.tgz",
+   "v": [
+    "2",
+    "9",
+    "0"
+   ]
+  }
+ }
+}

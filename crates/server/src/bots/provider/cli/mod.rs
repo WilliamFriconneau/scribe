@@ -15,6 +15,7 @@
 pub mod claude;
 pub mod dialect;
 pub mod mcp;
+pub mod opencode;
 pub mod pi;
 pub mod runner;
 pub mod stage;
@@ -22,6 +23,7 @@ pub mod version;
 
 pub use claude::ClaudeDialect;
 pub use dialect::Dialect;
+pub use opencode::OpenCodeDialect;
 pub use pi::PiDialect;
 pub use runner::{
     recommended_policy, CliLimits, CliProvider, CliSession, CliSettings, MemoryBinding, TestFailure,

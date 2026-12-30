@@ -136,3 +136,5 @@ export function terminalSocket(info) {
   url.protocol = url.protocol === "https:" || url.protocol === "wss:" ? "wss:" : "ws:";
   return new WebSocket(url, info.ticket ? ["scribe.v1", `ticket.${info.ticket}`] : ["scribe.v1"]);
 }
+
+export { request as apiRequest };
