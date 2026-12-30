@@ -105,6 +105,7 @@ export function createFolderView({ services, registry, store, getMode, openSearc
         dialog.close();
         openSearch();
       } }),
+      row({ icon: "shield", title: t("nav.approvals"), onActivate: () => go("#/approvals") }),
       row({ icon: "plug", title: t("nav.connections"), onActivate: () => go("#/connections") }),
       row({ icon: "files", title: t("nav.files"), onActivate: () => go("#/files") }),
       row({ icon: "gear", title: t("nav.settings"), onActivate: () => go("#/settings") }),

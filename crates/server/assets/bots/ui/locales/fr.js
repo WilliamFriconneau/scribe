@@ -18,6 +18,8 @@ export default {
   "nav.connections": "Connexions",
   "nav.files": "Tous les fichiers",
   "nav.settings": "Réglages",
+  "nav.badge": "{n} en attente",
+  "nav.approvals": "À valider",
   "nav.bottom": "Navigation du dossier",
 
   "tab.chat": "Discussion",
@@ -111,6 +113,7 @@ export default {
   "page.files.empty.title": "Aucun fichier à afficher",
   "page.files.empty.text": "Tous les fichiers de votre mémoire seront listés ici, avec leur dossier.",
   "page.settings.title": "Réglages",
+  "page.approvals.title": "À valider",
   "page.settings.appearance": "Apparence",
   "page.settings.appearance.text": "Le thème suit le système tant que vous n'en choisissez pas un.",
   "page.settings.language": "Langue",

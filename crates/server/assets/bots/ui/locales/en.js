@@ -18,6 +18,8 @@ export default {
   "nav.connections": "Connections",
   "nav.files": "All files",
   "nav.settings": "Settings",
+  "nav.badge": "{n} waiting",
+  "nav.approvals": "To approve",
   "nav.bottom": "Folder navigation",
 
   "tab.chat": "Chat",
@@ -111,6 +113,7 @@ export default {
   "page.files.empty.title": "No files to show",
   "page.files.empty.text": "Every file of your memory will be listed here, with its folder.",
   "page.settings.title": "Settings",
+  "page.approvals.title": "To approve",
   "page.settings.appearance": "Appearance",
   "page.settings.appearance.text": "The theme follows the system until you pick one.",
   "page.settings.language": "Language",

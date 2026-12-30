@@ -21,6 +21,7 @@
 .nav-item .ic { color: var(--ink-2); }
 .nav-item[aria-current="page"] .ic { color: var(--accent); }
 .nav-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item > .badge { flex: none; overflow: visible; }
 .tree-state { padding: var(--g2); display: grid; gap: var(--g1); }
 
 /* folder view: chat | splitter | panel */
