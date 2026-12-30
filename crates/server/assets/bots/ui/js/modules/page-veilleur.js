@@ -282,6 +282,8 @@ export default {
       goalsBody.hidden = tab !== "goals";
       paceBody.hidden = tab !== "pace";
       panelBody.hidden = tab === "chat";
+      // The chat needs the height: a tall header scrolls away when the chat is chosen.
+      if (tab === "chat") root.scrollTop = root.scrollHeight;
       const hash = tab === "pace" ? "#/veilleur/pace" : "#/veilleur";
       if (location.hash !== hash && (ctx.route.rest?.[0] === "pace" || tab === "pace")) history.replaceState(null, "", hash);
     }
