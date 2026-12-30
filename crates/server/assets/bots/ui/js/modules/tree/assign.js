@@ -66,16 +66,16 @@ export function openAssign({ ctx, L, model, id, providers, kinds, assistantId, m
   const drawPreview = () => {
     const change = previewAssignment(model, id);
     const rows = [
-      ui.row({ icon: "tree", title: L("tree.preview.use", { n: 1 + change.inherit.length, name: provider.label }), subtitle: folder.label + (change.inherit.length ? `, ${names(model, change.inherit)}` : ""), clamp: 3 }),
+      ui.row({ icon: "tree", title: L("tree.preview.use", { n: 1 + change.inherit.length, name: provider.label }), subtitle: folder.label + (change.inherit.length ? `, ${names(model, change.inherit)}` : ""), whole: true }),
     ];
     const sameRoles = (folder.roles || []).length === chosenRoles.size && (folder.roles || []).every((r) => chosenRoles.has(r));
     if (chosenRoles.size && !sameRoles) {
       const roleChange = previewAssignment(model, id, (entry) => entry.roles.length > 0);
-      rows.push(ui.row({ icon: "tree", title: L("tree.preview.roles", { n: 1 + roleChange.inherit.length }), subtitle: folder.label + (roleChange.inherit.length ? `, ${names(model, roleChange.inherit)}` : ""), clamp: 3 }));
-      if (roleChange.keep.length) rows.push(ui.row({ icon: "lock", title: L("tree.preview.rolekeep", { n: roleChange.keep.length }), subtitle: names(model, roleChange.keep), clamp: 3 }));
+      rows.push(ui.row({ icon: "tree", title: L("tree.preview.roles", { n: 1 + roleChange.inherit.length }), subtitle: folder.label + (roleChange.inherit.length ? `, ${names(model, roleChange.inherit)}` : ""), whole: true }));
+      if (roleChange.keep.length) rows.push(ui.row({ icon: "lock", title: L("tree.preview.rolekeep", { n: roleChange.keep.length }), subtitle: names(model, roleChange.keep), whole: true }));
     }
     if (change.keep.length) {
-      rows.push(ui.row({ icon: "lock", title: L("tree.preview.keep", { n: change.keep.length }), subtitle: change.keep.slice(0, MAX_NAMES).map((key) => `${model.byId.get(key).label} (${labelOf(model.byId.get(key).own.provider)})`).join(", ") + (change.keep.length > MAX_NAMES ? " …" : "") + (change.shadowed > change.keep.length ? ` · ${L("tree.preview.below", { n: change.shadowed - change.keep.length })}` : ""), clamp: 3 }));
+      rows.push(ui.row({ icon: "lock", title: L("tree.preview.keep", { n: change.keep.length }), subtitle: change.keep.slice(0, MAX_NAMES).map((key) => `${model.byId.get(key).label} (${labelOf(model.byId.get(key).own.provider)})`).join(", ") + (change.keep.length > MAX_NAMES ? " …" : "") + (change.shadowed > change.keep.length ? ` · ${L("tree.preview.below", { n: change.shadowed - change.keep.length })}` : ""), whole: true }));
     } else if (!descendants(model, id).length) {
       rows.push(ui.row({ icon: "info", title: L("tree.preview.leaf") }));
     }
@@ -124,7 +124,7 @@ export function openPickBranch({ ctx, L, model, order, provider, onPick }) {
     const button = h("button", { type: "button", class: "row-hit", onclick: () => {
       dialog.close();
       onPick(id);
-    } }, h("span", { class: "prefix" }, icon("folder")), h("span", { class: "body" }, h("span", { class: "rt clamp-1", "data-tip": folder.label }, folder.label)));
+    } }, h("span", { class: "prefix" }, icon("folder")), h("span", { class: "body" }, h("span", { class: "rt" }, folder.label)));
     button.style.paddingLeft = `calc(var(--g2) + ${folder.depth * 14}px)`;
     return { id, folder, el: h("li", { class: "row activatable" }, button) };
   });

@@ -129,7 +129,7 @@ export function openBudgetDialog({ ctx, L, money, model, id, getBudgets, allocat
       }
     } }));
     const sub = info ? `${L("tree.budget.day", { text: info.day.allocated === null ? L("tree.budget.unallocated") : `${money(info.day.spent ?? 0)} / ${money(info.day.allocated)}` })}${info.pace !== "go" ? ` · ${L(`tree.budget.pace.${info.pace}`)}` : ""}` : L("tree.budget.unallocated");
-    return ui.row({ icon: "folder", title: model.byId.get(kid).label, subtitle: sub, suffix: [...paceButtons, h("span", { class: "vl-edit" }, input, h("span", { class: "caption" }, "%"))], clamp: 2 });
+    return ui.row({ icon: "folder", title: model.byId.get(kid).label, subtitle: sub, suffix: [...paceButtons, h("span", { class: "vl-edit" }, input, h("span", { class: "caption" }, "%"))] });
   });
   const mine = poolInfo(budgets.pools[id]);
   body.append(

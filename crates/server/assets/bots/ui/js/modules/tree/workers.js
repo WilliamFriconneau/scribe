@@ -120,7 +120,7 @@ export function openWorkersDialog({ ctx, L, money, folder, getWorkers, stop }) {
         draw();
       } }));
       suffix.push(ui.button({ label: L("tree.worker.transcript"), size: "sm", variant: "flat", href }));
-      return ui.row({ icon: "bot", title: info.task, subtitle: [text.stateLabel, text.ageText, text.spend, text.leftText].filter(Boolean).join(" · "), suffix, clamp: 3 });
+      return ui.row({ icon: "bot", title: info.task, subtitle: [text.stateLabel, text.ageText, text.spend, text.leftText].filter(Boolean).join(" · "), suffix });
     })));
   };
   draw();

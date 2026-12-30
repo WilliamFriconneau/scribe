@@ -7,7 +7,7 @@ import strings from "./tree/strings.js";
 import { resolveBinding, resolveMode, resolveRoles, MODES, descendants, layout, search, defaultCollapsed, ancestors, setOwn, setMode, setRoles, isWorkerId, shorten, WORKER_PREFIX } from "./tree/model.js";
 import { groupByCreator, workerInfo, openWorkersDialog } from "./tree/workers.js";
 import { poolInfo, openBudgetDialog } from "./tree/budgets.js";
-import { createDiagram, ASSISTANT_TYPE, READABLE_ZOOM } from "./tree/diagram.js";
+import { createDiagram, cardSize, ASSISTANT_TYPE, READABLE_ZOOM } from "./tree/diagram.js";
 import { createOutline } from "./tree/outline.js";
 import { openAssign, openPickBranch } from "./tree/assign.js";
 import { liveSource, loadStates, loadBudgets } from "./tree/source.js";
@@ -86,7 +86,8 @@ export default {
       overlay: false,
     };
     const relayout = () => {
-      S.lay = layout(model, { collapsed: S.collapsed, focus: S.focus, workers: groupByCreator(workerState.list) });
+      const size = cardSize([...model.byId.values()].map((folder) => folder.label));
+      S.lay = layout(model, { collapsed: S.collapsed, focus: S.focus, workers: groupByCreator(workerState.list), size });
       return S.lay;
     };
     relayout();

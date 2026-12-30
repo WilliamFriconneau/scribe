@@ -11,6 +11,8 @@ export const NODE_W = 244;
 export const NODE_H = 136;
 export const COL_W = 300;
 export const ROW_H = 152;
+/** The card and the grid it sits on; the diagram passes its own when text is larger or names wrap. */
+export const SIZE = { w: NODE_W, h: NODE_H, colW: COL_W, rowH: ROW_H };
 export const MODES = ["plan", "exec", "hybrid"];
 
 /** An own binding is real when it names a provider other than the built-in demo one. */
@@ -179,7 +181,7 @@ export function defaultCollapsed(model) {
 export const WORKER_PREFIX = "w:";
 export const isWorkerId = (id) => typeof id === "string" && id.startsWith(WORKER_PREFIX);
 
-export function layout(model, { collapsed = new Set(), focus = null, workers = new Map() } = {}) {
+export function layout(model, { collapsed = new Set(), focus = null, workers = new Map(), size = SIZE } = {}) {
   const nodes = new Map();
   const edges = [];
   const order = [];
@@ -192,7 +194,7 @@ export function layout(model, { collapsed = new Set(), focus = null, workers = n
     }
     let y;
     if (!kids.length) {
-      y = row * ROW_H;
+      y = row * size.rowH;
       row += 1;
     } else {
       const ys = kids.map((kid) => {
@@ -201,32 +203,32 @@ export function layout(model, { collapsed = new Set(), focus = null, workers = n
       });
       y = (ys[0] + ys[ys.length - 1]) / 2;
     }
-    nodes.set(id, { x: depth * COL_W, y, depth });
+    nodes.set(id, { x: depth * size.colW, y, depth });
     return y;
   };
   const roots = focus && model.byId.has(focus) ? [focus] : model.roots;
   for (const root of roots) place(root, 0);
   let maxX = 0;
   for (const node of nodes.values()) maxX = Math.max(maxX, node.x);
-  return { nodes, edges, order, roots, w: maxX + NODE_W, h: Math.max(0, row * ROW_H - (ROW_H - NODE_H)) };
+  return { nodes, edges, order, roots, size, w: maxX + size.w, h: Math.max(0, row * size.rowH - (size.rowH - size.h)) };
 }
 
 /** Ids whose box meets the world rectangle `{ x, y, w, h }`. */
 export function visibleIds(lay, rect) {
   const out = [];
   for (const [id, node] of lay.nodes) {
-    if (node.x + NODE_W >= rect.x && node.x <= rect.x + rect.w && node.y + NODE_H >= rect.y && node.y <= rect.y + rect.h) out.push(id);
+    if (node.x + lay.size.w >= rect.x && node.x <= rect.x + rect.w && node.y + lay.size.h >= rect.y && node.y <= rect.y + rect.h) out.push(id);
   }
   return out;
 }
 
 /** The elbow path of an edge, from the right middle of the parent to the left middle of the child. */
-export function edgePath(a, b) {
-  const x1 = a.x + NODE_W;
-  const y1 = a.y + NODE_H / 2;
+export function edgePath(a, b, size = SIZE) {
+  const x1 = a.x + size.w;
+  const y1 = a.y + size.h / 2;
   const x2 = b.x;
-  const y2 = b.y + NODE_H / 2;
-  const xm = x1 + (COL_W - NODE_W) / 2;
+  const y2 = b.y + size.h / 2;
+  const xm = x1 + (size.colW - size.w) / 2;
   return { d: `M${x1} ${y1}H${xm}V${y2}H${x2}`, arrow: `M${x2 - 6} ${y2 - 4}L${x2} ${y2}L${x2 - 6} ${y2 + 4}`, y1, y2, x1, x2 };
 }
 
