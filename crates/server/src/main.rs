@@ -248,6 +248,108 @@ enum BotsCmd {
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
     },
+    /// Manage the harnesses (providers) of the account.
+    Provider {
+        #[command(subcommand)]
+        cmd: ProviderCmd,
+    },
+    /// Bind a folder to a provider: its bot, and the folders below it that have no binding of
+    /// their own, answer through it.
+    Bind {
+        /// Folder (space name).
+        space: String,
+        #[arg(long)]
+        account: String,
+        /// Provider id from `scribe bots provider list`, or `demo`.
+        #[arg(long)]
+        provider: String,
+        /// Model (default: the default model of the provider).
+        #[arg(long)]
+        model: Option<String>,
+        /// Effort or thinking level (default: the one of the provider).
+        #[arg(long)]
+        effort: Option<String>,
+        /// Account database to open (default `<instance>/accounts/<account>/arcula.db`).
+        #[arg(long)]
+        account_db: Option<std::path::PathBuf>,
+    },
+    /// Remove the binding of a folder (it then follows its nearest bound ancestor, or the demo).
+    Unbind {
+        space: String,
+        #[arg(long)]
+        account: String,
+        #[arg(long)]
+        account_db: Option<std::path::PathBuf>,
+    },
+}
+
+#[cfg(feature = "bots")]
+#[derive(Subcommand)]
+enum ProviderCmd {
+    /// Register a harness. A credential is never given here: `--credential-ref` names a file or
+    /// folder under ARCULA_BOTS_PROVIDERS_HOME.
+    Add {
+        #[arg(long)]
+        account: String,
+        #[arg(long)]
+        id: String,
+        /// `pi`, `claude` or `demo`.
+        #[arg(long)]
+        kind: String,
+        #[arg(long)]
+        label: Option<String>,
+        /// Absolute path of the program (default: looked up on PATH).
+        #[arg(long)]
+        executable: Option<String>,
+        /// Credential location under the provider home, for example `pi-go`.
+        #[arg(long)]
+        credential_ref: Option<String>,
+        #[arg(long)]
+        default_model: Option<String>,
+        #[arg(long)]
+        effort: Option<String>,
+        /// Spending cap of one session, in US dollars.
+        #[arg(long)]
+        budget_usd: Option<f64>,
+        /// `warn`, `refuse_newer` or `pin`.
+        #[arg(long)]
+        version_policy: Option<String>,
+        #[arg(long)]
+        version_pin: Option<String>,
+        /// Extra read-only locations (the install prefix of the program), repeatable.
+        #[arg(long = "read-only")]
+        read_only: Vec<String>,
+        /// Register it switched off.
+        #[arg(long)]
+        disabled: bool,
+        #[arg(long)]
+        account_db: Option<std::path::PathBuf>,
+    },
+    /// List the harnesses and whether their credential file exists.
+    List {
+        #[arg(long)]
+        account: String,
+        #[arg(long)]
+        account_db: Option<std::path::PathBuf>,
+    },
+    /// Start a throwaway session in the sandbox with one short prompt. This is a real model call.
+    Test {
+        #[arg(long)]
+        account: String,
+        id: String,
+        #[arg(long)]
+        prompt: Option<String>,
+        #[arg(long)]
+        account_db: Option<std::path::PathBuf>,
+    },
+    /// Delete a harness (refused while a folder is bound to it).
+    Remove {
+        #[arg(long)]
+        account: String,
+        id: String,
+        #[arg(long)]
+        account_db: Option<std::path::PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -872,6 +974,10 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let report = store.bots_bootstrap(&state, &account, &provider, Some(&general), dry_run, arcula_core::now())?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd } => {
+            run_bots_admin(&path, cmd).await?;
+        }
         Command::SpaceCounts { account } => {
             let store = Store::open(&path).map_err(|e| format!("unreadable database: {e}"))?;
             let state = store.state()?;
@@ -1172,4 +1278,95 @@ fn print_tpm_status(status: &tpm::Status) {
     if let Some(error) = &status.last_error {
         println!("Last unsealing error: {error}");
     }
+}
+
+/// Open the database of an account for the bots commands (never an encrypted one).
+#[cfg(feature = "bots")]
+fn open_account_store(path: &Path, account: &str, account_db: Option<PathBuf>) -> Result<Store, Box<dyn std::error::Error>> {
+    if account.is_empty() || account == "." || account == ".." || account.contains(['/', '\\', '\0']) {
+        return Err("invalid account".into());
+    }
+    let account_dir = path.parent().unwrap_or_else(|| Path::new(".")).join("accounts").join(account);
+    if arcula_server::keyring::Keyring::path(&account_dir).exists() {
+        return Err("encrypted account: command-line management is not supported".into());
+    }
+    let target = account_db.unwrap_or_else(|| account_dir.join("arcula.db"));
+    if !target.exists() {
+        return Err(format!("account database not found: {}", target.display()).into());
+    }
+    Ok(Store::open(&target).map_err(|e| format!("unreadable database: {e}"))?)
+}
+
+#[cfg(feature = "bots")]
+async fn run_bots_admin(path: &Path, cmd: BotsCmd) -> Result<(), Box<dyn std::error::Error>> {
+    use arcula_server::bots::admin;
+    use arcula_server::bots::provider_config::ProvidersConfig;
+    let config = ProvidersConfig::from_env();
+    let now = arcula_core::now();
+    let print = |value: serde_json::Value| -> Result<(), Box<dyn std::error::Error>> {
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        Ok(())
+    };
+    match cmd {
+        BotsCmd::Bootstrap { .. } => unreachable!("handled by its own arm"),
+        BotsCmd::Provider { cmd } => match cmd {
+            ProviderCmd::Add {
+                account, id, kind, label, executable, credential_ref, default_model, effort, budget_usd,
+                version_policy, version_pin, read_only, disabled, account_db,
+            } => {
+                let store = open_account_store(path, &account, account_db)?;
+                let mut body = serde_json::json!({ "id": id, "kind": kind, "label": label.unwrap_or_else(|| id.clone()) });
+                let map = body.as_object_mut().expect("object");
+                for (key, value) in [
+                    ("executable", executable),
+                    ("credential_ref", credential_ref),
+                    ("default_model", default_model),
+                    ("effort", effort),
+                    ("version_policy", version_policy),
+                    ("version_pin", version_pin),
+                ] {
+                    if let Some(value) = value {
+                        map.insert(key.into(), value.into());
+                    }
+                }
+                if let Some(budget) = budget_usd {
+                    map.insert("budget_usd".into(), budget.into());
+                }
+                if disabled {
+                    map.insert("enabled".into(), false.into());
+                }
+                if !read_only.is_empty() {
+                    map.insert("options".into(), serde_json::json!({ "read_only": read_only }));
+                }
+                print(admin::provider_add(&store, &account, &body, &config, now)?)?;
+            }
+            ProviderCmd::List { account, account_db } => {
+                let store = open_account_store(path, &account, account_db)?;
+                print(admin::provider_list(&store, &account, &config)?)?;
+            }
+            ProviderCmd::Test { account, id, prompt, account_db } => {
+                let store = open_account_store(path, &account, account_db)?;
+                let outcome = admin::provider_test(&store, &account, &id, &config, prompt.as_deref()).await?;
+                let ok = outcome.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false);
+                print(outcome)?;
+                if !ok {
+                    std::process::exit(1);
+                }
+            }
+            ProviderCmd::Remove { account, id, account_db } => {
+                let store = open_account_store(path, &account, account_db)?;
+                admin::provider_remove(&store, &account, &id)?;
+                println!("provider {id} removed");
+            }
+        },
+        BotsCmd::Bind { space, account, provider, model, effort, account_db } => {
+            let store = open_account_store(path, &account, account_db)?;
+            print(admin::bind(&store, &account, &space, &provider, model.as_deref(), effort.as_deref(), now)?)?;
+        }
+        BotsCmd::Unbind { space, account, account_db } => {
+            let store = open_account_store(path, &account, account_db)?;
+            print(admin::unbind(&store, &account, &space, now)?)?;
+        }
+    }
+    Ok(())
 }

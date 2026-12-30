@@ -264,6 +264,7 @@ async fn a_cli_test_needs_the_provider_home_and_reports_precise_errors() {
         home: Some(home.clone()),
         workspace_root: rig.dir.path().join("workspaces"),
         admin,
+        server_exe: None,
     };
     let app = router(&rig, config(AdminOverride::default()));
     let reply = call(&app, "POST", &format!("{BASE}/pi-go/test"), s, None, true).await;
