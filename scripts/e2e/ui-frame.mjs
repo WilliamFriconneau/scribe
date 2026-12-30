@@ -433,6 +433,23 @@ try {
         const m = await measure(page);
         if (route !== "#/tree") ok(!m.scrollOverflow && !m.overflowing.length, `horizontal overflow ${tag} ${JSON.stringify(m.overflowing)}`);
         if (route === "#/onboarding/3") ok(await page.locator(".cfg-icons").first().evaluate((el) => ["grid", "flex"].includes(getComputedStyle(el).display)), `the icon picker is not laid out ${tag}`);
+        if (route.endsWith("/todo") && !phone) {
+          // Only whole columns, before and after scrolling sideways.
+          for (const scroll of ["start", "step", "end"]) {
+            const columns = await page.evaluate((where) => {
+              const scroller = document.querySelector(".todo-scroll");
+              if (where === "step") scroller.scrollBy(100, 0);
+              if (where === "end") scroller.scrollLeft = scroller.scrollWidth;
+              const view = scroller.getBoundingClientRect();
+              const boxes = [...scroller.querySelectorAll(".todo-col")].map((el) => el.getBoundingClientRect());
+              return {
+                cut: boxes.filter((box) => [view.left, view.right].some((edge) => box.left < edge - 1 && box.right > edge + 1)).length,
+                whole: boxes.filter((box) => box.left >= view.left - 1 && box.right <= view.right + 1).length,
+              };
+            }, scroll);
+            ok(columns.cut === 0 && columns.whole > 0, `todo columns cut at scroll ${scroll} (${columns.cut} cut, ${columns.whole} whole) ${tag}`);
+          }
+        }
         if (route === "#/tree") {
           // The parent counts the cards of its sub-folders. Only the cards near the view exist:
           // search for the folder to bring its card in.

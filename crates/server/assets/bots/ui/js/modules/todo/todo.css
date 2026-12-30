@@ -25,8 +25,18 @@ a.todo-source:hover { background: var(--press); }
 .todo-col > header { display: flex; align-items: center; justify-content: space-between; gap: var(--g1); padding: 2px 4px; min-height: 28px; }
 .todo-col > header h3 { font-size: var(--t-body); font-weight: 650; min-width: 0; }
 @container insp (max-width: 520px) { .todo-col { flex-basis: min(264px, 82%); } }
-/* The default side panel shows two whole columns. */
-@container insp (min-width: 31em) and (max-width: 40em) { .todo-col { flex-basis: 46%; } }
+/* On a wide screen only whole columns show: as many as the panel holds at this text size, the others
+   are reached by scrolling. The gap equals the side padding, so the next column starts just outside. */
+@media (min-width: 721px) {
+  .todo-scroll:has(> .todo-board) { scroll-snap-type: x mandatory; scroll-padding-inline: var(--g2); }
+  /* Keeps the right padding after the last column. */
+  .todo-board::after { content: ""; flex: 0 0 1px; height: 1px; margin-left: -1px; }
+  .todo-col { flex-basis: 100%; }
+  @container insp (min-width: 28em) { .todo-col { flex-basis: calc((100% - var(--g2)) / 2); } }
+  @container insp (min-width: 46em) { .todo-col { flex-basis: calc((100% - 2 * var(--g2)) / 3); } }
+  @container insp (min-width: 64em) { .todo-col { flex-basis: calc((100% - 3 * var(--g2)) / 4); } }
+  @container insp (min-width: 82em) { .todo-col { flex-basis: calc((100% - 4 * var(--g2)) / 5); } }
+}
 .todo-stack { display: grid; gap: var(--g1); }
 .todo-card { position: relative; min-width: 0; }
 .todo-hit { display: grid; gap: 6px; width: 100%; text-align: left; padding: 8px var(--g2); background: var(--view); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r1); box-shadow: var(--shadow); min-width: 0; cursor: pointer; align-content: start; }
