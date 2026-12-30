@@ -408,10 +408,24 @@ try {
     ok((await page.locator(".page").innerText()).includes("Keyboard shortcuts"), "the language switch translates the page");
     await page.getByRole("radio", { name: "Français" }).click();
     await shoot(page, "settings-1440-light");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".set-shortcuts").waitFor({ state: "hidden" });
+    ok(true, "a phone lists no keyboard shortcuts");
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.goto(`${url}/#/settings/harnesses`);
     await page.locator(".set-subhead").waitFor();
     ok((await page.locator(".page").innerText()).match(/Claude Code/), "the harness screen lists the harnesses");
+    ok((await page.locator(".set-subhead > .btn").innerText()).trim() === "", "the way back does not repeat the page title");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".set-subhead").waitFor();
+    ok(await page.locator(".set-subhead > .btn").isHidden(), "one way back on a phone");
+    await page.locator(".back-btn").first().click();
+    await page.locator(".set-shortcuts").waitFor({ state: "attached" });
+    ok(page.url().endsWith("#/settings"), "the phone header goes back to Settings");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${url}/#/settings/harnesses`);
+    await page.locator(".set-subhead").waitFor();
     // install plan: fingerprints before the confirmation, nothing downloaded
     await page.getByRole("button", { name: /Installer Claude Code/ }).click();
     await page.locator(".set-hash").first().waitFor();

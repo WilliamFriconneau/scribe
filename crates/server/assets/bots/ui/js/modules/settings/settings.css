@@ -24,7 +24,15 @@
 .set-page .row .rt, .set-page .row .rs { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; white-space: normal; overflow-wrap: anywhere; }
 .set-page .row.stack .segmented > button { white-space: normal; }
 .set-legacy { display: grid; gap: var(--g2); padding: var(--g2); background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); min-width: 0; }
+/* Large text on a phone: the choices stack instead of squeezing each other. */
+@media (max-width: 20rem) {
+  .set-page .row.stack .segmented { flex-direction: column; }
+  .set-page .row.stack .segmented > button + button { border-left: 0; border-top: 1px solid var(--edge); }
+}
 @media (max-width: 720px) {
+  /* A phone has no keyboard, and its header already goes back. */
+  .set-shortcuts { display: none; }
+  .set-subhead > .btn { display: none; }
   .set-harness .boxed > .row { flex-wrap: wrap; }
   .set-harness .boxed > .row > .suffix { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; min-width: 0; }
   .set-harness .row .suffix .conn-result { max-width: none; text-align: left; }

@@ -107,8 +107,8 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     content.replaceChildren(phoneHeader(""), banners, h("div", { class: "pane-body" }, node));
   }
 
-  function phoneHeader(title) {
-    const back = ui.iconButton({ icon: "arrowL", label: t("a.back"), onClick: () => router.go("#/") });
+  function phoneHeader(title, up = "#/") {
+    const back = ui.iconButton({ icon: "arrowL", label: t("a.back"), onClick: () => router.go(up) });
     back.classList.add("back-btn");
     return h("header", { class: "hb" }, back, title ? h("h1", { class: "title clamp-1" }, title) : h("h1", { class: "sr-only" }, t("app.title")));
   }
@@ -167,7 +167,8 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     disposeFolder();
     doc.title = `${t(def.titleKey)} · ${t("app.title")}`;
     const body = h("div", { class: "pane-body", tabindex: "0", "aria-label": t(def.titleKey), role: "region" });
-    content.replaceChildren(...(page === "onboarding" ? [] : [phoneHeader(t(def.titleKey))]), banners, body);
+    // A screen below a page (one role, the harness screen) goes back to that page, not to the start.
+    content.replaceChildren(...(page === "onboarding" ? [] : [phoneHeader(t(def.titleKey), route.rest?.length ? `#/${page}` : "#/")]), banners, body);
     await pageHost.show(def, body, () => buildCtx(services, { folder: null, route, setBadge: (count) => setPageBadge(page, count), loadStyle }));
   }
 

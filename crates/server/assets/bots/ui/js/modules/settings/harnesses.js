@@ -128,7 +128,7 @@ export async function mountHarnesses(root, ctx) {
   legacy.load(overview);
 
   root.replaceChildren(
-    h("header", { class: "set-subhead" }, button({ label: tr("set.back"), icon: "arrowL", variant: "flat", href: "#/settings" }), h("div", null, h("h2", null, S("page.title")), h("p", null, tr("set.harness.text")))),
+    h("header", { class: "set-subhead" }, iconButton({ icon: "arrowL", label: tr("set.back"), href: "#/settings" }), h("div", null, h("h2", null, S("page.title")), h("p", null, tr("set.harness.text")))),
     ...(overview.platform ? [] : [banner({ kind: "warn", inline: true, text: tr("set.h.platform") })]),
     harnessGroup, accountGroup, setupGroup, legacy.el);
 }

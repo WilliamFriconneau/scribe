@@ -149,7 +149,7 @@ export default {
       } });
       root.classList.add("wide");
       root.replaceChildren(
-        h("header", { class: "set-subhead" }, button({ label: tr("roles.back"), icon: "arrowL", variant: "flat", href: "#/roles" }), h("div", null, h("h2", null, role.name))),
+        h("header", { class: "set-subhead" }, iconButton({ icon: "arrowL", label: tr("roles.back"), href: "#/roles" }), h("div", null, h("h2", null, role.name))),
         ...notes, identity, defaults, ceiling, skills, worn, problem, h("div", { class: "roles-save" }, save));
       void icon;
     }

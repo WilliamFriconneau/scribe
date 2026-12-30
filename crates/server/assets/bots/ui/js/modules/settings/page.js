@@ -51,6 +51,7 @@ export default {
     const appearance = group({ title: tr("page.settings.appearance"), description: tr("page.settings.appearance.text"), content: boxedList([stacked(tr("menu.theme"), theme.el), stacked(tr("menu.language"), language.el), stacked(tr("set.appearance.density"), densityControl.el)], { label: tr("page.settings.appearance") }) });
     const harness = group({ title: tr("set.harness.title"), description: tr("set.harness.text"), content: boxedList([row({ icon: "terminal", title: tr("set.harness.link"), suffix: icon("chevR"), onActivate: () => ctx.router.go("#/settings/harnesses") })], { label: tr("set.harness.title") }) });
     const shortcuts = group({ title: tr("set.shortcuts.title"), description: tr("set.shortcuts.text"), content: boxedList(SHORTCUTS.map(([combo, key]) => row({ title: tr(key), suffix: h("kbd", null, combo) })), { label: tr("set.shortcuts.title") }) });
+    shortcuts.classList.add("set-shortcuts");
 
     // account and sessions
     const accountSlot = h("div");
