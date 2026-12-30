@@ -38,7 +38,7 @@ fn events(items: &[Parsed]) -> Vec<Event> {
         .iter()
         .filter_map(|p| match p {
             Parsed::Event(e) => Some(e.clone()),
-            Parsed::Cost(_) => None,
+            Parsed::Cost(_) | Parsed::Write(_) => None,
         })
         .collect()
 }

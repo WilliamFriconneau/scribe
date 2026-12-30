@@ -93,6 +93,8 @@ struct Create {
     parent: Option<String>,
     /// A space of the subtree; the space of the route when absent.
     space: Option<String>,
+    /// 0 to 9; above 0 the ticket is on the shared todo of the domain.
+    priority: Option<i64>,
 }
 
 /// `POST spaces/{space}/tickets`
@@ -107,7 +109,7 @@ pub async fn create(
         Ok(input) => input,
         Err(failure) => return fail(failure),
     };
-    match ctx.create(input.space.as_deref(), &input.title, input.body.as_deref().unwrap_or(""), input.parent.as_deref()) {
+    match ctx.create_with(input.space.as_deref(), &input.title, input.body.as_deref().unwrap_or(""), input.parent.as_deref(), input.priority.unwrap_or(0)) {
         Ok(ticket) => (StatusCode::CREATED, Json(json!({ "ticket": ticket_json(&ticket) }))).into_response(),
         Err(failure) => fail(failure),
     }

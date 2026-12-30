@@ -89,6 +89,12 @@ proposes a split, the owner approves item by item) uses the import route.
 
 ## What a bot is told
 
+This page is about the laws, truths, legacy notes and todo of the branch. The complete instructions also
+carry an organisation section, the roles worn and the shared todo of the domain
+(`docs/bots-organisation.md`, `docs/bots-roles.md`); `text` of the laws API is now the complete
+instructions and `prompt` gives their sections and sizes. With roles, the effective order is general,
+roles, ancestors, own (`effective_with`).
+
 The prompt text is `render(effective)`, in this order: laws, truths, legacy notes, todo of the branch.
 Each item is prefixed with its source folder (`[General]` for the general folder).
 
@@ -122,7 +128,7 @@ CSRF on writes). Items are edited only through the folder that owns them.
 
 | Route | Purpose |
 |---|---|
-| `GET` | effective list: `effective.{laws,truths,excepted,legacy,todo,size,notices,chain,inherits_from}`, `labels`, `sources`, `own_links`, `own_exceptions`, `text` (the rendered prompt) |
+| `GET` | effective list: `effective.{laws,truths,excepted,legacy,todo,size,notices,chain,inherits_from,roles}`, `labels`, `sources`, `own_links`, `own_exceptions`, `text` (the complete instructions of the bot), `prompt` (sections with sizes, mode, roles, organisation and shared todo reports) |
 | `POST /items` | `{kind, title?, text, source?}` add an item |
 | `POST /items/{id}` | `{title?, text?}` edit (a new version of the row) |
 | `POST /items/{id}/retire` | `{reason?}` |

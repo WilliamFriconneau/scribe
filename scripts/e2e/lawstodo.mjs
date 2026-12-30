@@ -1,0 +1,475 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// End-to-end check of the Laws, Truths and Todo tabs on a throwaway instance (local single-user mode)
+// with invented, hostile data: 150-word lines, 190 lines in one folder, a six-level chain, 240-character
+// card titles, 400-character blocked reasons, the git proxy fixtures.
+//
+//   node lawstodo.mjs ../../target/debug/scribe
+//   SHOTS=/some/dir keeps screenshots (dark and light, desktop and phone)
+//   AXE_PATH=/path/to/axe.min.js uses a local axe-core; otherwise the pinned cdnjs URL is fetched
+import { skipOnboarding } from "./skip-onboarding.mjs";
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { randomBytes } from "node:crypto";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const binary = resolve(process.argv[2] || "../../target/debug/scribe");
+const port = Number(process.env.E2E_PORT || 18833);
+const url = `http://127.0.0.1:${port}`;
+const shots = process.env.SHOTS;
+const SECRET = randomBytes(18).toString("hex");
+const dir = mkdtempSync(join(tmpdir(), "scribe-ui-lawstodo-"));
+const env = {
+  ...process.env,
+  ARCULA_DB: join(dir, "arcula.db"),
+  ARCULA_DATA_DIR: dir,
+  ARCULA_BOTS: "1",
+  ARCULA_BOTS_AUTH: "local",
+  ARCULA_BOTS_LOCAL_TOKEN: SECRET,
+  ARCULA_BOTS_LOCAL_ACCOUNT: "essai",
+  ARCULA_BOTS_GENERAL_SPACE: "assistants",
+};
+if (process.env.SCRIBE_UI_DIR) env.SCRIBE_UI_DIR = process.env.SCRIBE_UI_DIR;
+const cli = (...args) => execFileSync(binary, args, { env, encoding: "utf8" });
+cli("init");
+cli("account", "create", "essai");
+const key = cli("key", "create", "essai", "--label", "e2e").match(/\b[A-Za-z0-9_-]{32,}\b/)[0];
+const server = spawn(binary, ["serve", "--bind", `127.0.0.1:${port}`], { env, stdio: ["ignore", "ignore", "inherit"] });
+await new Promise((r) => setTimeout(r, 1500));
+
+const failures = [];
+let checks = 0;
+const ok = (condition, message) => {
+  checks += 1;
+  if (!condition) failures.push(message);
+};
+
+async function tool(name, args) {
+  const response = await fetch(`${url}/mcp`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+  });
+  const { result } = await response.json();
+  if (result.isError) throw new Error(`${name}: ${result.content[0].text}`);
+  return JSON.parse(result.content[0].text);
+}
+
+let csrf = null;
+async function api(method, path, body) {
+  const headers = { authorization: `Bearer ${SECRET}`, accept: "application/json" };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  if (method !== "GET") {
+    if (!csrf) csrf = (await (await fetch(`${url}/api/bots/v1/session`, { headers })).json()).csrf;
+    headers["x-csrf-token"] = csrf;
+  }
+  const response = await fetch(`${url}/api/bots/v1/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await response.text();
+  const json = text ? JSON.parse(text) : null;
+  if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text.slice(0, 200)}`);
+  return json;
+}
+
+const words = (n, seed = "word") => Array.from({ length: n }, (_, at) => `${seed}${at}`).join(" ");
+
+// ---- invented data -----------------------------------------------------------------------------
+const FOLDERS = [
+  ["assistants", "Assistants"],
+  ["household", "Household"], ["household-garden", "Garden", "household"], ["household-bed", "Spring vegetable bed", "household-garden"],
+  ["deep1", "Level one"], ["deep2", "Level two", "deep1"], ["deep3", "Level three", "deep2"], ["deep4", "Level four", "deep3"], ["deep5", "Level five", "deep4"], ["deep6", "Level six", "deep5"],
+  ["big", "A folder with very many lines"],
+  ["empty", "Empty folder"],
+  ["tasks", "Tasks"], ["tasks-sub", "Subfolder of tasks", "tasks"],
+  // Cards in the subtree but no task source ever chosen: the list must show them, like the badge.
+  ["unchosen", "Unchosen source"], ["unchosen-sub", "Unchosen subfolder", "unchosen"],
+];
+for (const [name, label, parent] of FOLDERS) await tool("space_create", { name, label, ...(parent ? { parent } : {}) });
+const add = (space, kind, text) => api("POST", `spaces/${space}/laws/items`, { kind, text });
+for (const text of ["Answer in French.", "Never write a secret into a note.", "Keep every answer short."]) await add("assistants", "law", text);
+await add("assistants", "truth", "The person works on a phone and on a computer.");
+for (const text of ["Ask before deleting anything.", "Amounts are in euros, with the date.", "Never mix home and work in one answer.", "Name the source of every figure."]) await add("household", "law", text);
+await add("household", "truth", "The household has a garden and a kitchen.");
+await add("household", "truth", "Heating is electric.");
+for (const text of ["Water in the evening.", "Compost goes in the green bin.", "Order seeds before 15 March.", words(150, "h")]) {
+  try { await add("household-garden", "law", text); } catch (error) { failures.push(`seed: ${error.message}`); }
+}
+await add("household-garden", "truth", "The soil is clay.");
+await add("household-bed", "law", "Cover the bed when frost is announced.");
+await add("deep1", "law", "Level one rule.");
+await add("deep1", "law", "Keep the drafts in Téléchargements.");
+await add("deep3", "truth", "Level three fact.");
+for (let at = 0; at < 190; at += 1) await add("big", at % 5 === 0 ? "truth" : "law", `Line ${at + 1}: ${words(12, "w")}`);
+// Legacy notes: pinned, tagged as old instructions.
+const keep = async (space, text, tags) => {
+  const made = await tool("remember", { space, text, tags });
+  const id = made.fact?.id || made.id || made.note?.id || made.note_id;
+  await tool("pin", { id });
+};
+await keep("household-garden", "Old garden instructions\nAlways water in the evening. Never use chemical products near the vegetables. Call the neighbour before cutting the hedge in spring.", ["consignes"]);
+await keep("household", "Old todo of the house\nBuy a new hose before 20 April. Check the gutters once.", ["todo"]);
+for (const text of ["First invented todo\nSweep the path.", "Second invented todo\nOil the hinge."]) await keep("deep1", text, ["todo"]);
+// Tickets of the folder "tasks": hostile titles and reasons.
+const longTitle = `${"A card title that never ends ".repeat(10)}`.slice(0, 240);
+const made = [];
+for (const title of ["Write the plan", longTitle, "Order the seeds", "Fix the **garden** `gate`", "Review the budget", "Call the supplier", "Prepare the meeting"]) {
+  made.push((await api("POST", "spaces/tasks/tickets", { title, body: "Invented description of the card." })).ticket);
+}
+await api("POST", `spaces/tasks/tickets/${made[2].id}/transition`, { state: "in_progress", expected_version: made[2].version });
+await api("POST", `spaces/tasks/tickets/${made[4].id}/transition`, { state: "needs_you", expected_version: made[4].version, question: `${"Which budget line should be cut? ".repeat(14)}`.slice(0, 400) });
+await api("POST", `spaces/tasks/tickets/${made[5].id}/transition`, { state: "waiting", expected_version: made[5].version, waiting_on: [made[0].id] });
+await api("POST", `spaces/tasks/tickets/${made[6].id}/transition`, { state: "needs_review", expected_version: made[6].version });
+await api("POST", "spaces/tasks-sub/tickets", { title: "A card of the subfolder" });
+await api("POST", "spaces/tasks/todo-source", { source: "native" });
+await api("POST", "spaces/unchosen/tickets", { title: "Card of the parent" });
+await api("POST", "spaces/unchosen-sub/tickets", { title: "Card of the child one" });
+await api("POST", "spaces/unchosen-sub/tickets", { title: "Card of the child two" });
+await api("POST", "spaces/household-garden/todo-source", { source: "git", repo: "example-org/example-repo" });
+
+const SIZES = [[1440, 900], [1280, 800], [390, 844], [360, 800]];
+async function measure(page) {
+  return page.evaluate(() => {
+    const vw = innerWidth;
+    const root = document.querySelector(".inspector") || document.body;
+    const overflowing = [...root.querySelectorAll("*")].filter((el) => {
+      const box = el.getBoundingClientRect();
+      if (!box.width || box.right <= vw + 1) return false;
+      if (el.closest(".tooltip,.toasts,.scrim,.popover,.law-pop,.tabs,.todo-scroll,.todo-board,.law-note-text")) return false;
+      return getComputedStyle(el).position !== "fixed" && getComputedStyle(el).visibility !== "hidden";
+    }).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 30)}`);
+    const lineOf = (el) => parseFloat(getComputedStyle(el).lineHeight) || 20;
+    const bigRadius = [...document.querySelectorAll(".inspector *")].filter((el) => {
+      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      if (radius <= 12 || el.matches(".switch,.btn.circular,.dot,.badge,.todo-avatar")) return false;
+      const box = el.getBoundingClientRect();
+      return box.width > 0 && el.textContent.trim() && box.height > lineOf(el) * 1.8;
+    }).length;
+    const smallTargets = matchMedia("(pointer: coarse)").matches ? [...document.querySelectorAll(".inspector button, .inspector a.btn")].filter((el) => { const b = el.getBoundingClientRect(); return b.width && (b.height < 43 || b.width < 43) && !el.closest(".tabs,.tabbar"); }).map((el) => `${el.className}|${el.textContent.trim().slice(0, 12)}|${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`) : [];
+    return { scrollOverflow: document.documentElement.scrollWidth > vw, overflowing: overflowing.slice(0, 4), bigRadius, smallTargets };
+  });
+}
+
+let axeSource = null;
+async function axe(page, tag) {
+  try {
+    if (!axeSource) axeSource = process.env.AXE_PATH ? readFileSync(process.env.AXE_PATH, "utf8") : await (await fetch("https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js")).text();
+    await page.evaluate(axeSource);
+    // Contrast is measured on what is painted: wait for a sheet that is still fading in.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+    const result = await page.evaluate(() => axe.run(document.querySelector(".inspector") || document, { runOnly: ["wcag2a", "wcag2aa", "wcag22aa"] }));
+    const bad = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    ok(bad.length === 0, `axe ${tag}: ${bad.map((v) => `${v.id}(${v.nodes.length}) ${v.nodes[0].target.join(" ")}`).join("; ")}`);
+  } catch (error) {
+    console.log(`axe skipped (${tag}): ${error.message}`);
+  }
+}
+
+async function section(name, fn) {
+  try {
+    await fn();
+  } catch (error) {
+    failures.push(`${name} stopped: ${String(error.message).split("\n").slice(0, 4).join(" ")}`);
+  }
+}
+
+const shot = async (page, name) => {
+  if (shots) await page.screenshot({ path: join(shots, `${name}.png`) });
+};
+async function openTab(page, route) {
+  await page.goto(`${url}/${route}`);
+  if (route.includes("?")) await page.reload();
+  await page.locator(".inspector .module-root, .inspector .status-page").first().waitFor();
+  await page.waitForFunction(() => !document.querySelector(".inspector .skeleton"), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(250);
+}
+
+let browser;
+try {
+  if (shots) mkdirSync(shots, { recursive: true });
+  browser = await chromium.launch({ headless: true });
+  skipOnboarding(browser);
+
+  // ---- geometry, every size and theme ------------------------------------------------------------
+  const ROUTES = ["#/f/household-garden/laws", "#/f/household-garden/truths", "#/f/household-bed/laws", "#/f/deep6/laws", "#/f/deep6/truths", "#/f/big/laws", "#/f/big/truths", "#/f/empty/laws", "#/f/empty/truths", "#/f/assistants/laws", "#/f/tasks/todo", "#/f/tasks-sub/todo", "#/f/empty/todo", "#/f/household-garden/todo?fixture=rw", "#/f/household-garden/todo?fixture=ro", "#/f/household-garden/todo?fixture=failing", "#/f/household-garden/todo?fixture=missing"];
+  for (const [width, height] of SIZES) {
+    for (const scheme of ["light", "dark"]) {
+      const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: "fr-FR", hasTouch: width < 600, isMobile: width < 600 });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => message.type() === "error" && !/Failed to load resource/.test(message.text()) && errors.push(message.text()));
+      await page.goto(`${url}/#token=${SECRET}`);
+      await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+      for (const route of ROUTES) {
+        await openTab(page, route);
+        const tag = `${width}x${height} ${scheme} ${route}`;
+        const m = await measure(page);
+        ok(!m.scrollOverflow && !m.overflowing.length, `horizontal overflow ${tag} ${JSON.stringify(m.overflowing)}`);
+        ok(m.bigRadius === 0, `large radius around several lines ${tag}`);
+        ok(m.smallTargets.length === 0, `touch target under 44 px ${tag}: ${m.smallTargets.join(" ; ")}`);
+        const name = `${width}-${scheme}-${route.replace(/[^a-z0-9]+/gi, "_")}`;
+        if (shots && (scheme === "dark" || width === 1440 || width === 390)) await shot(page, name);
+      }
+      ok(errors.length === 0, `script or console errors at ${width}x${height} ${scheme}: ${errors.slice(0, 2).join(" | ")}`);
+      await context.close();
+    }
+  }
+
+  // ---- phone with large text --------------------------------------------------------------------
+  await section("large text", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Page.enable");
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 24 } });
+    await page.goto(`${url}/#token=${SECRET}`);
+    await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+    await openTab(page, "#/f/deep1/laws");
+    const cut = await page.locator(".law-list .law-text").evaluateAll((els) => els.flatMap((el) => {
+      const node = [...el.childNodes].find((child) => child.nodeType === 3) || el.firstChild?.firstChild;
+      if (!node) return [];
+      return [...node.textContent.matchAll(/\S+/g)].filter((word) => {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        return range.getClientRects().length > 1;
+      }).map((word) => word[0]);
+    }));
+    ok(cut.length === 0, `words of a law are not cut in two: ${cut.join(" ")}`);
+    const notice = page.locator(".laws-root .banner", { hasText: "Level one" });
+    ok((await notice.count()) === 1, "the notice about pinned todo notes names the folder");
+    await notice.getByRole("button", { name: "Voir les notes" }).click();
+    await page.waitForFunction(() => location.hash.startsWith("#/f/deep1/memory"));
+    ok(true, "and leads to its notes");
+    await context.close();
+  });
+
+  // ---- laws behaviour ---------------------------------------------------------------------------
+  await section("laws", async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: "light", locale: "fr-FR" });
+    const page = await context.newPage();
+    await page.goto(`${url}/#token=${SECRET}`);
+    await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+    await openTab(page, "#/f/household-garden/laws");
+    const text = await page.locator(".laws-root").innerText();
+    ok(text.includes("Une loi est permanente"), "definition text of a law");
+    ok(/\d+ lignes, dont héritées : \d+, \d+ % de la place/.test(text), `size line says what is inherited: ${text.slice(0, 200)}`);
+    ok(await page.locator(".law-list").first().locator("li.law-row[data-id]").count() === 4, "four own laws");
+    ok((await page.locator(".law-collapse-head").count()) >= 2, "inherited and legacy sections");
+    ok(!(await page.locator(".laws-root").innerText()).includes("Level three fact"), "a truth is not shown in the laws tab");
+    ok((await page.locator(".law-collapse-head", { hasText: "Anciennes notes" }).count()) === 1, "legacy section present once");
+    await page.locator(".law-collapse-head", { hasText: "Hérité" }).waitFor();
+    // adding: counter, long hint, dated hint
+    const box = page.locator(".law-input");
+    await box.fill(words(25));
+    ok((await page.locator(".law-count").first().innerText()).includes("25 / 20"), "live counter");
+    ok((await page.locator(".law-msg").first().innerText()).includes("Trop long"), "gentle hint when long");
+    ok(await page.getByRole("button", { name: "Ajouter", exact: true }).isDisabled(), "add is disabled when too long");
+    await box.fill("Appeler le fournisseur avant le 15 mars");
+    ok((await page.locator(".law-msg").first().innerText()).includes("date"), "dated hint");
+    ok(await page.getByRole("button", { name: "Créer une tâche" }).first().isVisible(), "create a task instead is offered");
+    await box.fill("Ferme le portail le soir.");
+    await box.press("Enter");
+    await page.locator(".law-text", { hasText: "Ferme le portail le soir." }).waitFor();
+    ok(true, "a law is added with Enter");
+    // keyboard reorder: grab the last row, move it up, drop
+    const before = await page.locator(".law-list").first().locator("li[data-id] .law-text").allInnerTexts();
+    const last = page.locator(".law-list").first().locator("li[data-id]").last().locator(".law-handle");
+    await last.focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(600);
+    const after = await page.locator(".law-list").first().locator("li[data-id] .law-text").allInnerTexts();
+    ok(after.join() !== before.join() && after[after.length - 2] === before[before.length - 1], `keyboard reorder: ${before.length} ${after.length}`);
+    // edit inline
+    await page.locator(".law-list").first().locator("li[data-id]").first().getByRole("button", { name: "Modifier la ligne" }).click();
+    const edit = page.locator(".law-edit textarea");
+    await edit.fill("Arrose le soir, jamais en plein soleil.");
+    await page.getByRole("button", { name: "Enregistrer" }).click();
+    await page.locator(".law-text", { hasText: "jamais en plein soleil" }).waitFor();
+    ok(true, "inline edit saves");
+    // retire with undo
+    const rowsBefore = await page.locator(".law-list").first().locator("li[data-id]").count();
+    await page.locator(".law-list").first().locator("li[data-id]").first().getByRole("button", { name: "Autres actions" }).click();
+    await page.getByRole("menuitem", { name: "Retirer" }).click();
+    ok((await page.locator(".law-list").first().locator("li[data-id]").count()) === rowsBefore - 1, "retired line disappears at once");
+    await page.locator(".toast button", { hasText: "Annuler" }).click();
+    ok((await page.locator(".law-list").first().locator("li[data-id]").count()) === rowsBefore, "undo brings it back");
+    // why popover
+    await page.locator(".law-list").first().locator("li[data-id]").first().getByRole("button", { name: "Pourquoi cette ligne ?" }).click();
+    ok(await page.locator(".law-pop").isVisible(), "why popover");
+    await page.keyboard.press("Escape");
+    // inherited is read only, truths have the exception action
+    await shot(page, "laws-garden-light");
+    await axe(page, "laws garden");
+    // legacy: open a note, select a passage, promote to a truth
+    await page.locator(".law-collapse-head", { hasText: "Anciennes notes" }).click();
+    await page.getByRole("button", { name: /Trier la note/ }).first().click();
+    await page.locator(".law-note-text").waitFor();
+    await page.evaluate(() => {
+      const node = document.querySelector(".law-note-text").firstChild;
+      const text = node.textContent;
+      const start = text.indexOf("Always water");
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + "Always water in the evening.".length);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+    });
+    await page.waitForTimeout(150);
+    await shot(page, "laws-legacy-dialog-light");
+    ok(await page.getByRole("button", { name: "Faire une vérité" }).isEnabled(), "promote enabled with a selection");
+    await page.getByRole("button", { name: "Faire une vérité" }).click();
+    await page.waitForTimeout(500);
+    const gardenLaws = await api("GET", "spaces/household-garden/laws");
+    ok(gardenLaws.effective.truths.some((entry) => entry.text === "Always water in the evening."), "promote created the truth");
+    await page.locator(".scrim").getByRole("button", { name: "Fermer" }).click();
+    // truths tab: exception
+    await openTab(page, "#/f/household-garden/truths");
+    ok(!(await page.locator(".laws-root").innerText()).includes("Anciennes notes (à trier)") && (await page.locator(".law-pointer").count()) === 1, "legacy notes are not repeated in the truths tab");
+    const pointer = await page.locator(".law-pointer").evaluate((element) => {
+      const sentence = element.querySelector("span").getBoundingClientRect();
+      const link = element.querySelector("a").getBoundingClientRect();
+      return { text: element.querySelector("span").textContent, under: link.top >= sentence.bottom - 1 && Math.abs(link.left - sentence.left) <= 1 };
+    });
+    ok(!pointer.text.includes("onglet Lois") && pointer.under, "the pointer names the Laws tab once, with its link under the sentence");
+    await page.getByRole("button", { name: "Ne vaut pas ici" }).first().click({ timeout: 5000 });
+    await page.getByRole("button", { name: "Écarter" }).click();
+    ok(await page.locator(".scrim .err").innerText().then((value) => value.includes("pourquoi")), "an exception needs a reason");
+    await page.locator(".scrim textarea").fill("Pas de chauffage dans la serre.");
+    await page.getByRole("button", { name: "Écarter" }).click();
+    await page.locator("h3", { hasText: "Vérités écartées" }).waitFor();
+    ok(true, "an exception is declared with a reason");
+    await shot(page, "truths-garden-light");
+    // convert to todo
+    await openTab(page, "#/f/household-bed/laws");
+    await page.locator("li[data-id]").first().getByRole("button", { name: "Autres actions" }).click();
+    await page.getByRole("menuitem", { name: "Convertir en tâche" }).click();
+    await page.waitForTimeout(700);
+    const tickets = await api("GET", "spaces/household-bed/tickets");
+    ok(tickets.tickets.some((t) => t.title.includes("Cover the bed")), "convert to todo creates a card");
+    ok((await api("GET", "spaces/household-bed/laws")).effective.laws.every((entry) => !entry.text.includes("Cover the bed")), "convert to todo retires the law");
+    // empty state and general folder
+    await openTab(page, "#/f/empty/laws");
+    ok((await page.locator(".status-page").count()) === 1, "empty state");
+    await openTab(page, "#/f/assistants/laws");
+    ok((await page.locator(".laws-root").innerText()).includes("tous les dossiers"), "the general folder says its lines apply everywhere");
+    // the big folder: soft hint, budget
+    await openTab(page, "#/f/big/laws");
+    ok((await page.locator(".law-list").first().locator("li[data-id]").count()) >= 150, "many lines render");
+    ok(await page.locator(".law-soft").count() === 1, "soft hint beyond 25 laws");
+    await shot(page, "laws-big-light");
+    await context.close();
+  });
+
+  // ---- todo behaviour ---------------------------------------------------------------------------
+  await section("todo", async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: "light", locale: "fr-FR" });
+    const page = await context.newPage();
+    await page.goto(`${url}/#token=${SECRET}`);
+    await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+    await openTab(page, "#/f/tasks/todo");
+    ok((await page.locator(".todo-col").count()) === 5, "five native columns without the done one");
+    ok((await page.locator(".todo-hit").count()) >= 7, "cards of the folder and its subfolder");
+    ok((await page.locator(".todo-ms", { hasText: "Subfolder of tasks" }).count()) >= 1 && !(await page.locator(".todo-scroll").innerText()).includes("tasks-sub"), "a card of a subfolder shows the folder name, not its identifier");
+    const title = page.locator(".todo-title").nth(1);
+    ok(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), "a long board title is shown whole");
+    ok(await page.locator(".todo-blocked > span").first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), "a blocked reason is shown whole");
+    ok((await page.locator(".todo-title", { hasText: "Fix the garden gate" }).count()) === 1, "a card title shows no Markdown marks");
+    await shot(page, "todo-native-light");
+    // keyboard move: first open card to the in-progress column
+    const card = page.locator(".todo-col[data-col=open] .todo-hit").first();
+    const label = await card.locator(".todo-title").innerText();
+    await card.focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Space");
+    await page.locator(".todo-col[data-col=in_progress] .todo-hit", { hasText: label.slice(0, 20) }).waitFor();
+    ok(true, "keyboard move with the expected version");
+    // stale version: change a card on the server, then move it from the stale page
+    const target = page.locator(".todo-col[data-col=open] .todo-hit").first();
+    const targetTitle = await target.locator(".todo-title").innerText();
+    const list = (await api("GET", "spaces/tasks/tickets")).tickets;
+    const row = list.find((t) => t.title === targetTitle);
+    await api("POST", `spaces/tasks/tickets/${row.id}/transition`, { state: "needs_review", expected_version: row.version });
+    await target.focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Space");
+    await page.locator(".toast", { hasText: "La carte a changé" }).waitFor();
+    ok(true, "a stale move is refused with a clear message");
+    // detail sheet
+    await page.locator(".todo-hit").first().click();
+    await page.locator(".todo-sheet").waitFor();
+    ok(
+      await page
+        .waitForFunction(() => {
+          const el = document.querySelector(".todo-sheet");
+          return el && (document.activeElement === el || el.contains(document.activeElement));
+        }, null, { timeout: 3000 })
+        .then(() => true, () => false),
+      "the sheet takes the focus",
+    );
+    await shot(page, "todo-sheet-light");
+    await axe(page, "todo sheet");
+    await page.keyboard.press("Escape");
+    ok((await page.locator(".todo-sheet").count()) === 0, "Escape closes the sheet");
+    // list view
+    await page.getByRole("button", { name: "Liste" }).click();
+    ok((await page.locator(".todo-row").count()) >= 7, "list view");
+    await shot(page, "todo-list-light");
+    await axe(page, "todo list");
+    // create
+    ok(await page.getByRole("button", { name: "Nouvelle tâche" }).count() === 1, "an empty todo offers one button to add a task");
+    await page.getByRole("button", { name: "Nouvelle tâche" }).click();
+    await page.locator(".scrim input").fill("A task made by the test");
+    await page.getByRole("button", { name: "Créer" }).click();
+    await page.locator(".todo-title", { hasText: "A task made by the test" }).waitFor();
+    ok(true, "create a task");
+    // badge
+    ok((await page.locator('.itabs [data-tab=todo] .badge').innerText()).trim().length > 0, "the Todo tab shows the open count");
+    // git proxy states
+    await page.getByRole("button", { name: "Tableau" }).click();
+    await openTab(page, "#/f/household-garden/todo?fixture=ro");
+    ok(await page.locator(".banner", { hasText: "Lecture seule" }).count() === 1, "read-only banner");
+    ok(await page.locator(".todo-new").isDisabled(), "new ticket disabled when read only");
+    ok((await page.locator(".todo-col").count()) >= 3, "milestone columns");
+    await shot(page, "todo-git-ro-light");
+    await openTab(page, "#/f/household-garden/todo?fixture=rw");
+    ok(await page.locator(".todo-new").isEnabled(), "new ticket enabled when read-write");
+    await page.getByRole("radio", { name: "Priorité" }).click();
+    ok((await page.locator(".todo-col").count()) === 4, "priority columns");
+    await shot(page, "todo-git-rw-light");
+    await openTab(page, "#/f/household-garden/todo?fixture=failing");
+    ok(await page.locator(".banner.danger", { hasText: "Connexion GitHub coupée" }).count() === 1, "connection failing banner");
+    await shot(page, "todo-git-failing-light");
+    await openTab(page, "#/f/household-garden/todo?fixture=missing");
+    ok(await page.locator(".status-page", { hasText: "Connecter un dépôt" }).count() === 1, "connect a repository state");
+    await openTab(page, "#/f/household-garden/todo");
+    ok(await page.locator(".status-page", { hasText: "Connecter un dépôt" }).count() === 1, "no proxy backend: connect a repository state");
+    await openTab(page, "#/f/empty/todo");
+    ok(await page.locator(".status-page", { hasText: "Pas encore de todo" }).count() === 0, "an empty folder does not ask to choose a source");
+    // Native cards of the subtree are listed although no source was chosen, and the badge agrees.
+    await openTab(page, "#/f/unchosen/todo");
+    ok(await page.locator(".todo-col .todo-hit").count() === 3, "cards of the folder and its subtree listed without a chosen source");
+    ok(await page.locator(".status-page", { hasText: "Pas encore de todo" }).count() === 0, "no choose state when native cards exist");
+    const badge = async (tab) => (await page.locator(`[role=tab][data-tab=${tab}] .badge`).first().innerText({ timeout: 1500 }).catch(() => "")).trim();
+    ok((await badge("todo")) === "3", `todo badge on the todo tab: "${await badge("todo")}"`);
+    for (const tab of ["memory", "files", "laws", "truths", "config"]) {
+      await openTab(page, `#/f/unchosen/${tab}`);
+      ok((await badge("todo")) === "3", `todo badge kept on the ${tab} tab: "${await badge("todo")}"`);
+    }
+    await context.close();
+  });
+} finally {
+  await browser?.close();
+  server.kill();
+  rmSync(dir, { recursive: true, force: true });
+}
+
+console.log(`${checks} checks, ${failures.length} failures`);
+for (const failure of failures) console.log(` - ${failure}`);
+process.exit(failures.length ? 1 : 0);

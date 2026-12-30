@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Config tab. Tokens only; the rows come from harness.css. */
+.cfg-root { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--g4); padding: var(--g3) var(--g2) var(--g5); align-content: start; }
+.cfg-root > * { min-width: 0; }
+.cfg-root .group > header { flex-wrap: wrap; align-items: center; }
+.cfg-root .group > header > .chip { flex: 0 1 auto; max-width: 100%; }
+.cfg-form { display: grid; gap: var(--g2); width: 100%; min-width: 0; }
+.cfg-inline { display: flex; align-items: center; gap: var(--g2); min-height: var(--hit); min-width: 0; }
+.cfg-inline > span { min-width: 0; overflow-wrap: anywhere; }
+.cfg-label { font-weight: 600; font-size: .875rem; margin-top: var(--g1); }
+.cfg-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
+.cfg-icon { display: grid; place-items: center; min-height: 44px; border: 1px solid transparent; border-radius: var(--r1); background: transparent; color: var(--ink-2); }
+.cfg-icon:hover { background: var(--hover); }
+.cfg-icon[aria-checked="true"] { background: var(--select); border-color: var(--accent); }
+.cfg-colors { display: flex; gap: var(--g1); flex-wrap: wrap; }
+.cfg-color { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--edge); background: var(--swatch); padding: 0; }
+.cfg-color[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (forced-colors: active) { .cfg-color { forced-color-adjust: none; } .cfg-icon[aria-checked="true"] { outline: 2px solid Highlight; } }
+.cfg-root .group > header > div { flex: 1 1 14rem; min-width: 0; }
+.cfg-root > div:empty { display: none; }
+/* A setting's explanation, above all a destructive one, is read whole. */
+.cfg-root .row .rs.clamp-2 { display: block; -webkit-line-clamp: none; line-clamp: none; }
+/* The link takes its own line before it squeezes that explanation into a sliver. */
+.cfg-root .row.cfg-danger { flex-wrap: wrap; }
+.cfg-root .cfg-danger > .body { flex: 1 1 0; min-width: min(14rem, calc(100% - 32px - var(--g2))); }
+.cfg-root .cfg-danger > .suffix { margin-inline-start: auto; }

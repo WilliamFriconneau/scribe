@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Veilleur screen: heartbeat strip, chat, goals and pace. Tokens only. */
+.vl-root { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.vl-top { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); padding: var(--g1) var(--g2); border-bottom: 1px solid var(--line); background: var(--bar); flex: none; flex-wrap: wrap; }
+.vl-heart { display: flex; align-items: center; gap: 4px var(--g2); flex-wrap: wrap; min-width: 0; flex: 1 1 360px; font-size: var(--t-caption); }
+.vl-heart .bad { color: var(--danger); font-weight: 600; }
+.vl-wake { flex: 1 1 100%; overflow-wrap: anywhere; }
+.vl-pause { display: inline-flex; align-items: center; gap: var(--g1); min-height: var(--hit); }
+.vl-banners:empty { display: none; }
+.vl-banners { display: grid; gap: var(--g1); padding: var(--g1) var(--g2) 0; flex: none; }
+.vl-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 480px); }
+.vl-chat, .vl-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--view); }
+.vl-panel { border-left: 1px solid var(--line); }
+.vl-panel .itabs { padding: 0 var(--g1); }
+.vl-panel-body { flex: 1; min-height: 0; overflow: auto; padding: var(--g2); display: grid; align-content: start; gap: var(--g3); }
+.vl-panel-body > * { min-width: 0; }
+.vl-panel-body > [hidden] { display: none; }
+.vl-goals, .vl-pace { display: grid; gap: var(--g3); align-content: start; }
+
+/* thread */
+.vl-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.vl-log { flex: 1; min-height: 0; overflow: auto; padding: var(--g2); display: flex; flex-direction: column; gap: var(--g1); }
+.vl-msg { max-width: min(640px, 92%); padding: 8px var(--g2); border-radius: var(--r2); background: var(--ground); overflow-wrap: anywhere; }
+.vl-msg p { white-space: pre-wrap; }
+.vl-msg.me { align-self: flex-end; background: var(--select); }
+.vl-note { align-self: flex-start; padding: 0 var(--g1); overflow-wrap: anywhere; }
+.vl-note.err { color: var(--danger); }
+.vl-empty { padding: var(--g1) 0; }
+.vl-conn:empty { display: none; }
+.vl-conn { padding: 0 var(--g2); }
+.vl-compose-wrap { padding: var(--g1) var(--g2) calc(var(--g2) + var(--safe-bottom)); display: grid; gap: var(--g1); justify-items: start; flex: none; }
+.vl-composer { display: flex; gap: var(--g1); align-items: flex-end; width: 100%; }
+.vl-composer textarea { min-height: var(--hit); max-height: 160px; resize: none; flex: 1; }
+
+/* goals and pace */
+.vl-goal { align-items: flex-start; }
+.vl-goal .body { gap: 4px; }
+.vl-meta { display: flex; flex-wrap: wrap; gap: 2px var(--g2); align-items: center; }
+.vl-question { color: var(--ink); font-style: italic; }
+.vl-closed > summary { cursor: pointer; padding: var(--g1) 4px; min-height: var(--hit); display: flex; align-items: center; color: var(--ink-2); font-weight: 550; }
+.vl-closed > .boxed { margin-top: var(--g1); }
+.vl-add { display: flex; gap: var(--g1); align-items: flex-start; flex-wrap: wrap; }
+.vl-add .field { flex: 1 1 220px; min-width: 0; }
+.progress { display: block; height: 6px; border-radius: 3px; background: var(--press); overflow: hidden; margin: 4px 0; max-width: 320px; }
+.progress > i { display: block; height: 100%; background: var(--accent); }
+.vl-limit .rs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--g2); }
+.vl-limit .progress { flex: 1 1 100%; }
+.vl-edit { display: flex; gap: var(--g1); align-items: center; }
+.vl-edit input { width: 7rem; }
+
+/* narrow: three tabs, one visible pane (the strip stays on top) */
+.vl-root .itabs { display: flex; }
+.vl-root .itabs .tab .ic { display: block; width: 16px; height: 16px; }
+/* Every tab stays whole: with large text on a phone the icons give way and the row may wrap. */
+.vl-root .itabs .tabs { flex-wrap: wrap; }
+@media (max-width: 22em) { .vl-root .itabs .tab .ic { display: none; } }
+/* On a narrow screen the whole page scrolls: the header leaves the screen instead of eating it. */
+.vl-root[data-narrow="true"] { overflow-y: auto; }
+.vl-root[data-narrow="true"] .vl-layout { display: flex; flex-direction: column; flex: 1 0 auto; }
+.vl-root[data-narrow="true"] .vl-panel { order: -1; border-left: 0; flex: 1 0 auto; }
+.vl-root[data-narrow="true"] .vl-panel-body { flex: 1 0 auto; overflow: visible; }
+.vl-root[data-narrow="true"] .itabs { position: sticky; top: 0; z-index: 1; background: var(--view); }
+.vl-root[data-narrow="true"][data-tab="chat"] .vl-layout { flex: 1 0 min(100%, 22rem); min-height: 0; height: 22rem; }
+.vl-root[data-narrow="true"] .vl-chat { display: none; }
+.vl-root[data-narrow="true"][data-tab="chat"] .vl-chat { display: flex; flex: 1; }
+.vl-root[data-narrow="true"][data-tab="chat"] .vl-panel { flex: none; }
+.vl-root[data-narrow="true"][data-tab="chat"] .vl-panel-body { display: none; }
+@media (max-width: 720px) { .vl-edit input { width: 6rem; } }

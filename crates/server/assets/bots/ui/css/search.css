@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Search palette: scope line, and a full-screen page on a phone. */
+.palette-scope { padding: 0 2px; }
+.cp-item .t { max-width: 62%; }
+@media (max-width: 720px) {
+  .scrim:has(.palette-dialog) { align-items: stretch; padding: 0; }
+  .palette-dialog { width: 100%; max-height: none; height: 100dvh; border-radius: 0; border: 0; padding-bottom: var(--safe-bottom); animation: none; }
+  .palette-dialog > header { padding-top: calc(12px + var(--safe-top)); }
+  .palette-dialog > header::before { display: none; }
+  .palette-dialog .dbody { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+  .palette-dialog .palette { grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; }
+  .palette-dialog .palette-list { max-height: none; }
+  .cp-item { min-height: 48px; }
+  .cp-item .t { max-width: 55%; }
+}

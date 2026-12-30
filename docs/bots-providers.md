@@ -10,6 +10,9 @@ Tests: `crates/server/tests/bots_cli_providers.rs`,
 This branch is stacked on the STDIO memory branch (#263, #266): it merges
 `feat/263-stdio-memory` (see `docs/bots-memory.md`) and uses its interface.
 
+The harness manager (install, accounts, models, folders, wizard) and the OpenCode plugin are in
+`docs/bots-harnesses.md`.
+
 ## What exists
 
 - Two providers that drive a command line agent: the pi coding agent over its

@@ -15,9 +15,12 @@ the existing chat. No screen is needed: the harnesses are managed from the comma
    answered by the demo provider, as before. (The `demo` value that `bots bootstrap` writes on
    every folder means "not bound": it never hides the binding of an ancestor.)
 2. The provider is built from its registry row and started in the sandbox with:
-   - the system prompt: the effective laws and truths of the folder (the general folder first),
-     the pinned notes of the branch and its todo, within their budgets, then the text set on the
-     bot (`docs/laws-and-truths.md`);
+   - the system prompt: the organisation of the folders and the mode of the bot, its roles, the
+     effective laws and truths of the folder (the general folder first), the pinned notes of the
+     branch and its todo, the shared todo of the domain, within their budgets, then the text set
+     on the bot (`docs/bots-organisation.md`, `docs/laws-and-truths.md`);
+   - the tools of the harness: those of the provider row, narrowed by the mode of the bot (a planning
+     bot is read only) and by the tool ceiling of its roles;
    - the Scribe memory of the folder as the only memory: one scoped STDIO process per turn,
      bound to the account, the folder and read-only mode, journaled per call (`docs/bots-memory.md`).
      The native memory of the harness is switched off and the write guard is on

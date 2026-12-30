@@ -265,9 +265,31 @@ pub struct Ticket {
     /// The last comments, oldest first.
     pub comments: Vec<Comment>,
     pub result: Option<String>,
+    /// Who created it (`person:<account>` or `bot:<space>`), when known.
+    pub author: Option<String>,
+    /// 0 is an ordinary ticket; above 0 it is on the shared todo of its domain (see `org`).
+    pub priority: i64,
     pub created_at: i64,
     pub updated_at: i64,
 }
+
+/// The few fields of a ticket that the shared todo of a domain shows: no body, no comments.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Flagged {
+    pub id: String,
+    pub space: String,
+    pub title: String,
+    pub state: TicketState,
+    pub priority: i64,
+    /// The holder of the live lease, if any.
+    pub claimed_by: Option<String>,
+    /// Who created it, when known.
+    pub author: Option<String>,
+    pub created_at: i64,
+}
+
+/// Highest priority a ticket can carry.
+pub const PRIORITY_MAX: i64 = 9;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct JournalEntry {
@@ -310,6 +332,8 @@ struct Raw {
     parent: Option<String>,
     waits_on: String,
     holder: Option<Holder>,
+    created_by: Option<String>,
+    priority: i64,
 }
 
 impl Raw {
@@ -320,7 +344,7 @@ impl Raw {
 
 const SELECT: &str = "SELECT c.id, c.space, c.title, c.body, c.state, c.blocked_reason, c.result,
         c.created_at, c.updated_at, COALESCE(m.version, 0), m.hold, m.question, m.parent_id,
-        COALESCE(m.waits_on, '[]'), k.agent, k.expires_at
+        COALESCE(m.waits_on, '[]'), k.agent, k.expires_at, m.created_by, c.priority
     FROM cards c
     LEFT JOIN ticket_meta m ON m.card_id = c.id
     LEFT JOIN card_claims k ON k.card_id = c.id AND k.expires_at > ?3 ";
@@ -346,6 +370,8 @@ fn raw_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Raw> {
         parent: row.get(12)?,
         waits_on: row.get(13)?,
         holder,
+        created_by: row.get(16)?,
+        priority: row.get(17)?,
     })
 }
 
@@ -446,6 +472,8 @@ fn build(conn: &Connection, account: &str, raw: Raw, comments: usize) -> Outcome
         holder: raw.holder,
         parent: raw.parent,
         result: raw.result,
+        author: raw.created_by,
+        priority: raw.priority,
         created_at: raw.created_at,
         updated_at: raw.updated_at,
     })
@@ -599,6 +627,27 @@ impl Store {
         actor: &Actor,
         now: i64,
     ) -> Outcome<Ticket> {
+        self.ticket_create_with(account, scope, space, title, body, parent, 0, actor, now)
+    }
+
+    /// Same as [`Store::ticket_create`] with a priority (0 to [`PRIORITY_MAX`]). The creator is
+    /// recorded as the author of the ticket.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ticket_create_with(
+        &self,
+        account: &str,
+        scope: &[String],
+        space: &str,
+        title: &str,
+        body: &str,
+        parent: Option<&str>,
+        priority: i64,
+        actor: &Actor,
+        now: i64,
+    ) -> Outcome<Ticket> {
+        if !(0..=PRIORITY_MAX).contains(&priority) {
+            return Err(invalid("priority", format!("priority is between 0 and {PRIORITY_MAX}")));
+        }
         if !in_scope(scope, space) {
             return Err(TicketError::OutsidePerimeter);
         }
@@ -617,7 +666,7 @@ impl Store {
                 return Err(invalid("parent", "the parent ticket is done: reopen it first"));
             }
         }
-        let new = NewCard { space, title: &title, body, ..Default::default() };
+        let new = NewCard { space, title: &title, body, priority, ..Default::default() };
         let id = insert_card(&tx, account, space, &title, &new, now)?;
         tx.execute(
             "INSERT INTO ticket_meta (card_id, account, version, parent_id, created_by) VALUES (?1, ?2, 1, ?3, ?4)",
@@ -658,6 +707,91 @@ impl Store {
             .query_map(params![account, scope_json(scope), now, include_done as i64, space, limit], raw_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         raws.into_iter().map(|raw| build(conn, account, raw, LIST_COMMENTS)).collect()
+    }
+
+    /// Changes the title, the body or the priority of a ticket of the scope (the version moves,
+    /// the journal says what changed). Nothing else changes: the state has its own operation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ticket_update(
+        &self,
+        account: &str,
+        scope: &[String],
+        id: &str,
+        title: Option<&str>,
+        body: Option<&str>,
+        priority: Option<i64>,
+        expected: Option<i64>,
+        actor: &Actor,
+        now: i64,
+    ) -> Outcome<Ticket> {
+        if title.is_none() && body.is_none() && priority.is_none() {
+            return Err(invalid("title", "nothing to change"));
+        }
+        let title = title.map(|t| text_of(t, "title", TITLE_MAX)).transpose()?;
+        if body.is_some_and(|b| b.len() > BODY_MAX) {
+            return Err(invalid("body", format!("body is too long (max {BODY_MAX} bytes)")));
+        }
+        if priority.is_some_and(|p| !(0..=PRIORITY_MAX).contains(&p)) {
+            return Err(invalid("priority", format!("priority is between 0 and {PRIORITY_MAX}")));
+        }
+        let identity = actor.identity();
+        let tx = self.card_tx()?;
+        let raw = load(&tx, account, scope, id, now)?;
+        expect_version(&raw, expected)?;
+        let version = raw.version + 1;
+        tx.execute(
+            "UPDATE cards SET title = COALESCE(?2, title), body = COALESCE(?3, body),
+                priority = COALESCE(?4, priority), updated_at = ?5 WHERE id = ?1",
+            params![id, title, body, priority, now],
+        )?;
+        save_meta(&tx, account, id, version, raw.hold.as_deref(), raw.question.as_deref(), &waits_of(&raw))?;
+        record(
+            &tx,
+            account,
+            id,
+            now,
+            &identity,
+            "ticket_updated",
+            json!({
+                "version": version,
+                "title": title.is_some(),
+                "body": body.is_some(),
+                "priority": priority,
+            }),
+        )?;
+        let raw = load(&tx, account, scope, id, now)?;
+        let ticket = build(&tx, account, raw, LIST_COMMENTS)?;
+        tx.commit()?;
+        Ok(ticket)
+    }
+
+    /// The unfinished tickets of the scope that carry a priority above 0, most important first
+    /// (priority, then age). Only the fields of [`Flagged`]: this is what the shared todo of a
+    /// domain shows, never a body or a comment.
+    pub fn tickets_flagged(&self, account: &str, scope: &[String], limit: usize, now: i64) -> Outcome<Vec<Flagged>> {
+        let limit = limit.clamp(1, LIST_MAX) as i64;
+        let conn = self.conn();
+        let mut statement = conn.prepare(&format!(
+            "{SELECT} WHERE c.account = ?1 AND c.retired_reason IS NULL AND c.state <> 'fait' AND c.priority > 0
+               AND c.space IN (SELECT value FROM json_each(?2))
+             ORDER BY c.priority DESC, c.created_at, c.id LIMIT ?4"
+        ))?;
+        let raws = statement
+            .query_map(params![account, scope_json(scope), now, limit], raw_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(raws
+            .into_iter()
+            .map(|raw| Flagged {
+                state: raw.state(),
+                claimed_by: raw.holder.as_ref().map(|h| h.actor.clone()),
+                author: raw.created_by,
+                id: raw.id,
+                space: raw.space,
+                title: raw.title,
+                priority: raw.priority,
+                created_at: raw.created_at,
+            })
+            .collect())
     }
 
     /// One ticket with its comments and its journal.

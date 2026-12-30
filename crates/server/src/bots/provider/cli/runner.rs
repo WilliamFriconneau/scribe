@@ -16,7 +16,7 @@
 //! - a spending cap per session, from the cost the CLI reports.
 
 use super::dialect::{
-    Dialect, Parsed, Plan, PlanCtx, StartInfo, Startup, StreamParser, CREDENTIAL_MISSING,
+    Dialect, Parsed, ParserCtx, Plan, PlanCtx, StartInfo, Startup, StreamParser, CREDENTIAL_MISSING,
     OVER_BUDGET, UNAUTHENTICATED,
 };
 use super::mcp::{McpConfig, McpServerSpec, McpSource, StaticMcp};
@@ -392,6 +392,9 @@ struct RequestOptions {
     tools: Option<Vec<String>>,
     effort: Option<String>,
     budget_usd: Option<f64>,
+    /// `plan`: the bot only reads. The tools are clamped to the read-only ones of the program and no
+    /// registry MCP server is attached, whatever else is asked for.
+    mode: Option<String>,
 }
 
 fn request_options(options: &Value) -> RequestOptions {
@@ -406,7 +409,21 @@ fn request_options(options: &Value) -> RequestOptions {
             .and_then(Value::as_str)
             .map(str::to_string),
         budget_usd: options.get("budget_usd").and_then(Value::as_f64),
+        mode: options.get("mode").and_then(Value::as_str).map(str::to_string),
     }
+}
+
+/// The tools a session may use. A plan bot never gets more than the read-only tools of its
+/// program: what it asks for is cut down to them, and it gets them all when it asks for nothing.
+pub fn clamp_tools(mode: Option<&str>, requested: Option<Vec<String>>, read_only: &[&str]) -> Option<Vec<String>> {
+    if mode != Some("plan") {
+        return requested;
+    }
+    let builtin = |tool: &str| tool.split('(').next().unwrap_or(tool).trim().to_string();
+    Some(match requested {
+        Some(list) => list.into_iter().filter(|tool| read_only.iter().any(|ok| *ok == builtin(tool))).collect(),
+        None => read_only.iter().map(|tool| tool.to_string()).collect(),
+    })
 }
 
 /// Where a tool's install prefix is: the directory of the program, of its
@@ -594,6 +611,11 @@ impl Shared {
         };
         let uuid = uuid::Uuid::new_v4().to_string();
         let mut mcp: McpConfig = self.mcp.servers_for(&uuid).map_err(StartError::Other)?;
+        let plan_mode = options.mode.as_deref() == Some("plan");
+        if plan_mode {
+            // A plan bot has no registry MCP server: they can write and send.
+            mcp.servers.clear();
+        }
         // One memory process per session, outside the sandbox (#263). The agent
         // is only given the relay command of the entry, which holds two pipes
         // created in `tmp/`.
@@ -663,7 +685,7 @@ impl Shared {
             system: request.system,
             model,
             effort: options.effort.or_else(|| self.settings.effort.clone()),
-            tools: options.tools.or_else(|| self.settings.tools.clone()),
+            tools: clamp_tools(options.mode.as_deref(), options.tools.or_else(|| self.settings.tools.clone()), self.dialect.read_only_tools()),
             budget,
             mcp,
             staged,
@@ -960,7 +982,12 @@ impl Runner {
             stdin,
             lines: LineReader::new(stdout),
             id,
-            parser: shared.dialect.parser(),
+            parser: shared.dialect.parser_with(&ParserCtx {
+                cwd: &self.staged.dirs.work,
+                model: self.model.as_deref(),
+                effort: self.effort.as_deref(),
+                mcp: &self.mcp,
+            }),
             stderr_tail: tail,
         };
         let outcome = tokio::time::timeout(
@@ -1016,7 +1043,13 @@ impl Runner {
             loop {
                 match proc.lines.next_line(limits.max_line_bytes).await {
                     Ok(Some(raw)) => match proc.parser.startup(&raw) {
-                        Startup::Pending => {}
+                        Startup::Pending => {
+                            if let Some(next) = proc.parser.startup_next() {
+                                write_bytes(&mut proc.stdin, &next, limits.write_timeout)
+                                    .await
+                                    .map_err(StartError::Other)?;
+                            }
+                        }
                         Startup::Ready(info) => return Ok(info),
                         Startup::Failed(why) => {
                             return Err(StartError::Other(self.shared.redactor.redact(&why)))
@@ -1197,7 +1230,10 @@ impl Runner {
         let shared = self.shared.clone();
         let limits = &shared.settings.limits;
         let turn = self.turn_seq;
-        let line = shared.dialect.prompt_line(turn, text);
+        let line = match proc.parser.prompt_line(turn, text) {
+            Some(line) => line,
+            None => shared.dialect.prompt_line(turn, text),
+        };
         if let Err(e) = write_bytes(&mut proc.stdin, &line, limits.write_timeout).await {
             self.finish(out, Event::error(ErrorCode::Unavailable, e, true)).await;
             return Health::Bad;
@@ -1229,7 +1265,7 @@ impl Runner {
             match step {
                 Step::Cancel => {
                     cancel_sent = Some(Instant::now());
-                    if let Some(line) = shared.dialect.cancel_line(turn) {
+                    if let Some(line) = proc.parser.cancel_line(turn).or_else(|| shared.dialect.cancel_line(turn)) {
                         let _ = write_bytes(&mut proc.stdin, &line, limits.write_timeout).await;
                     }
                 }
@@ -1291,10 +1327,13 @@ impl Runner {
                                 if self.budget.is_some_and(|b| spent > b) {
                                     budget_stop = true;
                                     cancel_sent = Some(Instant::now());
-                                    if let Some(line) = shared.dialect.cancel_line(turn) {
+                                    if let Some(line) = proc.parser.cancel_line(turn).or_else(|| shared.dialect.cancel_line(turn)) {
                                         let _ = write_bytes(&mut proc.stdin, &line, limits.write_timeout).await;
                                     }
                                 }
+                            }
+                            Parsed::Write(line) => {
+                                let _ = write_bytes(&mut proc.stdin, &line, limits.write_timeout).await;
                             }
                             Parsed::Event(event) if event.is_terminal() => {
                                 let violated = self.finish(out, event).await;
@@ -1467,6 +1506,20 @@ mod tests {
         assert!(grants.contains(&dir.path().join("bin")));
         assert!(grants.contains(&root.join("lib/node_modules")));
         assert!(program_grants(Path::new("tool")).is_empty());
+    }
+
+    #[test]
+    fn a_plan_bot_never_gets_more_than_the_read_only_tools() {
+        let ro = ["Read", "Glob", "Grep"];
+        let own = |list: &[&str]| Some(list.iter().map(|t| t.to_string()).collect::<Vec<_>>());
+        // No mode: the request stands.
+        assert_eq!(clamp_tools(None, own(&["Bash", "Edit"]), &ro), own(&["Bash", "Edit"]));
+        assert_eq!(clamp_tools(Some("exec"), None, &ro), None);
+        // Plan: cut down to the read-only tools; with rules, by the name of the built-in tool.
+        assert_eq!(clamp_tools(Some("plan"), own(&["Bash(git *)", "Edit", "Read", "Grep"]), &ro), own(&["Read", "Grep"]));
+        assert_eq!(clamp_tools(Some("plan"), own(&["Bash"]), &ro), Some(Vec::new()));
+        assert_eq!(clamp_tools(Some("plan"), None, &ro), own(&ro));
+        assert_eq!(request_options(&serde_json::json!({"mode": "plan", "tools": ["Bash"]})).mode.as_deref(), Some("plan"));
     }
 
     #[test]

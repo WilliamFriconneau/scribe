@@ -29,6 +29,12 @@ pub struct SettingsRow {
     pub provider: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
+    /// Explicit mode (`plan`, `exec`, `hybrid`); `None` means the default of the place in the tree.
+    pub mode: Option<String>,
+    /// JSON array of permanent role names worn by the folder; `None` follows the ancestors.
+    pub roles: Option<Vec<String>>,
+    /// Tool ceiling of a role folder.
+    pub tool_ceiling: Option<Vec<String>>,
     pub context_tokens: Option<i64>,
     pub budget_tokens: Option<i64>,
     pub updated_at: i64,
@@ -70,10 +76,13 @@ impl Store {
         Ok(found)
     }
 
-    /// The settings of every bot of an account, by space.
+    /// The settings of every bot of an account, by space. The explicit mode is a view of
+    /// `autonomy_modes` (what the engine enforces); the `bot_settings.mode` column is not read.
     pub fn bot_settings_of(&self, account: &str) -> Result<BTreeMap<String, SettingsRow>> {
         let mut statement = self.conn.prepare(
-            "SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at
+            "SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at,
+                    (SELECT am.explicit FROM autonomy_modes am WHERE am.account = bot_settings.account AND am.space = bot_settings.space),
+                    roles, tool_ceiling
              FROM bot_settings WHERE account = ?1",
         )?;
         let rows = statement.query_map(params![account], |row| {
@@ -86,6 +95,9 @@ impl Store {
                     context_tokens: row.get(4)?,
                     budget_tokens: row.get(5)?,
                     updated_at: row.get(6)?,
+                    mode: row.get(7)?,
+                    roles: json_list(row.get(8)?),
+                    tool_ceiling: json_list(row.get(9)?),
                 },
             ))
         })?;
@@ -146,4 +158,9 @@ impl Store {
         )?;
         rows.collect::<std::result::Result<Vec<_>, _>>().map_err(Into::into)
     }
+}
+
+/// A JSON array of strings stored in a settings column; anything else reads as unset.
+fn json_list(raw: Option<String>) -> Option<Vec<String>> {
+    serde_json::from_str::<Vec<String>>(&raw?).ok()
 }

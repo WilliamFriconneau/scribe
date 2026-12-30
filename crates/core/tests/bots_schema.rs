@@ -76,3 +76,79 @@ fn applies_on_a_copy_and_rolls_back_cleanly() {
     assert_eq!(names(&copy), after);
     assert_eq!(std::fs::read(&original).unwrap(), original_bytes);
 }
+
+/// The tables exactly as Scribe 2.0.1 (schema version 5) created them.
+const SCHEMA_2_0_1: &str = include_str!("fixtures/bots_schema_2_0_1.sql");
+
+fn columns(conn: &Connection, table: &str) -> Vec<String> {
+    let mut statement = conn.prepare("SELECT name FROM pragma_table_info(?1) ORDER BY cid").unwrap();
+    let rows = statement.query_map([table], |row| row.get::<_, String>(0)).unwrap();
+    rows.map(|row| row.unwrap()).collect()
+}
+
+/// A database made by 2.0.1 (version 5) migrates forward through one linear chain (6: autonomy
+/// tables, 7: settings columns), keeps its rows, stays readable and writable by the 2.0.1
+/// statements, and a second open changes nothing.
+#[test]
+fn a_database_at_the_production_version_migrates_forward_and_stays_readable_by_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("production.db");
+    let store = Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    drop(store);
+    let conn = Connection::open(&path).unwrap();
+    migrate_down(&conn).unwrap();
+    conn.execute_batch(SCHEMA_2_0_1).unwrap();
+    conn.execute_batch(
+        "INSERT INTO bots_schema_version (version) VALUES (5);
+         INSERT INTO bots (account, space, created_at, updated_at) VALUES ('alice', 'garden', 1, 1);
+         INSERT INTO bot_messages (account, space, role, content, created_at) VALUES ('alice', 'garden', 'user', 'when to water', 1);
+         INSERT INTO bot_settings (account, space, provider, model, updated_at) VALUES ('alice', 'garden', 'demo', 'm', 2);",
+    )
+    .unwrap();
+    assert_eq!(version(&conn).unwrap(), Some(5));
+    let before = columns(&conn, "bot_settings");
+    drop(conn);
+
+    // The normal open migrates forward to the current version.
+    drop(Store::open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(version(&conn).unwrap(), Some(SCHEMA_VERSION));
+    assert_eq!(SCHEMA_VERSION, 7, "versions 6 (autonomy) and 7 (settings columns) follow 5 without a gap");
+    let after = columns(&conn, "bot_settings");
+    // Additive only: every earlier column is still there, in the same order.
+    assert_eq!(&after[..before.len()], &before[..]);
+    for column in ["mode", "roles", "tool_ceiling"] {
+        assert!(after.iter().any(|name| name == column), "{column}");
+    }
+    let tables = names(&path);
+    for table in ["autonomy_control", "autonomy_modes", "autonomy_workers", "autonomy_pools", "bot_providers"] {
+        assert!(tables.iter().any(|name| name == table), "{table}");
+    }
+    // Rows are intact and the new columns are unset.
+    let row: (String, Option<String>, Option<String>) = conn
+        .query_row("SELECT provider, mode, roles FROM bot_settings WHERE space = 'garden'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap();
+    assert_eq!(row, ("demo".into(), None, None));
+    let messages: i64 = conn.query_row("SELECT count(*) FROM bot_messages", [], |r| r.get(0)).unwrap();
+    assert_eq!(messages, 1);
+
+    // The 2.0.1 binary opens the migrated database: it re-runs its own idempotent statements,
+    // finds a newer version and leaves it, and its own reads and writes keep working.
+    conn.execute_batch(SCHEMA_2_0_1).unwrap();
+    assert_eq!(version(&conn).unwrap(), Some(SCHEMA_VERSION));
+    conn.execute("INSERT INTO bot_settings (account, space, provider, updated_at) VALUES ('alice', 'orchard', 'demo', 3)", []).unwrap_err();
+    conn.execute("INSERT INTO bots (account, space, created_at, updated_at) VALUES ('alice', 'orchard', 3, 3)", []).unwrap();
+    conn.execute("INSERT INTO bot_settings (account, space, provider, updated_at) VALUES ('alice', 'orchard', 'demo', 3)", []).unwrap();
+    conn.execute("UPDATE bot_settings SET model = 'other', effort = NULL WHERE space = 'garden'", []).unwrap();
+    let old: i64 = conn
+        .query_row("SELECT count(*) FROM (SELECT space, provider, model, effort, context_tokens, budget_tokens, updated_at FROM bot_settings)", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(old, 2);
+    drop(conn);
+
+    // A second open changes nothing.
+    let settled = names(&path);
+    drop(Store::open(&path).unwrap());
+    assert_eq!(names(&path), settled);
+}

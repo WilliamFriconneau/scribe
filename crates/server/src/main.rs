@@ -260,18 +260,49 @@ enum BotsCmd {
         space: String,
         #[arg(long)]
         account: String,
-        /// Provider id from `scribe bots provider list`, or `demo`.
+        /// Provider id from `scribe bots provider list`, or `demo`. Without it, only the
+        /// settings named by the other flags change.
         #[arg(long)]
-        provider: String,
+        provider: Option<String>,
         /// Model (default: the default model of the provider).
         #[arg(long)]
         model: Option<String>,
         /// Effort or thinking level (default: the one of the provider).
         #[arg(long)]
         effort: Option<String>,
+        /// Mode of the bot: `plan`, `exec`, `hybrid`, or `inherit-default` to go back to the
+        /// default of its place in the tree (root and parent folders plan, leaves do both).
+        #[arg(long)]
+        mode: Option<String>,
+        /// Permanent roles worn, comma separated (`developer,reviewer`), `none` to wear none
+        /// here, or `inherit` to follow the nearest ancestor again.
+        #[arg(long)]
+        roles: Option<String>,
+        /// Tool ceiling of a role folder, comma separated, or `none` to remove it.
+        #[arg(long)]
+        tool_ceiling: Option<String>,
         /// Account database to open (default `<instance>/accounts/<account>/arcula.db`).
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
+    },
+    /// Import the provider keys of a previous tool from its key store into the account store.
+    /// Only keys of known model providers are read; other entries are counted, never named. Run it
+    /// with the privileges that can read the store. Prints a report of names, never a value.
+    ImportLegacyAccounts {
+        #[arg(long)]
+        account: String,
+        /// The key store of the previous tool (default: `ARCULA_BOTS_LEGACY_VAULT`).
+        #[arg(long)]
+        vault: Option<std::path::PathBuf>,
+        /// The providers home of the server (default: the one of the environment).
+        #[arg(long)]
+        providers_home: Option<std::path::PathBuf>,
+        /// Report only, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Import only these entries (repeatable), for example `MISTRAL_API_KEY`.
+        #[arg(long = "only")]
+        only: Vec<String>,
     },
     /// Remove the binding of a folder (it then follows its nearest bound ancestor, or the demo).
     Unbind {
@@ -280,6 +311,36 @@ enum BotsCmd {
         account: String,
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
+    },
+    /// The autonomy engine: heartbeat, pause, resume, kill switch, one pass.
+    Autonomy {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::AutonomyCmd,
+    },
+    /// Goals told to the Veilleur.
+    Goal {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::GoalCmd,
+    },
+    /// Autonomous work per folder.
+    Folder {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::FolderCmd,
+    },
+    /// Pools of tokens and cost per folder, allocated by the parent.
+    Budget {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::BudgetCmd,
+    },
+    /// Disposable workers.
+    Worker {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::WorkerCmd,
+    },
+    /// The mode of the bot of a folder: plan, exec or hybrid.
+    Mode {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::ModeCmd,
     },
 }
 
@@ -975,6 +1036,30 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
         #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Autonomy { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_autonomy(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Goal { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_goal(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Folder { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_folder(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Budget { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_budget(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Worker { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_worker(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Mode { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_mode(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
         Command::Bots { cmd } => {
             run_bots_admin(&path, cmd).await?;
         }
@@ -1309,6 +1394,9 @@ async fn run_bots_admin(path: &Path, cmd: BotsCmd) -> Result<(), Box<dyn std::er
     };
     match cmd {
         BotsCmd::Bootstrap { .. } => unreachable!("handled by its own arm"),
+        BotsCmd::Autonomy { .. } | BotsCmd::Goal { .. } | BotsCmd::Folder { .. } | BotsCmd::Budget { .. } | BotsCmd::Worker { .. } | BotsCmd::Mode { .. } => {
+            unreachable!("handled by their own arms")
+        }
         BotsCmd::Provider { cmd } => match cmd {
             ProviderCmd::Add {
                 account, id, kind, label, executable, credential_ref, default_model, effort, budget_usd,
@@ -1359,9 +1447,56 @@ async fn run_bots_admin(path: &Path, cmd: BotsCmd) -> Result<(), Box<dyn std::er
                 println!("provider {id} removed");
             }
         },
-        BotsCmd::Bind { space, account, provider, model, effort, account_db } => {
+        BotsCmd::Bind { space, account, provider, model, effort, mode, roles, tool_ceiling, account_db } => {
             let store = open_account_store(path, &account, account_db)?;
-            print(admin::bind(&store, &account, &space, &provider, model.as_deref(), effort.as_deref(), now)?)?;
+            let mut shown = serde_json::json!({ "space": space });
+            if let Some(provider) = &provider {
+                shown = admin::bind(&store, &account, &space, provider, model.as_deref(), effort.as_deref(), now)?;
+            } else if model.is_some() || effort.is_some() {
+                return Err("--model and --effort need --provider".into());
+            }
+            if let Some(mode) = &mode {
+                shown["mode"] = admin::set_mode(&store, &account, &space, mode, now)?;
+            }
+            if let Some(roles) = &roles {
+                shown["roles"] = admin::set_roles(&store, &account, &space, roles, now)?;
+            }
+            if let Some(ceiling) = &tool_ceiling {
+                shown["tool_ceiling"] = admin::set_tool_ceiling(&store, &account, &space, ceiling, now)?;
+            }
+            print(shown)?;
+        }
+        BotsCmd::ImportLegacyAccounts { account, vault, providers_home, dry_run, only } => {
+            use arcula_server::bots::harness::{accounts, legacy};
+            if account.is_empty() || account == "." || account == ".." || account.contains(['/', '\\', '\0']) {
+                return Err("invalid account".into());
+            }
+            let vault = vault.or_else(|| std::env::var_os(legacy::ENV_VAULT).map(PathBuf::from)).ok_or("no key store given (use --vault)")?;
+            let home = providers_home.or(config.home.clone()).ok_or("no providers home")?;
+            let store = accounts::Store::new(home.clone());
+            let report = legacy::run(&store, &accounts::scope_of(&account), &vault, &only, dry_run, now).map_err(|e| e.to_string())?;
+            if !dry_run {
+                // Run by a privileged user: hand the new files to the owner of the providers home.
+                use std::os::unix::fs::MetadataExt;
+                if let Ok(meta) = std::fs::metadata(&home) {
+                    let (uid, gid) = (meta.uid(), meta.gid());
+                    let mut stack = vec![home.join("accounts")];
+                    while let Some(dir) = stack.pop() {
+                        let _ = std::os::unix::fs::chown(&dir, Some(uid), Some(gid));
+                        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                            let p = entry.path();
+                            if p.is_dir() { stack.push(p) } else { let _ = std::os::unix::fs::chown(&p, Some(uid), Some(gid)); }
+                        }
+                    }
+                    let file = home.join(legacy::REPORT_FILE);
+                    if let Ok(bytes) = serde_json::to_vec_pretty(&report) {
+                        let _ = arcula_server::bots::harness::files::write_private(&file, &bytes);
+                        let _ = std::os::unix::fs::chown(&file, Some(uid), Some(gid));
+                    }
+                }
+            }
+            print(serde_json::to_value(&report)?)?;
+            eprintln!("Subscription sign-ins (Claude, Codex) are not copied: sign in once through the guided login.");
         }
         BotsCmd::Unbind { space, account, account_db } => {
             let store = open_account_store(path, &account, account_db)?;
