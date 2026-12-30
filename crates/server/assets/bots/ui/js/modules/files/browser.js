@@ -145,7 +145,7 @@ export function mountFiles(container, ctx, tx) {
   function folderRow(item) {
     const hit = h("button", { type: "button", class: "frow-hit", onclick: () => navigate({ in: item.id, file: "" }) },
       h("span", { class: "prefix" }, icon("folder")),
-      h("span", { class: "body" }, h("span", { class: "rt clamp-1", "data-tip": item.label }, item.label), h("span", { class: "rs clamp-1" }, tx("files.count", { n: item.files }))),
+      h("span", { class: "body" }, h("span", { class: "rt clamp-1", "data-tip": item.label }, item.label), item.files > 0 ? h("span", { class: "rs clamp-1" }, tx("files.count", { n: item.files })) : null),
       icon("chevR"));
     const li = h("li", { class: "row frow folder-row", "data-folder": item.id }, hit);
     li.addEventListener("dragover", (event) => {
@@ -222,7 +222,7 @@ export function mountFiles(container, ctx, tx) {
   }
 
   function folderCard(item) {
-    return h("li", { class: "fg-card folder-row", "data-folder": item.id }, h("button", { type: "button", class: "fg-hit", onclick: () => navigate({ in: item.id, file: "" }), "data-tip": item.label }, h("span", { class: "fg-thumb" }, icon("folder", "xl")), h("span", { class: "fg-name clamp-2" }, item.label), h("span", { class: "caption clamp-1" }, tx("files.count", { n: item.files }))));
+    return h("li", { class: "fg-card folder-row", "data-folder": item.id }, h("button", { type: "button", class: "fg-hit", onclick: () => navigate({ in: item.id, file: "" }), "data-tip": item.label }, h("span", { class: "fg-thumb" }, icon("folder", "xl")), h("span", { class: "fg-name clamp-2" }, item.label), item.files > 0 ? h("span", { class: "caption clamp-1" }, tx("files.count", { n: item.files })) : null));
   }
 
   function paint() {

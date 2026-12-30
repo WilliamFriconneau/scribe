@@ -11,6 +11,8 @@ import { budgetElement } from "./budgets.js";
 
 export const ASSISTANT_TYPE = "application/x-scribe-assistant";
 const MIN_ZOOM = 0.3;
+/** Cards at full size: text of 13 px and targets of 24 px. The views opened by the page never go below it; zooming out is the reader's choice. */
+export const READABLE_ZOOM = 1;
 const MAX_ZOOM = 1.6;
 const MARGIN = 320;
 const STATE_DOT = { idle: "", running: "busy", waiting: "warn", stuck: "danger", paused: "info" };
@@ -167,11 +169,18 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
     render();
   }
 
+  /**
+   * Scale the diagram to the window, never below `least`. When the tree is too big to fit at that scale
+   * the view opens on the selected folder (or the top left) instead of shrinking the text.
+   */
   function fit(least = MIN_ZOOM) {
     const { w, h: height } = size();
-    const s = clamp(Math.min(w / (lay.w + 80), height / (lay.h + 60)), typeof least === "number" ? least : MIN_ZOOM, 1);
+    const floor = typeof least === "number" ? least : MIN_ZOOM;
+    const raw = Math.min(w / (lay.w + 80), height / (lay.h + 60));
+    const s = clamp(raw, floor, 1);
     animate();
-    view = { s, tx: 24, ty: 24 };
+    const at = raw < s && selected ? lay.nodes.get(selected) : null;
+    view = at ? { s, tx: w / 2 - (at.x + NODE_W / 2) * s, ty: height / 2 - (at.y + NODE_H / 2) * s } : { s, tx: 24, ty: 24 };
     render();
   }
 

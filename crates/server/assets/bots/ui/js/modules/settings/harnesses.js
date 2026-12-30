@@ -90,7 +90,7 @@ export async function mountHarnesses(root, ctx) {
       results.set(p.id, out.textContent);
       run.disabled = false;
     } });
-    const subtitle = [p.default_model || S("provider.no_model"), p.executable_present === false ? S("provider.program_missing") : null, p.credentials_present ? null : S("provider.no_credentials")].filter(Boolean).join(" · ");
+    const subtitle = [p.default_model || S("provider.no_model"), p.executable_present === false ? S("provider.program_missing") : null, p.credentials_present === false ? S("provider.no_credentials") : null].filter(Boolean).join(" · ");
     return row({ icon: "sliders", title: p.label, subtitle, suffix: [out, run, iconButton({ icon: "trash", label: `${S("provider.delete")} : ${p.label}`, onClick: () => confirmDelete(p.label, () => api.deleteProvider(p.id)) })] });
   });
   if (!setupRows.length) setupRows.push(row({ icon: "sliders", title: tr("set.h.setups.empty") }));

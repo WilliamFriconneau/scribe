@@ -333,6 +333,16 @@ impl Store {
         rows.collect::<std::result::Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+    /// The state of the latest run of each bot of an account, by space (a bot that never ran is absent).
+    pub fn bot_last_run_states(&self, account: &str) -> Result<std::collections::BTreeMap<String, String>> {
+        let mut statement = self.conn.prepare(
+            "SELECT space, state FROM bot_runs AS run
+             WHERE account = ?1 AND id = (SELECT max(id) FROM bot_runs WHERE account = run.account AND space = run.space)",
+        )?;
+        let rows = statement.query_map(params![account], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+        rows.collect::<std::result::Result<_, _>>().map_err(Into::into)
+    }
+
     /// Runs of a bot, oldest first.
     pub fn bot_runs_of(&self, account: &str, space: &str) -> Result<Vec<RunRow>> {
         let mut statement = self.conn.prepare(

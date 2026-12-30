@@ -9,7 +9,7 @@
 //
 // `data` is `{ overview, folders, S }`; `reload()` fetches the data again and redraws.
 
-import { describeProviders, explain, harnessApi } from "./data.js";
+import { describeProviders, explain, harnessApi, providerHealth } from "./data.js";
 import { indexFolders, reachOf, stateOf } from "./inherit.js";
 import { settingRow } from "./setting-row.js";
 
@@ -55,7 +55,7 @@ export function harnessAssignment({ ctx, folderId, data, reload }) {
     { value: effectiveProvider?.kind || "", "aria-label": tr("hx.harness") },
   );
   harnessSelect.addEventListener("change", () => {
-    const next = providersOf(harnessSelect.value).find((row) => row.credentials_present) || providersOf(harnessSelect.value)[0];
+    const next = providersOf(harnessSelect.value).find((row) => providerHealth(row) === "connected") || providersOf(harnessSelect.value)[0];
     if (next) save({ provider: next.id, model: null, effort: null });
   });
   const accountOptions = [

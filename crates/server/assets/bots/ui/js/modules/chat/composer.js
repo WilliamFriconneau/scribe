@@ -10,6 +10,7 @@ import { icon } from "../../icons.js";
 export const MAX_CHARS = 4000;
 const COUNT_FROM = 3500;
 const MAX_ROWS_PX = 160;
+const FOLD_KEY = "scribe.chat.chips.folded";
 
 function readDraft(key) {
   try {
@@ -32,8 +33,9 @@ function writeDraft(key, value) {
  * options: `tr`, `ui`, `placeholder`, `draftKey`, `suggestions` (strings), `onSend(text)`, `onStop()`,
  * `onLaw(text)` (opens the law dialog with the text), `desktopEnter()` (true when Enter sends).
  */
-export function createComposer({ tr, ui, placeholder, draftKey, suggestions = [], onSend, onStop, onLaw, desktopEnter = () => matchMedia("(pointer: fine)").matches }) {
-  const input = h("textarea", { id: "chat-input", rows: "1", placeholder, "aria-label": placeholder, "aria-describedby": "chat-input-help", maxlength: String(MAX_CHARS + 200), enterkeyhint: desktopEnter() ? "enter" : "send", autocomplete: "off", spellcheck: "true" });
+export function createComposer({ tr, ui, placeholder, shortPlaceholder = placeholder, draftKey, suggestions = [], onSend, onStop, onLaw, desktopEnter = () => matchMedia("(pointer: fine)").matches }) {
+  const narrow = matchMedia("(max-width: 720px)");
+  const input = h("textarea", { id: "chat-input", rows: "1", placeholder: narrow.matches ? shortPlaceholder : placeholder, "aria-label": placeholder, "aria-describedby": "chat-input-help", maxlength: String(MAX_CHARS + 200), enterkeyhint: desktopEnter() ? "enter" : "send", autocomplete: "off", spellcheck: "true" });
   const counter = h("span", { class: "count caption num", "aria-live": "polite", hidden: true });
   const help = h("span", { id: "chat-input-help", class: "sr-only" }, tr("chat.composer.help"));
   const send = ui.iconButton({ icon: "send", label: tr("chat.send"), variant: "suggested", circular: true, onClick: () => (state.running ? onStop?.() : submit()) });
@@ -51,13 +53,54 @@ export function createComposer({ tr, ui, placeholder, draftKey, suggestions = []
     ui.toast({ message: tr("chat.dictate.off.tip") });
   });
   const box = h("div", { class: "composer" }, law, input, counter, dictate, send);
-  const chips = h("div", { class: "suggest", role: "group", "aria-label": tr("chat.sugg") }, suggestions.map((text) => {
+  // Quick chips stay at the bottom, above the field, whether or not there are messages. They fold
+  // away with the toggle (the choice is remembered) and fade at the edge when more of them scroll.
+  const chipRow = h("div", { class: "suggest", role: "group", "aria-label": tr("chat.sugg") }, suggestions.map((text) => {
     const chip = h("button", { type: "button", class: "chip" }, h("span", null, text));
     chip.addEventListener("click", () => submit(text));
     return chip;
   }));
+  const fold = h("button", { type: "button", class: "suggest-fold", "aria-controls": "chat-suggest" });
+  const chips = h("div", { class: "suggest-wrap", id: "chat-suggest" }, chipRow);
+  const folded = () => {
+    try {
+      return localStorage.getItem(FOLD_KEY) === "1";
+    } catch {
+      return false;
+    }
+  };
+  function paintFold(on) {
+    chips.classList.toggle("folded", on);
+    fold.setAttribute("aria-expanded", String(!on));
+    const label = tr(on ? "chat.sugg.show" : "chat.sugg.hide");
+    fold.setAttribute("aria-label", label);
+    fold.setAttribute("data-tip", label);
+    fold.replaceChildren(icon(on ? "chevD" : "chevU"));
+  }
+  fold.addEventListener("click", () => {
+    const on = !chips.classList.contains("folded");
+    try {
+      localStorage.setItem(FOLD_KEY, on ? "1" : "0");
+    } catch {
+      /* storage blocked: the choice lasts until the next load */
+    }
+    paintFold(on);
+  });
+  function paintEdges() {
+    const max = chipRow.scrollWidth - chipRow.clientWidth;
+    chips.dataset.start = String(chipRow.scrollLeft > 4);
+    chips.dataset.end = String(max > 4 && chipRow.scrollLeft < max - 4);
+  }
+  chipRow.addEventListener("scroll", paintEdges, { passive: true });
+  const watcher = typeof ResizeObserver === "function" ? new ResizeObserver(paintEdges) : null;
+  watcher?.observe(chipRow);
+  paintFold(folded());
   const status = h("div", { class: "composer-status", role: "status" });
-  const el = h("div", { class: "composer-wrap" }, status, suggestions.length ? chips : null, box, help);
+  const el = h("div", { class: "composer-wrap" }, status, suggestions.length ? h("div", { class: "suggest-bar" }, chips, fold) : null, box, help);
+  const onNarrow = () => {
+    input.placeholder = narrow.matches ? shortPlaceholder : placeholder;
+  };
+  narrow.addEventListener("change", onNarrow);
 
   const state = { running: false, disabled: null };
 
@@ -133,11 +176,10 @@ export function createComposer({ tr, ui, placeholder, draftKey, suggestions = []
       grow();
       paint();
     },
-    showSuggestions(on) {
-      chips.hidden = !on;
-    },
     submit,
     destroy() {
+      narrow.removeEventListener("change", onNarrow);
+      watcher?.disconnect();
       writeDraft(draftKey, input.value);
     },
   };

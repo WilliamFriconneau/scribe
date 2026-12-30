@@ -103,6 +103,8 @@
   .back-btn { display: inline-flex; }
   .folder { display: flex; flex-direction: column; overflow: hidden; }
   .folder .inspector { position: static; transform: none; visibility: visible; width: 100%; box-shadow: none; border: 0; flex: 1; }
+  /* The chat page fills the screen, so its composer sits at the bottom edge with no gap under it. */
+  .folder .chat-pane { flex: 1; }
   .app[data-page="chat"] .inspector { display: none; }
   .app[data-page="panel"] .chat-pane { display: none; }
   .only-narrow { display: none; }

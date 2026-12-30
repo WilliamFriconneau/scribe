@@ -354,7 +354,7 @@ try {
           await page.addScriptTag({ content: axeSource });
           const result = await page.evaluate(() => axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } }));
           const bad = result.violations.filter((v) => ["critical", "serious"].includes(v.impact));
-          ok(bad.length === 0, `axe ${width}x${height} ${scheme} ${route}: ${bad.map((v) => `${v.id}(${v.nodes.length})`).join(", ")}`);
+          ok(bad.length === 0, `axe ${width}x${height} ${scheme} ${route}: ${bad.map((v) => `${v.id}(${v.nodes.length}) ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`).join(", ")}`);
         }
         await context.close();
       }

@@ -125,11 +125,19 @@ export function createFolderView({ services, registry, store, getMode, openSearc
     container.append(statusPage({ icon: "warn", title: t("module.error.title"), text: t("module.error.text"), action: { label: t("a.retry"), onClick: retry } }));
   }
 
+  // The count the Todo tab last showed for a folder: the tree's count can differ (a git source),
+  // and the badge must read the same on every tab of the folder.
+  const todoCounts = new Map();
+
   function makeCtxFor(info, route, tabId) {
     return (signal) => buildCtx(services, {
       folder: info,
       route,
-      setBadge: (count) => strip.setBadge(tabId, count, count ? describeBadge(tabId, count) : ""),
+      setBadge: (count) => {
+        if (tabId === "todo") todoCounts.set(info.id, count);
+        // A badge set by a tab that is no longer the folder on screen would paint the wrong folder.
+        if (current.folderId === info.id) strip.setBadge(tabId, count, count ? describeBadge(tabId, count) : "");
+      },
       loadStyle,
     });
   }
@@ -201,7 +209,8 @@ export function createFolderView({ services, registry, store, getMode, openSearc
       title.textContent = info.label;
       const label = info.node.provider ? (info.node.model ? `${info.node.provider} · ${info.node.model}` : info.node.provider) : "";
       engine.replaceChildren(...(label ? [chip({ label, icon: "bot", outline: true })] : []));
-      strip.setBadge("todo", info.node.tickets_open || 0, info.node.tickets_open ? t("tab.todo.badge", { n: info.node.tickets_open }) : "");
+      const open = todoCounts.has(info.id) ? todoCounts.get(info.id) : info.node.tickets_open || 0;
+      strip.setBadge("todo", open, open ? t("tab.todo.badge", { n: open }) : "");
       chatHostRunner.show(registry.get("chat", "chat"), chatHost, makeCtxFor(info, route, "chat"));
     }
     strip.select(tabId);

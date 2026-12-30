@@ -32,7 +32,7 @@ export function indexTree(apiNodes) {
     const here = [...path, { id: node.id, label: node.label }];
     const entry = { id: node.id, label: node.label, path: here, parent, node };
     index.set(node.id, entry);
-    return { id: node.id, label: node.label, hasBot: Boolean(node.has_bot), children: walk(node.children || [], here, node.id) };
+    return { id: node.id, label: node.label, hasBot: Boolean(node.has_bot), botState: node.state || "idle", children: walk(node.children || [], here, node.id) };
   });
   return { index, nodes: walk(apiNodes, [], null) };
 }

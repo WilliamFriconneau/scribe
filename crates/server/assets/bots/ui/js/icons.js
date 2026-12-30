@@ -12,6 +12,7 @@ const P = {
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   chevR: '<path d="M9.5 5.5l6.5 6.5-6.5 6.5"/>',
   chevD: '<path d="M5.5 9.5l6.5 6.5 6.5-6.5"/>',
+  chevU: '<path d="M5.5 14.5L12 8l6.5 6.5"/>',
   chevL: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
   arrowL: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   more: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',

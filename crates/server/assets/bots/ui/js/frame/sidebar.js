@@ -7,6 +7,8 @@ import { createTree } from "../components/tree.js";
 import { iconButton } from "../components/button.js";
 import { statusPage, skeleton } from "../components/feedback.js";
 
+// State of a bot to the kind of dot that shows it (shape and colour both change, never colour alone).
+const BOT_STATES = { working: "busy", waiting: "warn", error: "danger", idle: "" };
 const PAGES = [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["approvals", "shield", "nav.approvals"], ["connections", "plug", "nav.connections"], ["roles", "briefcase", "nav.roles"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"]];
 
 export function createSidebar({ services, store, openSearch, openMainMenu }) {
@@ -20,7 +22,13 @@ export function createSidebar({ services, store, openSearch, openMainMenu }) {
     label: t("tree.label"),
     onSelect: (id) => router.go({ view: "folder", folder: id, tab: "chat" }),
     onExpandedChange: (set) => store.setJson("expanded", [...set]),
-    renderMeta: (node) => (node.hasBot ? h("span", { class: "bot-mark", role: "img", "aria-label": t("tree.bot"), "data-tip": t("tree.bot") }, icon("bot", "bot")) : null),
+    // One dot per bot, from its real state: working, waiting for an approval, idle, in error.
+    renderMeta: (node) => {
+      if (!node.hasBot) return null;
+      const state = BOT_STATES[node.botState] ? node.botState : "idle";
+      const label = `${t("tree.bot")} : ${t(`tree.state.${state}`)}`;
+      return h("span", { class: "bot-state", role: "img", "aria-label": label, "data-tip": label, "data-state": state }, h("span", { class: `dot ${BOT_STATES[state]}`, "aria-hidden": "true" }));
+    },
   });
   const treeSlot = h("div", { class: "tree-slot", style: { flex: "1", minHeight: "0", display: "flex", flexDirection: "column" } });
 

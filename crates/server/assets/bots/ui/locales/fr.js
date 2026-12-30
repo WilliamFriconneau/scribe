@@ -49,6 +49,10 @@ export default {
 
   "tree.label": "Arborescence des dossiers",
   "tree.bot": "Bot du dossier",
+  "tree.state.working": "En cours",
+  "tree.state.waiting": "Attend une validation",
+  "tree.state.idle": "Au repos",
+  "tree.state.error": "En erreur",
   "tree.empty.title": "Aucun dossier",
   "tree.empty.text": "Les dossiers de votre mémoire apparaissent ici.",
   "tree.error.title": "Les dossiers ne se chargent pas",
