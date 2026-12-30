@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Connections page and its add flows. Tokens only. */
+.conn-page { gap: var(--g3); }
+.conn-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); flex-wrap: wrap; }
+.conn-head p { color: var(--ink-2); min-width: 0; flex: 1 1 16rem; }
+.conn-head-actions { display: flex; gap: var(--g1); flex-wrap: wrap; }
+.conn-map { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 11rem) minmax(0, 1fr); gap: var(--g4); align-items: start; padding: var(--g2) 0; }
+.conn-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.conn-edge { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.conn-edge.on { stroke: var(--accent); stroke-width: 2.5; }
+.conn-edge.bad { stroke: var(--danger); stroke-dasharray: 5 4; }
+.conn-col { position: relative; display: grid; gap: var(--g1); min-width: 0; z-index: 1; }
+.conn-col > header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--g1); }
+.conn-col > header h3 { font-size: var(--t-heading); font-weight: 650; }
+.conn-col > header p { font-size: var(--t-caption); color: var(--ink-2); }
+.conn-col.clients > header { flex-direction: row-reverse; }
+.conn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g1); }
+.conn-empty { color: var(--ink-2); padding: var(--g2); border: 1px dashed var(--line); border-radius: var(--r2); }
+.conn-node { width: 100%; display: flex; align-items: center; gap: var(--g1); min-height: 56px; padding: 8px var(--g2); text-align: left; background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); color: var(--ink); min-width: 0; }
+.conn-node:hover { border-color: var(--edge); background: var(--hover); }
+.conn-node[aria-pressed="true"] { border-color: var(--accent); background: var(--select); }
+.conn-node .prefix { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r1); background: var(--hover); color: var(--ink-2); flex: none; }
+.conn-text { flex: 1; min-width: 0; display: grid; }
+.conn-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-sub { font-size: var(--t-caption); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-node .status { flex: none; }
+.conn-centre { position: relative; z-index: 1; align-self: center; display: grid; justify-items: center; gap: 4px; padding: var(--g3) var(--g2); text-align: center; background: var(--view); border: 1px solid var(--edge); border-radius: var(--r2); min-width: 0; overflow-wrap: anywhere; }
+.conn-centre span:last-child { font-size: var(--t-caption); color: var(--ink-2); }
+.conn-logo { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r1); background: var(--select); color: var(--accent); }
+.conn-detail { display: grid; gap: var(--g2); padding: var(--g3); background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); min-width: 0; }
+.conn-detail:focus { outline: none; }
+.conn-detail:focus-visible { outline: 2px solid var(--accent); }
+.conn-detail > header { display: flex; align-items: center; gap: var(--g2); }
+.conn-detail > header .prefix { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r1); background: var(--hover); color: var(--ink-2); flex: none; }
+.conn-title { flex: 1; min-width: 0; }
+.conn-title h3 { font-size: var(--t-title4); font-weight: 650; overflow-wrap: anywhere; }
+.conn-title p { color: var(--ink-2); font-size: var(--t-caption); }
+.conn-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--g2); margin: 0; }
+.conn-facts dt { font-size: var(--t-caption); color: var(--ink-2); }
+.conn-facts dd { margin: 0; overflow-wrap: anywhere; }
+.conn-actions { display: flex; gap: var(--g1); flex-wrap: wrap; }
+.conn-result, .conn-note { color: var(--ink-2); font-size: var(--t-caption); overflow-wrap: anywhere; }
+.conn-tools h4, .conn-wizard-body h4, .conn-fieldset legend { font-weight: 650; margin: var(--g1) 0 4px; }
+.conn-toolname { font-family: var(--mono); font-size: .875rem; overflow-wrap: anywhere; }
+.conn-wizard-body { display: grid; gap: var(--g2); min-width: 0; }
+.conn-wizard-foot { display: contents; }
+.conn-steps { display: flex; gap: 4px; }
+.conn-seg { flex: 1; height: 4px; border-radius: 2px; background: var(--press); }
+.conn-seg.done { background: var(--accent); }
+.conn-steplabel { font-size: var(--t-caption); color: var(--ink-2); }
+.conn-lead { font-weight: 600; }
+.conn-choices .row-hit { width: 100%; }
+.conn-choices [role="radio"][aria-checked="true"] { background: var(--select); }
+.conn-choices [role="radio"][disabled] { opacity: .55; }
+.conn-form, .conn-sub { display: grid; gap: var(--g2); min-width: 0; }
+.conn-sub[hidden] { display: none; }
+.conn-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.conn-vars { display: grid; gap: var(--g1); }
+.conn-var { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto; gap: var(--g1); align-items: center; }
+.conn-var-secret { display: flex; align-items: center; gap: 6px; font-size: var(--t-caption); }
+.conn-codewrap { display: flex; align-items: flex-start; gap: var(--g1); background: var(--ground); border: 1px solid var(--line); border-radius: var(--r1); padding: var(--g1) var(--g1) var(--g1) var(--g2); min-width: 0; }
+.conn-code { flex: 1; min-width: 0; margin: 0; font-family: var(--mono); font-size: .8125rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; padding-top: 4px; }
+@media (max-width: 720px) {
+  .conn-map { grid-template-columns: minmax(0, 1fr); gap: var(--g3); }
+  .conn-edges { display: none; }
+  .conn-centre { display: none; }
+  .conn-var { grid-template-columns: minmax(0, 1fr) auto; }
+  .conn-var > .entry { grid-column: 1 / -1; }
+  .conn-node { flex-wrap: wrap; }
+  .conn-node .status { flex-basis: 100%; padding-left: 44px; }
+}
+@media (forced-colors: active) { .conn-edge { stroke: CanvasText; } .conn-edge.on { stroke: Highlight; } .conn-seg.done { background: Highlight; } }
