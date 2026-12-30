@@ -48,7 +48,6 @@
 .crumbs .sep { color: var(--ink-2); opacity: .6; flex: none; display: grid; }
 .crumbs .sep .ic { width: 12px; height: 12px; }
 @container crumbs (max-width: 330px) { .crumbs .c.far, .crumbs .c.ell, .crumbs .sep.far { display: none; } }
-.engine { max-width: 210px; }
 
 /* panel tabs */
 .itabs { display: flex; align-items: center; gap: 2px; padding: 0 var(--g1); min-height: var(--bar-h); background: var(--bar); border-bottom: 1px solid var(--line); flex: none; }

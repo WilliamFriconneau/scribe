@@ -497,6 +497,28 @@ try {
     }
   });
 
+  // ---- the chat header names the engine the folder really runs on, as the Config tab does ---------------
+  await section("header engine", async () => {
+    // What `bots bootstrap` leaves on every folder: a `demo` row, which means "not set".
+    const written = await api("POST", "spaces/dev-lib/binding", { provider: "demo" });
+    ok(written.status === 200, `a demo row is written on the folder: ${written.status}`);
+    const page = await newPage();
+    await page.route("**/api/bots/v1/harness/overview", async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      for (const row of json.providers) if (row.id === "pi-go") Object.assign(row, { executable_present: true, credentials_present: false });
+      await route.fulfill({ response, json });
+    });
+    await page.goto(`${url}/#/f/dev-lib`);
+    const chip = page.locator(".chat-pane .chip.engine-chip");
+    await chip.waitFor();
+    await page.locator(".chat-state .chat-fix").waitFor({ timeout: 5000 }).catch(() => {});
+    ok((await chip.innerText()).trim().startsWith("pi-go · "), `the header names the inherited engine: ${await chip.innerText()}`);
+    ok((await page.locator(".chat-state .chat-fix").count()) === 1, "the header state is that of the inherited engine, here without credentials");
+    ok(!(await page.locator(".chat-pane > header").innerText()).includes("demo"), "no part of the header still says demo");
+    await page.context().close();
+  });
+
   // ---- geometry on every route, size and theme ------------------------------------------------------------------
   for (const [width, height] of SIZES) {
     for (const scheme of ["light", "dark"]) {

@@ -130,8 +130,14 @@ export default {
     const statusEl = h("span", { class: "status chat-state" });
     const rulesChip = h("button", { type: "button", class: "chip outline rules", "data-tip": tr("chat.rules.tip"), onclick: () => ctx.router.go({ view: "folder", folder: id, tab: "laws" }) });
     const node = folder.node || {};
-    const engineLabel = node.provider ? (node.model ? `${node.provider} · ${modelName(node.model)}` : node.provider) : tr("chat.engine.default");
-    const engineChip = h("button", { type: "button", class: "chip outline engine-chip", "data-tip": tr("chat.engine.tip"), "aria-label": tr("chat.engine.label", { name: engineLabel }), onclick: () => ctx.router.go({ view: "folder", folder: id, tab: "config" }) }, icon("bot"), h("span", null, engineLabel));
+    const engineName = h("span");
+    const engineChip = h("button", { type: "button", class: "chip outline engine-chip", "data-tip": tr("chat.engine.tip"), onclick: () => ctx.router.go({ view: "folder", folder: id, tab: "config" }) }, icon("bot"), engineName);
+    function paintEngine({ provider, model }) {
+      const label = provider ? (model ? `${provider} · ${modelName(model)}` : provider) : tr("chat.engine.default");
+      engineName.textContent = label;
+      engineChip.setAttribute("aria-label", tr("chat.engine.label", { name: label }));
+    }
+    paintEngine(node);
     const headerItems = [statusEl, engineChip, rulesChip];
     if (end) {
       end.prepend(...headerItems);
@@ -159,10 +165,23 @@ export default {
     let engineRow = null;
     /** The provider chip and the state agree with Connections: one rule, `providerHealth`. */
     async function refreshEngine() {
-      if (!node.provider) return;
+      // The tree node holds the folder's own settings only, where `demo` means "not set": the
+      // server says which binding, own or inherited, the turns really run on.
+      let engine = node.provider;
+      try {
+        const bindings = await ctx.api.get("overview", { signal });
+        const effective = bindings?.spaces?.[id]?.effective;
+        if (effective) {
+          engine = effective.provider;
+          paintEngine(effective);
+        }
+      } catch {
+        /* the folder's own settings stay on the chip */
+      }
+      if (!engine) return;
       try {
         const overview = await ctx.api.get("harness/overview", { signal });
-        const row = (overview?.providers || []).find((entry) => entry.id === node.provider);
+        const row = (overview?.providers || []).find((entry) => entry.id === engine);
         engineRow = row;
         engineHealth = providerHealth(row);
         engineChip.classList.toggle("bad", engineHealth === "error");
