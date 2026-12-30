@@ -137,27 +137,28 @@ export function layoutOf(modes, space, node) {
 
 // ---- work ---------------------------------------------------------------------------------------
 
-/** `{ working, done, open, waiting, total }`: open is everything not done and not at work (it includes waiting). */
+/**
+ * One count per state, under the words the Todo columns use: `open` is the state open alone, never "everything not done".
+ * `working` is the state in progress.
+ */
 export function stats(tickets) {
   const list = counted(tickets);
-  const out = { working: 0, done: 0, open: 0, waiting: 0, total: list.length };
+  const out = { working: 0, done: 0, open: 0, waiting: 0, needs_you: 0, needs_review: 0, total: list.length };
   for (const ticket of list) {
     if (ticket.state === "in_progress") out.working += 1;
-    else if (ticket.state === "done") out.done += 1;
-    else {
-      out.open += 1;
-      if (WAITING.has(ticket.state)) out.waiting += 1;
-    }
+    else if (ticket.state === "done" || WAITING.has(ticket.state)) out[ticket.state] += 1;
+    else out.open += 1;
   }
   return out;
 }
 
-/** Segments of the progress bar, at most `max`, in the order done, working, rest (largest remainder rounding). */
 export function segments(counts, max = 20) {
-  const total = counts.done + counts.working + counts.open;
+  // The last share is everything neither done nor at work, waiting ones included.
+  const left = counts.open + (counts.waiting || 0) + (counts.needs_you || 0) + (counts.needs_review || 0);
+  const total = counts.done + counts.working + left;
   if (!total) return [];
   const cells = Math.min(total, max);
-  const raw = [counts.done, counts.working, counts.open].map((n) => (n / total) * cells);
+  const raw = [counts.done, counts.working, left].map((n) => (n / total) * cells);
   const base = raw.map(Math.floor);
   let rest = cells - base.reduce((a, b) => a + b, 0);
   raw.map((value, at) => [value - Math.floor(value), at]).sort((a, b) => b[0] - a[0]).forEach(([, at]) => {

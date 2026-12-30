@@ -197,7 +197,7 @@ try {
     ok(/attend votre accord/.test(text), "approval banner");
     ok(await page.getByRole("button", { name: "Approuver" }).count() === 1, "one Approve button");
     ok(/Bots au travail/.test(text), "bots at work section");
-    ok(/2 en cours · 4 terminées · \d+ à faire/.test(text), `the counts come from the tickets: ${(text.match(/\d+ en cours[^\n]*/) || [""])[0]}`);
+    ok(/2 en cours · 4 terminées · \d+ ouvertes?/.test(text), `the counts come from the tickets: ${(text.match(/\d+ en cours[^\n]*/) || [""])[0]}`);
     ok(await page.locator(".live-segs > i").count() > 0 && await page.locator(".live-segs > i.done").count() === 4, "segments of the progress bar");
     ok(/Monter la structure/.test(text) && /7:\d\d/.test(text), "a bot row shows what it does and the time since the run started");
     ok(await page.locator(".live-row .live-doing", { hasText: "Poser le revêtement" }).count() === 1, "a ticket at work without a run has a row");
@@ -229,6 +229,16 @@ try {
     await page.locator(".live-approval").waitFor({ state: "detached", timeout: 10000 });
     ok((await api("approvals")).body.approvals.length === 0, "the approval was answered on the server");
     ok(await page.locator(".live-sec").count() >= 4, "the sections stay after the answer");
+    // the same word means the same number on State and on the Todo board
+    const summary = await page.locator(".live-summary").innerText();
+    await page.goto(`${url}/#/f/studio/todo`);
+    await page.locator(".todo-col[data-col=open]").waitFor();
+    const column = async (col) => Number(await page.locator(`.todo-col[data-col=${col}] > header .badge`).innerText());
+    const said = (word) => Number((summary.match(new RegExp(`(\\d+) ${word}`)) || [0, 0])[1]);
+    for (const [col, word] of [["open", "ouverte"], ["in_progress", "en cours"], ["waiting", "en attente"], ["needs_review", "à relire"]]) {
+      const [a, b] = [said(word), await column(col)];
+      ok(a === b, `State and Todo agree on ${word}: ${a} and ${b}`);
+    }
     await context.close();
   }
 

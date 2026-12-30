@@ -172,7 +172,8 @@ export async function mountStatus(container, ctx) {
     const items = [...done, ...groups.working.map((row) => card(row, team)), ...groups.waiting.map((row) => card(row, team)), ...groups.todo.map((row) => line(row, team))];
     return h("section", { class: `live-sec live-work ${team ? "team" : "agent"}`, "aria-labelledby": "live-work" },
       h("h3", { id: "live-work", class: "live-h" }, L(team ? "live.work.title" : "live.work.title.agent")),
-      h("p", { class: "live-summary num" }, L("live.work.summary", { working: counts.working, done: counts.done, open: counts.open })),
+      h("p", { class: "live-summary num" }, [["in_progress", counts.working], ["done", counts.done], ["open", counts.open], ["waiting", counts.waiting], ["needs_you", counts.needs_you], ["needs_review", counts.needs_review]]
+        .filter(([, n]) => n).map(([state, n]) => L(`live.work.n.${state}`, { n })).join(" · ")),
       progress,
       h("ul", { class: "live-rows", "aria-label": L("live.work.list") }, ...items),
       groups.hidden ? h("a", { class: "live-link", href: ctx.router.href({ view: "folder", folder: folder.id, tab: "todo" }) }, L("live.work.more", { n: groups.hidden })) : null);

@@ -34,8 +34,8 @@ export default {
   "tab.laws": "Laws",
   "tab.truths": "Truths",
   "tab.config": "Config",
-  "tab.todo.badge.one": "{n} open task",
-  "tab.todo.badge.other": "{n} open tasks",
+  "tab.todo.badge.one": "{n} unfinished task",
+  "tab.todo.badge.other": "{n} unfinished tasks",
 
   "panel.label": "Folder panel",
   "panel.tabs": "Folder sections",

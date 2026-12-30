@@ -34,8 +34,8 @@ export default {
   "tab.laws": "Lois",
   "tab.truths": "Vérités",
   "tab.config": "Config",
-  "tab.todo.badge.one": "{n} tâche ouverte",
-  "tab.todo.badge.other": "{n} tâches ouvertes",
+  "tab.todo.badge.one": "{n} tâche non terminée",
+  "tab.todo.badge.other": "{n} tâches non terminées",
 
   "panel.label": "Panneau du dossier",
   "panel.tabs": "Sections du dossier",
