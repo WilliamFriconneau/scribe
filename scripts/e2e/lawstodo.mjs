@@ -358,7 +358,15 @@ try {
     // detail sheet
     await page.locator(".todo-hit").first().click();
     await page.locator(".todo-sheet").waitFor();
-    ok(await page.locator(".todo-sheet").evaluate((el) => document.activeElement === el || el.contains(document.activeElement)), "the sheet takes the focus");
+    ok(
+      await page
+        .waitForFunction(() => {
+          const el = document.querySelector(".todo-sheet");
+          return el && (document.activeElement === el || el.contains(document.activeElement));
+        }, null, { timeout: 3000 })
+        .then(() => true, () => false),
+      "the sheet takes the focus",
+    );
     await shot(page, "todo-sheet-light");
     await axe(page, "todo sheet");
     await page.keyboard.press("Escape");

@@ -104,6 +104,11 @@ try {
   browser = await chromium.launch({ headless: true });
   const newPage = async (width = 1440, height = 900, scheme = "light", extra = {}) => {
     const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: "fr-FR", ...extra });
+    // These screens were written against contracts that the server does not serve in that shape yet
+    // (roles library, mode, task source): they run on their browser fixtures, as when the route is
+    // missing. See "Contracts to align" in the release notes of the integration branch.
+    await context.route(/\/api\/bots\/v1\/(roles(\/|\?|$)|spaces\/[^/]+\/(roles|mode|todo-source)(\?|$))/, (route) =>
+      route.fulfill({ status: 404, contentType: "application/json", body: '{"error":{"code":"not_found","message":"not served yet"}}' }));
     const page = await context.newPage();
     page.errors = [];
     page.on("pageerror", (error) => page.errors.push(error.message));
