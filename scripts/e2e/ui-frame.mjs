@@ -424,7 +424,9 @@ try {
           const names = cut(innerWidth > 720 ? ".side-foot .nav-item > span, .conn-name, .composer-wrap .suggest .chip > span" : ".side-foot .nav-item > span, .conn-name");
           const chosen = document.querySelector(".inspector .itabs [role=tab][aria-selected=true] .tl");
           const unnamed = Boolean(chosen && seen(chosen) && chosen.getBoundingClientRect().width <= 1);
-          return { names, unnamed, sideways, stray, tabs, outer, rows, settings: location.hash === "#/settings" ? cut(".row .rt, .row .rs") : 0, legendOver: legend && map ? legend.height > 0 && map.height > 0 && legend.top < map.bottom - 1 : false, tools };
+          // The chip of a step goes under its title rather than squeezing it.
+          const squeezed = [...document.querySelectorAll(".plan-row")].filter((el) => seen(el) && el.querySelector(".plan-title").getBoundingClientRect().width < el.getBoundingClientRect().width * 0.6).length;
+          return { squeezed, names, unnamed, sideways, stray, tabs, outer, rows, settings: location.hash === "#/settings" ? cut(".row .rt, .row .rs") : 0, legendOver: legend && map ? legend.height > 0 && map.height > 0 && legend.top < map.bottom - 1 : false, tools };
         });
         ok(found.stray.length === 0, `stray value, raw key or untranslated word ${tag}: ${found.stray.slice(0, 3).join(", ")}`);
         ok(found.names === 0, `${found.names} names or suggestions cut ${tag}`);
@@ -432,6 +434,7 @@ try {
         ok(found.tabs === 0, `${found.tabs} panel tabs clipped ${tag}`);
         ok(found.sideways === 0, `the panel scrolls sideways ${tag}`);
         ok(found.outer === 0, `the plan sits in a second scroll area ${tag}`);
+        ok(found.squeezed === 0, `${found.squeezed} plan titles squeezed by their chip ${tag}`);
         ok(found.rows === 0, `${found.rows} note previews squeezed ${tag}`);
         ok(found.settings === 0, `${found.settings} settings labels cut ${tag}`);
         ok(!found.legendOver, `the tree legend covers the tree ${tag}`);
