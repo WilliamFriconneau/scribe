@@ -10,6 +10,16 @@ pub mod error;
 pub mod event;
 pub mod guides;
 pub mod laws;
+#[cfg(feature = "bots")]
+pub mod org;
+#[cfg(feature = "bots")]
+pub mod roles;
+#[cfg(feature = "bots")]
+pub mod domain_todo;
+#[cfg(feature = "bots")]
+pub mod prompt;
+#[cfg(feature = "bots")]
+pub mod prompt_text;
 pub mod state;
 pub mod store;
 

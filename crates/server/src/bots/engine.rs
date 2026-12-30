@@ -212,6 +212,8 @@ pub struct Engine {
     agent_seq: u32,
     /// The ticket the bots of this turn touched last: what a demo widget's `$ticket` means.
     last_ticket: Option<String>,
+    /// The mode enforced on the tool calls of the running turn of a real harness (none for the demo).
+    turn_mode: Option<arcula_core::org::Mode>,
     /// How to build the provider of a bound space (none: only the demo provider can answer).
     providers: Option<Arc<ProvidersRuntime>>,
     /// The earlier messages of the space, bounded and rendered, for a real provider.
@@ -272,6 +274,7 @@ impl Engine {
             root: None,
             agent_seq: 0,
             last_ticket: None,
+            turn_mode: None,
             providers: None,
             history: String::new(),
             progress: None,
@@ -668,30 +671,19 @@ impl Engine {
     /// What the bot of `actor` is told: the effective laws and truths of its folder (the general
     /// ones first, then each folder of the branch), the legacy pinned notes of the branch and its
     /// todo, within the budget; then the text set on the bot itself, if any.
+    fn built(&self, actor: &str) -> super::prompt_build::Built {
+        let general = Some(self.hub.general_space()).filter(|name| !name.is_empty()).unwrap_or("");
+        let store = self.store();
+        super::prompt_build::build(store.as_ref(), &self.memory, &self.account, general, &self.settings, &self.instructions, actor, arcula_core::now())
+    }
+
     fn system_prompt(&self, actor: &str) -> String {
-        let tree = arcula_core::laws::Tree::new(
-            super::api::visible(&self.memory, &self.account),
-            Some(self.hub.general_space()).filter(|name| !name.is_empty()),
-        );
-        let effective = arcula_core::laws::effective(&self.memory, &self.account, &tree, actor, arcula_core::laws::Budget::default());
-        let mut text = arcula_core::laws::render(&effective);
-        if let Some(mode) = self.store().and_then(|store| store.autonomy_mode_of(&self.account, actor).ok()) {
-            if !text.is_empty() {
-                text.push_str("\n\n");
-            }
-            text.push_str(super::autonomy::tools::mode_prompt(mode));
-        }
+        let mut text = self.built(actor).prompt.text;
         if actor == self.hub.dispatcher_space() && !actor.is_empty() {
             if !text.is_empty() {
                 text.push_str("\n\n");
             }
             text.push_str(super::autonomy::goals::DISPATCHER_PROMPT);
-        }
-        if let Some(own) = self.instructions.get(actor).filter(|own| !own.trim().is_empty()) {
-            if !text.is_empty() {
-                text.push_str("\n\n");
-            }
-            text.push_str(own.trim());
         }
         text
     }
@@ -806,7 +798,15 @@ impl Engine {
         if let Some(effort) = &binding.effort {
             options["effort"] = json!(effort);
         }
-        let request = SessionRequest { system: self.system_prompt(actor), model: binding.model.clone(), options };
+        // The mode and the ceiling of the roles decide the tools; the row grants the rest.
+        let built = self.built(actor);
+        let granted: Option<Vec<String>> = serde_json::from_str::<Value>(&row.options)
+            .ok()
+            .and_then(|o| o.get("tools").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()));
+        if let Some(tools) = super::role_policy::tools_for(&row.kind, built.mode, granted.as_deref(), built.roles.tool_ceiling.as_deref()) {
+            options["tools"] = json!(tools);
+        }
+        let request = SessionRequest { system: built.prompt.text, model: binding.model.clone(), options };
         let session = match provider.open(request).await {
             Ok(session) => session,
             Err(error) => return fail(failure_code(&error.to_string()), plain_failure(&error.to_string())),
@@ -817,7 +817,12 @@ impl Engine {
             prompt.to_string()
         };
         let mut outcome = match session.send(UserMessage::new(text)).await {
-            Ok(mut turn) => self.pump(actor, &mut turn, scope).await,
+            Ok(mut turn) => {
+                let before = self.turn_mode.replace(built.mode);
+                let outcome = self.pump(actor, &mut turn, scope).await;
+                self.turn_mode = before;
+                outcome
+            }
             Err(error) => fail(failure_code(&error.to_string()), plain_failure(&error.to_string())),
         };
         let usage = session.usage();
@@ -887,6 +892,19 @@ impl Engine {
                     self.say(scope, &format!("[refused: {}] ", clip(&denial.message, 200)));
                 }
                 continue;
+            }
+            // A planning bot never runs a tool outside its set, whatever the harness was told.
+            if let (Some(mode), Event::ToolCall { id, name, .. }) = (self.turn_mode, &event) {
+                if let Err(denial) = super::role_policy::check_call(mode, name) {
+                    self.audit_denial(actor, Some(scope.run), "tool_denied_by_mode", name, &denial);
+                    hidden.insert(id.clone());
+                    self.say(scope, &format!("[refused: {}] ", clip(&denial.message, 200)));
+                    if !cancel_sent {
+                        turn.cancel();
+                        cancel_sent = true;
+                    }
+                    continue;
+                }
             }
             match event {
                 Event::Delta { text } => {

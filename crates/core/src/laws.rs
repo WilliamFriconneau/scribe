@@ -309,7 +309,7 @@ pub struct LegacyNote {
     pub via: &'static str,
 }
 
-fn legacy_in(state: &State, account: &str, space: &str) -> Vec<(LegacyKind, crate::state::Note)> {
+pub(crate) fn legacy_in(state: &State, account: &str, space: &str) -> Vec<(LegacyKind, crate::state::Note)> {
     let mut found: Vec<(LegacyKind, crate::state::Note)> = state
         .notes
         .values()
@@ -331,6 +331,8 @@ pub enum Via {
     Own,
     Inherited,
     Linked,
+    /// Brought by a permanent role worn by the folder (docs/bots-roles.md).
+    Role,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -422,6 +424,8 @@ pub struct Effective {
     pub general: Option<String>,
     /// Items, links and legacy notes of the asked folder itself.
     pub own_count: usize,
+    /// The role folders whose laws and truths are in the list, in the order they were applied.
+    pub roles: Vec<String>,
 }
 
 /// Folders of the chain, root first. The general folder comes first for a folder outside its
@@ -489,6 +493,30 @@ pub fn effective(
     space: &str,
     budget: Budget,
 ) -> Effective {
+    effective_with(state, account, tree, space, budget, &[])
+}
+
+/// The laws and truths of one permanent role, to put in the list of a folder that wears it.
+#[derive(Clone, Debug)]
+pub struct RoleItems {
+    /// The role folder (its name is the name of the role).
+    pub role: String,
+    pub items: Vec<Item>,
+}
+
+/// Same as [`effective`] with the permanent roles worn by the folder. The order is: the general
+/// folder, then each role (in the order given), then the chain of the folder (ancestors, then
+/// the folder). Two roles that say different things under the same title are reported in a
+/// `role_conflict` notice; every law stays (a law only adds a constraint, so the stricter
+/// wins), and for a truth the first role wins.
+pub fn effective_with(
+    state: &State,
+    account: &str,
+    tree: &Tree,
+    space: &str,
+    budget: Budget,
+    roles: &[RoleItems],
+) -> Effective {
     let (chain, looped) = chain_of(tree, space);
     // The general folder reaches every root with its laws and truths only. Its pinned legacy
     // notes were never validated as neutral, so they follow the normal chain and nothing else.
@@ -510,6 +538,55 @@ pub fn effective(
     let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
     let mut declared: Vec<(usize, Exception)> = Vec::new();
     let mut links_of_chain = Vec::new();
+
+    let roles_after_general = tree.general.as_deref().is_some_and(|general| chain.first().map(String::as_str) == Some(general));
+    let mut role_pending = !roles.is_empty();
+    let mut role_names = Vec::new();
+    let mut by_title: BTreeMap<(ItemKind, String), (String, String)> = BTreeMap::new();
+    let mut push_roles = |laws: &mut Vec<Entry>, truths: &mut Vec<Entry>, notices: &mut Vec<Notice>, seen: &mut BTreeSet<(String, String)>| {
+        for role in roles {
+            role_names.push(role.role.clone());
+            for item in &role.items {
+                if !item.title.is_empty() {
+                    let key = (item.kind, item.title.to_lowercase());
+                    match by_title.get(&key) {
+                        Some((other, text)) if *text != item.text => {
+                            notices.push(Notice {
+                                code: "role_conflict",
+                                space: role.role.clone(),
+                                item: Some(item.id.clone()),
+                                message: format!(
+                                    "The roles {other} and {} say different things under the title `{}`: {}.",
+                                    role.role,
+                                    item.title,
+                                    if item.kind == ItemKind::Law { "both laws apply, the stricter wins" } else { "the first role's truth is kept" }
+                                ),
+                            });
+                            if item.kind == ItemKind::Truth {
+                                continue;
+                            }
+                        }
+                        Some(_) => {}
+                        None => {
+                            by_title.insert(key, (role.role.clone(), item.text.clone()));
+                        }
+                    }
+                }
+                if seen.insert((item.space.clone(), item.id.clone())) {
+                    let mut entry = entry_of(item, &role.role, space, None);
+                    entry.via = Via::Role;
+                    match entry.kind {
+                        ItemKind::Law => laws.push(entry),
+                        ItemKind::Truth => truths.push(entry),
+                    }
+                }
+            }
+        }
+    };
+    if role_pending && !roles_after_general {
+        push_roles(&mut laws, &mut truths, &mut notices, &mut seen);
+        role_pending = false;
+    }
 
     for (index, folder) in chain.iter().enumerate() {
         let held = own(state, account, folder);
@@ -548,6 +625,10 @@ pub fn effective(
                 ItemKind::Law => laws.push(entry),
                 ItemKind::Truth => truths.push(entry),
             }
+        }
+        if role_pending {
+            push_roles(&mut laws, &mut truths, &mut notices, &mut seen);
+            role_pending = false;
         }
         for exception in held.exceptions.iter().cloned() {
             declared.push((index, exception));
@@ -654,7 +735,7 @@ pub fn effective(
         .filter(|link| link.space != space)
         .find(|link| link.laws + link.truths + link.links + link.legacy + link.todo > 0)
         .map(|link| link.space.clone());
-    Effective { space: space.to_string(), chain: links_of_chain, laws, truths, excepted, legacy, todo, size, notices, inherits_from, general: tree.general.clone(), own_count }
+    Effective { space: space.to_string(), chain: links_of_chain, laws, truths, excepted, legacy, todo, size, notices, inherits_from, general: tree.general.clone(), own_count, roles: role_names }
 }
 
 fn fit_entries(entries: &mut [Entry], budget: usize, notices: &mut Vec<Notice>, name: &str) -> Section {
@@ -729,7 +810,15 @@ fn fit_notes(notes: &mut [LegacyNote], budget: usize, notices: &mut Vec<Notice>,
 /// The text a bot receives: laws first, then truths, then legacy notes, then the todo.
 pub fn render(effective: &Effective) -> String {
     let mut out = String::new();
-    let label = |space: &str| if effective.general.as_deref() == Some(space) { "General".to_string() } else { space.to_string() };
+    let label = |space: &str| {
+        if effective.general.as_deref() == Some(space) {
+            "General".to_string()
+        } else if effective.roles.iter().any(|role| role == space) {
+            format!("Role {space}")
+        } else {
+            space.to_string()
+        }
+    };
     let mut push_entries = |title: &str, entries: &[Entry]| {
         let included: Vec<&Entry> = entries.iter().filter(|entry| entry.included).collect();
         if included.is_empty() {
@@ -1237,3 +1326,70 @@ pub fn catalogue(state: &State, account: &str, tree: &Tree) -> Vec<Item> {
 
 #[cfg(test)]
 mod tests;
+
+// ---------------------------------------------------------------------------------------------
+// Skills of a permanent role (docs/bots-roles.md)
+
+/// Characters of the name of a skill, of its description and of its procedure.
+pub const SKILL_NAME_MAX: usize = 60;
+pub const SKILL_DESCRIPTION_MAX: usize = 160;
+pub const SKILL_TEXT_MAX: usize = 4000;
+
+/// A named short procedure of a role. Stored as a row of kind `skill` in the base of the role
+/// folder: `title` is the name, `text` is the one-line description, a blank line, then the
+/// procedure. Readers that do not know the kind ignore the row.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Skill {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub procedure: String,
+}
+
+/// The skills of a role folder, by order of creation.
+pub fn skills_of(state: &State, account: &str, space: &str) -> Vec<Skill> {
+    let Some(base) = base_of(state, account, space) else { return Vec::new() };
+    let mut rows: Vec<&BaseRow> = base.active_rows().filter(|row| row.status == RowStatus::Active && text_of(row, "kind") == "skill").collect();
+    rows.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
+    rows.into_iter()
+        .map(|row| {
+            let text = text_of(row, "text");
+            let (description, procedure) = match text.split_once("\n\n") {
+                Some((first, rest)) => (first.to_string(), rest.to_string()),
+                None => (text.clone(), String::new()),
+            };
+            Skill { id: identity(row), name: text_of(row, "title"), description: squash(&description), procedure }
+        })
+        .collect()
+}
+
+/// Adds a skill to a role folder. The name is unique in the folder (case-insensitive).
+#[allow(clippy::too_many_arguments)]
+pub fn create_skill(
+    store: &mut Store,
+    state: &State,
+    tree: &Tree,
+    account: &str,
+    space: &str,
+    name: &str,
+    description: &str,
+    procedure: &str,
+    actor: &str,
+    now: i64,
+) -> Written<Skill> {
+    check_scope(space, tree)?;
+    let name = clean(name, "name", SKILL_NAME_MAX, true)?;
+    let description = squash(&clean(description, "description", SKILL_DESCRIPTION_MAX, true)?);
+    if procedure.chars().count() > SKILL_TEXT_MAX {
+        return invalid("procedure", format!("a procedure is at most {SKILL_TEXT_MAX} characters"));
+    }
+    if skills_of(state, account, space).iter().any(|s| s.name.eq_ignore_ascii_case(&name)) {
+        return Err(WriteError::Refused("a skill with this name already exists in the role".into()));
+    }
+    let id = new_id();
+    let text = if procedure.trim().is_empty() { description.clone() } else { format!("{description}\n\n{}", procedure.trim()) };
+    let mut batch = Batch::new(state, account, space, actor, now);
+    batch.add(&id, values("skill", &name, &text, 0.0, None));
+    batch.commit(store)?;
+    Ok(Skill { id, name, description, procedure: procedure.trim().to_string() })
+}

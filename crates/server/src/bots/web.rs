@@ -9,7 +9,7 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::{any, get, post};
+use axum::routing::{any, get, post, put};
 use axum::{Json, Router};
 use serde_json::json;
 use std::net::SocketAddr;
@@ -23,6 +23,7 @@ use super::chat::{self, ChatHub};
 use super::harness::HarnessRuntime;
 use super::provider_config::ProvidersRuntime;
 use super::provider_routes as providers;
+use super::roles_routes as roles;
 use super::ticket_routes as tickets;
 use super::todo_source_routes as todo_source;
 use super::auth::{authorize, Refusal, Runtime};
@@ -219,6 +220,12 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/spaces/{id}/laws/import", post(laws::import))
         .route("/api/bots/v1/spaces/{id}/laws/promote", post(laws::promote))
         .route("/api/bots/v1/approvals", get(approvals::list))
+        .route("/api/bots/v1/roles", get(roles::library))
+        .route("/api/bots/v1/roles/{role}", get(roles::read))
+        .route("/api/bots/v1/roles/{role}/skills", post(roles::add_skill))
+        .route("/api/bots/v1/spaces/{id}/roles", get(roles::worn).put(roles::wear))
+        .route("/api/bots/v1/spaces/{id}/mode", put(roles::set_mode))
+        .route("/api/bots/v1/spaces/{id}/tool-ceiling", put(roles::set_ceiling))
         .route("/api/bots/v1/spaces/{id}/chat", get(chat::chat))
         .route("/api/bots/v1/overview", get(bindings::overview))
         .route("/api/bots/v1/spaces/{id}/binding", post(bindings::bind))

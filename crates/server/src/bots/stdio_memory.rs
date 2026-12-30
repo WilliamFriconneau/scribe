@@ -45,8 +45,11 @@ pub const MEMORY_RELAY_ARG: &str = "--bots-memory-relay";
 /// Tools that read. Everything the bot needs to find and open its notes.
 pub const READ_TOOLS: &[&str] = &[
     "recall", "read", "list", "history", "tags", "spaces", "todo", "daily_read", "card_list", "card_read",
-    "card_next", "base_list", "base_rows", "file_list", "file_get", LAWS_TOOL,
+    "card_next", "base_list", "base_rows", "file_list", "file_get", LAWS_TOOL, SKILL_TOOL,
 ];
+/// Tool answered by this process itself: the procedure of a skill of a role the bot wears
+/// (docs/bots-roles.md). Read only.
+pub const SKILL_TOOL: &str = "skill_read";
 /// Tool answered by this process itself: the effective laws and truths of a folder of the
 /// perimeter, read through the resolver (docs/laws-and-truths.md). Read only.
 pub const LAWS_TOOL: &str = "laws_and_truths";
@@ -256,6 +259,8 @@ impl ScopedMemory {
             workouts: false,
         };
         let mut default: BTreeSet<String> = READ_TOOLS.iter().map(|s| s.to_string()).collect();
+        // Tickets are not notes: a bot works its tickets inside its perimeter in either mode.
+        default.extend(super::tickets::TOOL_NAMES.iter().map(|s| s.to_string()));
         if scope.mode == Mode::ReadWrite {
             default.extend(WRITE_TOOLS.iter().map(|s| s.to_string()));
         }
@@ -317,6 +322,22 @@ impl ScopedMemory {
                             "inputSchema": { "type": "object", "properties": { "space": { "type": "string" } } },
                         }));
                     }
+                    if self.allowed.contains(SKILL_TOOL) {
+                        tools.push(json!({
+                            "name": SKILL_TOOL,
+                            "description": "Read the procedure of one skill of a role you wear, by its name (the list is in your instructions). Read only.",
+                            "inputSchema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] },
+                        }));
+                    }
+                    for (name, description) in super::tickets::TOOL_HELP {
+                        if self.allowed.contains(*name) {
+                            tools.push(json!({
+                                "name": name,
+                                "description": description,
+                                "inputSchema": { "type": "object", "additionalProperties": true },
+                            }));
+                        }
+                    }
                 }
                 Some(reply)
             }
@@ -341,6 +362,43 @@ impl ScopedMemory {
             "notices": effective.notices.iter().map(|n| n.message.clone()).collect::<Vec<_>>(),
         });
         json!({ "content": [{ "type": "text", "text": body.to_string() }] })
+    }
+
+    /// The procedure of a skill of a role the bot of this folder wears. Only the roles of this
+    /// folder are read: the resolver computes them, the argument is just a skill name.
+    fn skill(&self, name: &str) -> Value {
+        let Some(store) = self.app.memory(&self.scope.account) else { return refusal("unavailable", "The memory is busy.") };
+        let Ok(state) = store.state() else { return refusal("unavailable", "The memory is busy.") };
+        let Some(roles) = super::roles_of(&store, &state, &self.scope.account, &self.scope.space) else {
+            return refusal("unavailable", "The memory is busy.");
+        };
+        match roles.skill(name) {
+            Some((role, skill)) => {
+                let procedure: String = skill.procedure.chars().take(arcula_core::roles::SKILL_READ_CHARS).collect();
+                let body = json!({ "role": role.name, "skill": skill.name, "description": skill.description, "procedure": procedure });
+                json!({ "content": [{ "type": "text", "text": body.to_string() }] })
+            }
+            None => refusal("unknown_skill", "No skill of that name in the roles you wear."),
+        }
+    }
+
+    /// A `ticket_*` call of the bot of this folder, inside its perimeter (the folder and the
+    /// folders below it); the creator of a ticket is recorded as its author.
+    fn ticket(&self, tool: &str, input: &Value) -> Value {
+        use super::tickets::{Ctx, Tool};
+        let Some(store) = self.app.memory(&self.scope.account) else { return refusal("unavailable", "The memory is busy.") };
+        let ctx = Ctx {
+            store: &store,
+            tree: &self.tree,
+            account: &self.scope.account,
+            root: &self.scope.space,
+            actor: arcula_core::tickets::Actor::Bot(self.scope.space.clone()),
+            run: None,
+        };
+        match Tool::parse(tool, input).map_err(|m| (400u16, "invalid", m)).and_then(|t| t.run(&ctx).map_err(|f| (f.status, f.code, f.message))) {
+            Ok((value, _)) => json!({ "content": [{ "type": "text", "text": value.to_string() }] }),
+            Err((_, code, message)) => refusal(code, &message),
+        }
     }
 
     fn call(&mut self, id: Value, request: &Value, request_bytes: usize) -> Value {
@@ -368,6 +426,10 @@ impl ScopedMemory {
         }
         let mut result = if tool == LAWS_TOOL {
             self.laws(params["arguments"]["space"].as_str().unwrap_or(&self.scope.space))
+        } else if tool == SKILL_TOOL {
+            self.skill(params["arguments"]["name"].as_str().unwrap_or(""))
+        } else if super::tickets::is_ticket_tool(&tool) {
+            self.ticket(&tool, &params["arguments"])
         } else {
             match crate::mcp::dispatch(&self.app, &self.auth, request) {
                 Some(response) => response["result"].clone(),
