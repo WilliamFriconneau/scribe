@@ -422,16 +422,27 @@ try {
           const map = document.querySelector(".tv")?.getBoundingClientRect();
           const tools = [...document.querySelectorAll(".tv-pal > *, .tv-tools button")].filter(seen).filter((el) => el.getBoundingClientRect().right > innerWidth + 1).length;
           const sideways = [...document.querySelectorAll(".pane-body, .module-root")].filter((el) => seen(el) && getComputedStyle(el).overflowX !== "visible" && el.scrollWidth > el.clientWidth + 1).length;
-          // Names a person needs to tell things apart are never cut. A phone keeps one line of chips.
-          const names = cut(innerWidth > 720 ? ".side-foot .nav-item > span, .conn-name, .composer-wrap .suggest .chip > span" : ".side-foot .nav-item > span, .conn-name");
+          // Names a person needs to tell things apart are never cut.
+          const names = cut(".nav-item > span, .crumbs .c, .tnode:not(.worker) .tname, .prow .pname, .trow .tname, .note-title, .todo-title, .conn-name, .composer-wrap .suggest .chip > span");
+          // The hint of the chat field is on one line of it, whole.
+          const hint = [...document.querySelectorAll("#chat-input")].filter((el) => seen(el) && !el.value).filter((el) => {
+            const style = getComputedStyle(el);
+            const measure = document.createElement("canvas").getContext("2d");
+            measure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            return measure.measureText(el.placeholder).width > el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
+          }).length;
+          // A page scrolled by its pane is as tall as its content, so its bottom padding is kept.
+          const spilled = [...document.querySelectorAll(".module-root")].filter((el) => el.clientHeight && getComputedStyle(el).overflowY === "visible" && el.scrollHeight > el.clientHeight + 4).length;
           const chosen = document.querySelector(".inspector .itabs [role=tab][aria-selected=true] .tl");
           const unnamed = Boolean(chosen && seen(chosen) && chosen.getBoundingClientRect().width <= 1);
           // The chip of a step goes under its title rather than squeezing it.
           const squeezed = [...document.querySelectorAll(".plan-row")].filter((el) => seen(el) && el.querySelector(".plan-title").getBoundingClientRect().width < el.getBoundingClientRect().width * 0.6).length;
-          return { squeezed, names, unnamed, sideways, stray, tabs, outer, rows, settings: location.hash === "#/settings" ? cut(".row .rt, .row .rs") : 0, legendOver: legend && map ? legend.height > 0 && map.height > 0 && legend.top < map.bottom - 1 : false, tools };
+          return { squeezed, names, hint, spilled, unnamed, sideways, stray, tabs, outer, rows, settings: location.hash === "#/settings" ? cut(".row .rt, .row .rs") : 0, legendOver: legend && map ? legend.height > 0 && map.height > 0 && legend.top < map.bottom - 1 : false, tools };
         });
         ok(found.stray.length === 0, `stray value, raw key or untranslated word ${tag}: ${found.stray.slice(0, 3).join(", ")}`);
         ok(found.names === 0, `${found.names} names or suggestions cut ${tag}`);
+        ok(found.hint === 0, `the hint of the chat field is cut ${tag}`);
+        ok(found.spilled === 0, `a page runs out of its box ${tag}`);
         ok(!found.unnamed, `the selected panel tab has no name ${tag}`);
         ok(found.tabs === 0, `${found.tabs} panel tabs clipped ${tag}`);
         ok(found.sideways === 0, `the panel scrolls sideways ${tag}`);
@@ -447,7 +458,7 @@ try {
         if (route === "#/roles") ok(await page.evaluate(() => !document.querySelector(".roles-page .banner") || Boolean(document.querySelector(".roles-page .boxed"))), `the roles notice shows without any role ${tag}`);
         if (route === "#/veilleur") ok(!/\s:/.test(await page.locator(".vl-wake").first().innerText().catch(() => "")), `a space before the colon in English ${tag}`);
         if (route === "#/onboarding/3") ok(await page.locator(".cfg-icons").first().evaluate((el) => ["grid", "flex"].includes(getComputedStyle(el).display)), `the icon picker is not laid out ${tag}`);
-        if (route.endsWith("/todo") && !phone) {
+        if (route.endsWith("/todo")) {
           const hidden = await page.evaluate(() => {
             const view = document.querySelector(".todo-scroll").getBoundingClientRect();
             const columns = [...document.querySelectorAll(".todo-col")].filter((el) => el.getBoundingClientRect().right > view.right + 1).length;
