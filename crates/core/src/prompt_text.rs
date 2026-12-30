@@ -7,12 +7,13 @@ use crate::org::Mode;
 
 pub const TITLE: &str = "Organisation";
 /// The rules of the organisation, one sentence each.
-pub const RULES: [&str; 5] = [
+pub const RULES: [&str; 6] = [
     "Chaque dossier a un bot responsable.",
     "Tu ne lis que ton dossier et ses sous-dossiers.",
     "Pour une information d'un autre dossier, demande au bot responsable (/ask <dossier> <question>).",
     "Les bots peuvent se parler.",
     "Tiens la todo à jour.",
+    "Tiens la note d'état de ton dossier à jour : une seule note étiquetée state, créée une fois puis remplacée avec supersede.",
 ];
 pub const MODE_INTRO: &str = "Ton mode :";
 const PLAN: &str = "planificateur. Tu mets à jour et ordonnes la todo et tu aides à réfléchir ; tu n'exécutes jamais.";

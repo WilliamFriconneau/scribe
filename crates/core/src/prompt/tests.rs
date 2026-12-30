@@ -87,6 +87,7 @@ Tu ne lis que ton dossier et ses sous-dossiers.
 Pour une information d'un autre dossier, demande au bot responsable (/ask <dossier> <question>).
 Les bots peuvent se parler.
 Tiens la todo à jour.
+Tiens la note d'état de ton dossier à jour : une seule note étiquetée state, créée une fois puis remplacée avec supersede.
 Ton mode : hybride. Tu mets à jour et ordonnes la todo et tu aides à réfléchir, et tu prends le prochain ticket faisable pour le terminer avec un changement d'état et un commentaire de résultat.
 Dossiers de ton domaine (nom (libellé) · mode du bot) :
 - perso (Perso) · plan

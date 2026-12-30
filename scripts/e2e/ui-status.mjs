@@ -73,6 +73,16 @@ const FOLDERS = [
 ];
 for (const [name, label, parent] of FOLDERS) await tool("space_create", { name, label, ...(parent ? { parent } : {}) });
 
+// One state note per folder: the State tab reads the note tagged state in the folder itself.
+const stateCreated = await api("spaces/studio/notes", "POST", {
+  text: "# Studio state\n\n## Current work\n\n- Structure mounted\n- **Tests** still to run\n\n| Step | Status |\n|---|---|\n| Build | In progress |\n| Review | Waiting |",
+  tags: ["state"],
+});
+if (stateCreated.status !== 201 || !stateCreated.body?.id) throw new Error(`state note: ${stateCreated.status} ${JSON.stringify(stateCreated.body)}`);
+const stateId = stateCreated.body.id;
+const childState = await api("spaces/studio-design/notes", "POST", { text: "# Design state\n\nOnly in Design.", tags: ["state"] });
+if (childState.status !== 201) throw new Error(`child state note: ${childState.status}`);
+
 const made = [];
 async function ticket(space, title, { parent, state, question, priority } = {}) {
   const created = await api(`spaces/${space.split("-")[0]}/tickets`, "POST", { title, space, ...(parent ? { parent } : {}), ...(priority ? { priority } : {}) });
@@ -190,6 +200,20 @@ try {
     await page.locator(".live .live-sec").first().waitFor();
     ok((await page.locator(".itabs [role=tab][aria-selected=true]").getAttribute("data-tab")) === "status", "a folder with sub-folders opens on the live status");
     const text = await page.locator(".live").innerText();
+    const firstSection = page.locator(".live > .live-sec").first();
+    ok(await firstSection.evaluate((el) => el.classList.contains("live-state")), "the state page is shown first");
+    ok((await page.locator(".live-state h2").innerText()).trim() === "Studio state", "the state page shows the note title");
+    ok((await page.locator(".live-state h3").innerText()).trim() === "Current work", "the state page renders a Markdown heading");
+    ok(await page.locator(".live-state ul li").count() === 2, "the state page renders a Markdown list");
+    ok((await page.locator(".live-state ul strong").first().innerText()).trim() === "Tests", "the state page renders simple emphasis");
+    ok(await page.locator(".live-state table thead th").count() === 2 && await page.locator(".live-state table tbody tr").count() === 2, "the state page renders a Markdown table");
+    const stateText = await page.locator(".live-state").innerText();
+    ok(/Mis à jour le/.test(stateText) && await page.locator(".live-state time").count() === 1, "the state page shows its update date");
+    ok(/Structure mounted/.test(stateText) && !/Only in Design|Design state/.test(stateText), "only the state note of this folder is shown");
+    const order = await page.locator(".live > section").evaluateAll((els) => els.map((el) => el.className));
+    const stateAt = order.findIndex((name) => /live-state/.test(name));
+    const computedAt = order.findIndex((name) => /live-sec/.test(name) && !/live-state/.test(name));
+    ok(stateAt >= 0 && computedAt > stateAt, `computed sections stay below the state page (${order.join(" | ")})`);
     ok(/Budgets/.test(text), "budgets section");
     ok(/Aujourd’hui/.test(text) && /Semaine/.test(text), "day and week budgets");
     ok(/jetons/.test(text), "the budget is counted in tokens against the token limit");
@@ -245,6 +269,24 @@ try {
       const [a, b] = [said(word), await column(col)];
       ok(a === b, `State and Todo agree on ${word}: ${a} and ${b}`);
     }
+    await context.close();
+  }
+
+  // ---- the state page changes when its note is superseded ------------------------------------------
+  {
+    const { context, page, errors } = await open(browser, 1440, 900, "light", "#/f/studio");
+    await page.locator(".live-state").waitFor();
+    const updated = await api(`spaces/studio/notes/${stateId}`, "POST", {
+      text: "# Studio state\n\n## Updated page\n\n- Fresh item\n\n| Metric | Value |\n|---|---|\n| Done | 4 |",
+      reason: "e2e state update",
+    });
+    ok(updated.status === 200, `state note superseded: ${updated.status} ${JSON.stringify(updated.body).slice(0, 120)}`);
+    // The State tab polls: the replaced page shows without a reload.
+    await page.locator(".live-state", { hasText: "Fresh item" }).waitFor({ timeout: 12000 });
+    const stateText = await page.locator(".live-state").innerText();
+    ok(/Updated page/.test(stateText) && /Fresh item/.test(stateText) && !/Structure mounted/.test(stateText), "the State tab shows the replaced state note");
+    ok(await page.locator(".live-state table tbody tr").count() === 1 && /Done/.test(await page.locator(".live-state table").innerText()), "the updated table is drawn");
+    ok(errors.length === 0, `state update errors: ${errors.slice(0, 2).join(" | ")}`);
     await context.close();
   }
 
@@ -382,6 +424,7 @@ try {
     await dialog.getByText("État").click();
     await page.locator(".live .live-sec").first().waitFor();
     ok(await page.locator(".inspector").isVisible() && !(await page.locator(".chat-pane").isVisible()), `${width}: the status is a page on a phone`);
+    ok(await page.locator(".live-state table tbody tr").count() === 1 && /Updated page/.test(await page.locator(".live-state").innerText()), `${width}: the state page keeps its table and wording on a phone`);
     const m = await measure(page);
     ok(!m.scrollOverflow && !m.overflowing.length, `${width}: no horizontal overflow ${JSON.stringify(m.overflowing)}`);
     const small = await page.evaluate(() => [...document.querySelectorAll(".live .btn, .live a, .live summary")].filter((el) => {
@@ -404,7 +447,26 @@ try {
     await page.locator(".live .live-sec").first().waitFor();
     const m = await measure(page);
     ok(!m.scrollOverflow && !m.overflowing.length, `${width} ${scheme}: no horizontal overflow ${JSON.stringify(m.overflowing)}`);
+    ok(await page.locator(".live-state table tbody tr").count() === 1 && /Updated page/.test(await page.locator(".live-state").innerText()), `${width} ${scheme}: the state page is drawn with its table`);
     await shot(page, `${width}-${scheme}-status`);
+    await context.close();
+  }
+
+  // ---- large text on a phone: the state page keeps its width -----------------------------------------
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light", locale: "fr-FR", reducedMotion: "reduce", hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Page.enable");
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 24 } });
+    await page.goto(`${url}/#token=${SECRET}`);
+    await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+    await page.goto(`${url}/#/f/studio/status`);
+    await page.locator(".live-state").waitFor();
+    const m = await measure(page);
+    ok(!m.scrollOverflow && !m.overflowing.length, `large text state: no horizontal overflow ${JSON.stringify(m.overflowing)}`);
+    ok(/Updated page/.test(await page.locator(".live-state").innerText()) && await page.locator(".live-state table tbody tr").count() === 1, "large text keeps the state page and its table");
+    await shot(page, "390-large-status");
     await context.close();
   }
 

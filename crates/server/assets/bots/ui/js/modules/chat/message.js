@@ -22,41 +22,158 @@ function show(value) {
   }
 }
 
-/** Text of a reply: paragraphs, "- " lists and fenced code. No markup, no links. */
+const INLINE = /(\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*|`[^`\n]+`|\*[^\s*](?:[^*\n]*[^\s*])?\*)/g;
+const HEADING = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
+const BULLET = /^\s{0,3}[-*+]\s+(.*)$/;
+const NUMBERED = /^\s{0,3}(\d+)[.)]\s+(.*)$/;
+const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+
+/** Inline text: emphasis and code, built from text nodes only. Everything else stays literal. */
+function inline(parent, text) {
+  const value = String(text ?? "");
+  let last = 0;
+  for (const match of value.matchAll(INLINE)) {
+    if (match.index > last) parent.append(value.slice(last, match.index));
+    const token = match[0];
+    if (token.startsWith("**")) parent.append(h("strong", null, token.slice(2, -2)));
+    else if (token.startsWith("`")) parent.append(h("code", null, token.slice(1, -1)));
+    else parent.append(h("em", null, token.slice(1, -1)));
+    last = match.index + token.length;
+  }
+  if (last < value.length) parent.append(value.slice(last));
+}
+
+function cellsOf(line) {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|")) row = row.slice(0, -1);
+  return row.split("|").map((cell) => cell.trim());
+}
+
+/** Column alignments of a Markdown table separator row, or null when the line is not one. */
+function separator(line) {
+  if (!line.includes("-")) return null;
+  const cells = cellsOf(line);
+  if (!cells.length || !cells.every((cell) => /^:?-+:?$/.test(cell))) return null;
+  return cells.map((cell) => (cell.startsWith(":") && cell.endsWith(":") ? "c" : cell.endsWith(":") ? "r" : ""));
+}
+
+function startsBlock(lines, at) {
+  const line = lines[at];
+  if (!line.trim()) return true;
+  if (FENCE.test(line) || HEADING.test(line) || BULLET.test(line) || NUMBERED.test(line)) return true;
+  return line.includes("|") && at + 1 < lines.length && Boolean(separator(lines[at + 1]));
+}
+
+/**
+ * Text of a reply: headings, paragraphs, lists, tables and fenced code, built with `h` only.
+ * Text reaches the page through text nodes only: no HTML, no links, no scripts.
+ */
 export function renderText(text) {
   const root = h("div", { class: "txt" });
-  const blocks = text.replace(/\r\n/g, "\n").split(/\n{2,}/);
-  let fence = null;
-  for (const block of blocks) {
-    if (fence !== null) {
-      if (block.trimEnd().endsWith("```")) {
-        fence.push(block.trimEnd().slice(0, -3));
-        root.append(h("pre", { class: "code", tabindex: "0" }, h("code", null, fence.join("\n\n").replace(/\n+$/, ""))));
-        fence = null;
-      } else fence.push(block);
+  const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n");
+  let at = 0;
+  while (at < lines.length) {
+    const line = lines[at];
+    if (!line.trim()) {
+      at += 1;
       continue;
     }
-    if (block.startsWith("```")) {
-      const body = block.replace(/^```[^\n]*\n?/, "");
-      if (body.trimEnd().endsWith("```") && block.length > 3) {
-        root.append(h("pre", { class: "code", tabindex: "0" }, h("code", null, body.trimEnd().slice(0, -3).replace(/\n+$/, ""))));
-      } else fence = [body];
+    const fence = FENCE.exec(line);
+    if (fence) {
+      const mark = fence[1];
+      const char = mark[0] === "`" ? "`" : "~";
+      const close = new RegExp(`^\\s{0,3}${char === "`" ? "`" : "~"}{${mark.length},}\\s*$`);
+      const body = [];
+      at += 1;
+      while (at < lines.length && !close.test(lines[at])) {
+        body.push(lines[at]);
+        at += 1;
+      }
+      if (at < lines.length) at += 1;
+      root.append(h("pre", { class: "code", tabindex: "0" }, h("code", null, body.join("\n").replace(/\n+$/, ""))));
       continue;
     }
-    const lines = block.split("\n");
-    if (lines.every((line) => /^\s*[-*] /.test(line))) {
-      root.append(h("ul", null, lines.map((line) => h("li", null, line.replace(/^\s*[-*] /, "")))));
-    } else {
-      const p = h("p", null);
-      lines.forEach((line, at) => {
-        if (at) p.append(h("br"));
-        p.append(line);
-      });
-      root.append(p);
+    const heading = HEADING.exec(line);
+    if (heading) {
+      const level = Math.min(6, heading[1].length + 1);
+      const el = h(`h${level}`);
+      inline(el, heading[2]);
+      root.append(el);
+      at += 1;
+      continue;
     }
+    if (line.includes("|") && at + 1 < lines.length) {
+      const align = separator(lines[at + 1]);
+      if (align) {
+        const head = cellsOf(line);
+        const rows = [];
+        at += 2;
+        while (at < lines.length && lines[at].trim() && lines[at].includes("|")) {
+          rows.push(cellsOf(lines[at]));
+          at += 1;
+        }
+        const cellClass = (index) => (align[index] === "r" ? "r" : align[index] === "c" ? "c" : "");
+        const wrap = h("div", { class: "tbl-wrap", tabindex: "0" });
+        wrap.append(h("table", { class: "tbl" },
+          h("thead", null, h("tr", null, head.map((cell, index) => {
+            const th = h("th", { scope: "col", class: cellClass(index) });
+            inline(th, cell);
+            return th;
+          }))),
+          h("tbody", null, rows.map((row) => h("tr", null, head.map((_, index) => {
+            const td = h("td", { class: cellClass(index) });
+            inline(td, row[index] ?? "");
+            return td;
+          }))))));
+        root.append(wrap);
+        continue;
+      }
+    }
+    if (BULLET.test(line)) {
+      const list = h("ul");
+      while (at < lines.length) {
+        const item = BULLET.exec(lines[at]);
+        if (!item) break;
+        const li = h("li");
+        inline(li, item[1]);
+        list.append(li);
+        at += 1;
+      }
+      root.append(list);
+      continue;
+    }
+    if (NUMBERED.test(line)) {
+      const first = NUMBERED.exec(line);
+      const start = Number.parseInt(first[1], 10);
+      const list = h("ol", start > 1 ? { start: String(start) } : null);
+      while (at < lines.length) {
+        const item = NUMBERED.exec(lines[at]);
+        if (!item) break;
+        const li = h("li");
+        inline(li, item[2]);
+        list.append(li);
+        at += 1;
+      }
+      root.append(list);
+      continue;
+    }
+    const paragraph = [];
+    while (at < lines.length && !startsBlock(lines, at)) {
+      paragraph.push(lines[at]);
+      at += 1;
+    }
+    if (!paragraph.length) {
+      paragraph.push(lines[at]);
+      at += 1;
+    }
+    const p = h("p");
+    paragraph.forEach((part, index) => {
+      if (index) p.append(h("br"));
+      inline(p, part);
+    });
+    root.append(p);
   }
-  // An unclosed fence is a reply still streaming: show what has arrived.
-  if (fence !== null) root.append(h("pre", { class: "code", tabindex: "0" }, h("code", null, fence.join("\n\n"))));
   return root;
 }
 
