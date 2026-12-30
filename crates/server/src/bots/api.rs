@@ -111,6 +111,7 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
     let spaces = visible(&replayed, account);
     // Unfinished tickets per space; a space shows its own and those of the spaces below it.
     let open = store.ticket_open_counts(account).unwrap_or_default();
+    let states = bot_states(&store, account);
     let mut children: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
     for (name, parent) in &spaces {
         // A parent that is retired or unknown does not hide its children: they become roots.
@@ -124,16 +125,40 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
     let roots = children.get(&None).cloned().unwrap_or_default();
     let mut nodes: Vec<Value> = roots
         .iter()
-        .filter_map(|name| node(name, account, &replayed, &children, &bots, &settings, &open, &mut seen))
+        .filter_map(|name| node(name, account, &replayed, &children, &bots, &settings, &open, &states, &mut seen))
         .collect();
     // A cycle of parents leads to no root: each space left out becomes one, so all appear.
     for name in spaces.keys() {
         if !seen.contains(name) {
-            nodes.extend(node(name, account, &replayed, &children, &bots, &settings, &open, &mut seen));
+            nodes.extend(node(name, account, &replayed, &children, &bots, &settings, &open, &states, &mut seen));
         }
     }
     let general = Some(state.runtime.config.general_space.as_str()).filter(|name| spaces.contains_key(*name));
     Json(json!({ "tree": nodes, "general": general })).into_response()
+}
+
+/// The state of each bot for the tree: `working` (a run is queued or running), `waiting` (an
+/// approval waits for the owner), `error` (its latest run failed), otherwise absent (idle).
+fn bot_states(store: &arcula_core::Store, account: &str) -> BTreeMap<String, &'static str> {
+    let mut states = BTreeMap::new();
+    for (space, run) in store.bot_last_run_states(account).unwrap_or_default() {
+        match run.as_str() {
+            "queued" | "running" => states.insert(space, "working"),
+            "failed" => states.insert(space, "error"),
+            _ => None,
+        };
+    }
+    let now = arcula_core::now();
+    for row in store.bot_pending_approvals(account, 500).unwrap_or_default() {
+        let expired = serde_json::from_str::<Value>(&row.widget)
+            .ok()
+            .and_then(|widget| widget.get("expires").and_then(Value::as_i64))
+            .is_some_and(|expires| expires < now);
+        if !expired && states.get(&row.space) != Some(&"working") {
+            states.insert(row.space, "waiting");
+        }
+    }
+    states
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -145,6 +170,7 @@ fn node(
     bots: &BTreeMap<String, BotRow>,
     settings: &BTreeMap<String, SettingsRow>,
     open: &BTreeMap<String, usize>,
+    states: &BTreeMap<String, &'static str>,
     seen: &mut BTreeSet<String>,
 ) -> Option<Value> {
     // A loop in the parent links would otherwise never end.
@@ -157,7 +183,7 @@ fn node(
         .get(&Some(name.to_string()))
         .into_iter()
         .flatten()
-        .filter_map(|child| node(child, account, memory, children, bots, settings, open, seen))
+        .filter_map(|child| node(child, account, memory, children, bots, settings, open, states, seen))
         .collect();
     let tickets_open: u64 = open.get(name).copied().unwrap_or(0) as u64
         + kids.iter().filter_map(|kid| kid["tickets_open"].as_u64()).sum::<u64>();
@@ -170,6 +196,8 @@ fn node(
         // Not stored yet: templates (#219) come later.
         "template": Value::Null,
         "tickets_open": tickets_open,
+        // working | waiting | error | idle, for the dot of the tree row.
+        "state": states.get(name).copied().unwrap_or("idle"),
         "children": kids,
     }))
 }

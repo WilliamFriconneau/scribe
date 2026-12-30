@@ -1,0 +1,181 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Tree view (page "tree"): the diagram, the Plan, the palette. Tokens only. */
+.tv-root { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.tv-root > .banner { flex: none; margin: var(--g1) var(--g2) 0; }
+.tv-bar { display: flex; align-items: center; gap: var(--g1); padding: var(--g1) var(--g2); border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
+.tv-bar .sp { flex: 1; }
+.tv-optbtn { display: none; }
+.tv-search { flex: 1 1 220px; max-width: 320px; min-width: 160px; }
+.tv-focus { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.tv-found { padding: 0 var(--g2); min-height: 0; }
+.tv-found:empty { display: none; }
+.tv-pal { display: flex; align-items: center; gap: var(--g1); padding: var(--g1) var(--g2); border-bottom: 1px solid var(--line); flex-wrap: wrap; background: var(--ground); flex: none; }
+.tv-pal > * { flex: none; }
+.pal { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); max-width: 260px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r1); background: var(--view); cursor: grab; white-space: nowrap; }
+.pal > span { overflow: hidden; text-overflow: ellipsis; }
+.pal:hover { background: var(--hover); }
+.pal:active { cursor: grabbing; }
+.tv-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+.tv-wrap > [hidden] { display: none; }
+
+/* the diagram */
+.tv { flex: 1; min-width: 0; position: relative; overflow: hidden; background: var(--view); cursor: grab; touch-action: none; }
+.tv.pan { cursor: grabbing; }
+.tv-canvas { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.tv-canvas.anim { transition: transform .28s var(--ease); }
+.tv-edges { position: absolute; left: 0; top: 0; overflow: visible; }
+.tv-edges path { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.tv-edges path.ar { stroke: var(--ink-2); }
+.tv-edges path.ov { stroke: var(--accent); stroke-width: 2.5; }
+.tnode { position: absolute; left: 0; top: 0; width: 244px; height: 136px; background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); padding: 6px 10px; display: grid; grid-template-rows: repeat(5, auto); align-content: center; gap: 2px; cursor: default; box-shadow: var(--shadow); }
+.tnode:hover { border-color: var(--edge); }
+.tnode.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tnode.hit { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tnode.over { border-color: var(--accent); background: var(--select); }
+.tnode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tn1, .tn2, .tn2b, .tn3, .tn-budget { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* A name is shown whole: the card grows with the lines of the longest one (diagram.js cardSize). */
+.tn1 .tname { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.tnode.probe { visibility: hidden; position: fixed; height: auto; }
+/* A worker is named by its task, a text of any length: two lines of it, the whole in its tooltip and list. */
+.tnode.worker .tname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tn1 .ficon { color: var(--ink-2); }
+.tn1 .chip { flex: none; text-decoration: none; }
+.tnm { flex: none; width: 24px; min-height: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r1); background: transparent; color: var(--ink-2); }
+.tnm:hover { background: var(--hover); color: var(--ink); }
+.tn2, .tn2b { font-size: var(--t-caption); justify-content: space-between; }
+.tn2b { justify-content: flex-start; }
+.tn2b .eng { max-width: 7.4rem; }
+.tn2b .rolebadge { max-width: 6rem; }
+.tn3 { font-size: var(--t-caption); color: var(--ink-2); gap: 10px; }
+.tn3 > span { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
+.tn3 .cost { overflow: hidden; }
+.tog { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--line); background: var(--view); border-radius: var(--r1); min-height: 24px; padding: 0 6px; color: var(--ink-2); flex: none; }
+.tog:hover { background: var(--hover); color: var(--ink); }
+.tog .ic { width: 12px; height: 12px; }
+.eng { display: inline-flex; align-items: center; max-width: 7.75rem; min-width: 0; font-size: var(--t-caption); border-radius: var(--r1); padding: 0 6px; height: 1.375rem; white-space: nowrap; flex: 0 1 auto; }
+.eng > span { overflow: hidden; text-overflow: ellipsis; }
+.eng.solid { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.eng.faded { color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); font-style: italic; }
+.mode, .rolebadge { display: inline-flex; align-items: center; max-width: 6.9rem; min-width: 0; font-size: var(--t-caption); border-radius: var(--r1); padding: 0 6px; height: 1.375rem; white-space: nowrap; flex: 0 1 auto; }
+.mode > span, .rolebadge > span { overflow: hidden; text-overflow: ellipsis; }
+.mode.solid, .rolebadge.solid { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); font-weight: 600; }
+.mode.faded, .rolebadge.faded { color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); font-style: italic; }
+.eng.none { color: var(--ink-2); font-style: italic; }
+/* A clipped box cuts the slanted end of the last letter without this room. */
+.eng.faded > span, .eng.none > span, .mode.faded > span, .rolebadge.faded > span { padding-inline-end: 3px; }
+.tv-tools { position: absolute; right: var(--g2); top: var(--g2); display: grid; gap: 4px; }
+.tv-tools .btn { background: var(--view); box-shadow: 0 0 0 1px var(--line); }
+.tv-tools .btn[aria-pressed="true"] { background: var(--select); color: var(--accent); }
+.tv-mini { position: absolute; right: var(--g2); bottom: var(--g2); background: var(--ground); border: 1px solid var(--line); border-radius: var(--r1); cursor: pointer; line-height: 0; touch-action: none; }
+.tv-mini .mr { fill: var(--ink-2); opacity: .45; }
+.tv-mini .mo { fill: var(--accent); }
+.tv-mini .mv { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.tv-legend { flex: none; display: flex; flex-wrap: wrap; gap: var(--g1) var(--g2); align-items: center; background: var(--ground); border-top: 1px solid var(--line); padding: 4px var(--g2); font-size: var(--t-caption); color: var(--ink-2); }
+.tv-legend[hidden] { display: none; }
+/* A narrow window, or large text (em here follows the browser's text size): no room for the mini map over the cards. */
+@media (max-width: 62em) { .tv-mini, .tv-tools .tv-minibtn { display: none; } }
+.tv-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.tv-legend .lg { display: inline-block; width: 22px; border-top: 1.5px solid var(--edge); margin-right: 4px; }
+.tv-legend .lg.ov { border-top: 3px solid var(--accent); }
+
+/* the Plan */
+.tv-outline { flex: 1; min-width: 0; overflow: auto; padding: var(--g2); }
+.tv-plan > .prow { display: flex; align-items: center; gap: var(--g1); min-height: 56px; padding-right: var(--g1); }
+.prow.sel { background: var(--select); }
+.prow.hit .pname { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
+.prow.over { background: var(--select); outline: 2px solid var(--accent); outline-offset: -2px; }
+.prow:focus-visible { outline-offset: -2px; }
+.prow .body { flex: 1; min-width: 0; }
+.prow .rt { display: flex; align-items: center; flex-wrap: wrap; gap: 2px var(--g1); min-width: 0; }
+.prow .pname { flex: 0 1 auto; color: inherit; text-decoration: none; font-weight: 600; }
+.prow .pname:hover { text-decoration: underline; }
+.prow .ficon { color: var(--ink-2); }
+.pfold { width: var(--hit); min-height: var(--hit); display: grid; place-items: center; border: 0; background: transparent; color: var(--ink-2); flex: none; padding: 0; border-radius: var(--r1); }
+.pfold.leaf { visibility: hidden; }
+.pmeta, .pcounts { display: flex; align-items: center; flex-wrap: wrap; gap: 2px var(--g2); }
+.pcounts > span { display: inline-flex; gap: 4px; align-items: center; }
+.prow .eng, .prow .mode, .rolebadge { height: 1.25rem; }
+/* A row of the Plan has the width: engine and role names are written in full. */
+.prow :is(.eng, .mode, .rolebadge) { max-width: 100%; height: auto; min-height: 1.25rem; white-space: normal; }
+
+/* dialogs */
+.tv-assign { display: grid; gap: var(--g2); }
+.tv-mode-filter { display: inline-flex; align-items: center; gap: var(--g1); }
+.tv-mode-filter select { width: auto; min-width: 9rem; }
+.tv-modes { margin: 0; padding-left: 1.1em; display: grid; gap: 2px; font-size: var(--t-caption); color: var(--ink-2); }
+.tv-assign .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--g2); }
+.tv-preview { display: grid; gap: var(--g1); }
+.tv-pickbody { display: grid; gap: var(--g2); }
+.tv-pick { max-height: 44dvh; overflow: auto; }
+.tv-pick .row-hit { margin-block: -8px; }
+
+@media (max-width: 720px) {
+  .tv-pal > * { flex: 0 1 auto; min-width: 0; }
+  .tv-legend, .tv-mini, .tv-tools .tv-minibtn { display: none; }
+  /* The zoom buttons form a bar of their own under the diagram, not a column over its cards. */
+  .tv-tools { top: auto; left: 0; right: 0; bottom: 0; display: flex; justify-content: flex-end; padding: var(--g1) var(--g2); background: var(--ground); border-top: 1px solid var(--line); }
+  .tv-assign .two { grid-template-columns: minmax(0, 1fr); }
+  .tv-search { max-width: none; flex-basis: 100%; }
+  .tv-optbtn { display: inline-flex; margin-left: auto; }
+  .tv-bar .sp, .tv-pal > .caption { display: none; }
+  .tv-bar > :is(.tv-mode-filter, .tv-overlay, .tv-focus, .tv-count) { order: 1; }
+  :not(.tv-open) > .tv-bar > :is(.tv-mode-filter, .tv-overlay, .tv-count), :not(.tv-open) > .tv-pal { display: none; }
+  .tnm, .tog { min-height: var(--hit); }
+  .tnm { width: var(--hit); }
+}
+@media (forced-colors: active) {
+  .tnode { border: 1px solid CanvasText; }
+  .tnode.sel { border-width: 3px; }
+  .eng.solid { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .tv-edges path { stroke: CanvasText; }
+  .tv-edges path.ov { stroke-width: 3.5px; }
+  .tv-mini .mr, .tv-mini .mo, .tv-mini .mv { forced-color-adjust: none; fill: CanvasText; stroke: Highlight; }
+}
+
+/* disposable bots: dotted children of their creator */
+.tv-edges path.wk { stroke: var(--ink-2); stroke-dasharray: 2 5; stroke-width: 2; }
+.tnode.worker { border-style: dashed; border-color: var(--edge); background: var(--ground); box-shadow: none; }
+.tnode.worker .tname { font-weight: 550; }
+.wlink { font-size: var(--t-caption); margin-left: auto; }
+.tnode.worker 
+.prow.worker { border-left: 2px dotted var(--edge); }
+.prow .wlink { margin: 0; }
+.tv-workers { display: grid; gap: var(--g2); }
+
+/* budgets: two thin bars with their text; the overlay tints the node by today's usage */
+.tn-budget { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.bud { display: grid; gap: 2px; min-width: 0; }
+.bud .bar { display: block; height: 4px; border-radius: 2px; background: var(--press); overflow: hidden; }
+.bud .bar.none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.bud .bar > i { display: block; height: 100%; background: var(--ink-2); }
+.bud.high .bar > i { background: var(--warn); }
+.bud.over .bar > i { background: var(--danger); }
+.bud .bt { font-size: .75rem; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tnode.use-low { background: color-mix(in srgb, var(--accent) 6%, var(--view)); }
+.tnode.use-mid { background: color-mix(in srgb, var(--accent) 16%, var(--view)); }
+.tnode.use-high { background: color-mix(in srgb, var(--warn) 22%, var(--view)); }
+.tnode.use-over { background: color-mix(in srgb, var(--danger) 22%, var(--view)); }
+.pbudget.use-high { color: var(--warn); }
+.pbudget.use-over { color: var(--danger); }
+.tv-overlay { display: inline-flex; align-items: center; gap: var(--g1); min-height: var(--hit); }
+.tv-rootpool { overflow-wrap: anywhere; }
+.tv-budget { display: grid; gap: var(--g2); }
+.tv-budget .row .suffix { flex-wrap: wrap; justify-content: flex-end; }
+.tv-budget .vl-edit { display: inline-flex; align-items: center; gap: 4px; }
+.tv-budget .vl-edit input { width: 5rem; min-height: 32px; }
+.tv-btotal .bad { color: var(--danger); font-weight: 600; }
+.tv-bpreview { min-height: 1.5em; }
+@media (forced-colors: active) {
+  .tnode.worker { border-style: dashed; }
+  .bud .bar { border: 1px solid CanvasText; }
+  .bud .bar > i { forced-color-adjust: none; background: Highlight; }
+  .tnode.use-high, .tnode.use-over { border-width: 3px; }
+}
+
+.tv-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--g2); padding: 0 var(--g2); flex: none; }
+.tv-line:empty, .tv-line:not(:has(:not(:empty))) { display: none; }
+.tv-rolebox { border: 1px solid var(--line); border-radius: var(--r1); padding: var(--g1) var(--g2) var(--g2); display: grid; gap: 2px; margin: 0; min-width: 0; }
+.tv-rolebox legend { font-weight: 600; padding: 0 4px; }
+.tv-check { display: flex; align-items: center; gap: var(--g1); min-height: var(--hit); cursor: pointer; }
+.tv-check input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }

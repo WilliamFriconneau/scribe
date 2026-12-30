@@ -188,8 +188,9 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--ac
 .w-status:empty { display: none; }
 .w-status[data-tone="ok"] { color: var(--ok); }
 .w-status[data-tone="error"] { color: var(--danger); }
-.w-args { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 0.75rem; margin: 0.5rem 0; }
-.w-args dt { color: var(--muted); } .w-args dd { margin: 0; }
+.w-args { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: 0.25rem 0.75rem; margin: 0.5rem 0; }
+.w-args dt { color: var(--muted); overflow-wrap: anywhere; } .w-args dd { margin: 0; }
+.w-args code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .w-comments { padding-left: 1.25rem; margin: 0.5rem 0; }
 .w-comments:empty { display: none; }
 .table-scroll { overflow-x: auto; max-width: 100%; }

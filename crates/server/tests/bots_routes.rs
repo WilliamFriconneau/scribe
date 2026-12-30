@@ -196,6 +196,30 @@ async fn the_home_page_asks_a_visitor_to_sign_in_and_come_back() {
 }
 
 #[tokio::test]
+async fn the_new_frame_is_the_home_page_and_the_previous_interface_stays_at_legacy() {
+    let rig = rig();
+    let app = session_router(&rig);
+    let home = get_as(&app, &rig.alice, "/").await;
+    assert_eq!(home.status, 200);
+    assert!(home.body.contains("/ui/js/main.js"), "{}", home.body);
+    assert!(!home.body.contains("js/app.js"));
+    let legacy = get_as(&app, &rig.alice, "/legacy").await;
+    assert_eq!(legacy.status, 200);
+    assert!(legacy.body.contains(r#"src="js/app.js""#), "{}", legacy.body);
+    // Both keep the sign-in rule: a visitor without a session is sent to sign in.
+    for path in ["/", "/legacy"] {
+        let anonymous = send(&app, "GET", path, &[]).await;
+        assert_eq!(anonymous.status, 303, "{path}");
+    }
+    // The frame's files and its font are served without a credential, like the other shell files.
+    for path in ["/ui/boot.js", "/ui/js/main.js", "/ui/js/frame/app.js", "/ui/css/tokens.css", "/ui/locales/fr.js"] {
+        let reply = send(&app, "GET", path, &[]).await;
+        assert_eq!(reply.status, 200, "{path}");
+        assert!(reply.header("content-security-policy").unwrap().contains("script-src 'self'"), "{path}");
+    }
+}
+
+#[tokio::test]
 async fn every_front_end_file_is_served_and_the_mock_is_not() {
     let rig = rig();
     let app = session_router(&rig);

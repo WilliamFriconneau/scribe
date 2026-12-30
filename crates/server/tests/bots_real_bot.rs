@@ -39,7 +39,7 @@ if [ "$1" = "--version" ]; then cat "$d/version.txt"; exit 0; fi
 args="$*"
 cfg="${PI_CODING_AGENT_DIR}"
 sys=""
-[ -f "$cfg/system.txt" ] && sys="$(tr '\n' ' ' < "$cfg/system.txt" | cut -c1-300)"
+[ -f "$cfg/system.txt" ] && sys="$(tr '\n' ' ' < "$cfg/system.txt" | cut -c1-6000)"
 esc() { local t="$1"; t="${t//\\/\\\\}"; t="${t//\"/\\\"}"; printf '%s' "$t"; }
 while IFS= read -r line; do
   case "$line" in
@@ -94,6 +94,7 @@ impl Rig {
             workspace_root: self.dir.path().join("work"),
             admin: AdminOverride::enabled(),
             server_exe: Some(PathBuf::from(env!("CARGO_BIN_EXE_scribe"))),
+            ..Default::default()
         }
     }
 }
