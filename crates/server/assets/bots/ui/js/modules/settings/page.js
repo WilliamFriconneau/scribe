@@ -29,7 +29,7 @@ export default {
     ctx.useStyle(new URL("../connections/connections.css", import.meta.url));
     ctx.useStyle(new URL("./settings.css", import.meta.url));
     const tr = ctx.t;
-    const root = h("div", { class: "module-root page" });
+    const root = h("div", { class: "module-root page set-page" });
     container.append(root);
 
     if (ctx.route.rest?.[0] === "harnesses") {
@@ -62,7 +62,7 @@ export default {
         ctx.toast({ message: tr("set.account.forgotten") });
       } }));
       else rows.push(row({ icon: "lock", title: tr("set.account.login"), suffix: icon("chevR"), onActivate: () => location.assign("/settings") }));
-      rows.push(row({ icon: "clock", title: tr("set.sessions"), subtitle: tr("set.sessions.text"), suffix: ui.chip({ label: tr("config.soon"), outline: true }) }));
+      rows.push(row({ icon: "clock", title: tr("set.sessions"), subtitle: tr("set.sessions.text"), suffix: ui.chip({ label: tr("set.sessions.soon"), outline: true }) }));
       accountSlot.replaceChildren(boxedList(rows, { label: tr("set.account.title") }));
     }).catch(() => {});
 

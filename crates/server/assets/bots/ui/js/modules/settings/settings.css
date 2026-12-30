@@ -20,6 +20,9 @@
 .row kbd, .boxed kbd { white-space: nowrap; }
 .row .suffix .conn-result { max-width: 14rem; text-align: right; }
 @media (forced-colors: active) { .set-progress > span { background: Highlight; } }
+/* Settings explain things: titles, explanations and choices wrap, they are never cut. */
+.set-page .row .rt, .set-page .row .rs { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; white-space: normal; overflow-wrap: anywhere; }
+.set-page .row.stack .segmented > button { white-space: normal; }
 .set-legacy { display: grid; gap: var(--g2); padding: var(--g2); background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); min-width: 0; }
 @media (max-width: 720px) {
   .set-harness .boxed > .row { flex-wrap: wrap; }
