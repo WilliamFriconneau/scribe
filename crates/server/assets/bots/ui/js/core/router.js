@@ -2,12 +2,12 @@
 // Hash router. Deep links look like:
 //   #/                      home (on a phone: the folder tree)
 //   #/f/<folder>            the folder chat (desktop: the panel keeps its last tab)
-//   #/f/<folder>/<tab>      one of the six panel tabs, or "chat"; more segments go to the tab
+//   #/f/<folder>/<tab>      one of the eight panel tabs, or "chat"; more segments go to the tab
 //   #/f/<folder>/todo/12?x=1  `rest` = ["12"], `query` = { x: "1" }
 //   #/connections, #/files, #/settings, #/approvals, #/tree, #/veilleur   global pages (more segments go to the page)
 // A fragment that does not start with `#/` (for example the local sign-in token) is home.
 
-export const TABS = ["memory", "files", "todo", "laws", "truths", "config"];
+export const TABS = ["status", "plan", "memory", "files", "todo", "laws", "truths", "config"];
 export const PAGES = ["connections", "files", "settings", "approvals", "tree", "veilleur", "onboarding", "roles"];
 
 const decode = (part) => {
