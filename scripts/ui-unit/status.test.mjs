@@ -5,6 +5,7 @@ import {
   DISCARD_RESULT, findBudget, periodView, budgetView, windowOf, level, approvalsIn, stats, segments, workRows,
   suggestions, roadmap, planOf, stepTag, PLAN_PRIORITY, finalGoal, layoutOf, subtreeLabels, hasChildren, clock, durationParts,
 } from "../../crates/server/assets/bots/ui/js/modules/status/model.js";
+import { plainSummary } from "../../crates/server/assets/bots/ui/js/core/text.js";
 import statusStrings from "../../crates/server/assets/bots/ui/js/modules/status/strings.js";
 import planStrings from "../../crates/server/assets/bots/ui/js/modules/plan/strings.js";
 import { strings as todoStrings } from "../../crates/server/assets/bots/ui/js/modules/todo/strings.js";
@@ -150,6 +151,14 @@ test("a step has one chip, for the Plan tab and the status panel: its state, els
   ]);
   assert.deepEqual(map.phases.map(stepTag), [{ kind: "next" }, { kind: "count", done: 0, total: 1 }, { kind: "state", state: "needs_review" }, null]);
   assert.equal(stepTag(map.phases[0].children[1]), null, "a sub-task with nothing to say has no chip");
+});
+
+test("summaries lose their Markdown markers and keep their identifiers and patterns", () => {
+  assert.equal(plainSummary("**Result**: the `build_all` step is ~~not~~ done, see [the note](https://example.org/a_(b))"), "Result: the build_all step is not done, see the note");
+  assert.equal(plainSummary("## Fix *every* page (**urgent**)."), "Fix every page (urgent).");
+  assert.equal(plainSummary("Check the **remaining"), "Check the remaining", "a bold marker left open by a shortened text goes too");
+  assert.equal(plainSummary("Rename **/*.js and *.css, 2 * 3 * 4, a_b_c"), "Rename **/*.js and *.css, 2 * 3 * 4, a_b_c");
+  assert.equal(plainSummary(null), "");
 });
 
 test("the final goal is the open goal whose plan ticket is among the tickets", () => {

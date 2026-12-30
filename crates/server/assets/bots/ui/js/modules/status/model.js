@@ -3,6 +3,8 @@
 // workers, runs, budgets, approvals, goals); when a datum is missing the function returns null or
 // an empty list so the view hides the line. Nothing here touches the DOM. Unit tested.
 
+import { plainSummary } from "../../core/text.js";
+
 /** Result text written on a suggestion that the owner discards: such a ticket is not counted as work done. */
 export const DISCARD_RESULT = "Discarded by the owner from the live status panel.";
 
@@ -192,10 +194,10 @@ export function workRows(tickets, { labels, runs = [], workers = [], nowSec, don
       id: String(ticket.id),
       space: ticket.space,
       bot: labels.get(ticket.space) || ticket.space,
-      doing: ticket.title,
+      doing: plainSummary(ticket.title),
       kind,
       state: ticket.state,
-      question: ticket.state === "needs_you" ? ticket.question || null : null,
+      question: ticket.state === "needs_you" && ticket.question ? plainSummary(ticket.question) : null,
       elapsed,
       left,
       progress: elapsed !== null && wall && wall > 0 ? Math.min(1, elapsed / wall) : null,
@@ -246,7 +248,7 @@ export function suggestions(tickets, { planSpaces, goals = [] }) {
       return author.startsWith("bot:") && planSpaces.has(author.slice(4));
     })
     .sort((a, b) => (b.created_at || 0) - (a.created_at || 0))
-    .map((ticket) => ({ id: ticket.id, space: ticket.space, title: ticket.title, version: ticket.version, by: ticket.author.slice(4) }));
+    .map((ticket) => ({ id: ticket.id, space: ticket.space, title: plainSummary(ticket.title), version: ticket.version, by: ticket.author.slice(4) }));
 }
 
 // ---- plan ----------------------------------------------------------------------------------------
@@ -281,7 +283,7 @@ export function roadmap(tickets, goals = [], skip = new Set()) {
     return ["needs_you", "needs_review", "waiting"].find((state) => pending.some((leaf) => leaf.state === state));
   };
   const node = (ticket) => ({
-    id: ticket.id, space: ticket.space, title: ticket.title, state: ticket.state, shown: shownState(ticket), version: ticket.version,
+    id: ticket.id, space: ticket.space, title: plainSummary(ticket.title), state: ticket.state, shown: shownState(ticket), version: ticket.version,
     children: [...(kids.get(ticket.id) || [])].sort(created).map(node),
   });
   let tops = list.filter((ticket) => !ticket.parent || !byId.has(ticket.parent)).sort(created);
@@ -332,7 +334,7 @@ export const planOf = (tickets) => roadmap(counted(tickets).filter((ticket) => t
 export function finalGoal(goals, tickets, labels) {
   const ids = new Set(tickets.map((ticket) => ticket.id));
   const found = (Array.isArray(goals) ? goals : []).find((goal) => ["planning", "active"].includes(goal.status) && (ids.has(goal.plan_ticket?.id) || (goal.folders || []).some((folder) => labels.has(folder))));
-  return found ? String(found.text) : null;
+  return found ? plainSummary(found.text) : null;
 }
 
 // ---- formatting helpers -------------------------------------------------------------------------

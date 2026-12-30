@@ -6,6 +6,7 @@
 
 import strings from "./strings.js";
 import { icon } from "../../icons.js";
+import { plainSummary } from "../../core/text.js";
 import { oneShot, sessionBearer } from "../chat/socket.js";
 import {
   DISCARD_RESULT, subtreeLabels, findBudget, budgetView, level, approvalsIn, stats, segments, workRows,
@@ -150,7 +151,7 @@ export async function mountStatus(container, ctx) {
     return h("section", { class: "live-approval", "aria-label": L("live.approval.title", { bot: first.label }) },
       h("div", { class: "live-approval-text" },
         h("strong", null, L("live.approval.title", { bot: first.label })),
-        summary ? h("span", { class: "live-dim clamp-2" }, summary) : null,
+        summary ? h("span", { class: "live-dim clamp-2" }, plainSummary(summary)) : null,
         others.length ? h("a", { class: "live-link", href: "#/approvals" }, L("live.approval.more", { n: others.length })) : null,
         failed.get(key) ? h("span", { class: "live-err", role: "alert" }, failed.get(key)) : null),
       h("div", { class: "live-approval-actions" },
