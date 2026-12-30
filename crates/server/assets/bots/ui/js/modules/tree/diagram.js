@@ -11,8 +11,8 @@ import { budgetElement } from "./budgets.js";
 
 export const ASSISTANT_TYPE = "application/x-scribe-assistant";
 const MIN_ZOOM = 0.3;
-/** Below this scale the 13 px text of a card falls under 12 px: the views opened by the page never go lower. */
-export const READABLE_ZOOM = 0.93;
+/** Cards at full size: text of 13 px and targets of 24 px. The views opened by the page never go below it; zooming out is the reader's choice. */
+export const READABLE_ZOOM = 1;
 const MAX_ZOOM = 1.6;
 const MARGIN = 320;
 const STATE_DOT = { idle: "", running: "busy", waiting: "warn", stuck: "danger", paused: "info" };

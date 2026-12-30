@@ -8,8 +8,8 @@ import { describeProviders, providerHealth } from "../harness/data.js";
 export const KIND_ICON = { key: "key", assistant: "bot", storage: "database", markdown: "file", provider: "cloud", mcp: "plug", harness: "terminal", account: "user", browser: "globe" };
 export const STATUS_DOT = { connected: "ok", idle: "neutral", error: "danger", expired: "neutral", revoked: "neutral", disabled: "neutral", soon: "info" };
 
-/** Old or switched-off accesses: kept out of the way, never shown as a failure. */
-export const isStale = (node) => node.status === "expired" || node.status === "revoked" || node.status === "disabled";
+/** Expired or revoked accesses: kept out of the way, never shown as a failure. */
+export const isStale = (node) => node.status === "expired" || node.status === "revoked";
 
 /** Nodes of the map, normalised: `{ id, side, kind, label, status, scope, last_use, expires, created, facts, revocable, mcp_id, origin }`. */
 export function buildNodes({ connections, overview }) {
