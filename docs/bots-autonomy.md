@@ -38,7 +38,8 @@ feasible when all of these hold:
 - it is not marked `later` or on hold, and is not backing off after failures;
 - its folder has autonomy on and a **bound harness** (a provider set in the settings of the bot
   of the folder; the implicit default does not count);
-- its goal, if any, is not paused, cancelled or over budget.
+- its goal, if any, is not paused, cancelled or over budget;
+- its folder's mode takes its kind of ticket (see Modes).
 
 Order: goal priority or card priority (the higher), then age. Caps: a **global cap** (default 2
 runs at once) and a **cap per folder** (default 1). Both are counted over the live runs.
@@ -144,7 +145,8 @@ The **Veilleur** is the reserved bot at the top of the Assistants root (the disp
 general folder, or `ARCULA_BOTS_DISPATCHER_SPACE`). The owner talks to it in plain sentences:
 "keep the garden ticket list moving this week", "prepare the tax papers, spend at most 5 euros".
 It turns each sentence into a **goal** with the tool `goal_create`. It can also list, pause and
-cancel goals (`goal_list`, `goal_update`, `goal_cancel`). The tools only exist for that bot.
+cancel goals (`goal_list`, `goal_update`, `goal_cancel`) and wake the bot of a folder (`bot_wake`).
+The tools only exist for that bot.
 
 A goal is a durable record: text, owner, status, priority, target folders (empty means auto), a
 budget cap, and a **plan ticket** in the Veilleur's folder. The plan ticket is an ordinary
@@ -159,6 +161,94 @@ descendant done, set by the engine), `cancelled` (open descendants are put on ho
 A goal over its budget stops its tickets from starting (the cap is read from the ledger before each start, so a run that is going is not cut by it; the caps of the pacing section do cut running work).
 Pausing a goal holds its tickets the same way. **Pause all** is the control `pause`; a
 **folder pause** is `PUT autonomy/folders/{space}` with `enabled: false`.
+
+## Modes: plan, exec, hybrid (#298)
+
+Every folder's bot has a **mode**. A mode is not a role: the word *role* is kept for the permanent
+reusable profiles that several bots wear (a Developer, say). A mode only says what the bot may take.
+
+- **plan**: keeps the todo up to date, orders it, helps the person think. It **never executes**. The
+  server enforces it, not the prompt: its provider session gets the read-only tools of its program
+  and nothing else (the request is cut down to them), no registry MCP server is attached, and the
+  queue never hands it an execution ticket. A claim or a move to `in_progress` of an execution
+  ticket by a plan bot is refused by the server.
+- **exec**: takes execution tickets and does the work; it does not reorder the whole todo.
+- **hybrid**: does both.
+
+**The default comes from the place in the tree, and nothing is inherited.** A root folder, and any
+folder that has sub-folders, is `plan` (the planners and managers); a leaf folder is `hybrid`.
+A child of a planner is not a planner. An explicit mode on a folder overrides the default
+(`PUT autonomy/modes/{space}`, `scribe bots mode set`); the setting shows its source (`explicit`,
+`default: root folder`, `default: has sub-folders`, `default: leaf folder`). The Veilleur is the bot
+of the top of the Assistants root, so a plan bot, with the extra right to wake other bots
+(`bot_wake`).
+
+**Tickets have a kind**, `exec` by default or `plan`. A plan bot takes `plan` tickets (the plan
+ticket of a goal and the planning passes), an exec bot takes `exec` tickets, a hybrid takes both.
+An execution ticket in a folder of a plan bot waits for a person or is moved; the status counts it
+as `not_for_role`.
+
+**Planning passes.** Plan bots get one on a trigger, not by claiming execution work: every morning
+(`planning-daily`, 06:00 UTC) and when tickets are created (`planning-on-new-tickets`). A pass is a
+`plan` ticket "Planning pass" in the folder of each plan bot that has open tickets, unless one is
+still open or the last one is less than an hour old. Its instructions: order the tickets by
+priority, dependencies, age and budget; split the ones that are too large; flag the stale and the
+duplicate ones; finish with the next three actions. Triggers with the action `planning` can be
+added for one folder, whatever its mode.
+
+## Budgets by folder (#251, #225)
+
+Each folder holds a **pool** (tokens and cost, per day and per week) that its parent allocated to
+it. The root pool comes from the account caps (the global cap of the period, from the daily cap of
+an API key, the weekly quota of a subscription, or configured caps).
+
+- **Sum rule.** The allocations to the children of a folder never add up to more than its own pool,
+  and a child never gets more than its parent holds. A pool cannot be lowered under what is already
+  allocated below it. Refused changes say why.
+- **Spending is counted up the chain.** The spend of a folder, of its sub-folders and of its
+  disposable workers is in the pool of the folder and in every pool above it.
+- **A hard stop halts only the subtree that is over its cap**, and a soft slowdown near it (the
+  threshold of the pool, 80 % by default) slows only that subtree. A folder with no pool is limited
+  by the pools above it and by the account caps.
+- **Who changes what.** A manager (a plan bot) may `set`, `pause` and `slow` its **direct children**.
+  The owner and the Veilleur may change any allocation. Every change is a line of the journal with its
+  author.
+- **Manager tools:** `budget_status` (the tree under the manager: per folder, per period, spent,
+  remaining, allocated), `budget_set`, `budget_pause`, `budget_slow`.
+
+## Disposable workers
+
+A manager (a plan bot) can create a **disposable worker**: a bot that lives for one task and is then
+deleted. It is a run with its own temporary identity (`worker-<id>`), not a folder bot and not a
+node of the tree. It works through the bot setup of a target folder (harness, model, laws) inside the
+perimeter of its creator, with the role `exec`.
+
+`worker_spawn` (tool, route `POST autonomy/workers`, CLI `scribe bots worker spawn`) needs:
+
+| Field | Rule |
+|---|---|
+| `task` | required, at most 2000 characters |
+| `space` | a folder inside the perimeter of the creator (its own subtree), with a harness bound |
+| `max_tokens` or `max_cost` | at least one; tokens at most 2 million; never more than what the pools of the creator still hold today |
+| `wall_seconds` | 10 to 3600 |
+| `ttl_seconds` | 60 to 86400: the worker is reaped if it did not finish in time |
+| `ticket` | optional: the ticket the result is attached to |
+| `tools` | optional, **a subset of the grants of the creator** (default: all of them) |
+| `roles` | optional: permanent roles the worker wears; never wider than the grants of the creator. Roles are resolved by a `RoleResolver`; none is installed yet, so every role is refused until one is |
+| `harness`, `model` | default to the folder's binding; another harness must be one the account configured |
+
+Server limits: at most 3 live workers per manager and 6 per domain (a root folder and all below it);
+**no worker creates workers** (depth 1, a setting); a worker has none of the goal, budget or worker
+tools and does not touch tickets.
+
+Life: `created`, `running`, `reported`, `disposed`. When a worker ends, whatever the cause (done,
+budget, time to live, kill, cancel, failure, orphan), the same happens: its result is recorded,
+attached as a comment on the originating ticket under its own identity, the manager is woken (a
+waiting ticket is opened again at the next pass), its spending goes to the ledger (so it counts in
+the pools above it and in the global pacing, and in a goal budget through the ticket), and its
+scratch workspace is deleted. The result and the transcript stay in the database and the journal
+(`worker 4 disposed: workspace deleted, result kept`). The watchdog also reaps workers that are over
+their time to live or whose process is gone.
 
 ## Routes
 
@@ -181,6 +271,13 @@ Errors have the usual shape.
 | `PUT limits` | `{ "scope", "key", "period", "max_tokens"?, "max_cost"?, "soft_percent"? }` (no maximum removes the cap) |
 | `PUT rates` | `{ "harness", "input_per_mtok", "output_per_mtok" }` |
 | `GET triggers`, `POST triggers`, `DELETE triggers/{name}` | the triggers |
+| `GET modes` | the mode of every folder with its source |
+| `PUT modes/{space}` | `{ "mode": "plan" \| "exec" \| "hybrid" \| null }` (null goes back to the default) |
+| `GET budgets` | the tree of pools with spent and remaining, per day and per week |
+| `PUT budgets/{space}` | `{ "period", "max_tokens"?, "max_cost"?, "soft_percent"?, "paused"?, "slow"? }`, owner level; a rule broken answers 400 with the reason |
+| `GET workers?status=all` | the disposable workers |
+| `POST workers` | create a worker (`creator` absent: the owner asks; a rule broken answers 403 with the reason) |
+| `POST workers/{id}/cancel` | stop a worker |
 | `POST webhook/{name}` | emits the event `webhook:<name>`; the caller uses the same credential as any route |
 
 **Goal**
@@ -202,7 +299,7 @@ Errors have the usual shape.
 ```json
 { "state": "running" | "paused" | "killed",
   "queue_depth": 3, "queue_by_folder": { "garden": 2 },
-  "blocked": { "later": 0, "on_hold": 0, "backing_off": 0, "waiting_or_needs_you": 0 },
+  "blocked": { "later": 0, "on_hold": 0, "backing_off": 0, "waiting_or_needs_you": 0, "not_for_role": 0 },
   "running": [ { "id": 1, "space": "...", "ticket": "...", "harness": "...",
                  "started_at": 0, "last_event_at": 0, "silent_seconds": 0 } ],
   "running_count": 1, "stuck_count": 0, "stuck_after_seconds": 900,
@@ -211,6 +308,7 @@ Errors have the usual shape.
   "spend_today": { "window_start": 0, "by_harness": { "pi": { "day": { }, "week": { } } } },
   "pacing": [ { "limit": { }, "usage": { }, "pace": "go" | "slow" | "stop" } ],
   "goals": { "planning": 0, "active": 1, "paused": 0 },
+  "workers": { "created": 0, "running": 1, "reported": 0 },
   "dispatcher": { "space": "assistants", "harness_bound": true },
   "journal": [ { "at": 0, "kind": "start", "subject": "...", "line": "..." } ],
   "now": 0 }
@@ -229,6 +327,10 @@ scribe bots goal list [--all]
 scribe bots goal done <id>
 scribe bots goal cancel <id>
 scribe bots folder pause | resume <space>
+scribe bots mode show | set <space> plan|exec|hybrid|default
+scribe bots budget show | set <space> [--period day|week] [--max-tokens N] [--max-cost N]
+scribe bots worker spawn <space> "<task>" [--creator F] [--ticket ID] [--max-tokens N] [--wall-seconds N] [--ttl-seconds N]
+scribe bots worker list [--all] | cancel <id>
 ```
 
 The commands open the account database directly (unencrypted accounts) or, with `--url` and the

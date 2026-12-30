@@ -24,7 +24,9 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use arcula_core::bots::autonomy::budgets::Tree as FolderTree;
 use arcula_core::bots::autonomy::control::Control;
+use arcula_core::bots::autonomy::modes::Mode;
 use arcula_core::bots::autonomy::pacing::{DbQuota, LiveUsage, Pace};
 use arcula_core::bots::autonomy::queue::RunRecord;
 use arcula_core::bots::autonomy::schedule::Fired;
@@ -44,7 +46,9 @@ use crate::App;
 
 pub mod cli;
 pub mod goals;
+mod fleet;
 pub mod routes;
+pub mod tools;
 mod worker;
 
 /// Environment variable that switches the loop on. Off unless set: compiling the module and
@@ -113,6 +117,10 @@ pub struct LiveRun {
     force_abort: AtomicBool,
     /// Last `Progress::last_event` value that was copied to the record.
     seen_event: AtomicI64,
+    /// The disposable worker this run is, if it is one.
+    pub(crate) worker: Option<i64>,
+    /// The ticket the spending is booked on in the ledger (the originating ticket of a worker).
+    pub(crate) ledger_card: String,
 }
 
 impl LiveRun {
@@ -180,6 +188,8 @@ pub struct Supervisor {
     pub(crate) wake: Notify,
     pub(crate) board: ChildBoard,
     pub(crate) me: Option<ProcessId>,
+    /// The tree of folders per account, with the sequence of the event journal it was read at.
+    trees: Mutex<HashMap<String, (i64, FolderTree)>>,
     /// Last note per key, so that a condition that lasts is journaled once.
     noted: Mutex<HashMap<String, String>>,
 }
@@ -195,6 +205,7 @@ impl Supervisor {
             wake: Notify::new(),
             board: ChildBoard::default(),
             me: supervisor::identify(std::process::id()),
+            trees: Mutex::new(HashMap::new()),
             noted: Mutex::new(HashMap::new()),
         })
     }
@@ -246,6 +257,20 @@ impl Supervisor {
         noted.insert(key.to_string(), line.to_string());
         drop(noted);
         let _ = store.autonomy_journal(account, now, kind, key, line);
+    }
+
+    /// The tree of folders of an account, read again only when the event journal moved.
+    pub(crate) fn tree_of(&self, store: &Store, account: &str) -> FolderTree {
+        let seq = store.autonomy_events_seq(account).unwrap_or(-1);
+        let mut trees = self.trees.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((known, tree)) = trees.get(account) {
+            if *known == seq {
+                return tree.clone();
+            }
+        }
+        let tree = store.state().map(|memory| super::api::visible(&memory, account)).unwrap_or_default();
+        trees.insert(account.to_string(), (seq, tree.clone()));
+        tree
     }
 
     fn clear_note(&self, key: &str) {
@@ -324,23 +349,47 @@ impl Supervisor {
             store.autonomy_journal(account, now, "lease", "", &format!("Released {reaped} expired lease(s).")).map_err(e)?;
         }
         store.autonomy_ensure_defaults(account, now).map_err(e)?;
+        let tree = self.tree_of(store, account);
+        store.autonomy_modes_refresh(account, &tree).map_err(e)?;
         // 3. The watchdog.
         report.findings = self.watchdog(store, account, now, &control)?;
         // 4. Sources and triggers.
         store.autonomy_poll_sources(account, now).map_err(e)?;
         for fired in store.autonomy_triggers_due(account, now).map_err(e)? {
             report.fired += 1;
-            self.apply_trigger(store, account, now, &fired)?;
+            self.apply_trigger(store, account, now, &fired, &tree)?;
         }
         // 5. Waiting tickets whose wake-up time has come.
         report.woken = store.autonomy_wake_sweep(account, now).map_err(e)?.len();
         store.autonomy_goals_refresh(account, now).map_err(e)?;
-        // 6. Start runs.
-        report.started = self.start_runs(store, account, now, &control)?;
+        // 6. Disposable workers: dispose, expire, start.
+        self.workers_pass(store, account, now, &tree, control.paused)?;
+        // 7. Start runs.
+        report.started = self.start_runs(store, account, now, &control, &tree)?;
         Ok(())
     }
 
-    fn apply_trigger(&self, store: &Store, account: &str, now: i64, fired: &Fired) -> Result<(), String> {
+    fn apply_trigger(&self, store: &Store, account: &str, now: i64, fired: &Fired, _tree: &FolderTree) -> Result<(), String> {
+        if fired.action == "planning" {
+            // The plan bots get a planning pass; a trigger that names a folder gets it for that folder, whatever its mode.
+            let folders: Vec<String> = match &fired.space {
+                Some(space) => vec![space.clone()],
+                None => store
+                    .autonomy_modes(account)
+                    .map_err(|error| error.to_string())?
+                    .into_iter()
+                    .filter(|row| row.mode == Mode::Plan)
+                    .map(|row| row.space)
+                    .collect(),
+            };
+            match store.autonomy_fire_planning(account, &folders, 3600, now) {
+                Ok(made) if !made.is_empty() => {}
+                Ok(_) => {}
+                Err(error) => {
+                    let _ = store.autonomy_journal(account, now, "trigger", &fired.name, &format!("Trigger {} could not make its planning pass: {error}.", fired.name));
+                }
+            }
+        }
         if fired.action == "ticket" {
             match store.autonomy_fire_ticket(account, fired, now) {
                 Ok(Some(id)) => {
@@ -375,7 +424,11 @@ impl Supervisor {
             // A record this process owns but no longer has a task for can never finish.
             let owner = if ours && !live_ids.contains(&run.id) { Liveness::Dead } else { Self::liveness(run.owner_pid, run.owner_start) };
             let child = Self::liveness(run.child_pid, run.child_start);
-            let lease_expires = store.autonomy_lease_of(&run.card_id, &run.holder, now).map_err(|error| error.to_string())?;
+            let lease_expires = if run.holder.starts_with("worker-") {
+                Some(i64::MAX)
+            } else {
+                store.autonomy_lease_of(&run.card_id, &run.holder, now).map_err(|error| error.to_string())?
+            };
             views.push(RunView { run, owner, child, lease_expires });
         }
         let mut findings = assess_runs(&views, now, &policy);
@@ -449,6 +502,14 @@ impl Supervisor {
                 let _ = store.bot_run_finish(account, bot_run, arcula_core::bots::write::RunEnd::Failed, run.input_tokens, run.output_tokens, Some("interrupted"), now);
             }
         }
+        if let Some(id) = run.holder.strip_prefix("worker-").and_then(|id| id.parse::<i64>().ok()) {
+            // The run of a disposable worker: report it as orphaned, and delete its workspace.
+            if let Ok(Some(worker)) = store.autonomy_worker(account, id) {
+                self.report_worker(store, account, &worker, "orphaned", "", now);
+            }
+            self.wake();
+            return;
+        }
         let actor = Actor::Bot(run.space.clone());
         let _ = store.ticket_release(account, &[run.space.clone()], &run.card_id, &actor, None, now);
         if strike {
@@ -508,15 +569,21 @@ impl Supervisor {
             .iter()
             .map(|run| {
                 let (input_tokens, output_tokens) = run.progress.tokens();
-                LiveUsage { harness: run.harness.clone(), credential: run.credential.clone(), input_tokens, output_tokens }
+                LiveUsage { space: run.space.clone(), harness: run.harness.clone(), credential: run.credential.clone(), input_tokens, output_tokens }
             })
             .collect()
     }
 }
 
-pub(crate) fn pace_of(store: &Store, account: &str, harness: &str, credential: &str, now: i64, live: &[LiveUsage], holds: bool) -> Pace {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn pace_of(store: &Store, account: &str, harness: &str, credential: &str, now: i64, live: &[LiveUsage], holds: bool, space: &str, tree: &FolderTree) -> Pace {
     let source = DbQuota { store, account };
-    store
+    let account_caps = store
         .autonomy_pace(account, harness, credential, now, live, Some(&source), holds)
-        .unwrap_or_else(|error| Pace::Stop { reason: format!("pacing could not be read: {error}"), until: None })
+        .unwrap_or_else(|error| Pace::Stop { reason: format!("pacing could not be read: {error}"), until: None });
+    // The pools of the folder and of the folders above it: a hard stop reaches the subtree that is over its cap.
+    let pools = store
+        .autonomy_budget_pace(account, tree, space, now, live)
+        .unwrap_or_else(|error| Pace::Stop { reason: format!("budgets could not be read: {error}"), until: None });
+    arcula_core::bots::autonomy::pacing::worst([account_caps, pools])
 }

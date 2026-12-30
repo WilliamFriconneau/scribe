@@ -158,6 +158,12 @@ impl Store {
         Ok(())
     }
 
+    /// The last sequence number of the event journal of the account: it changes when a folder is
+    /// created, moved or renamed, so a cached tree is good while it stays the same.
+    pub fn autonomy_events_seq(&self, account: &str) -> Result<i64> {
+        Ok(self.conn().query_row("SELECT COALESCE(MAX(seq), 0) FROM events WHERE account = ?1", params![account], |row| row.get(0))?)
+    }
+
     /// Appends a line to the short journal and keeps the last [`JOURNAL_KEEP`].
     pub fn autonomy_journal(&self, account: &str, now: i64, kind: &str, subject: &str, line: &str) -> Result<()> {
         let line: String = line.chars().take(240).collect();

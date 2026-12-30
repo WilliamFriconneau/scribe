@@ -95,7 +95,7 @@ impl Task {
 }
 
 impl Supervisor {
-    pub(super) fn start_runs(self: &Arc<Self>, store: &Store, account: &str, now: i64, control: &Control) -> Result<usize, String> {
+    pub(super) fn start_runs(self: &Arc<Self>, store: &Store, account: &str, now: i64, control: &Control, tree: &arcula_core::bots::autonomy::budgets::Tree) -> Result<usize, String> {
         let e = |error: arcula_core::Error| error.to_string();
         let forced = store.autonomy_take_run_once(account).map_err(e)?;
         let mine = self.live_runs().iter().filter(|run| run.account == account).count();
@@ -114,7 +114,7 @@ impl Supervisor {
                 .unwrap_or_default();
             let live = self.live_usage();
             let key = format!("pace:{}", candidate.harness);
-            match pace_of(store, account, &candidate.harness, &credential, now, &live, true) {
+            match pace_of(store, account, &candidate.harness, &credential, now, &live, true, &candidate.space, tree) {
                 Pace::Stop { reason, until } => {
                     let line = match until {
                         Some(at) => format!("Harness {} is stopped until {at} ({reason}).", candidate.harness),
@@ -201,6 +201,8 @@ impl Supervisor {
             stop_at: AtomicI64::new(0),
             force_abort: AtomicBool::new(false),
             seen_event: AtomicI64::new(0),
+            worker: None,
+            ledger_card: candidate.card_id.clone(),
         });
         self.live.lock().unwrap_or_else(|e| e.into_inner()).insert(run_id, live.clone());
         let _ = store.autonomy_journal(
@@ -238,22 +240,11 @@ impl Supervisor {
             };
             let space = task.space.clone();
             let text = prompt.clone();
-            let mut handle = tokio::spawn(async move {
+            let handle = tokio::spawn(async move {
                 let mut engine = engine;
                 engine.task(&space, &text).await;
             });
-            let mut ticker = tokio::time::interval(self.config.tick.min(std::time::Duration::from_secs(5)));
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            let joined = loop {
-                tokio::select! {
-                    joined = &mut handle => break joined,
-                    _ = ticker.tick() => {
-                        if self.housekeeping(&live) {
-                            handle.abort();
-                        }
-                    }
-                }
-            };
+            let joined = self.supervise(&live, handle).await;
             channel.end_turn();
             if let Err(error) = joined {
                 if !error.is_cancelled() {
@@ -294,6 +285,22 @@ impl Supervisor {
         channel.end_turn();
     }
 
+    /// Waits for the task of a run, and on every beat looks after it. Drops the task when told to.
+    pub(super) async fn supervise(self: &Arc<Self>, live: &Arc<LiveRun>, mut handle: tokio::task::JoinHandle<()>) -> Result<(), tokio::task::JoinError> {
+        let mut ticker = tokio::time::interval(self.config.tick.min(std::time::Duration::from_secs(5)));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                joined = &mut handle => return joined,
+                _ = ticker.tick() => {
+                    if self.housekeeping(live) {
+                        handle.abort();
+                    }
+                }
+            }
+        }
+    }
+
     /// Heartbeat of a run, lease renewal, live pacing and the switches. Returns true when the
     /// task of the run must be dropped.
     fn housekeeping(&self, live: &LiveRun) -> bool {
@@ -313,13 +320,26 @@ impl Supervisor {
                 }
             }
         }
+        if let Some(id) = live.worker {
+            let _ = store.autonomy_worker_touch(id, live.progress.run(), if moved { now } else { 0 }, input, output);
+        }
         if live.stop_request().is_none() {
             let control = store.autonomy_control(&live.account).ok();
             if control.as_ref().is_some_and(|c| c.killed) || self.kill_file_present() {
                 live.stop(Stop { kind: "kill", strike: false, line: "Stopped by the kill switch.".into() }, now);
-            } else if let Pace::Stop { reason, .. } = pace_of(&store, &live.account, &live.harness, &live.credential, now, &self.live_usage(), false) {
+            } else if let Pace::Stop { reason, .. } = pace_of(&store, &live.account, &live.harness, &live.credential, now, &self.live_usage(), false, &live.space, &self.tree_of(&store, &live.account)) {
                 live.stop(Stop { kind: "budget", strike: false, line: format!("Stopped: {reason}.") }, now);
                 let _ = store.autonomy_journal(&live.account, now, "budget", &live.card_id, &format!("Run {} stopped: {reason}.", live.id));
+            } else if let Some(id) = live.worker {
+                // A worker is held to its own budget; it has no lease.
+                if let Ok(Some(worker)) = store.autonomy_worker(&live.account, id) {
+                    let over = worker.max_tokens.is_some_and(|max| input + output > max);
+                    if over {
+                        live.stop(Stop { kind: "budget", strike: false, line: format!("Worker {id} used up its token budget.") }, now);
+                    } else if worker.outcome == "cancel_requested" {
+                        live.stop(Stop { kind: "cancelled", strike: false, line: format!("Worker {id} was cancelled.") }, now);
+                    }
+                }
             } else {
                 // An active run keeps its lease: the same holder claiming again renews it.
                 let actor = Actor::Bot(live.space.clone());
@@ -349,7 +369,7 @@ impl Supervisor {
             }
         }
         let _ = store.autonomy_run_touch(live.id, live.progress.run(), 0, input, output);
-        let _ = store.autonomy_ledger_add(account, live.progress.run(), Some(&live.card_id), &live.harness, &live.credential, input, output, now);
+        let _ = store.autonomy_ledger_add(account, live.progress.run(), Some(&live.card_id), Some(&live.space), &live.harness, &live.credential, input, output, now);
         // A harness process that is still around is stopped.
         if let Some(record) = store.autonomy_run(account, live.id).ok().flatten() {
             if let (Some(pid), Some(start_ticks)) = (record.child_pid, record.child_start) {

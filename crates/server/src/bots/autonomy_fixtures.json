@@ -1,5 +1,43 @@
 [
  {
+  "name": "autonomy-worker-overspend",
+  "trigger": "overspend",
+  "steps": [
+   {
+    "step": "usage",
+    "input_tokens": 600,
+    "output_tokens": 0
+   },
+   {
+    "step": "wait",
+    "ms": 4000
+   },
+   {
+    "step": "text",
+    "chunks": [
+     "This is never reached."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "autonomy-worker",
+  "trigger": "you are a disposable worker",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "Report: I looked and found nothing wrong."
+    ]
+   },
+   {
+    "step": "usage",
+    "input_tokens": 100,
+    "output_tokens": 50
+   }
+  ]
+ },
+ {
   "name": "autonomy-task",
   "trigger": "you are working on ticket",
   "steps": [

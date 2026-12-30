@@ -5,7 +5,10 @@
 //! of the account; every route is about that account only. The contract is in
 //! `docs/bots-autonomy.md`.
 
+use arcula_core::bots::autonomy::budgets::{Author, Tree};
 use arcula_core::bots::autonomy::goals::GoalPatch;
+use arcula_core::bots::autonomy::modes::Mode;
+use arcula_core::bots::autonomy::workers::{SpawnRequest, WorkerLimits};
 use arcula_core::bots::autonomy::pacing::Period;
 use arcula_core::bots::autonomy::queue::TicketFlags;
 use arcula_core::bots::autonomy::schedule::NewTrigger;
@@ -45,6 +48,12 @@ pub fn mount(router: Router<BotsState>) -> Router<BotsState> {
         .route("/api/bots/v1/autonomy/triggers", get(triggers).post(trigger_add))
         .route("/api/bots/v1/autonomy/triggers/{name}", delete(trigger_remove))
         .route("/api/bots/v1/autonomy/webhook/{name}", post(webhook))
+        .route("/api/bots/v1/autonomy/modes", get(modes))
+        .route("/api/bots/v1/autonomy/modes/{space}", put(mode_set))
+        .route("/api/bots/v1/autonomy/budgets", get(budgets))
+        .route("/api/bots/v1/autonomy/budgets/{space}", put(budget_set))
+        .route("/api/bots/v1/autonomy/workers", get(workers).post(worker_spawn))
+        .route("/api/bots/v1/autonomy/workers/{id}/cancel", post(worker_cancel))
 }
 
 fn open(state: &BotsState, identity: &Identity) -> Result<Store, Response> {
@@ -92,6 +101,12 @@ pub fn status_json(state: &BotsState, store: &Store, account: &str) -> Result<Va
     let dispatcher = state.chat.dispatcher_space().to_string();
     let bound = store.bot_settings_of(account).map(|settings| settings.get(&dispatcher).is_some_and(|row| row.provider.is_some())).unwrap_or(false);
     status["dispatcher"] = json!({ "space": dispatcher, "harness_bound": bound });
+    let workers = store.autonomy_workers(account, false)?;
+    status["workers"] = json!({
+        "created": workers.iter().filter(|w| w.state == "created").count(),
+        "running": workers.iter().filter(|w| w.state == "running").count(),
+        "reported": workers.iter().filter(|w| w.state == "reported").count(),
+    });
     Ok(status)
 }
 
@@ -152,6 +167,7 @@ async fn folders(State(state): State<BotsState>, Extension(identity): Extension<
             out.push(json!({
                 "space": space,
                 "harness": row.provider,
+                "mode": store.autonomy_mode_of(account, space).map(|mode| mode.as_str()).unwrap_or("hybrid"),
                 "enabled": enabled,
                 "max_concurrent": cap,
                 "queue_depth": queue.iter().filter(|c| &c.space == space).count(),
@@ -552,6 +568,189 @@ async fn webhook(State(state): State<BotsState>, Extension(identity): Extension<
     let payload = if payload.to_string().len() > 2048 { json!({ "truncated": true }) } else { payload };
     match store.autonomy_emit(&identity.account, &format!("webhook:{name}"), &name, &payload, now()) {
         Ok(()) => (StatusCode::ACCEPTED, Json(json!({ "event": format!("webhook:{name}") }))).into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+fn tree_of(store: &Store, account: &str) -> Tree {
+    store.state().map(|memory| crate::bots::api::visible(&memory, account)).unwrap_or_default()
+}
+
+/// `GET autonomy/modes`: the mode of every folder, with where it comes from.
+async fn modes(State(state): State<BotsState>, Extension(identity): Extension<Identity>) -> Response {
+    let store = match open(&state, &identity) {
+        Ok(store) => store,
+        Err(response) => return response,
+    };
+    let account = identity.account.as_str();
+    match store.autonomy_modes_refresh(account, &tree_of(&store, account)) {
+        Ok(rows) => Json(json!({ "modes": rows.iter().map(|row| json!({
+            "space": row.space, "mode": row.mode.as_str(), "source": row.source, "explicit": row.explicit.map(|m| m.as_str()),
+        })).collect::<Vec<_>>() })).into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+/// `PUT autonomy/modes/{space}` with `{ "mode": "plan" | "exec" | "hybrid" | null }` (null goes back to the default).
+async fn mode_set(State(state): State<BotsState>, Extension(identity): Extension<Identity>, Path(space): Path<String>, bytes: Bytes) -> Response {
+    let store = match open(&state, &identity) {
+        Ok(store) => store,
+        Err(response) => return response,
+    };
+    let input = match body(&bytes) {
+        Ok(input) => input,
+        Err(response) => return response,
+    };
+    let mode = match input.get("mode") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(text)) => match Mode::parse(text) {
+            Some(mode) => Some(mode),
+            None => return invalid("mode", "The mode is plan, exec or hybrid."),
+        },
+        Some(_) => return invalid("mode", "The mode is plan, exec or hybrid."),
+    };
+    let account = identity.account.as_str();
+    match store.autonomy_mode_set(account, &space, mode, &tree_of(&store, account)) {
+        Ok(rows) => match rows.into_iter().find(|row| row.space == space) {
+            Some(row) => Json(json!({ "space": row.space, "mode": row.mode.as_str(), "source": row.source, "explicit": row.explicit.map(|m| m.as_str()) })).into_response(),
+            None => not_found(),
+        },
+        Err(error) => failed(error),
+    }
+}
+
+/// `GET autonomy/budgets`: the tree of pools with what was spent and what is left.
+async fn budgets(State(state): State<BotsState>, Extension(identity): Extension<Identity>) -> Response {
+    let store = match open(&state, &identity) {
+        Ok(store) => store,
+        Err(response) => return response,
+    };
+    let account = identity.account.as_str();
+    match store.autonomy_budget_tree(account, &tree_of(&store, account), None, now()) {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+/// `PUT autonomy/budgets/{space}` with `{ "period", "max_tokens", "max_cost", "soft_percent", "paused", "slow" }`.
+/// The owner may change any allocation; a pool that would break a rule is refused with the reason.
+async fn budget_set(State(state): State<BotsState>, Extension(identity): Extension<Identity>, Path(space): Path<String>, bytes: Bytes) -> Response {
+    let store = match open(&state, &identity) {
+        Ok(store) => store,
+        Err(response) => return response,
+    };
+    let input = match body(&bytes) {
+        Ok(input) => input,
+        Err(response) => return response,
+    };
+    let account = identity.account.as_str();
+    let tree = tree_of(&store, account);
+    let author = Author::Owner(account.to_string());
+    if input.get("paused").is_some() || input.get("slow").is_some() {
+        let flag = |name: &str| input.get(name).and_then(Value::as_bool);
+        if let Err(error) = store.autonomy_budget_flag(account, &tree, &author, &space, flag("paused"), flag("slow"), now()) {
+            return failed(error);
+        }
+    }
+    if let Some(period) = input.get("period") {
+        let Some(period) = period.as_str().and_then(Period::parse) else { return invalid("period", "The period is day or week.") };
+        let max_tokens = input.get("max_tokens").and_then(Value::as_u64);
+        let max_cost = match input.get("max_cost") {
+            None | Some(Value::Null) => None,
+            Some(value) => match value.as_f64().map(micro_of) {
+                Some(Ok(micro)) => Some(micro),
+                _ => return invalid("max_cost", "A cost is a positive amount."),
+            },
+        };
+        let soft = input.get("soft_percent").and_then(Value::as_u64).unwrap_or(80).clamp(1, 100) as u32;
+        if let Err(error) = store.autonomy_budget_set(account, &tree, &author, &space, period, max_tokens, max_cost, soft, now()) {
+            return failed(error);
+        }
+    }
+    match store.autonomy_budget_tree(account, &tree, Some(&space), now()) {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+fn worker_json(worker: &arcula_core::bots::autonomy::workers::Worker) -> Value {
+    json!({
+        "id": worker.id, "creator": worker.creator, "space": worker.space, "ticket": worker.ticket, "task": worker.task,
+        "state": worker.state, "outcome": worker.outcome, "result": worker.result, "harness": worker.harness, "model": worker.model,
+        "tools": worker.tools, "roles": worker.roles,
+        "budget": { "max_tokens": worker.max_tokens, "max_cost": worker.max_cost_micro.map(|v| v as f64 / 1e6), "wall_seconds": worker.wall_secs },
+        "ttl_until": worker.ttl_until, "input_tokens": worker.input_tokens, "output_tokens": worker.output_tokens,
+        "created_at": worker.created_at, "started_at": worker.started_at, "finished_at": worker.finished_at,
+    })
+}
+
+/// `GET autonomy/workers?all=1`
+async fn workers(State(state): State<BotsState>, Extension(identity): Extension<Identity>, Query(query): Query<GoalsQuery>) -> Response {
+    let store = match open(&state, &identity) {
+        Ok(store) => store,
+        Err(response) => return response,
+    };
+    match store.autonomy_workers(&identity.account, query.status.as_deref() == Some("all")) {
+        Ok(list) => Json(json!({ "workers": list.iter().map(worker_json).collect::<Vec<_>>() })).into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+/// `POST autonomy/workers` with `{ "creator"?, "space", "ticket"?, "task", "max_tokens"?, "max_cost"?, "wall_seconds", "ttl_seconds", "tools"?, "roles"?, "harness"?, "model"? }`.
+/// Without a creator the owner asks; with one, the rules of that manager apply.
+async fn worker_spawn(State(state): State<BotsState>, Extension(identity): Extension<Identity>, bytes: Bytes) -> Response {
+    let store = match open(&state, &identity) {
+        Ok(store) => store,
+        Err(response) => return response,
+    };
+    let input = match body(&bytes) {
+        Ok(input) => input,
+        Err(response) => return response,
+    };
+    let account = identity.account.as_str();
+    let text = |field: &str| input.get(field).and_then(Value::as_str).map(str::to_string);
+    let list = |field: &str| input.get(field).and_then(Value::as_array).map(|items| items.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>());
+    let (Some(space), Some(task)) = (text("space"), text("task")) else { return invalid("task", "A worker has a folder and a task.") };
+    let max_cost_micro = match input.get("max_cost") {
+        None | Some(Value::Null) => None,
+        Some(value) => match value.as_f64().map(micro_of) {
+            Some(Ok(micro)) => Some(micro),
+            _ => return invalid("max_cost", "A cost is a positive amount."),
+        },
+    };
+    let creator = text("creator").unwrap_or_else(|| "owner".to_string());
+    let request = SpawnRequest {
+        creator: creator.clone(),
+        creator_worker: None,
+        space,
+        ticket: text("ticket"),
+        task,
+        max_tokens: input.get("max_tokens").and_then(Value::as_u64),
+        max_cost_micro,
+        wall_secs: input.get("wall_seconds").and_then(Value::as_i64).unwrap_or(0),
+        ttl_secs: input.get("ttl_seconds").and_then(Value::as_i64).unwrap_or(0),
+        tools: list("tools"),
+        harness: text("harness"),
+        model: text("model"),
+        roles: list("roles").unwrap_or_default(),
+    };
+    let creator_mode = if creator == "owner" { None } else { store.autonomy_mode_of(account, &creator).ok() };
+    match super::tools::spawn(&store, account, &request, creator_mode, &tree_of(&store, account), WorkerLimits::default(), now()) {
+        Ok(worker) => (StatusCode::CREATED, Json(json!({ "worker": worker_json(&worker) }))).into_response(),
+        Err(arcula_core::Error::Invalid(message)) => (StatusCode::FORBIDDEN, Json(json!({ "error": { "code": "refused", "message": message } }))).into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+/// `POST autonomy/workers/{id}/cancel`
+async fn worker_cancel(State(state): State<BotsState>, Extension(identity): Extension<Identity>, Path(id): Path<i64>) -> Response {
+    let store = match open(&state, &identity) {
+        Ok(store) => store,
+        Err(response) => return response,
+    };
+    match store.autonomy_worker_cancel(&identity.account, id, now()) {
+        Ok(true) => Json(json!({ "cancelled": id })).into_response(),
+        Ok(false) => not_found(),
         Err(error) => failed(error),
     }
 }

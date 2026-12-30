@@ -125,6 +125,88 @@ pub enum FolderCmd {
     },
 }
 
+#[derive(Subcommand, Debug)]
+pub enum BudgetCmd {
+    /// Show the tree of pools with what was spent and what is left.
+    Show {
+        #[command(flatten)]
+        target: Target,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Set (or with no maximum, remove) the pool of a folder. A pool that would break a rule is refused.
+    Set {
+        #[command(flatten)]
+        target: Target,
+        space: String,
+        /// `day` or `week`.
+        #[arg(long, default_value = "day")]
+        period: String,
+        #[arg(long)]
+        max_tokens: Option<u64>,
+        /// Maximum estimated cost, in the unit of the rates.
+        #[arg(long)]
+        max_cost: Option<f64>,
+        #[arg(long, default_value_t = 80)]
+        soft_percent: u32,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum WorkerCmd {
+    /// Create a disposable worker (as the owner, or as the manager named by `--creator`).
+    Spawn {
+        #[command(flatten)]
+        target: Target,
+        /// Folder of the worker.
+        space: String,
+        task: String,
+        /// Manager folder that creates it; the owner when absent.
+        #[arg(long)]
+        creator: Option<String>,
+        /// Ticket the result is attached to.
+        #[arg(long)]
+        ticket: Option<String>,
+        #[arg(long)]
+        max_tokens: Option<u64>,
+        #[arg(long)]
+        max_cost: Option<f64>,
+        #[arg(long, default_value_t = 600)]
+        wall_seconds: i64,
+        #[arg(long, default_value_t = 3600)]
+        ttl_seconds: i64,
+    },
+    /// List the workers.
+    List {
+        #[command(flatten)]
+        target: Target,
+        #[arg(long)]
+        all: bool,
+    },
+    /// Stop a worker.
+    Cancel {
+        #[command(flatten)]
+        target: Target,
+        id: i64,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ModeCmd {
+    /// Show the mode of every folder and where it comes from.
+    Show {
+        #[command(flatten)]
+        target: Target,
+    },
+    /// Set the mode of a folder: `plan`, `exec`, `hybrid`, or `default` to go back to the default.
+    Set {
+        #[command(flatten)]
+        target: Target,
+        space: String,
+        mode: String,
+    },
+}
+
 enum Link {
     Db { store: Store, account: String, dispatcher: String },
     Http { base: String, token: String },
@@ -257,6 +339,123 @@ impl Link {
                 Ok(json!({ "goal": goal_json(store, account, &goal) }))
             }
             Link::Http { base, token } => http(base, token, "POST", &format!("goals/{id}/{}", if status == "done" { "done" } else { "cancel" }), None),
+        }
+    }
+
+    fn tree(store: &Store, account: &str) -> arcula_core::bots::autonomy::budgets::Tree {
+        store.state().map(|memory| crate::bots::api::visible(&memory, account)).unwrap_or_default()
+    }
+
+    fn budgets(&self) -> Result<Value, String> {
+        match self {
+            Link::Db { store, account, .. } => store.autonomy_budget_tree(account, &Self::tree(store, account), None, Self::now()).map_err(|e| e.to_string()),
+            Link::Http { base, token } => http(base, token, "GET", "budgets", None),
+        }
+    }
+
+    fn budget_set(&self, space: &str, period: &str, tokens: Option<u64>, cost: Option<f64>, soft: u32) -> Result<Value, String> {
+        match self {
+            Link::Db { store, account, .. } => {
+                let period = arcula_core::bots::autonomy::pacing::Period::parse(period).ok_or("the period is day or week")?;
+                let cost = match cost {
+                    Some(amount) => Some(micro_of(amount)?),
+                    None => None,
+                };
+                let author = arcula_core::bots::autonomy::budgets::Author::Owner(account.clone());
+                let tree = Self::tree(store, account);
+                store.autonomy_budget_set(account, &tree, &author, space, period, tokens, cost, soft, Self::now()).map_err(|e| e.to_string())?;
+                store.autonomy_budget_tree(account, &tree, Some(space), Self::now()).map_err(|e| e.to_string())
+            }
+            Link::Http { base, token } => http(
+                base,
+                token,
+                "PUT",
+                &format!("budgets/{space}"),
+                Some(json!({ "period": period, "max_tokens": tokens, "max_cost": cost, "soft_percent": soft })),
+            ),
+        }
+    }
+
+    fn mode_set(&self, space: &str, mode: &str) -> Result<Value, String> {
+        let parsed = match mode {
+            "default" => None,
+            other => Some(arcula_core::bots::autonomy::modes::Mode::parse(other).ok_or("the mode is plan, exec, hybrid or default")?),
+        };
+        match self {
+            Link::Db { store, account, .. } => {
+                let rows = store.autonomy_mode_set(account, space, parsed, &Self::tree(store, account)).map_err(|e| e.to_string())?;
+                Ok(json!({ "modes": rows.iter().map(|r| json!({ "space": r.space, "mode": r.mode.as_str(), "source": r.source })).collect::<Vec<_>>() }))
+            }
+            Link::Http { base, token } => http(base, token, "PUT", &format!("modes/{space}"), Some(json!({ "mode": parsed.map(|m| m.as_str()) }))),
+        }
+    }
+
+    fn modes(&self) -> Result<Value, String> {
+        match self {
+            Link::Db { store, account, .. } => {
+                let rows = store.autonomy_modes_refresh(account, &Self::tree(store, account)).map_err(|e| e.to_string())?;
+                Ok(json!({ "modes": rows.iter().map(|r| json!({ "space": r.space, "mode": r.mode.as_str(), "source": r.source })).collect::<Vec<_>>() }))
+            }
+            Link::Http { base, token } => http(base, token, "GET", "modes", None),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn worker_spawn(&self, creator: Option<String>, space: &str, task: &str, ticket: Option<String>, tokens: Option<u64>, cost: Option<f64>, wall: i64, ttl: i64) -> Result<Value, String> {
+        match self {
+            Link::Db { store, account, .. } => {
+                let request = arcula_core::bots::autonomy::workers::SpawnRequest {
+                    creator: creator.clone().unwrap_or_else(|| "owner".into()),
+                    creator_worker: None,
+                    space: space.into(),
+                    ticket,
+                    task: task.into(),
+                    max_tokens: tokens,
+                    max_cost_micro: match cost {
+                        Some(amount) => Some(micro_of(amount)?),
+                        None => None,
+                    },
+                    wall_secs: wall,
+                    ttl_secs: ttl,
+                    tools: None,
+                    harness: None,
+                    model: None,
+                    roles: Vec::new(),
+                };
+                let mode = creator.as_deref().and_then(|c| store.autonomy_mode_of(account, c).ok());
+                let worker = super::tools::spawn(store, account, &request, mode, &Self::tree(store, account), Default::default(), Self::now()).map_err(|e| e.to_string())?;
+                Ok(json!({ "worker": { "id": worker.id, "space": worker.space, "state": worker.state } }))
+            }
+            Link::Http { base, token } => http(
+                base,
+                token,
+                "POST",
+                "workers",
+                Some(json!({ "creator": creator, "space": space, "task": task, "ticket": ticket, "max_tokens": tokens, "max_cost": cost, "wall_seconds": wall, "ttl_seconds": ttl })),
+            ),
+        }
+    }
+
+    fn workers(&self, all: bool) -> Result<Value, String> {
+        match self {
+            Link::Db { store, account, .. } => {
+                let list = store.autonomy_workers(account, all).map_err(|e| e.to_string())?;
+                Ok(json!({ "workers": list.iter().map(|w| json!({ "id": w.id, "space": w.space, "state": w.state, "outcome": w.outcome, "result": w.result })).collect::<Vec<_>>() }))
+            }
+            Link::Http { base, token } => http(base, token, "GET", if all { "workers?status=all" } else { "workers" }, None),
+        }
+    }
+
+    fn worker_cancel(&self, id: i64) -> Result<Value, String> {
+        match self {
+            Link::Db { store, account, .. } => {
+                if store.autonomy_worker_cancel(account, id, Self::now()).map_err(|e| e.to_string())? {
+                    Ok(json!({ "cancelled": id }))
+                } else {
+                    Err("no such live worker".into())
+                }
+            }
+            Link::Http { base, token } => http(base, token, "POST", &format!("workers/{id}/cancel"), None),
         }
     }
 
@@ -396,5 +595,80 @@ pub fn run_folder(instance_db: &Path, cmd: FolderCmd) -> Result<i32, String> {
     };
     open(instance_db, &target)?.folder_set(&space, enabled)?;
     println!("Folder {space}: autonomous work {}.", if enabled { "allowed" } else { "paused" });
+    Ok(0)
+}
+
+fn print_budget(node: &Value, depth: usize) {
+    let pad = "  ".repeat(depth);
+    let day = &node["pools"]["day"];
+    let week = &node["pools"]["week"];
+    let show = |pool: &Value| match pool["max_tokens"].as_u64() {
+        Some(max) => format!("{} / {max} tokens, {} left", pool["spent_tokens"], pool["remaining_tokens"]),
+        None => format!("{} tokens, no cap", pool["spent_tokens"]),
+    };
+    let flags = if node["paused"] == json!(true) { " [paused]" } else if node["slow"] == json!(true) { " [slowed]" } else { "" };
+    println!("{pad}{}{flags}  day: {}  week: {}", node["space"].as_str().unwrap_or("?"), show(day), show(week));
+    if let Some(children) = node["children"].as_array() {
+        children.iter().for_each(|child| print_budget(child, depth + 1));
+    }
+}
+
+/// Runs `scribe bots budget ...`.
+pub fn run_budget(instance_db: &Path, cmd: BudgetCmd) -> Result<i32, String> {
+    match cmd {
+        BudgetCmd::Show { target, json } => {
+            let view = open(instance_db, &target)?.budgets()?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&view).map_err(|e| e.to_string())?);
+            } else if let Some(roots) = view["budgets"].as_array() {
+                roots.iter().for_each(|node| print_budget(node, 0));
+            }
+        }
+        BudgetCmd::Set { target, space, period, max_tokens, max_cost, soft_percent } => {
+            let view = open(instance_db, &target)?.budget_set(&space, &period, max_tokens, max_cost, soft_percent)?;
+            print_budget(&view, 0);
+        }
+    }
+    Ok(0)
+}
+
+/// Runs `scribe bots worker ...`.
+pub fn run_worker(instance_db: &Path, cmd: WorkerCmd) -> Result<i32, String> {
+    match cmd {
+        WorkerCmd::Spawn { target, space, task, creator, ticket, max_tokens, max_cost, wall_seconds, ttl_seconds } => {
+            let made = open(instance_db, &target)?.worker_spawn(creator, &space, &task, ticket, max_tokens, max_cost, wall_seconds, ttl_seconds)?;
+            println!("Worker {} created in {}.", made["worker"]["id"], made["worker"]["space"].as_str().unwrap_or("?"));
+        }
+        WorkerCmd::List { target, all } => {
+            let listed = open(instance_db, &target)?.workers(all)?;
+            for worker in listed["workers"].as_array().into_iter().flatten() {
+                println!("{:>4}  {:<9} {:<10} {}  {}", worker["id"], worker["state"].as_str().unwrap_or("?"), worker["outcome"].as_str().unwrap_or(""), worker["space"].as_str().unwrap_or("?"), worker["result"].as_str().unwrap_or("").chars().take(60).collect::<String>());
+            }
+        }
+        WorkerCmd::Cancel { target, id } => {
+            open(instance_db, &target)?.worker_cancel(id)?;
+            println!("Worker {id}: stop asked.");
+        }
+    }
+    Ok(0)
+}
+
+/// Runs `scribe bots mode ...`.
+pub fn run_mode(instance_db: &Path, cmd: ModeCmd) -> Result<i32, String> {
+    let (target, set) = match cmd {
+        ModeCmd::Show { target } => (target, None),
+        ModeCmd::Set { target, space, mode } => (target, Some((space, mode))),
+    };
+    let link = open(instance_db, &target)?;
+    let view = match set {
+        Some((space, mode)) => link.mode_set(&space, &mode)?,
+        None => link.modes()?,
+    };
+    for row in view["modes"].as_array().into_iter().flatten() {
+        println!("{:<10} {}  ({})", row["mode"].as_str().unwrap_or("?"), row["space"].as_str().unwrap_or("?"), row["source"].as_str().unwrap_or(""));
+    }
+    if view["modes"].is_null() {
+        println!("{:<10} {}  ({})", view["mode"].as_str().unwrap_or("?"), view["space"].as_str().unwrap_or("?"), view["source"].as_str().unwrap_or(""));
+    }
     Ok(0)
 }

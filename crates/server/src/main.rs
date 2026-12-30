@@ -263,6 +263,21 @@ enum BotsCmd {
         #[command(subcommand)]
         cmd: arcula_server::bots::autonomy::cli::FolderCmd,
     },
+    /// Pools of tokens and cost per folder, allocated by the parent.
+    Budget {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::BudgetCmd,
+    },
+    /// Disposable workers.
+    Worker {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::WorkerCmd,
+    },
+    /// The mode of the bot of a folder: plan, exec or hybrid.
+    Mode {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::ModeCmd,
+    },
 }
 
 #[derive(Subcommand)]
@@ -898,6 +913,18 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(feature = "bots")]
         Command::Bots { cmd: BotsCmd::Folder { cmd } } => {
             std::process::exit(arcula_server::bots::autonomy::cli::run_folder(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Budget { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_budget(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Worker { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_worker(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Mode { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_mode(&path, cmd)?);
         }
         Command::SpaceCounts { account } => {
             let store = Store::open(&path).map_err(|e| format!("unreadable database: {e}"))?;

@@ -70,6 +70,17 @@ impl Shared {
         let usage = Event::Usage(Usage { input_tokens: self.tokens.0, output_tokens: self.tokens.1, cached_input_tokens: None });
         let done = Event::Done { stop: StopReason::EndTurn };
         let call = |id: &str, name: &str, input: Value| Event::ToolCall { id: id.into(), name: name.into(), input };
+        if let Some(ticket) = text.strip_prefix("claim ") {
+            return Plan::Events(vec![call("k1", "ticket_claim", json!({ "ticket": ticket.trim() })), usage, done]);
+        }
+        if text.starts_with("spawn") {
+            return Plan::Events(vec![
+                call("w1", "worker_spawn", json!({ "space": "dev", "task": "look", "max_tokens": 100, "wall_seconds": 60, "ttl_seconds": 600 })),
+                call("w2", "budget_set", json!({ "space": "dev", "period": "day", "max_tokens": 10 })),
+                usage,
+                done,
+            ]);
+        }
         // Not a ticket task: the owner talks to the Veilleur.
         if !text.starts_with("You are working on ticket") && !text.starts_with("Your turn ended") {
             return Plan::Events(vec![Event::Delta { text: "Noted. ".into() }, call("g1", "goal_create", json!({ "text": text })), usage, done]);
@@ -719,4 +730,205 @@ async fn the_routes_serve_the_status_the_goals_and_the_switches() {
         assert_eq!(reply.json()["state"], state, "{action}");
     }
     assert_eq!(as_person(&router, s, "POST", &format!("{base}/control"), Some(json!({ "action": "explode" }))).await.status, 400);
+}
+
+// ---- modes, workers and budgets ----------------------------------------------------------------
+
+fn tree_of_rig() -> arcula_core::bots::autonomy::budgets::Tree {
+    ["assistants", "dev", "ops", "lab"].iter().map(|s| (s.to_string(), if *s == "assistants" { None } else { Some("assistants".to_string()) })).chain([("island".to_string(), None)]).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_mode_comes_from_the_tree_and_a_plan_bot_is_refused_what_executes() {
+    use arcula_core::bots::autonomy::modes::Mode;
+    let rig = rig();
+    let (provider, _) = scripted((10, 10));
+    // Defaults: the root is a planner, a leaf does both. Nothing is inherited.
+    let store = rig.store();
+    let rows = store.autonomy_modes_refresh(A, &tree_of_rig()).unwrap();
+    let mode = |space: &str| rows.iter().find(|r| r.space == space).map(|r| (r.mode, r.source.clone())).unwrap();
+    assert_eq!(mode("assistants"), (Mode::Plan, "default: root folder".to_string()));
+    assert_eq!(mode("dev"), (Mode::Hybrid, "default: leaf folder".to_string()));
+    drop(store);
+
+    // The queue never hands an execution ticket to a plan bot, and gives it its plan tickets.
+    let hub = Arc::new(ChatHub::with_provider(provider.clone()).with_general("assistants"));
+    let sup = Supervisor::new(rig.app.clone(), hub.clone(), config(&rig, |_| {}), Arc::new(SystemClock));
+    let loop_task = tokio::spawn(sup.clone().run_loop());
+    // The first pass only sets the cursors; a ticket created after it is news.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let exec_ticket = rig.make("assistants", "an execution ticket in a planner's folder", 5);
+    wait_for("a planning pass to be done", 15, || {
+        let scope: Vec<String> = SPACES.iter().map(|s| s.to_string()).collect();
+        rig.store().tickets_in(A, &scope, Some("assistants"), true, 50, arcula_core::now()).unwrap().iter().any(|t| t.title == "Planning pass" && t.state == TicketState::Done)
+    })
+    .await;
+    loop_task.abort();
+    assert!(sup.wait_idle(Duration::from_secs(10)).await);
+    assert_eq!(rig.ticket(&exec_ticket).state, TicketState::Open, "a plan bot never takes an execution ticket");
+
+    // The server refuses the claim of a plan bot, whatever the provider emits.
+    let run = |space: &'static str, text: String, worker: bool| {
+        let hub = hub.clone();
+        let app = rig.app.clone();
+        async move {
+            let channel = hub.channel(A, space);
+            let cancel = channel.begin_turn().unwrap();
+            let engine = Engine::new(hub.clone(), app, channel.clone(), A, cancel).ok().unwrap();
+            let mut engine = if worker { engine.with_worker(1, json!({})) } else { engine };
+            engine.task(space, &text).await;
+            channel.end_turn();
+        }
+    };
+    run("assistants", format!("claim {exec_ticket}"), false).await;
+    assert_eq!(rig.ticket(&exec_ticket).state, TicketState::Open);
+    let audit = rig.store().bot_audit_rows(A, "assistants", 50).unwrap();
+    assert!(audit.iter().any(|(kind, _, detail)| kind == "ticket_tool_refused" && detail.contains("mode")), "{audit:?}");
+    // An exec-capable bot may claim it (the leaf folder's own ticket).
+    let leaf_ticket = rig.make("dev", "ordinary", 0);
+    run("dev", format!("claim {leaf_ticket}"), false).await;
+    assert_eq!(rig.ticket(&leaf_ticket).state, TicketState::InProgress);
+    // A bot that is not a manager has no worker or budget tools; a worker has no ticket tools.
+    run("dev", "spawn".into(), false).await;
+    let audit = rig.store().bot_audit_rows(A, "dev", 50).unwrap();
+    assert!(audit.iter().filter(|(kind, _, _)| kind == "manager_tool_refused").count() >= 2, "{audit:?}");
+    assert!(rig.store().autonomy_workers(A, true).unwrap().is_empty());
+    let other = rig.make("ops", "for a worker to refuse", 0);
+    run("ops", format!("claim {other}"), true).await;
+    assert_eq!(rig.ticket(&other).state, TicketState::Open, "a disposable worker does not touch tickets");
+
+    // An explicit mode overrides the default and is not inherited.
+    let rows = rig.store().autonomy_mode_set(A, "dev", Some(Mode::Plan), &tree_of_rig()).unwrap();
+    let row = |space: &str| rows.iter().find(|r| r.space == space).unwrap().clone();
+    assert_eq!((row("dev").mode, row("dev").source.as_str()), (Mode::Plan, "explicit"));
+    assert_eq!(row("ops").mode, Mode::Hybrid);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_manager_spawns_three_workers_one_overspends_and_everything_is_cleaned_up() {
+    use arcula_core::bots::autonomy::modes::Mode;
+    use arcula_core::bots::autonomy::workers::{SpawnRequest, WorkerLimits};
+    let rig = rig();
+    let tree = tree_of_rig();
+    let origin = rig.make("assistants", "Review the three components", 0);
+    let spawn = |space: &str, task: &str, tweak: &dyn Fn(&mut SpawnRequest)| {
+        let mut request = SpawnRequest {
+            creator: "assistants".into(),
+            creator_worker: None,
+            space: space.into(),
+            ticket: Some(origin.clone()),
+            task: task.into(),
+            max_tokens: Some(400),
+            max_cost_micro: None,
+            wall_secs: 60,
+            ttl_secs: 300,
+            tools: None,
+            harness: None,
+            model: None,
+            roles: Vec::new(),
+        };
+        tweak(&mut request);
+        let mode = if request.creator == "dev" { Mode::Exec } else { Mode::Plan };
+        arcula_server::bots::autonomy::tools::spawn(&rig.store(), A, &request, Some(mode), &tree, WorkerLimits::default(), arcula_core::now())
+    };
+    let none = |_: &mut SpawnRequest| {};
+    let ids: Vec<i64> = [("dev", "check the build log"), ("ops", "check the deploy"), ("lab", "overspend on purpose")]
+        .iter()
+        .map(|(space, task)| spawn(space, task, &none).unwrap().id)
+        .collect();
+    // The rules of the server, whoever asks.
+    let refusal = |result: Result<arcula_core::bots::autonomy::workers::Worker, arcula_core::Error>| result.unwrap_err().to_string();
+    assert!(refusal(spawn("dev", "a fourth", &none)).contains("already has 3 live workers"));
+    assert!(refusal(spawn("island", "wider perimeter", &none)).contains("outside the perimeter"));
+    assert!(refusal(spawn("dev", "wider tools", &|r| r.tools = Some(vec!["Bash".into()]))).contains("not among the grants"));
+    assert!(refusal(spawn("dev", "no budget", &|r| r.max_tokens = None)).contains("needs a budget"));
+    assert!(refusal(spawn("dev", "nested", &|r| r.creator_worker = Some(ids[0]))).contains("does not create workers"));
+    assert!(refusal(spawn("dev", "by an exec bot", &|r| r.creator = "dev".into())).contains("only a manager"));
+
+    let sup = Supervisor::new(rig.app.clone(), Arc::new(ChatHub::demo().with_general("assistants")), config(&rig, |_| {}), Arc::new(SystemClock));
+    let loop_task = tokio::spawn(sup.clone().run_loop());
+    wait_for("the workers to be disposed", 30, || rig.store().autonomy_workers(A, true).unwrap().iter().all(|w| w.state == "disposed")).await;
+    loop_task.abort();
+    let store = rig.store();
+    let workers = store.autonomy_workers(A, true).unwrap();
+    let by = |id: i64| workers.iter().find(|w| w.id == id).unwrap().clone();
+    for id in &ids[..2] {
+        let w = by(*id);
+        assert_eq!(w.outcome, "done", "{w:?}");
+        assert!(w.result.starts_with("Report: I looked"), "{}", w.result);
+        assert_eq!(w.input_tokens + w.output_tokens, 150);
+    }
+    let over = by(ids[2]);
+    assert_eq!(over.outcome, "budget", "{over:?}");
+    assert!(over.input_tokens + over.output_tokens >= 600);
+    // The results arrived as comments on the ticket of the manager, under the identity of each worker.
+    let comments = rig.ticket(&origin).comments;
+    for id in &ids {
+        assert!(comments.iter().any(|c| c.author == format!("bot:worker-{id}") && c.text.contains(&format!("Worker {id} report"))), "{comments:?}");
+    }
+    // Scratch workspaces are gone; the result stays in the database and the journal says so.
+    for id in &ids {
+        let dir = rig.dir.path().join("autonomy").join("workers").join(id.to_string());
+        assert!(!dir.exists(), "{}", dir.display());
+    }
+    let journal = rig.journal();
+    assert!(journal.iter().any(|l| l.contains("disposed: workspace deleted, result kept")), "{journal:?}");
+    // The spending counts in the pool of the manager and in the global pacing.
+    let used = store.autonomy_subtree_usage(A, &tree, "assistants", Period::Day, arcula_core::now(), &[]).unwrap();
+    assert!(used.tokens >= 150 + 150 + 600, "{used:?}");
+    assert_eq!(store.autonomy_run(A, 1).unwrap().is_some(), true);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hard_stop_halts_the_right_subtree_only_and_allocations_obey_the_pool_above() {
+    use arcula_core::bots::autonomy::budgets::Author;
+    let rig = rig();
+    let tree = tree_of_rig();
+    let d1 = rig.make("dev", "dev one", 2);
+    let d2 = rig.make("dev", "dev two", 1);
+    let o1 = rig.make("ops", "ops one", 2);
+    let o2 = rig.make("ops", "ops two", 1);
+    // dev holds 100 tokens for the day: one run (150 tokens) is over it. ops has no pool.
+    rig.store().autonomy_budget_set(A, &tree, &Author::Owner(A.into()), "dev", Period::Day, Some(100), None, 80, arcula_core::now()).unwrap();
+    let sup = Supervisor::new(rig.app.clone(), Arc::new(ChatHub::demo().with_general("assistants")), config(&rig, |_| {}), Arc::new(SystemClock));
+    let loop_task = tokio::spawn(sup.clone().run_loop());
+    wait_for("ops to finish and dev to do one", 20, || [&d1, &o1, &o2].iter().all(|id| rig.ticket(id).state == TicketState::Done)).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(rig.ticket(&d2).state, TicketState::Open, "the dev subtree is stopped at its cap");
+    let tree_view = rig.store().autonomy_budget_tree(A, &tree, None, arcula_core::now()).unwrap();
+    let dev = tree_view["budgets"][0]["children"].as_array().unwrap().iter().find(|c| c["space"] == "dev").unwrap().clone();
+    assert!(dev["pools"]["day"]["spent_tokens"].as_u64().unwrap() >= 150);
+    assert_eq!(dev["pools"]["day"]["remaining_tokens"], 0);
+    // Raised by the owner, it goes on.
+    rig.store().autonomy_budget_set(A, &tree, &Author::Owner(A.into()), "dev", Period::Day, Some(10_000), None, 80, arcula_core::now()).unwrap();
+    wait_for("dev two", 10, || rig.ticket(&d2).state == TicketState::Done).await;
+    loop_task.abort();
+
+    // A child never gets more than the manager holds: over the routes too.
+    let router = arcula_server::router_with_bots(rig.app.clone(), Runtime::session()).layer(axum::Extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 4242)))));
+    let s = rig.session.as_str();
+    let base = "/api/bots/v1/autonomy/budgets";
+    async fn put_budget(router: &axum::Router, session: &str, space: &str, tokens: u64) -> Reply {
+        as_person(router, session, "PUT", &format!("/api/bots/v1/autonomy/budgets/{space}"), Some(json!({ "period": "day", "max_tokens": tokens }))).await
+    }
+    // `assistants` has no pool yet, so nothing limits dev: give the root 5000 and lower dev's to fit.
+    assert_eq!(put_budget(&router, s, "dev", 3_000).await.status, 200);
+    assert_eq!(put_budget(&router, s, "assistants", 5_000).await.status, 200);
+    assert_eq!(put_budget(&router, s, "dev", 6_000).await.status, 400, "above what the parent holds");
+    assert_eq!(put_budget(&router, s, "ops", 2_500).await.status, 400, "the allocations would add up to more than the pool");
+    assert_eq!(put_budget(&router, s, "ops", 2_000).await.status, 200);
+    let view = as_person(&router, s, "GET", base, None).await.json();
+    assert_eq!(view["budgets"][0]["pools"]["day"]["allocated_tokens"], 5_000);
+    let modes = as_person(&router, s, "GET", "/api/bots/v1/autonomy/modes", None).await.json();
+    assert!(modes["modes"].as_array().unwrap().iter().any(|m| m["space"] == "assistants" && m["mode"] == "plan" && m["source"] == "default: root folder"));
+    let put = as_person(&router, s, "PUT", "/api/bots/v1/autonomy/modes/dev", Some(json!({ "mode": "exec" }))).await;
+    assert_eq!((put.json()["mode"].clone(), put.json()["source"].clone()), (json!("exec"), json!("explicit")));
+    assert_eq!(as_person(&router, s, "PUT", "/api/bots/v1/autonomy/modes/dev", Some(json!({ "mode": "boss" }))).await.status, 400);
+    // Workers over the routes: the owner asks; a rule broken answers 403 with the reason.
+    let made = as_person(&router, s, "POST", "/api/bots/v1/autonomy/workers", Some(json!({ "space": "dev", "task": "look", "max_tokens": 100, "wall_seconds": 60, "ttl_seconds": 300 }))).await;
+    assert_eq!(made.status, 201, "{}", made.body);
+    let refused = as_person(&router, s, "POST", "/api/bots/v1/autonomy/workers", Some(json!({ "space": "dev", "task": "look", "wall_seconds": 60, "ttl_seconds": 300 }))).await;
+    assert_eq!(refused.status, 403);
+    let id = made.json()["worker"]["id"].as_i64().unwrap();
+    assert_eq!(as_person(&router, s, "POST", &format!("/api/bots/v1/autonomy/workers/{id}/cancel"), None).await.status, 200);
 }

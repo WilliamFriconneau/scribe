@@ -210,6 +210,9 @@ pub struct Engine {
     last_ticket: Option<String>,
     /// Set by a supervisor that watches the turn (autonomy).
     progress: Option<Arc<Progress>>,
+    /// Set when the turn is the run of a disposable worker, and the options of its session.
+    worker: Option<i64>,
+    options: Option<Value>,
 }
 
 /// Why a turn could not start.
@@ -255,12 +258,21 @@ impl Engine {
             agent_seq: 0,
             last_ticket: None,
             progress: None,
+            worker: None,
+            options: None,
         })
     }
 
     /// Let a supervisor watch this engine: its events, run and tokens are mirrored in `progress`.
     pub fn with_progress(mut self, progress: Arc<Progress>) -> Self {
         self.progress = Some(progress);
+        self
+    }
+
+    /// Make this turn the run of a disposable worker, with the options of its session (tools, budget).
+    pub fn with_worker(mut self, id: i64, options: Value) -> Self {
+        self.worker = Some(id);
+        self.options = Some(options);
         self
     }
 
@@ -600,6 +612,12 @@ impl Engine {
         );
         let effective = arcula_core::laws::effective(&self.memory, &self.account, &tree, actor, arcula_core::laws::Budget::default());
         let mut text = arcula_core::laws::render(&effective);
+        if let Some(mode) = self.store().and_then(|store| store.autonomy_mode_of(&self.account, actor).ok()) {
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(super::autonomy::tools::mode_prompt(mode));
+        }
         if actor == self.hub.dispatcher_space() && !actor.is_empty() {
             if !text.is_empty() {
                 text.push_str("\n\n");
@@ -624,7 +642,7 @@ impl Engine {
         let request = SessionRequest {
             system: self.system_prompt(actor),
             model: self.settings.get(actor).and_then(|s| s.model.clone()),
-            options: Value::Null,
+            options: self.session_options(actor),
         };
         let started: Result<(Box<dyn Session>, Turn), ProviderError> = async {
             let session = provider.start_session(request).await?;
@@ -695,7 +713,7 @@ impl Engine {
                 }
                 Event::ToolCall { id, name, input } => {
                     // A `ticket_*` call is run by the server for this bot, inside its perimeter.
-                    let ticket_call = (tickets::is_ticket_tool(&name) || super::autonomy::goals::is_goal_tool(&name)).then(|| (id.clone(), name.clone(), input.clone()));
+                    let ticket_call = (tickets::is_ticket_tool(&name) || super::autonomy::tools::is_tool(&name)).then(|| (id.clone(), name.clone(), input.clone()));
                     let input = if input.to_string().len() > MAX_TOOL_INPUT_BYTES { json!({ "truncated": true }) } else { input };
                     let mut frame = json!({ "type": "tool_call", "id": id, "name": clip(&name, 80), "input": input });
                     if let Some(agent) = &scope.agent {
@@ -820,8 +838,22 @@ impl Engine {
 
     /// Run one typed `ticket_*` call of the bot of `actor` and report the outcome in the transcript.
     fn ticket_tool(&mut self, actor: &str, scope: &Scope, call: &str, name: &str, input: &Value) {
-        if super::autonomy::goals::is_goal_tool(name) {
-            return self.goal_tool(actor, scope, call, name, input);
+        if super::autonomy::tools::is_tool(name) {
+            return self.manager_tool(actor, scope, call, name, input);
+        }
+        // A disposable worker reports; and a plan bot does not take an execution ticket.
+        let refusal = if self.worker.is_some() {
+            Some("A disposable worker reports; it does not touch tickets.".to_string())
+        } else {
+            self.plan_refusal(actor, name, input)
+        };
+        if let Some(message) = refusal {
+            self.audit(actor, Some(scope.run), "ticket_tool_refused", &clip(name, 40), json!({ "call": clip(call, 60), "reason": "mode" }));
+            let mut frame = json!({ "type": "tool_result", "id": call, "content": message, "is_error": true });
+            if let Some(agent) = &scope.agent {
+                frame["agent"] = json!(agent);
+            }
+            return self.emit(frame);
         }
         let (content, is_error, last) = match tickets::Tool::parse(name, input) {
             Err(message) => (message, true, None),
@@ -847,25 +879,62 @@ impl Engine {
         self.emit(frame);
     }
 
-    /// Run one `goal_*` call. Only the Veilleur, the bot of the dispatcher folder, has these tools.
-    fn goal_tool(&mut self, actor: &str, scope: &Scope, call: &str, name: &str, input: &Value) {
-        let (content, is_error) = if actor != self.hub.dispatcher_space() {
-            ("The goal tools belong to the Veilleur, the dispatcher bot.".to_string(), true)
-        } else {
-            match self.store() {
-                None => ("The memory is busy or locked.".to_string(), true),
-                Some(store) => match super::autonomy::goals::run(&store, &self.account, actor, name, input, arcula_core::now()) {
+    /// A plan bot takes no execution ticket: refuse a claim, or a move to in progress, of a ticket
+    /// that is not a plan ticket. The queue never hands one to it; this keeps its own tool calls to
+    /// the same rule.
+    fn plan_refusal(&self, actor: &str, name: &str, input: &Value) -> Option<String> {
+        let takes = name == "ticket_claim" || (name == "ticket_transition" && input.get("state").and_then(Value::as_str) == Some("in_progress"));
+        if !takes {
+            return None;
+        }
+        let store = self.store()?;
+        if store.autonomy_mode_of(&self.account, actor).ok()? != arcula_core::bots::autonomy::modes::Mode::Plan {
+            return None;
+        }
+        let id = input.get("ticket").and_then(Value::as_str)?;
+        (store.autonomy_ticket(id).ok()?.kind != "plan").then(|| "A plan bot does not take execution tickets: it orders and clarifies them. Leave this one to a bot that executes.".to_string())
+    }
+
+    /// Run one goal, budget, worker or wake call. See `autonomy::tools` for who has which.
+    fn manager_tool(&mut self, actor: &str, scope: &Scope, call: &str, name: &str, input: &Value) {
+        let (content, is_error) = match self.store() {
+            None => ("The memory is busy or locked.".to_string(), true),
+            Some(store) => {
+                let mode = store.autonomy_mode_of(&self.account, actor).unwrap_or(arcula_core::bots::autonomy::modes::Mode::Hybrid);
+                let ctx = super::autonomy::tools::ToolCtx {
+                    store: &store,
+                    account: &self.account,
+                    actor,
+                    tree: super::api::visible(&self.memory, &self.account),
+                    mode,
+                    dispatcher: self.hub.dispatcher_space(),
+                    worker: self.worker,
+                    limits: arcula_core::bots::autonomy::workers::WorkerLimits::default(),
+                    now: arcula_core::now(),
+                };
+                match super::autonomy::tools::run(&ctx, name, input) {
                     Ok(value) => (value.to_string(), false),
                     Err(message) => (message, true),
-                },
+                }
             }
         };
-        self.audit(actor, Some(scope.run), if is_error { "goal_tool_refused" } else { "goal_tool" }, &clip(name, 40), json!({ "call": clip(call, 60) }));
+        self.audit(actor, Some(scope.run), if is_error { "manager_tool_refused" } else { "manager_tool" }, &clip(name, 40), json!({ "call": clip(call, 60) }));
         let mut frame = json!({ "type": "tool_result", "id": call, "content": clip(&content, MAX_TOOL_RESULT_CHARS), "is_error": is_error });
         if let Some(agent) = &scope.agent {
             frame["agent"] = json!(agent);
         }
         self.emit(frame);
+    }
+
+    /// What the provider session is told besides the prompt: the mode, and for a worker the tools it may use.
+    fn session_options(&self, actor: &str) -> Value {
+        if let Some(options) = &self.options {
+            return options.clone();
+        }
+        match self.store().and_then(|store| store.autonomy_mode_of(&self.account, actor).ok()) {
+            Some(arcula_core::bots::autonomy::modes::Mode::Plan) => json!({ "mode": "plan" }),
+            _ => Value::Null,
+        }
     }
 
     /// The space whose conversation holds the message being built.

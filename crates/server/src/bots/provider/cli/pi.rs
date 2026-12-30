@@ -76,6 +76,10 @@ impl Dialect for PiDialect {
         }
     }
 
+    fn read_only_tools(&self) -> &'static [&'static str] {
+        &["read", "grep", "find", "ls"]
+    }
+
     fn plan(&self, ctx: &PlanCtx<'_>) -> Result<Plan, String> {
         let config = ctx.dirs.config.to_string_lossy().into_owned();
         let mut args: Vec<String> = vec![

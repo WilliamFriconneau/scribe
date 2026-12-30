@@ -9,7 +9,7 @@
 //!
 //! The server enforces, whoever asks:
 //!
-//! - only a manager (a plan or hybrid bot) creates workers; **no worker creates workers** (depth
+//! - only a manager (a plan bot) creates workers; **no worker creates workers** (depth
 //!   1; the limit is a setting);
 //! - the target folder is inside the perimeter of the creator;
 //! - the tools of a worker are a subset of the grants of its creator;
@@ -194,8 +194,8 @@ impl Store {
         // Who may ask.
         let owner = req.creator == "owner";
         if !owner {
-            if !matches!(ctx.creator_mode, Some(Mode::Plan | Mode::Hybrid)) {
-                return refuse("only a manager (a plan or hybrid bot) creates workers");
+            if ctx.creator_mode != Some(Mode::Plan) {
+                return refuse("only a manager (a plan bot) creates workers");
             }
             if !ctx.tree.contains_key(&req.creator) {
                 return refuse("the creator is not a folder");
@@ -375,6 +375,19 @@ impl Store {
         self.autonomy_worker(account, id)
     }
 
+    /// Starts one `created` worker that has not expired: it becomes `running`.
+    pub fn autonomy_worker_start(&self, account: &str, id: i64, owner: Option<(u32, u64)>, now: i64) -> Result<Option<Worker>> {
+        let changed = self.conn().execute(
+            "UPDATE autonomy_workers SET state = 'running', started_at = ?3, last_event_at = ?3, owner_pid = ?4, owner_start = ?5
+             WHERE id = ?1 AND account = ?2 AND state = 'created' AND ttl_until > ?3",
+            params![id, account, now, owner.map(|(pid, _)| pid as i64), owner.map(|(_, start)| start as i64)],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        self.autonomy_worker(account, id)
+    }
+
     /// Heartbeat of a running worker.
     pub fn autonomy_worker_touch(&self, id: i64, bot_run_id: Option<i64>, last_event_at: i64, input_tokens: u64, output_tokens: u64) -> Result<()> {
         self.conn().execute(
@@ -512,8 +525,10 @@ mod tests {
     fn only_a_manager_creates_workers_and_no_worker_creates_workers() {
         let store = Store::in_memory().unwrap();
         let t = tree();
-        let ctx = context(&t, Some(Mode::Exec), &[], &[]);
-        assert!(store.autonomy_worker_spawn(A, &request("dev", "dev"), &ctx, 1).unwrap_err().to_string().contains("only a manager"));
+        for mode in [Mode::Exec, Mode::Hybrid] {
+            let ctx = context(&t, Some(mode), &[], &[]);
+            assert!(store.autonomy_worker_spawn(A, &request("dev", "dev"), &ctx, 1).unwrap_err().to_string().contains("only a manager"));
+        }
         let ctx = context(&t, Some(Mode::Plan), &[], &[]);
         let first = store.autonomy_worker_spawn(A, &request("team", "dev"), &ctx, 1).unwrap();
         let mut nested = request("team", "dev");
