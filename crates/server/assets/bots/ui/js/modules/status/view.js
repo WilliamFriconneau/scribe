@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The live status panel. Each section is drawn only when the server gave the data for it.
+// Sources: tickets (`spaces/{id}/tickets`, the whole subtree), `autonomy/budgets`, `autonomy/workers`,
+// `autonomy/status` (live runs), `autonomy/modes`, `autonomy/goals`, `approvals`, `spaces/{id}/roles`.
+// An approval is answered through the chat socket of its folder, exactly like the approvals page.
+
+import strings from "./strings.js";
+import { icon } from "../../icons.js";
+import { oneShot, sessionBearer } from "../chat/socket.js";
+import {
+  DISCARD_RESULT, subtreeLabels, findBudget, budgetView, level, approvalsIn, stats, segments, workRows,
+  suggestions, planOf, finalGoal, clock, durationParts, counted, layoutOf,
+} from "./model.js";
+
+const POLL_MS = 8000;
+
+export async function mountStatus(container, ctx) {
+  ctx.i18n.add(strings);
+  ctx.useStyle(new URL("./status.css", import.meta.url));
+  const { ui } = ctx;
+  const { h } = ui;
+  const L = (key, params) => ctx.t(key, params);
+  const root = h("div", { class: "module-root live" });
+  container.append(root);
+  root.append(ui.skeleton({ rows: 4, label: L("live.loading") }));
+
+  const folder = ctx.folder;
+  const labels = subtreeLabels(folder.node);
+  const ids = new Set(labels.keys());
+  const roleCache = new Map();
+  const busy = new Set(); // approval widget ids and suggestion ids being answered
+  const failed = new Map(); // same keys to an error text
+  let data = null;
+  let timer = 0;
+  let loading = false;
+
+  const soft = (promise) => promise.catch((error) => {
+    if (error?.name === "AbortError") throw error;
+    return null;
+  });
+  const get = (path) => soft(ctx.api.get(path, { signal: ctx.signal }));
+
+  const money = (value) => ctx.i18n.number(value, { style: "currency", currency: "EUR", maximumFractionDigits: value < 10 ? 2 : 0 });
+  const compact = (value) => ctx.i18n.number(value, { notation: "compact", maximumFractionDigits: 1 });
+  const duration = (seconds) => {
+    const p = durationParts(seconds);
+    return L(`live.dur.${p.unit}`, p);
+  };
+
+  async function rolesOf(spaces) {
+    await Promise.all(spaces.filter((space) => !roleCache.has(space)).map(async (space) => {
+      const answer = await get(`spaces/${encodeURIComponent(space)}/roles`);
+      roleCache.set(space, answer?.roles?.[0]?.label || null);
+    }));
+  }
+
+  async function load() {
+    if (loading) return;
+    loading = true;
+    try {
+      const [tickets, budgets, workers, auto, modes, goals, approvals] = await Promise.all([
+        ctx.api.tickets(folder.id, true, { signal: ctx.signal }),
+        get("autonomy/budgets"),
+        get("autonomy/workers"),
+        get("autonomy/status"),
+        get("autonomy/modes"),
+        get("autonomy/goals"),
+        get("approvals"),
+      ]);
+      const list = Array.isArray(tickets?.tickets) ? tickets.tickets : [];
+      data = {
+        tickets: list,
+        budget: budgetView(findBudget(budgets, folder.id), Math.floor(Date.now() / 1000)),
+        workers: workers?.workers || [],
+        runs: auto?.running || [],
+        planSpaces: new Set((modes?.modes || []).filter((row) => row.mode === "plan").map((row) => row.space)),
+        goals: goals?.goals || [],
+        layout: layoutOf(modes, folder.id, folder.node),
+        approvals: approvalsIn(approvals, ids),
+        failed: false,
+      };
+      const groups = workRows(list, { labels, runs: data.runs, workers: data.workers, nowSec: Math.floor(Date.now() / 1000), doneLimit: 50 });
+      const rows = [...groups.working, ...groups.waiting];
+      await rolesOf([...new Set(rows.map((row) => row.space))].slice(0, 8));
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      data = data ? { ...data, failed: true } : { failed: true };
+    } finally {
+      loading = false;
+    }
+    if (!ctx.signal.aborted) draw();
+  }
+
+  // ---- sections --------------------------------------------------------------------------------
+
+  const section = (id, title, ...body) => h("section", { class: "live-sec", "aria-labelledby": `live-${id}` }, h("h3", { id: `live-${id}`, class: "live-h" }, title), ...body);
+
+  function bar(percent, kind, label) {
+    return h("div", { class: `live-bar ${kind}`, role: "meter", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.min(100, percent)), "aria-label": label }, h("i", { style: { width: `${Math.min(100, percent)}%` } }));
+  }
+
+  function budgetPeriod(view) {
+    const label = L(`live.budget.${view.period}`);
+    const parts = [];
+    const spentText = view.maxTokens ? L("live.budget.of.tokens", { spent: compact(view.spentTokens), max: compact(view.maxTokens) })
+      : view.maxCost ? L("live.budget.of.cost", { spent: money(view.spentCost), max: money(view.maxCost) })
+        : view.spentTokens ? L("live.budget.spent.tokens", { spent: compact(view.spentTokens) }) : L("live.budget.spent.cost", { spent: money(view.spentCost) });
+    const kind = level(view.percent, view.soft);
+    parts.push(h("div", { class: "live-line" }, h("strong", null, label), h("span", { class: "live-dim" }, L("live.budget.reset", { time: duration(view.resetIn) })), view.percent !== null ? h("span", { class: `live-pct ${kind}` }, `${view.percent} %`) : null));
+    if (view.percent !== null) parts.push(bar(view.percent, kind, L("live.budget.aria", { label, percent: view.percent })));
+    parts.push(h("div", { class: "live-dim live-small" }, spentText, view.maxTokens && view.maxCost ? ` · ${L("live.budget.of.cost", { spent: money(view.spentCost), max: money(view.maxCost) })}` : null));
+    if (view.pace) {
+      const text = view.pace.holds ? L("live.budget.holds") : view.pace.in === 0 ? L("live.budget.over") : L("live.budget.runs.out", { time: duration(view.pace.in) });
+      parts.push(h("div", { class: `live-pace ${view.pace.holds ? "ok" : "warn"}` }, h("span", { class: `dot ${view.pace.holds ? "ok" : "warn"}`, "aria-hidden": "true" }), text));
+    }
+    if (!view.costComplete && view.maxCost !== null || (!view.costComplete && !view.maxTokens && view.spentCost)) parts.push(h("div", { class: "live-dim live-small" }, L("live.budget.estimate")));
+    return h("div", { class: "live-period" }, ...parts);
+  }
+
+  function budgets() {
+    const view = data.budget;
+    if (!view) return null;
+    const flags = [view.paused ? ui.status({ kind: "warn", label: L("live.budget.paused") }) : null, view.slow ? ui.status({ kind: "info", label: L("live.budget.slow") }) : null];
+    return section("budget", L("live.budget.title"), h("p", { class: "live-dim live-small live-scope" }, L("live.budget.scope")), ...flags, view.day ? budgetPeriod(view.day) : null, view.week ? budgetPeriod(view.week) : null);
+  }
+
+  async function approve(item) {
+    const widget = item.widget || {};
+    const key = String(widget.id);
+    busy.add(key);
+    failed.delete(key);
+    draw();
+    const values = widget.props?.version !== undefined ? { version: widget.props.version } : {};
+    try {
+      const frame = await oneShot(item.space, { type: "widget_action", widget: key, action: "allow", values }, (f) => (f.type === "widget_action" && String(f.widget) === key ? f : undefined), { bearer: sessionBearer() });
+      if (frame.ok === false) failed.set(key, L("live.approval.failed"));
+    } catch {
+      failed.set(key, L("live.approval.failed"));
+    }
+    busy.delete(key);
+    await load();
+  }
+
+  function approvalBanner() {
+    const [first, ...others] = data.approvals;
+    if (!first) return null;
+    const key = String(first.widget?.id);
+    const pending = busy.has(key);
+    const summary = first.widget?.props?.summary;
+    return h("section", { class: "live-approval", "aria-label": L("live.approval.title", { bot: first.label }) },
+      h("div", { class: "live-approval-text" },
+        h("strong", null, L("live.approval.title", { bot: first.label })),
+        summary ? h("span", { class: "live-dim clamp-2" }, summary) : null,
+        others.length ? h("a", { class: "live-link", href: "#/approvals" }, L("live.approval.more", { n: others.length })) : null,
+        failed.get(key) ? h("span", { class: "live-err", role: "alert" }, failed.get(key)) : null),
+      h("div", { class: "live-approval-actions" },
+        ui.button({ label: L("live.approval.review"), variant: "flat", href: "#/approvals" }),
+        ui.button({ label: L("live.approval.approve"), variant: "suggested", pending, disabled: pending, onClick: () => approve(first) })));
+  }
+
+  function work() {
+    const counts = stats(data.tickets);
+    if (!counts.total) return null;
+    const team = data.layout === "team";
+    const cells = segments(counts);
+    const groups = workRows(data.tickets, { labels, runs: data.runs, workers: data.workers, nowSec: Math.floor(Date.now() / 1000), doneLimit: team ? 3 : 50, todoLimit: team ? 3 : 5 });
+    const progress = h("div", { class: "live-segs", role: "img", "aria-label": L("live.work.progress", { done: counts.done, total: counts.total }) }, ...cells.map((kind) => h("i", { class: kind })));
+    const done = team
+      ? groups.done.map((row) => line(row, true))
+      : groups.doneAll ? [h("li", null, h("details", { class: "live-finished" }, h("summary", null, L("live.work.steps.done", { n: groups.doneAll })), h("ul", { class: "live-rows", "aria-label": L("live.work.steps.done", { n: groups.doneAll }) }, ...groups.done.map((row) => line(row, false)))))] : [];
+    const items = [...done, ...groups.working.map((row) => card(row, team)), ...groups.waiting.map((row) => card(row, team)), ...groups.todo.map((row) => line(row, team))];
+    return h("section", { class: `live-sec live-work ${team ? "team" : "agent"}`, "aria-labelledby": "live-work" },
+      h("h3", { id: "live-work", class: "live-h" }, L(team ? "live.work.title" : "live.work.title.agent")),
+      h("p", { class: "live-summary num" }, L("live.work.summary", { working: counts.working, done: counts.done, open: counts.open })),
+      progress,
+      h("ul", { class: "live-rows", "aria-label": L("live.work.list") }, ...items),
+      groups.hidden && team ? h("p", { class: "live-dim live-small" }, L("live.work.more", { n: groups.hidden })) : null);
+  }
+
+  /** A compact line: a done step (check) or a step to come (hollow circle). */
+  function line(row, withBot) {
+    const done = row.kind === "done";
+    return h("li", { class: `live-line-row ${row.kind}` },
+      h("span", { class: `live-step ${done ? "done" : ""}`, "aria-hidden": "true" }, done ? icon("check") : ""),
+      h("span", { class: "live-step-title clamp-2", "data-tip": row.doing }, row.doing),
+      withBot ? h("span", { class: "live-dim live-small clamp-1 live-step-bot", "data-tip": row.bot }, row.bot) : null,
+      h("span", { class: "sr-only" }, done ? L("live.work.done") : L("live.work.todo")));
+  }
+
+  /** A step at work or waiting: the bot (team layout), its role, what it does, the time, the state. */
+  function card(row, withBot) {
+    const role = roleCache.get(row.space);
+    const stateText = row.kind === "working" ? L("live.work.working") : row.state === "needs_you" ? L("live.work.waiting.you") : L("live.work.waiting");
+    const dot = row.kind === "working" ? "busy" : "warn";
+    return h("li", { class: `live-row ${row.kind}` },
+      h("div", { class: "live-row-head" },
+        withBot ? h("span", { class: "live-bot clamp-1", "data-tip": row.bot }, row.bot) : null,
+        withBot && role ? h("span", { class: "live-role clamp-1", "data-tip": L("live.work.role", { role }) }, role) : null,
+        !withBot && role ? h("span", { class: "live-role clamp-1" }, role) : null,
+        row.elapsed !== null ? h("span", { class: "live-clock num" }, clock(row.elapsed)) : null),
+      h("div", { class: "live-doing clamp-2", "data-tip": row.doing }, row.doing),
+      row.question ? h("div", { class: "live-dim live-small clamp-2" }, row.question) : null,
+      h("div", { class: "live-row-foot" },
+        ui.status({ kind: dot, label: stateText }),
+        row.left !== null ? h("span", { class: "live-dim live-small" }, L("live.work.left", { time: duration(row.left) })) : null),
+      row.progress !== null ? bar(Math.round(row.progress * 100), "ok", `${row.bot}: ${Math.round(row.progress * 100)} %`) : null);
+  }
+
+  async function discard(item) {
+    busy.add(item.id);
+    failed.delete(item.id);
+    draw();
+    try {
+      await ctx.api.post(`spaces/${encodeURIComponent(item.space)}/tickets/${encodeURIComponent(item.id)}/transition`, { state: "done", expected_version: item.version, result: DISCARD_RESULT }, { signal: ctx.signal });
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      failed.set(item.id, L("live.sug.failed"));
+    }
+    busy.delete(item.id);
+    await load();
+  }
+
+  function suggestionsSection() {
+    const list = suggestions(data.tickets, { planSpaces: data.planSpaces, goals: data.goals });
+    if (!list.length) return null;
+    return section("sug", L("live.sug.title"), h("ul", { class: "live-sugs" }, ...list.map((item) => h("li", { class: "live-sug" },
+      h("div", { class: "live-sug-text" },
+        h("span", { class: "clamp-3", "data-tip": item.title }, item.title),
+        h("span", { class: "live-dim live-small clamp-1" }, `${L("live.sug.by", { bot: labels.get(item.by) || item.by })} · ${labels.get(item.space) || item.space}`),
+        failed.get(item.id) ? h("span", { class: "live-err", role: "alert" }, failed.get(item.id)) : null),
+      ui.button({ label: L("live.sug.discard"), size: "sm", ariaLabel: L("live.sug.discard.aria", { title: item.title }), pending: busy.has(item.id), disabled: busy.has(item.id), onClick: () => discard(item) })))));
+  }
+
+  /** The compact plan: current and waiting phase, percent, final goal. Reads the same object as the Plan tab. */
+  function roadmapSection() {
+    const map = planOf(data.tickets);
+    const team = data.layout === "team";
+    if (!map.phases.length && !team) return null;
+    const open = ctx.router.href({ view: "folder", folder: folder.id, tab: "plan" });
+    if (!map.phases.length) return section("road", L("live.road.title"), h("p", { class: "live-dim" }, L("live.road.empty")), h("a", { class: "live-link", href: open }, L("live.road.open")));
+    const goal = finalGoal(data.goals, counted(data.tickets), labels);
+    const finished = map.phases.filter((phase) => phase.finished);
+    const rest = map.phases.filter((phase) => !phase.finished);
+    const item = (phase) => {
+      const tag = phase.current ? h("span", { class: "live-tag cur" }, L("live.road.current")) : phase.blocked ? h("span", { class: "live-tag wait" }, phase.needsYou ? L("live.road.needs.you") : L("live.road.waiting")) : h("span", { class: "live-tag num" }, L("live.road.of", { done: phase.done, total: phase.total }));
+      return h("li", { class: `live-phase${phase.current ? " current" : ""}${phase.finished ? " done" : ""}`, ...(phase.current ? { "aria-current": "step" } : {}) },
+        h("span", { class: "live-mark", "aria-hidden": "true" }, ""),
+        h("span", { class: "live-phase-title clamp-2", "data-tip": phase.title }, phase.title),
+        tag);
+    };
+    return section("road", L("live.road.title"),
+      h("div", { class: "live-line" }, h("span", { class: "live-dim num" }, L("live.road.summary", { done: map.finished, total: map.phases.length })), h("span", { class: "live-pct ok num" }, L("live.road.percent", { percent: map.percent }))),
+      bar(map.percent, "ok", L("live.road.percent", { percent: map.percent })),
+      finished.length ? h("details", { class: "live-finished" }, h("summary", null, L("live.road.finished", { n: finished.length })), h("ol", { class: "live-phases" }, ...finished.map(item))) : null,
+      h("ol", { class: "live-phases" }, ...rest.map(item)),
+      goal ? h("div", { class: "live-goal" }, h("span", { class: "live-dim live-small" }, L("live.road.goal")), h("span", null, goal)) : null,
+      h("a", { class: "live-link", href: open }, L("live.road.open")));
+  }
+
+  function draw() {
+    if (!data) return;
+    const focus = document.activeElement;
+    const keep = focus && root.contains(focus) ? focus.getAttribute("aria-label") || focus.textContent : null;
+    if (data.failed && !data.tickets) {
+      root.replaceChildren(ui.statusPage({ icon: "offline", title: L("live.error.title"), text: L("live.error.text"), action: { label: L("a.retry"), onClick: () => { load(); } } }));
+      return;
+    }
+    const parts = [approvalBanner(), budgets(), work(), suggestionsSection(), roadmapSection()].filter(Boolean);
+    ctx.setBadge(data.approvals.length);
+    if (!parts.length) {
+      root.replaceChildren(ui.statusPage({ icon: "chart", title: L("live.empty.title"), text: L("live.empty.text") }));
+      return;
+    }
+    root.replaceChildren(...parts);
+    if (keep) {
+      const again = [...root.querySelectorAll("button,a")].find((el) => (el.getAttribute("aria-label") || el.textContent) === keep);
+      again?.focus({ preventScroll: true });
+    }
+  }
+
+  const tick = () => {
+    timer = setTimeout(async () => {
+      if (document.visibilityState === "visible") await load();
+      if (!ctx.signal.aborted) tick();
+    }, POLL_MS);
+  };
+  ctx.signal.addEventListener("abort", () => clearTimeout(timer));
+  await load();
+  tick();
+  return () => clearTimeout(timer);
+}

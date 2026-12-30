@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// End-to-end check of the live status panel (Scribe 2 interface) on a throwaway instance (local
+// single-user mode) with invented folders, tickets, a goal, limits, spend, a live run and a pending
+// approval. Checks that it opens by default on a folder with sub-folders, that every section draws
+// only real data, the Approve and Discard actions, the phone layout and the accessibility scan.
+//
+//   node ui-status.mjs ../../target/debug/scribe
+//   SHOTS=/some/dir   keeps screenshots (light and dark, desktop and phone)
+//   AXE_PATH=/path/to/axe.min.js  uses a local axe-core; otherwise the pinned cdnjs URL is fetched
+//   SCRIBE_UI_DIR=<ui dir>  (debug build) reads the interface from disk
+import { skipOnboarding } from "./skip-onboarding.mjs";
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const binary = resolve(process.argv[2] || "../../target/debug/scribe");
+const port = Number(process.env.E2E_PORT || 18851);
+const url = `http://127.0.0.1:${port}`;
+const shots = process.env.SHOTS;
+const SECRET = randomBytes(18).toString("hex");
+const dir = mkdtempSync(join(tmpdir(), "scribe-ui-status-"));
+const env = {
+  ...process.env,
+  ARCULA_DB: join(dir, "arcula.db"),
+  ARCULA_DATA_DIR: dir,
+  ARCULA_BOTS: "1",
+  ARCULA_BOTS_AUTH: "local",
+  ARCULA_BOTS_LOCAL_TOKEN: SECRET,
+  ARCULA_BOTS_LOCAL_ACCOUNT: "essai",
+  ARCULA_BOTS_GENERAL_SPACE: "assistants",
+};
+const cli = (...args) => execFileSync(binary, args, { env, encoding: "utf8" });
+cli("init");
+cli("account", "create", "essai");
+const key = cli("key", "create", "essai", "--label", "e2e").match(/\b[A-Za-z0-9_-]{32,}\b/)[0];
+const server = spawn(binary, ["serve", "--bind", `127.0.0.1:${port}`], { env, stdio: ["ignore", "ignore", "inherit"] });
+await new Promise((r) => setTimeout(r, 1500));
+
+async function tool(name, args) {
+  const response = await fetch(`${url}/mcp`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+  });
+  const { result } = await response.json();
+  if (result.isError) throw new Error(`${name}: ${result.content[0].text}`);
+  return JSON.parse(result.content[0].text);
+}
+const api = async (path, method = "GET", body) => {
+  const response = await fetch(`${url}/api/bots/v1/${path}`, { method, headers: { authorization: `Bearer ${SECRET}`, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  return { status: response.status, body: await response.json().catch(() => null) };
+};
+
+const failures = [];
+let checks = 0;
+const ok = (condition, message) => {
+  checks += 1;
+  if (!condition) failures.push(message);
+};
+
+// ---- invented data -----------------------------------------------------------------------------
+const FOLDERS = [
+  ["assistants", "Assistants"],
+  ["studio", "Studio"], ["studio-design", "Design", "studio"], ["studio-build", "Construction", "studio"], ["studio-qa", "Qualité", "studio"],
+  ["empty", "Atelier vide"], ["empty-kid", "Sous-dossier", "empty"], ["idle", "Atelier au repos"], ["idle-kid", "Sous-dossier calme", "idle"],
+  ["solo", "Dossier seul"],
+];
+for (const [name, label, parent] of FOLDERS) await tool("space_create", { name, label, ...(parent ? { parent } : {}) });
+
+const made = [];
+async function ticket(space, title, { parent, state, question, priority } = {}) {
+  const created = await api(`spaces/${space.split("-")[0]}/tickets`, "POST", { title, space, ...(parent ? { parent } : {}), ...(priority ? { priority } : {}) });
+  if (created.status !== 201) throw new Error(`ticket ${title}: ${created.status} ${JSON.stringify(created.body)}`);
+  let current = created.body.ticket;
+  if (state && state !== "open") {
+    if (state === "in_progress" || state === "done") {
+      const claimed = await api(`spaces/${space}/tickets/${current.id}/claim`, "POST", { expected_version: current.version });
+      if (claimed.status === 200) current = claimed.body.ticket;
+    }
+    if (state === "in_progress" && current.state === "in_progress") {
+      made.push(current);
+      return current;
+    }
+    const moved = await api(`spaces/${space}/tickets/${current.id}/transition`, "POST", { state, expected_version: current.version, ...(question ? { question } : {}), ...(state === "done" ? { result: "Finished." } : {}) });
+    if (moved.status !== 200) throw new Error(`move ${title} to ${state}: ${moved.status} ${JSON.stringify(moved.body)}`);
+    current = moved.body.ticket;
+  }
+  made.push(current);
+  return current;
+}
+const phase = async (space, title) => ticket(space, title, { priority: 1 });
+const p1 = await phase("studio", "Phase 1 : cadrage");
+for (const title of ["Recueillir le besoin", "Écrire le brief", "Valider le périmètre"]) await ticket("studio-design", title, { priority: 1, parent: p1.id, state: "done" });
+{
+  const fresh = (await api(`spaces/studio/tickets/${p1.id}`)).body.ticket;
+  const closed = await api(`spaces/studio/tickets/${p1.id}/transition`, "POST", { state: "done", expected_version: fresh.version, result: "Finished." });
+  if (closed.status !== 200) throw new Error(`close phase 1: ${closed.status} ${JSON.stringify(closed.body)}`);
+}
+const p2 = await phase("studio", "Phase 2 : fabrication");
+const building = await ticket("studio-build", "Monter la structure", { priority: 1, parent: p2.id, state: "in_progress" });
+await ticket("studio-build", "Poser le revêtement", { priority: 1, parent: p2.id, state: "in_progress" });
+await ticket("studio-build", "Câbler l’éclairage", { priority: 1, parent: p2.id });
+const p3 = await phase("studio", "Phase 3 : contrôle");
+await ticket("studio-qa", "Tester chaque accès", { priority: 1, parent: p3.id });
+await ticket("studio-qa", "Photographier le résultat", { priority: 1, parent: p3.id });
+const p4 = await phase("studio", "Phase 4 : livraison");
+await ticket("studio-qa", "Choisir le mode d’emballage", { priority: 1, parent: p4.id, state: "needs_you", question: "Quel format pour la livraison ?" });
+const suggestionA = await ticket("studio-qa", "Ajouter des repères lumineux le long de l’escalier pour qu’on voie le chemin la nuit");
+const suggestionB = await ticket("studio-design", "Laisser le lierre pousser sur le mur nord");
+const mine = await ticket("studio-design", "Une tâche posée à la main");
+
+// What the API cannot write: who created a ticket (a plan bot), the spend, a live run. The database is
+// opened by a second connection (the memory of the account); the engine reads it on the next request.
+const db = new DatabaseSync(join(dir, "accounts", "essai", "arcula.db"));
+const now = Math.floor(Date.now() / 1000);
+for (const t of [suggestionA, suggestionB]) {
+  const changed = db.prepare("UPDATE ticket_meta SET created_by = 'bot:studio' WHERE card_id = ?").run(t.id);
+  if (process.env.E2E_DEBUG) console.error("update", t.id, JSON.stringify(changed), JSON.stringify(db.prepare("SELECT card_id, created_by FROM ticket_meta WHERE card_id = ?").all(t.id)));
+}
+db.prepare("UPDATE ticket_meta SET created_by = 'person:essai' WHERE card_id = ?").run(mine.id);
+const ledger = db.prepare("INSERT INTO autonomy_ledger (account, space, harness, credential, at, input_tokens, output_tokens, cost_micro) VALUES ('essai', ?, 'claude', '', ?, ?, ?, ?)");
+ledger.run("studio-build", now - 600, 310000, 52000, 2400000);
+ledger.run("studio-design", now - 7200, 120000, 21000, 900000);
+db.prepare("INSERT INTO autonomy_runs (account, space, card_id, harness, state, holder, started_at, last_event_at) VALUES ('essai', 'studio-build', ?, 'claude', 'running', 'e2e', ?, ?)").run(building.id, now - 437, now - 3);
+db.close();
+
+for (const [period, tokens, cost] of [["day", 2000000, 20], ["week", 9000000, 90]]) {
+  const set = await api("autonomy/limits", "PUT", { scope: "global", key: "", period, max_tokens: tokens, max_cost: cost, soft_percent: 80 });
+  ok(set.status === 200, `limit ${period}: ${set.status}`);
+}
+const goal = await api("autonomy/goals", "POST", { text: "Une maquette complète, livrée et prête à présenter.", folders: ["studio"] });
+ok(goal.status === 201 || goal.status === 200, `goal created: ${goal.status} ${JSON.stringify(goal.body).slice(0, 120)}`);
+
+if (process.env.E2E_DEBUG) {
+  const t = (await api("spaces/studio/tickets?include_done=1")).body.tickets;
+  console.error(JSON.stringify(t.filter((x) => /repères|lierre/.test(x.title)).map((x) => [x.title.slice(0, 12), x.author, x.state, x.claimed_by, x.parent])), JSON.stringify((await api("autonomy/modes")).body));
+}
+const SIZES = [[1440, 900], [1280, 800], [390, 844], [360, 800]];
+async function measure(page) {
+  return page.evaluate(() => {
+    const vw = innerWidth;
+    const overflowing = [...document.querySelectorAll("body *")].filter((el) => {
+      const box = el.getBoundingClientRect();
+      if (!box.width || box.right <= vw + 1) return false;
+      if (el.closest(".tooltip,.toasts,.scrim,.popover,.tabs")) return false;
+      return getComputedStyle(el).position !== "fixed" && getComputedStyle(el).visibility !== "hidden";
+    }).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 24)}`);
+    return { scrollOverflow: document.documentElement.scrollWidth > vw, overflowing: overflowing.slice(0, 3) };
+  });
+}
+const shot = async (page, name) => shots && page.screenshot({ path: join(shots, `${name}.png`) });
+async function open(browser, width, height, scheme, hash, extra = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: "fr-FR", reducedMotion: "reduce", ...extra });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && !/Failed to load resource/.test(message.text()) && errors.push(message.text()));
+  await page.goto(`${url}/#token=${SECRET}`);
+  await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+  await page.goto(`${url}/${hash}`);
+  return { context, page, errors };
+}
+
+let browser;
+try {
+  if (shots) mkdirSync(shots, { recursive: true });
+  browser = await chromium.launch({ headless: true });
+  skipOnboarding(browser);
+
+  // ---- an approval waits in a sub-folder: the demo bot asks for one --------------------------------
+  {
+    const { context, page } = await open(browser, 1440, 900, "light", "#/f/studio-qa/memory");
+    await page.locator("#chat-input").waitFor();
+    await page.waitForFunction(() => document.querySelector(".chat-state")?.textContent.trim() === "Prêt", null, { timeout: 8000 }).catch(() => {});
+    await page.locator("#chat-input").fill("approval");
+    await page.locator("#chat-input").press("Enter");
+    await page.locator(".widget.w-approval").first().waitFor({ timeout: 10000 });
+    await context.close();
+  }
+
+  // ---- the panel opens by default on a folder with sub-folders --------------------------------------
+  {
+    const { context, page, errors } = await open(browser, 1440, 900, "light", "#/f/studio");
+    await page.locator(".live .live-sec").first().waitFor();
+    ok((await page.locator(".itabs [role=tab][aria-selected=true]").getAttribute("data-tab")) === "status", "a folder with sub-folders opens on the live status");
+    const text = await page.locator(".live").innerText();
+    ok(/Budgets/.test(text), "budgets section");
+    ok(/Aujourd’hui/.test(text) && /Semaine/.test(text), "day and week budgets");
+    ok(/jetons/.test(text), "the budget is counted in tokens against the token limit");
+    ok(await page.locator('.live-bar[role=meter]').count() >= 2, "budget bars are meters");
+    ok(/attend votre accord/.test(text), "approval banner");
+    ok(await page.getByRole("button", { name: "Approuver" }).count() === 1, "one Approve button");
+    ok(/Bots au travail/.test(text), "bots at work section");
+    ok(/2 en cours · 4 terminées · \d+ à faire/.test(text), `the counts come from the tickets: ${(text.match(/\d+ en cours[^\n]*/) || [""])[0]}`);
+    ok(await page.locator(".live-segs > i").count() > 0 && await page.locator(".live-segs > i.done").count() === 4, "segments of the progress bar");
+    ok(/Monter la structure/.test(text) && /7:\d\d/.test(text), "a bot row shows what it does and the time since the run started");
+    ok(await page.locator(".live-row .live-doing", { hasText: "Poser le revêtement" }).count() === 1, "a ticket at work without a run has a row");
+    ok(!/restantes/.test(text), "no time left is shown when the server gives no time budget");
+    ok(/Propositions des bots/.test(text) && /repères lumineux/.test(text) && /lierre/.test(text), "suggestions of the plan bot");
+    ok(!/Une tâche posée à la main/.test(await page.locator(".live-sugs").innerText()), "a ticket made by a person is not a suggestion");
+    ok(/Feuille de route/.test(text) && (await page.locator(".live-sec", { hasText: "Feuille de route" }).locator(".live-finished").count()) === 1 && !(await page.locator(".live-finished").evaluate((el) => el.open)), "roadmap section, finished phases folded");
+    ok(await page.getByRole("link", { name: "Ouvrir le plan" }).count() === 1, "the compact plan links to the Plan tab");
+    ok(await page.locator(".live-phase.current").count() === 1 && /fabrication/.test(await page.locator(".live-phase.current").innerText()), "the current phase is the one being worked on");
+    ok(await page.locator(".live-phase .live-tag.wait").count() === 1, "the phase that waits for the owner is tagged");
+    ok(/Une maquette complète/.test(text), "the final goal is shown");
+    ok(!/h left|restantes/.test(await page.locator(".live-sec", { hasText: "Feuille de route" }).locator(".live-phases").last().innerText()), "no estimate of the time left on the roadmap");
+    await shot(page, "1440-light-status");
+    ok(errors.length === 0, `errors: ${errors.slice(0, 2).join(" | ")}`);
+    const m = await measure(page);
+    ok(!m.scrollOverflow && !m.overflowing.length, `no horizontal overflow ${JSON.stringify(m.overflowing)}`);
+
+    // Discard a suggestion: the ticket is closed with the marker, the counts do not move.
+    await page.getByRole("button", { name: /Écarter la proposition : Laisser le lierre/ }).click();
+    await page.locator(".live-sug", { hasText: "lierre" }).waitFor({ state: "detached" });
+    const after = await api(`spaces/studio/tickets?include_done=1`);
+    const discarded = after.body.tickets.find((t) => t.id === suggestionB.id);
+    ok(discarded?.state === "done" && /Discarded/.test(discarded.result), "a discarded suggestion is closed on the server with the marker");
+    const again = await page.locator(".live").innerText();
+    ok(/2 en cours · 4 terminées/.test(again), "a discarded suggestion is not counted as work done");
+
+    // Approve from the banner.
+    await page.getByRole("button", { name: "Approuver" }).click();
+    await page.locator(".live-approval").waitFor({ state: "detached", timeout: 10000 });
+    ok((await api("approvals")).body.approvals.length === 0, "the approval was answered on the server");
+    ok(await page.locator(".live-sec").count() >= 4, "the sections stay after the answer");
+    await context.close();
+  }
+
+  // ---- tab behaviour --------------------------------------------------------------------------------
+  {
+    const { context, page } = await open(browser, 1440, 900, "light", "#/f/studio");
+    await page.locator(".live .live-sec").first().waitFor();
+    await page.locator('.itabs [data-tab="laws"]').click();
+    await page.locator('.itabs [role=tab][aria-selected=true][data-tab="laws"]').waitFor();
+    await page.waitForFunction(() => localStorage.getItem("scribe.ui.tab.studio") === "laws");
+    await page.goto(`${url}/#/f/studio-design`);
+    await page.locator(".crumbs .c.last", { hasText: "Design" }).waitFor();
+    ok((await page.locator(".itabs [role=tab][aria-selected=true]").getAttribute("data-tab")) === "laws", `a leaf keeps the tab used last (${await page.locator(".itabs [role=tab][aria-selected=true]").getAttribute("data-tab")})`);
+    await page.goto(`${url}/#/f/studio`);
+    await page.locator(".crumbs .c.last", { hasText: "Studio" }).waitFor();
+    ok((await page.locator(".itabs [role=tab][aria-selected=true]").getAttribute("data-tab")) === "laws", `the tab chosen on a folder is kept for that folder (${await page.locator(".itabs [role=tab][aria-selected=true]").getAttribute("data-tab")})`);
+    await page.locator('.itabs [data-tab="status"]').click();
+    await page.locator(".live").waitFor();
+    await page.goto(`${url}/#/f/studio/status`);
+    ok(await page.locator(".live").count() === 1, "the status tab has a deep link");
+    await context.close();
+  }
+
+  // ---- the Plan tab: nested steps, add a step, add a sub-task, persistence, and the bots read it --------------
+  {
+    const { context, page, errors } = await open(browser, 1440, 900, "light", "#/f/studio/plan");
+    await page.locator(".plan .plan-item").first().waitFor();
+    const text = await page.locator(".plan").innerText();
+    ok(/Phase 2 : fabrication/.test(text) && /Monter la structure/.test(text), "steps and their sub-tasks are shown nested");
+    ok(await page.locator(".plan-item .plan-list.nested").count() >= 3, "sub-tasks are nested lists under their step");
+    ok(await page.locator(".plan-item.done").count() >= 3, "done items stay in the plan");
+    ok(await page.locator('.plan-check[aria-checked="true"]').count() >= 3, "a done item is a checked checkbox");
+    ok(!/Une tâche posée à la main|repères lumineux/.test(text), "tickets that are not plan items are not listed");
+    // add a step
+    await page.getByRole("textbox", { name: "Nouvelle étape" }).fill("Phase 5 : bilan");
+    await page.getByRole("button", { name: "Ajouter une étape" }).click();
+    await page.locator(".plan-item", { hasText: "Phase 5 : bilan" }).waitFor();
+    // add a sub-task to it, then one under that sub-task (three levels)
+    await page.getByRole("button", { name: "Ajouter une sous-tâche à : Phase 5 : bilan" }).click();
+    await page.getByRole("textbox", { name: "Nouvelle sous-tâche de : Phase 5 : bilan" }).fill("Rédiger le compte rendu");
+    await page.keyboard.press("Enter");
+    await page.locator(".plan-item .plan-item", { hasText: "Rédiger le compte rendu" }).waitFor();
+    await page.getByRole("button", { name: "Ajouter une sous-tâche à : Rédiger le compte rendu" }).click();
+    await page.getByRole("textbox", { name: "Nouvelle sous-tâche de : Rédiger le compte rendu" }).fill("Relire");
+    await page.keyboard.press("Enter");
+    await page.locator(".plan-item .plan-item .plan-item", { hasText: "Relire" }).waitFor();
+    // check, then uncheck, a leaf
+    const relire = page.locator(".plan-item .plan-item .plan-item", { hasText: "Relire" });
+    await relire.getByRole("checkbox").click();
+    await page.locator('.plan-item .plan-item .plan-item.done', { hasText: "Relire" }).waitFor();
+    await relire.getByRole("checkbox").click();
+    await page.locator('.plan-item .plan-item .plan-item:not(.done)', { hasText: "Relire" }).waitFor();
+    // a step with open sub-tasks cannot be checked
+    await page.locator(".plan-item", { hasText: "Phase 5 : bilan" }).first().getByRole("checkbox").first().click();
+    await page.locator(".plan-note").first().waitFor();
+    ok(/sous-tâches/.test(await page.locator(".plan-note").first().innerText()), "closing a step with open sub-tasks says why");
+    // persistence: the server holds it, a reload shows it, and nothing else created it
+    await page.reload();
+    await page.locator(".plan-item .plan-item .plan-item", { hasText: "Relire" }).waitFor();
+    ok(await page.locator(".plan-item .plan-item .plan-item", { hasText: "Relire" }).count() === 1, "the nested plan survives a reload");
+    const stored = (await api("spaces/studio/tickets?include_done=1")).body.tickets;
+    const step = stored.find((t) => t.title === "Phase 5 : bilan");
+    const sub = stored.find((t) => t.title === "Rédiger le compte rendu");
+    ok(step && step.priority > 0 && sub && sub.parent === step.id && sub.priority > 0, "a plan item is a ticket on the shared todo, a sub-task has its parent link");
+    // the plan bot reads it in its instructions (the shared todo of the domain)
+    const laws = (await api("spaces/studio/laws")).body;
+    ok(/Phase 5 : bilan/.test(laws.text || "") && /Rédiger le compte rendu/.test(laws.text || ""), "the instructions of the bot contain the plan items");
+    await shot(page, "1440-light-plan");
+    ok(errors.length === 0, `plan errors: ${errors.slice(0, 2).join(" | ")}`);
+    // the compact view of the status panel reads the same object
+    await page.goto(`${url}/#/f/studio/status`);
+    await page.locator(".live .live-sec", { hasText: "Feuille de route" }).waitFor();
+    ok(/Phase 5 : bilan/.test(await page.locator(".live-sec", { hasText: "Feuille de route" }).innerText()), "the status panel shows the new step");
+    await context.close();
+  }
+
+  // ---- the layout follows the role of the bot, not the number of bots at work ----------------------------
+  {
+    // A leaf bot with one step at work: the one-agent layout (steps, current step, next steps), never the team one.
+    const { context, page } = await open(browser, 1440, 900, "light", "#/f/studio-build/status");
+    await page.locator(".live .live-sec").first().waitFor();
+    ok((await page.locator(".itabs [role=tab][aria-selected=true]").getAttribute("data-tab")) === "status", "a leaf can open its live status");
+    ok(await page.locator(".live-work.agent").count() === 1 && await page.locator(".live-work.team").count() === 0, "a leaf bot shows the one-agent layout");
+    ok(/Agent au travail/.test(await page.locator(".live-work").innerText()), "one-agent title");
+    ok(await page.locator(".live-work.agent .live-row").count() === 2 && await page.locator(".live-work.agent .live-line-row.todo").count() === 1, "its two steps at work and its next step");
+    ok(await page.locator(".live-work .live-bot").count() === 0, "no per-bot rows for one agent");
+    await shot(page, "1440-light-status-agent");
+    await context.close();
+  }
+  {
+    // A manager (plan mode) always gets the team layout, even with no bot at work; an exec bot with sub-folders does not.
+    const planned = await api("autonomy/modes/solo", "PUT", { mode: "plan" });
+    ok(planned.status === 200, `mode plan on a leaf: ${planned.status}`);
+    await ticket("solo", "Une seule étape en cours", { state: "in_progress" });
+    const { context, page } = await open(browser, 1440, 900, "light", "#/f/solo/status");
+    await page.locator(".live .live-sec").first().waitFor();
+    ok(await page.locator(".live-work.team").count() === 1, "a plan bot shows the team layout even with one bot at work");
+    await context.close();
+    const exec = await api("autonomy/modes/studio-qa", "PUT", { mode: "exec" });
+    ok(exec.status === 200, `mode exec: ${exec.status}`);
+    const second = await open(browser, 1440, 900, "light", "#/f/studio-qa/status");
+    await second.page.locator(".live .live-sec").first().waitFor();
+    ok(await second.page.locator(".live-work.agent").count() === 1, "an exec bot shows the one-agent layout");
+    await api("autonomy/modes/studio-qa", "PUT", { mode: null });
+    await second.context.close();
+    // A manager with nothing at work still shows the team layout once it has tickets.
+    const idle = await ticket("idle-kid", "Une étape à venir");
+    ok(!!idle, "ticket in the idle manager");
+    const third = await open(browser, 1440, 900, "light", "#/f/idle/status");
+    await third.page.locator(".live .live-sec").first().waitFor();
+    ok(await third.page.locator(".live-work.team").count() === 1, "a manager with no bot at work shows the team layout");
+    await third.context.close();
+  }
+
+  // ---- an empty folder hides every section that has no data -------------------------------------------
+  {
+    const { context, page } = await open(browser, 1440, 900, "light", "#/f/empty");
+    await page.locator(".itabs [role=tab][aria-selected=true]").waitFor();
+    await page.waitForTimeout(500);
+    const text = await page.locator(".inspector").innerText();
+    ok(!/Bots au travail|Propositions des bots|attend votre accord/.test(text), "no section without data");
+    ok(/Aucune étape dans le plan/.test(text), "a manager always shows its plan section, empty here");
+    await shot(page, "1440-light-status-empty");
+    await context.close();
+  }
+
+  // ---- phone: a tab in the More sheet, no overflow, big touch targets ------------------------------------
+  for (const [width, height] of SIZES.filter(([w]) => w < 500)) {
+    const { context, page, errors } = await open(browser, width, height, "light", "#/f/studio", { hasTouch: true, isMobile: true });
+    await page.locator(".tabbar").waitFor();
+    await page.locator(".tabbar button", { hasText: "Plus" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor();
+    ok(await dialog.getByText("État").isVisible(), `${width}: the More sheet lists the live status`);
+    await dialog.getByText("État").click();
+    await page.locator(".live .live-sec").first().waitFor();
+    ok(await page.locator(".inspector").isVisible() && !(await page.locator(".chat-pane").isVisible()), `${width}: the status is a page on a phone`);
+    const m = await measure(page);
+    ok(!m.scrollOverflow && !m.overflowing.length, `${width}: no horizontal overflow ${JSON.stringify(m.overflowing)}`);
+    const small = await page.evaluate(() => [...document.querySelectorAll(".live .btn, .live a, .live summary")].filter((el) => {
+      const box = el.getBoundingClientRect();
+      return box.width && el.offsetParent !== null && (box.height < 43.5 || box.width < 43.5);
+    }).map((el) => `${el.className} ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`));
+    ok(small.length === 0, `${width}: touch targets under 44 px: ${small.slice(0, 4).join(", ")}`);
+    if (width === 390) {
+      await shot(page, "390-light-status");
+      await page.evaluate(() => document.querySelector(".live").scrollTo(0, 99999));
+      await shot(page, "390-light-status-end");
+    }
+    ok(errors.length === 0, `${width}: errors ${errors.slice(0, 2).join(" | ")}`);
+    await context.close();
+  }
+
+  // ---- dark theme, narrow desktop ---------------------------------------------------------------------
+  for (const [width, height, scheme] of [[1440, 900, "dark"], [1280, 800, "light"]]) {
+    const { context, page } = await open(browser, width, height, scheme, "#/f/studio");
+    await page.locator(".live .live-sec").first().waitFor();
+    const m = await measure(page);
+    ok(!m.scrollOverflow && !m.overflowing.length, `${width} ${scheme}: no horizontal overflow ${JSON.stringify(m.overflowing)}`);
+    await shot(page, `${width}-${scheme}-status`);
+    await context.close();
+  }
+
+  // ---- accessibility with axe-core ----------------------------------------------------------------------
+  {
+    let axeSource = null;
+    try {
+      axeSource = process.env.AXE_PATH ? readFileSync(process.env.AXE_PATH, "utf8") : await (await fetch("https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js")).text();
+    } catch {
+      console.log("axe-core unavailable (offline): accessibility scan skipped");
+    }
+    if (axeSource) {
+      for (const [width, height, scheme] of [[1440, 900, "light"], [1440, 900, "dark"], [390, 844, "light"]]) {
+        // The page policy forbids injected scripts; this scan context relaxes it for the test only.
+        const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, bypassCSP: true, locale: "fr-FR" });
+        const page = await context.newPage();
+        await page.goto(`${url}/#token=${SECRET}`);
+        await page.locator("[role=treeitem]").first().waitFor();
+        await page.goto(`${url}/#/f/studio/status`);
+        await page.locator(".live .live-sec").first().waitFor();
+        await page.addScriptTag({ content: axeSource });
+        const result = await page.evaluate(() => axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } }));
+        const bad = result.violations.filter((v) => ["critical", "serious"].includes(v.impact));
+        ok(bad.length === 0, `axe ${width}x${height} ${scheme}: ${bad.map((v) => `${v.id}(${v.nodes.length})`).join(", ")}`);
+        await context.close();
+      }
+    }
+  }
+} finally {
+  await browser?.close();
+  server.kill();
+  rmSync(dir, { recursive: true, force: true });
+}
+
+console.log(`${checks} checks, ${failures.length} failures`);
+for (const failure of failures.slice(0, 60)) console.log(` - ${failure}`);
+process.exit(failures.length ? 1 : 0);

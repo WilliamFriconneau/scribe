@@ -4,7 +4,7 @@
 // A module is a plain object (see docs/ui-frame.md):
 //
 //   export default {
-//     id: "memory",              // tab ids are fixed: memory, files, todo, laws, truths, config
+//     id: "memory",              // tab ids are fixed: status, plan, memory, files, todo, laws, truths, config
 //     kind: "tab",               // "tab" | "chat" | "page" (pages: connections, files, settings)
 //     icon: "notes",             // a name of the icon set
 //     titleKey: "tab.memory",    // i18n key of the visible label

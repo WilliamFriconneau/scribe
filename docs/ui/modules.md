@@ -37,7 +37,7 @@ A module is a plain object, the default export of its file.
 
 ```js
 export default {
-  id: "memory",            // tab ids are fixed: memory, files, todo, laws, truths, config
+  id: "memory",            // tab ids are fixed: status, memory, files, todo, laws, truths, config
   kind: "tab",             // "tab" | "chat" (id "chat") | "page" (connections, files, settings)
   icon: "notes",           // a name from js/icons.js
   titleKey: "tab.memory",  // i18n key of the visible label
@@ -74,6 +74,37 @@ Language: add the module's strings at the top of its file with
 use), keys prefixed by the module id, one key per sentence, `{name}` placeholders, `.one` and
 `.other` for counts. Never join fragments into a sentence. The unit test checks that the
 frame tables have equal keys and that every `t("literal")` resolves.
+
+## The live status and the plan tabs
+
+Two tabs come first: `status` and `plan`. Files: `js/modules/status/` (`model.js` is pure and unit
+tested in `scripts/ui-unit/status.test.mjs`, `view.js`, `status.css`, `strings.js`) and
+`js/modules/plan/`. The panel opens on `status` for a folder that has sub-folders (a root folder, a
+bot manager) until the person picks another tab for that folder (kept per folder); every other folder
+keeps the tab used last. On a phone both are in the More sheet.
+
+**Status** is transient and only draws what the server answered; a section without data is hidden.
+The layout follows the role of the bot, not the number of bots at work: a manager (mode `plan` in
+`autonomy/modes`, with "has sub-folders" as the default when no mode is known) gets the team layout
+(approval banner, a row per bot, the compact plan, always present even when empty); every other bot
+gets the one-agent layout (its steps: done folded, current, next).
+
+| Section | Source |
+|---|---|
+| Budgets (tokens and cost, day and week, pace, reset) | `GET autonomy/budgets` (the folder's node, subtree spend); the pace is the only computed figure: the spend so far projected to the end of its window |
+| Approval banner and Approve | `GET approvals` filtered to the subtree; the answer goes through the chat socket, like the approvals page |
+| Bots at work | `GET spaces/{id}/tickets?include_done=1` (the whole subtree), `autonomy/status` (live runs, elapsed time), `autonomy/workers` (wall-clock budget: "time left at most"), `spaces/{id}/roles` |
+| Suggestions and Discard | open, unclaimed tickets created by `bot:<folder>` where the folder is in plan mode, outside the work a goal was split into. Discard closes the ticket with a marker result; it is not counted as done |
+| Plan (compact) and final goal | the plan below, and the open goal (`autonomy/goals`) whose plan ticket or folders belong to the subtree |
+
+**Plan** is permanent and is not derived from what runs. A plan item is a native ticket that carries a
+priority (the panel writes `priority: 1`), so it is on the shared todo of the domain that every bot of
+the domain reads in its instructions (`domain_todo.rs`): one source for the prompt and the screen, no
+schema change. A sub-task is a ticket with a `parent`, at any depth. Nothing leaves the plan when it
+is done (checking is a transition to `done`, unchecking a transition to `open`; a step with open
+sub-tasks cannot be closed, the server says why). Add a step or a sub-task inline (`POST
+spaces/{folder}/tickets` with `title`, `priority`, and `parent` and `space` for a sub-task). Not done:
+reordering siblings and an owner per item, the server has no ordering of siblings beyond creation order.
 
 ## Add or replace a tab or a global screen
 

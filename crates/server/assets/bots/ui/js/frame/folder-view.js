@@ -18,7 +18,10 @@ export const PANEL_MIN = 340;
 export const PANEL_MAX = 720;
 export const PANEL_DEFAULT = 480;
 const PHONE_BAR = ["chat", "memory", "todo", "laws"];
-const MORE_TABS = ["files", "truths", "config"];
+const MORE_TABS = ["status", "plan", "files", "truths", "config"];
+
+/** A folder with sub-folders is a manager: the panel opens on the live status there. */
+export const hasSubfolders = (info) => Array.isArray(info?.node?.children) && info.node.children.length > 0;
 
 export function createFolderView({ services, registry, store, getMode, openSearch }) {
   const { i18n, router } = services;
@@ -179,8 +182,17 @@ export function createFolderView({ services, registry, store, getMode, openSearc
    */
   async function show(route, info) {
     const mode = getMode();
-    const tabId = route.tab === "chat" ? store.get("tab", "memory") : route.tab;
-    if (route.tab !== "chat") store.set("tab", route.tab);
+    const managed = hasSubfolders(info);
+    // The panel shows the live status by default for a folder with sub-folders, the tab used last elsewhere.
+    const usable = (id) => Boolean(id && registry.get("tab", id));
+    const lastHere = store.get(`tab.${info.id}`);
+    const lastAny = store.get("tab", "memory");
+    const remembered = usable(lastHere) ? lastHere : managed ? "status" : usable(lastAny) ? lastAny : "memory";
+    const tabId = route.tab === "chat" ? remembered : route.tab;
+    if (route.tab !== "chat") {
+      store.set(`tab.${info.id}`, tabId);
+      if (tabId !== "status") store.set("tab", tabId);
+    }
     const folderChanged = current.folderId !== info.id;
     current.folderId = info.id;
 

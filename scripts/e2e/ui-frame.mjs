@@ -73,7 +73,7 @@ for (const [name, label, parent] of FOLDERS) await tool("space_create", { name, 
 
 const TABS = ["memory", "files", "todo", "laws", "truths", "config"];
 const SIZES = [[1440, 900], [1280, 800], [390, 844], [360, 800]];
-const ROUTES = ["#/", "#/f/household", ...TABS.map((tab) => `#/f/household-garden/${tab}`), "#/f/work-alpha-doc-api/laws", "#/f/personal/memory", "#/connections", "#/files", "#/settings", "#/f/missing", "#/nowhere"];
+const ROUTES = ["#/", "#/f/household", "#/f/household/status", "#/f/household/plan", ...TABS.map((tab) => `#/f/household-garden/${tab}`), "#/f/work-alpha-doc-api/laws", "#/f/personal/memory", "#/connections", "#/files", "#/settings", "#/f/missing", "#/nowhere"];
 
 async function measure(page) {
   return page.evaluate(() => {
@@ -198,10 +198,10 @@ try {
     await page.keyboard.press("End");
     await hashIs(page, "#/f/household/config");
     await page.keyboard.press("Home");
-    await hashIs(page, "#/f/household/memory");
-    ok((await page.locator(".itabs [role=tab]").count()) === 6, "six tabs");
+    await hashIs(page, "#/f/household/status");
+    ok((await page.locator(".itabs [role=tab]:visible").count()) === 8, "eight tabs");
     const names = await page.locator(".itabs [role=tab]").evaluateAll((els) => els.map((el) => el.textContent.trim().replace(/\s+/g, " ")));
-    ok(names.join("|") === "Mémoire|Fichiers|Todo|Lois|Vérités|Config", `tab names in French: ${names.join("|")}`);
+    ok(names.join("|") === "État|Plan|Mémoire|Fichiers|Todo|Lois|Vérités|Config", `tab names in French: ${names.join("|")}`);
 
     // one panel width: keyboard resize on the splitter, kept on every tab and after a reload
     const splitter = page.locator('[role=separator]');
@@ -235,9 +235,12 @@ try {
     // deep link and last tab remembered
     await page.goto(`${url}/#/f/work-alpha/laws`);
     ok((await page.locator('.itabs [role=tab][aria-selected=true]').getAttribute("data-tab")) === "laws", "a deep link opens its tab");
+    await page.goto(`${url}/#/f/work-alpha-doc-api`);
+    ok((await page.locator('.itabs [role=tab][aria-selected=true]').getAttribute("data-tab")) === "laws", "the panel keeps its tab when another folder without sub-folders is chosen");
+    await page.goto(`${url}/#/f/work`);
+    ok((await page.locator('.itabs [role=tab][aria-selected=true]').getAttribute("data-tab")) === "status", "a folder with sub-folders opens on the live status by default");
     await page.locator('[role=treeitem][data-id="work"]').click();
     await hashIs(page, "#/f/work");
-    ok((await page.locator('.itabs [role=tab][aria-selected=true]').getAttribute("data-tab")) === "laws", "the panel keeps its tab when another folder is chosen");
     ok(await page.locator('[role=treeitem][data-id="work-alpha"]').count() > 0, "the tree reveals the ancestors of the selected folder");
 
     // theme
@@ -268,7 +271,7 @@ try {
     await page.locator('.itabs [data-tab="memory"]').waitFor();
     ok((await page.evaluate(() => document.documentElement.lang)) === "en", "the page language follows the switch");
     const english = await page.locator(".itabs [role=tab]").evaluateAll((els) => els.map((el) => el.textContent.trim().replace(/\s+/g, " ")));
-    ok(english.join("|") === "Memory|Files|Todo|Laws|Truths|Config", `English tab names: ${english.join("|")}`);
+    ok(english.join("|") === "Status|Plan|Memory|Files|Todo|Laws|Truths|Config", `English tab names: ${english.join("|")}`);
     await page.reload();
     ok((await page.locator(".side-label").textContent()).trim() === "Folders", "the language is kept after a reload");
     await page.goto(`${url}/#/settings`);

@@ -26,6 +26,8 @@ export default {
   "nav.bottom": "Folder navigation",
 
   "tab.chat": "Chat",
+  "tab.status": "Status",
+  "tab.plan": "Plan",
   "tab.memory": "Memory",
   "tab.files": "Files",
   "tab.todo": "Todo",
