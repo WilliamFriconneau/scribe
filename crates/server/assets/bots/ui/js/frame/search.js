@@ -68,7 +68,7 @@ export function openSearch({ t, router }) {
         group = item.group;
         list.append(h("div", { class: "cp-group", role: "presentation" }, t(group)));
       }
-      list.append(h("div", { class: "cp-item", role: "option", id: `${listId}-${at}`, "aria-selected": String(at === active), "data-i": at }, icon(item.icon || "folder"), h("span", { class: "t clamp-1" }, item.title), item.subtitle ? h("span", { class: "s clamp-1" }, item.subtitle) : null));
+      list.append(h("div", { class: "cp-item", role: "option", id: `${listId}-${at}`, "aria-selected": String(at === active), "data-i": at }, icon(item.icon || "folder"), h("span", { class: "t wrap" }, item.title), item.subtitle ? h("span", { class: "s wrap" }, item.subtitle) : null));
     });
     input.setAttribute("aria-activedescendant", `${listId}-${active}`);
   }

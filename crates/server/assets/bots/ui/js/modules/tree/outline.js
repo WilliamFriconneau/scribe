@@ -16,7 +16,7 @@ export function createOutline({ L, getLayout, info, on, money }) {
     const text = workerSummary(data, L, money);
     const item = h("li", { class: `row prow worker${data.selected ? " sel" : ""}`, role: "treeitem", id: `pl-${data.domId}`, "data-id": data.id, tabindex: data.selected ? "0" : "-1", "aria-level": String(data.level), "aria-posinset": String(data.posinset), "aria-setsize": String(data.setsize), "aria-label": `${L("tree.worker.label")}. ${data.task}. ${text.stateLabel}. ${text.ageText}. ${text.spend}.`, style: { paddingLeft: `calc(var(--g2) + ${(data.level - 1) * 16}px)` } });
     item.append(h("span", { class: "pfold leaf", "aria-hidden": "true" }), icon("bot", "ficon"),
-      h("div", { class: "body" }, h("span", { class: "rt" }, h("span", { class: "pname clamp-1", "data-tip": data.task }, data.task)),
+      h("div", { class: "body" }, h("span", { class: "rt" }, h("span", { class: "pname wrap" }, data.task)),
         h("span", { class: "rs pmeta" }, h("span", { class: "status" }, h("span", { class: `dot ${text.dot}`, "aria-hidden": "true" }), text.stateLabel), h("span", null, text.ageText), h("span", { class: "num" }, text.spend), text.leftText ? h("span", { class: "num" }, text.leftText) : null),
         h("a", { class: "wlink", href: data.href, tabindex: "-1" }, L("tree.worker.transcript"))),
       h("span", { class: "suffix" }, h("button", { type: "button", class: "btn icon flat", disabled: !data.live || data.state === "reported", "aria-label": L("tree.worker.stop.named", { task: data.task }), onclick: (event) => {
@@ -65,7 +65,7 @@ export function createOutline({ L, getLayout, info, on, money }) {
       h("span", null, icon("todo"), h("span", { class: "num" }, data.todo === null ? "–" : String(data.todo)), h("span", null, L("tree.todo.word", { n: data.todo ?? 0 }))),
       h("span", null, icon("law"), h("span", { class: "num" }, data.laws === null ? "–" : String(data.laws)), h("span", null, L("tree.laws.word", { n: data.laws ?? 0 }))),
       data.cost ? h("span", { class: "num", "data-tip": L("tree.cost") }, data.cost) : null);
-    const open = h("a", { class: "pname clamp-2", href: data.href, "data-tip": data.label, tabindex: "-1" }, data.label);
+    const open = h("a", { class: "pname wrap", href: data.href, tabindex: "-1" }, data.label);
     const menu = h("button", { type: "button", class: "btn icon flat", "aria-haspopup": "menu", "aria-label": L("tree.node.menu", { name: data.label }), onclick: (event) => {
       event.stopPropagation();
       on.menu(id, event.currentTarget);

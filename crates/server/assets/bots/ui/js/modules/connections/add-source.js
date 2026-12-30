@@ -159,7 +159,7 @@ export function openAddSource(ctx, { done }) {
     const rows = tools.map((tool) => {
       const write = tool.class === "write";
       const sw = toggleSwitch({ label: tr("conn.tools.switch", { name: tool.name }), checked: enabled.get(tool.name) !== false, onChange: (on) => enabled.set(tool.name, on) });
-      return ui.row({ title: h("span", { class: "conn-toolname" }, tool.name), subtitle: tool.description || undefined, clamp: 1,
+      return ui.row({ title: h("span", { class: "conn-toolname" }, tool.name), subtitle: tool.description || undefined,
         suffix: [chip({ label: write ? tr("conn.tools.ask") : tr("conn.tools.read"), outline: true, icon: write ? "lock" : "eye", title: write ? tr("conn.tools.ask.tip") : undefined }), sw] });
     });
     const toolList = rows.length ? ui.boxedList(rows, { label: tr("conn.tools.title") }) : h("p", { class: "conn-note" }, tr("conn.tools.none"));
@@ -168,7 +168,7 @@ export function openAddSource(ctx, { done }) {
       const roots = data.tree || [];
       folderBox.replaceChildren(roots.length ? ui.boxedList(roots.map((node) => {
         const sw = toggleSwitch({ label: node.label, checked: folders.has(node.id), onChange: (on) => (on ? folders.add(node.id) : folders.delete(node.id)) });
-        return ui.row({ icon: "folder", title: node.label, clamp: 1, suffix: sw });
+        return ui.row({ icon: "folder", title: node.label, suffix: sw });
       }), { label: tr("conn.src.folders") }) : h("p", { class: "conn-note" }, tr("conn.empty.sources")));
     }).catch(() => folderBox.replaceChildren());
     const problem = h("div", { "aria-live": "polite" });

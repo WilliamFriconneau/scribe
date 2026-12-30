@@ -53,8 +53,8 @@ test("approvals are limited to the subtree and the oldest comes first", () => {
 
 test("stats and segments ignore discarded suggestions and never invent cells", () => {
   const tickets = [T("1", { state: "done" }), T("2", { state: "in_progress" }), T("3"), T("4", { state: "waiting" }), T("5", { state: "done", result: DISCARD_RESULT })];
-  assert.deepEqual(stats(tickets), { working: 1, done: 1, open: 2, waiting: 1, total: 4 });
-  assert.deepEqual(segments({ done: 1, working: 1, open: 2 }), ["done", "working", "open", "open"]);
+  assert.deepEqual(stats(tickets), { working: 1, done: 1, open: 1, waiting: 1, needs_you: 0, needs_review: 0, total: 4 });
+  assert.deepEqual(segments({ done: 1, working: 1, open: 1, waiting: 1 }), ["done", "working", "open", "open"]);
   assert.equal(segments({ done: 100, working: 0, open: 100 }).length, 20);
   assert.deepEqual(segments({ done: 0, working: 0, open: 0 }), []);
 });
@@ -159,6 +159,12 @@ test("summaries lose their Markdown markers and keep their identifiers and patte
   assert.equal(plainSummary("Check the **remaining"), "Check the remaining", "a bold marker left open by a shortened text goes too");
   assert.equal(plainSummary("Rename **/*.js and *.css, 2 * 3 * 4, a_b_c"), "Rename **/*.js and *.css, 2 * 3 * 4, a_b_c");
   assert.equal(plainSummary(null), "");
+  assert.equal(plainSummary("- [ ] water the plants\n- [x] feed the cat\n> later"), "water the plants feed the cat later");
+  assert.equal(plainSummary("- first step - second step"), "first step · second step", "a list flattened to one line");
+  assert.equal(plainSummary("Route Lyon - Grenoble ## Stops ```sh"), "Route Lyon - Grenoble Stops sh", "a dash in prose stays");
+  assert.equal(plainSummary("| Plant | Water |\n|---|---|\n| Fern | **daily** |"), "Plant · Water · Fern · daily");
+  assert.equal(plainSummary("Sizes | Plant | Water | |:--|--:| | Fern | dai…"), "Sizes · Plant · Water · Fern · dai…", "a flattened, shortened table");
+  assert.equal(plainSummary("Run `ls | wc -l` first"), "Run ls | wc -l first", "a pipe outside a table stays");
 });
 
 test("the final goal is the open goal whose plan ticket is among the tickets", () => {

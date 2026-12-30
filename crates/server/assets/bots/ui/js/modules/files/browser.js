@@ -171,7 +171,7 @@ export function mountFiles(container, ctx, tx) {
     const where = state.data.searching ? file.path.slice(-2).join(" / ") : "";
     const hit = h("button", { type: "button", class: "frow-hit", onclick: () => openFile(file) },
       h("span", { class: "prefix" }, icon(iconFor(file))),
-      h("span", { class: "body" }, h("span", { class: "rt whole", "data-tip": file.name }, file.name), h("span", { class: "rs clamp-1" }, [formatSize(file.size, lang()), shortDate(file.created_at, lang()), where].filter(Boolean).join(" · "))));
+      h("span", { class: "body" }, h("span", { class: "rt whole", "data-tip": file.name }, file.name), h("span", { class: "rs wrap" }, [formatSize(file.size, lang()), shortDate(file.created_at, lang()), where].filter(Boolean).join(" · "))));
     const more = ui.iconButton({ icon: "more", label: tx("files.actions", { name: file.name }), ariaHasPopup: "menu", onClick: (event) => fileMenu(event.currentTarget, file) });
     const li = h("li", { class: "row frow", draggable: "true", "data-id": file.id }, hit, more);
     li.addEventListener("dragstart", (event) => {
@@ -384,7 +384,7 @@ export function mountFiles(container, ctx, tx) {
       const end = item.state === "running" || item.state === "queued"
         ? ui.iconButton({ icon: "x", label: tx("files.upload.cancel", { name: item.name }), size: "sm", onClick: () => cancelUpload(item) })
         : ui.iconButton({ icon: item.state === "error" ? "refresh" : "check", label: item.state === "error" ? tx("files.upload.retry", { name: item.name }) : tx("files.upload.dismiss", { name: item.name }), size: "sm", onClick: () => (item.state === "error" ? retryUpload(item) : dismiss(item)) });
-      return h("li", { class: "row upload" }, h("span", { class: "prefix" }, icon("upload")), h("span", { class: "body" }, h("span", { class: "rt clamp-1", "data-tip": item.name }, item.name), h("span", { class: `rs clamp-1${item.state === "error" ? " bad" : ""}` }, `${formatSize(item.file.size, lang())} · ${text}`), item.state === "running" || item.state === "queued" ? meter : null), end);
+      return h("li", { class: "row upload" }, h("span", { class: "prefix" }, icon("upload")), h("span", { class: "body" }, h("span", { class: "rt wrap" }, item.name), h("span", { class: `rs wrap${item.state === "error" ? " bad" : ""}` }, `${formatSize(item.file.size, lang())} · ${text}`), item.state === "running" || item.state === "queued" ? meter : null), end);
     });
     uploadBox.append(h("ul", { class: "boxed", "aria-label": tx("files.uploads") }, rows));
   }

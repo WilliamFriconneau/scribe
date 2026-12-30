@@ -6,6 +6,7 @@
 import strings from "./strings.js";
 import { icon } from "../../icons.js";
 import { planOf, stepTag, PLAN_PRIORITY } from "../status/model.js";
+import { plainSummary } from "../../core/text.js";
 
 const POLL_MS = 8000;
 
@@ -133,7 +134,7 @@ export async function mountPlan(container, ctx) {
     return h("li", { class: `plan-item${item.state === "done" ? " done" : ""}`, "data-id": item.id },
       h("div", { class: "plan-row" },
         mark(item),
-        h("span", { class: "plan-title", "data-tip": item.title }, item.title),
+        h("span", { class: "plan-title", "data-tip": plainSummary(item.title) }, plainSummary(item.title)),
         stepChip(item),
         ui.iconButton({ icon: "plus", label: L("plan.add.sub.aria", { title: item.title }), ariaExpanded: String(adding), onClick: () => { adding ? openFor.delete(item.id) : openFor.add(item.id); refocus = adding ? null : addKey; draw(); } })),
       errors.get(item.id) ? h("div", { class: "live-err plan-note", role: "alert" }, errors.get(item.id)) : null,

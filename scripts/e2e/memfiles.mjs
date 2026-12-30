@@ -496,11 +496,25 @@ try {
     await page.locator(".nrow-hit[data-id]", { hasText: "Invented note" }).waitFor();
     ok((await page.locator(".nm-tags").evaluateAll((boxes) => boxes.filter((box) => box.scrollWidth > box.clientWidth + 1).length)) === 0, "a tag is shown whole or counted");
     ok((await page.locator(".nrow-hit").evaluateAll((rows) => rows.filter((row) => row.scrollHeight > row.clientHeight + 1).length)) === 0, "two-line titles fit their row");
+    await page.waitForTimeout(400);
+    ok(await page.evaluate(() => [...document.querySelectorAll(".nrow")].map((el) => el.getBoundingClientRect()).sort((a, b) => a.top - b.top).every((box, at, all) => !at || box.top >= all[at - 1].bottom - 1)), "no note row covers the next one");
     await page.locator(".nrow-hit[data-id]", { hasText: "Invented note" }).click();
     await page.locator(".reader .note-title").waitFor();
     ok((await page.locator(".reader .note-title").innerText()) === line, "the note page shows the whole first line");
     await cdp.send("Page.setFontSizes", { fontSizes: { standard: 16, fixed: 16 } });
     await page.reload();
+    // Markdown: rows show plain words, and a first line too long for a title is read whole on the page
+    const rich = `**Invented** plan for the \`shed\`: ${"paint the boards and sort the tools, ".repeat(7)}done`;
+    const table = await api("spaces/household-garden/notes", { method: "POST", body: JSON.stringify({ text: `${rich}\n\n| Tool | Shelf |\n|---|---|\n| Rake | **top** |` }) });
+    ok(table.status === 201, `a Markdown note is created (${table.status})`);
+    await go("#/f/household-garden/memory");
+    const richRow = page.locator(".nrow-hit[data-id]", { hasText: "Invented plan" });
+    await richRow.waitFor();
+    const rowText = await richRow.innerText();
+    ok(!/[*`|]/.test(rowText) && rowText.includes("Tool · Shelf · Rake · top"), "a row shows no Markdown marks");
+    await richRow.click();
+    await page.locator(".reader .note-title").waitFor();
+    ok((await page.locator(".reader .note-title").innerText()) === rich.replace(/[*`]/g, ""), "a first line longer than a title is whole on the note page");
     await go("#/f/household-garden/files");
     await page.locator(".frow-hit").first().waitFor();
     await shot("files-list-phone-light");

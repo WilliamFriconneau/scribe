@@ -271,6 +271,22 @@ try {
     await context.close();
   });
 
+  // ---- the diagram on a phone -----------------------------------------------------------------------
+  await section("phone diagram", async () => {
+    const { context, page } = await open(browser, 390, 844, "light", "#/tree");
+    await page.getByRole("radio", { name: "Arbre" }).click();
+    await page.locator(".tnode").first().waitFor();
+    await page.waitForTimeout(600);
+    const cards = await page.evaluate(() => [...document.querySelectorAll(".tnode")].map((el) => {
+      const box = el.getBoundingClientRect();
+      const name = el.querySelector(".tname");
+      return { inside: box.left >= 0 && box.right <= innerWidth, named: Boolean(el.classList.contains("worker")) || name.scrollWidth <= name.clientWidth + 1 };
+    }));
+    ok(cards.length > 0 && cards.every((card) => card.inside), `no card is cut at the side: ${cards.filter((card) => !card.inside).length}`);
+    ok(cards.every((card) => card.named), "folder names are whole on the cards");
+    await context.close();
+  });
+
   // ---- mode, roles, disposable bots and budgets (fixture: the server does not serve them yet) ------------------
   await section("fixture features", async () => {
     const { context, page } = await open(browser, 1440, 900, "light", "#/tree?fixture=55");
@@ -310,6 +326,7 @@ try {
     await dialog.getByRole("button", { name: "Appliquer" }).click();
     await page.locator(".toast", { hasText: "utilise maintenant" }).waitFor();
     // the budget dialog of a manager node with its preview
+    await page.locator(".tv-tools button").nth(2).click();
     await page.locator(`.tnode[data-id="${root}"] button[aria-haspopup=menu]`).click();
     await page.getByRole("menuitem", { name: /Budget des sous-dossiers/ }).click();
     const bd = page.locator(".dialog");

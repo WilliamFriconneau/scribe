@@ -6,6 +6,7 @@
 
 import { h } from "../../core/dom.js";
 import { icon } from "../../icons.js";
+import { plainSummary } from "../../core/text.js";
 import { WORKER_PREFIX, shorten } from "./model.js";
 
 export const WORKER_STATES = ["created", "running", "reported", "disposed"];
@@ -40,7 +41,7 @@ export function workerInfo(worker, now, fetchedAt = now) {
     workerId: worker.id,
     kind: "worker",
     creator: worker.creator,
-    task: worker.task || "",
+    task: plainSummary(worker.task),
     state: worker.state,
     age: Math.max(0, now - (worker.created_at ?? now)),
     spent: worker.spent ? worker.spent.amount : null,
@@ -119,7 +120,7 @@ export function openWorkersDialog({ ctx, L, money, folder, getWorkers, stop }) {
         draw();
       } }));
       suffix.push(ui.button({ label: L("tree.worker.transcript"), size: "sm", variant: "flat", href }));
-      return ui.row({ icon: "bot", title: info.task, subtitle: [text.stateLabel, text.ageText, text.spend, text.leftText].filter(Boolean).join(" · "), suffix, clamp: 3 });
+      return ui.row({ icon: "bot", title: info.task, subtitle: [text.stateLabel, text.ageText, text.spend, text.leftText].filter(Boolean).join(" · "), suffix });
     })));
   };
   draw();

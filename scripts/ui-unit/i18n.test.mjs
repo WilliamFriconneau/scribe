@@ -23,10 +23,10 @@ test("plural rules and substitution", () => {
   assert.equal(pluralOf("fr", 2), "other");
   assert.equal(pluralOf("en", 0), "other");
   const i18n = createI18n({ tables: { fr, en } });
-  assert.equal(i18n.t("tab.todo.badge", { n: 1 }), "1 tâche ouverte");
-  assert.equal(i18n.t("tab.todo.badge", { n: 5 }), "5 tâches ouvertes");
+  assert.equal(i18n.t("tab.todo.badge", { n: 1 }), "1 tâche non terminée");
+  assert.equal(i18n.t("tab.todo.badge", { n: 5 }), "5 tâches non terminées");
   i18n.setLang("en");
-  assert.equal(i18n.t("tab.todo.badge", { n: 1 }), "1 open task");
+  assert.equal(i18n.t("tab.todo.badge", { n: 1 }), "1 unfinished task");
   assert.equal(i18n.t("chat.empty.text", { name: "Garden" }), 'The bot of "Garden" will answer your questions there.');
 });
 

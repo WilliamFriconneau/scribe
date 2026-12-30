@@ -67,7 +67,7 @@
 .law-collapse-head:hover { background: var(--hover); }
 .law-collapse-head .ic { width: 14px; height: 14px; transition: transform var(--dur) var(--ease); color: var(--ink-2); }
 .law-collapse-head[aria-expanded="true"] .ic { transform: rotate(90deg); }
-.law-collapse-head .heading { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.law-collapse-head .heading { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .law-collapse-body { display: grid; gap: var(--g2); padding-top: var(--g1); }
 .law-stack { display: grid; gap: var(--g2); }
 .law-source { display: grid; gap: var(--g1); }

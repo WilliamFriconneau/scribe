@@ -3,11 +3,12 @@ import { h } from "../core/dom.js";
 import { icon } from "../icons.js";
 
 /**
- * Row of a boxed list: optional prefix icon, title (one or two lines), subtitle, suffix nodes.
+ * Row of a boxed list: optional prefix icon, title, subtitle, suffix nodes. The title is always shown
+ * whole; the subtitle is a preview of two lines unless `whole` says it holds names to be read.
  * With `onActivate` the row is a real button (Enter and Space work, focus ring shows).
  */
-export function row({ icon: iconName, title, subtitle, suffix, onActivate, clamp = 2, label } = {}) {
-  const body = h("span", { class: "body" }, h("span", { class: `rt clamp-${clamp}` }, title), subtitle ? h("span", { class: "rs clamp-2" }, subtitle) : null);
+export function row({ icon: iconName, title, subtitle, suffix, onActivate, whole = false, label } = {}) {
+  const body = h("span", { class: "body" }, h("span", { class: "rt" }, title), subtitle ? h("span", { class: whole ? "rs wrap" : "rs clamp-2" }, subtitle) : null);
   const parts = [iconName ? h("span", { class: "prefix" }, icon(iconName)) : null, body, suffix ? h("span", { class: "suffix" }, suffix) : null];
   if (!onActivate) return h("li", { class: "row" }, parts);
   const item = h("li", { class: "row activatable" });

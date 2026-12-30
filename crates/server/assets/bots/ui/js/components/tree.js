@@ -13,7 +13,7 @@ import { icon } from "../icons.js";
  *
  * Keys: Up, Down, Home, End; Right expands or enters; Left collapses or goes to the parent;
  * Enter and Space open; typing a letter jumps to the next row starting with it.
- * Rows are one line with an ellipsis; the full name is the tooltip. Dragging, renaming and
+ * A row shows the whole name, on as many lines as it needs. Dragging, renaming and
  * menus are added by the caller through `onContextMenu(id, anchor, point)`.
  */
 export function createTree({ label, onSelect, onExpandedChange, onContextMenu, renderMeta, defaultIcon = "folder" } = {}) {

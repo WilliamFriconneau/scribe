@@ -124,7 +124,7 @@ export function renderPanel({ ctx, node, container, reload, close, overview }) {
         }
       } });
       return row({
-        title: h("span", { class: "conn-toolname" }, tool.name), subtitle: tool.description || undefined, clamp: 1,
+        title: h("span", { class: "conn-toolname" }, tool.name), subtitle: tool.description || undefined,
         suffix: [chip({ label: write ? tr("conn.tools.ask") : tr("conn.tools.read"), outline: true, title: write ? tr("conn.tools.ask.tip") : undefined, icon: write ? "lock" : "eye" }), toggle],
       });
     });

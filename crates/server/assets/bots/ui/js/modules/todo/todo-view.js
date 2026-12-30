@@ -4,6 +4,7 @@
 // docs/ui/todo-proxy.md). Same views and card design for both: board and list, side sheet for a card.
 import { strings } from "./strings.js";
 import { proxyFixture } from "./fixtures.js";
+import { plainSummary } from "../../core/text.js";
 import { NATIVE_STATES, nativeCard, parseProxy, columnsOf, filterCards, openCount, holderName, refusalOf, needsExtra, neighbour } from "./model.js";
 
 const enc = encodeURIComponent;
@@ -139,7 +140,8 @@ export function mountTodo(container, ctx) {
   function render() {
     closeMenusOnly();
     const old = root.querySelector(".todo-scroll");
-    const scroll = old ? { left: old.scrollLeft, top: old.scrollTop } : null;
+    const stacks = (scroller) => [...scroller.querySelectorAll(".todo-col > .todo-stack")].map((stack) => [stack.parentElement.dataset.col, stack]);
+    const scroll = old ? { left: old.scrollLeft, top: old.scrollTop, columns: new Map(stacks(old).map(([col, stack]) => [col, stack.scrollTop])) } : null;
     const kids = [];
     if (st.phase === "loading") kids.push(skeleton({ rows: 6, label: tr("todo.loading") }));
     else if (st.phase === "error") kids.push(statusPage({ icon: "warn", title: tr("todo.err.load"), text: st.error?.message, action: { label: tr("todo.retry"), onClick: () => load() } }));
@@ -154,6 +156,7 @@ export function mountTodo(container, ctx) {
     if (fresh && scroll) {
       fresh.scrollLeft = scroll.left;
       fresh.scrollTop = scroll.top;
+      for (const [col, stack] of stacks(fresh)) stack.scrollTop = scroll.columns.get(col) || 0;
     }
     if (focusAfter) {
       root.querySelector(focusAfter)?.focus();
@@ -331,10 +334,10 @@ export function mountTodo(container, ctx) {
     if (card.source === "git") {
       bits.push(h("span", { class: "num todo-id" }, `#${card.number}`));
       if (card.priority) bits.push(h("span", { class: "todo-pri", "data-tip": card.priority }, h("span", { class: `pbar p${card.priority.slice(1)}`, "aria-hidden": "true" }), card.priority));
-      if (card.milestone && columnMode() !== "milestone") bits.push(h("span", { class: "clamp-1 todo-ms" }, card.milestone));
+      if (card.milestone && columnMode() !== "milestone") bits.push(h("span", { class: "wrap todo-ms" }, card.milestone));
     } else {
-      if (card.claimedBy) bits.push(h("span", { class: "todo-bit", "data-tip": tr("todo.lease.by", { name: holderName(card.claimedBy) }) }, icon("user"), h("span", { class: "clamp-1" }, holderName(card.claimedBy))));
-      if (card.space && card.space !== space) bits.push(h("span", { class: "clamp-1 todo-ms", "data-tip": tr("todo.space.sub", { name: card.space }) }, card.space));
+      if (card.claimedBy) bits.push(h("span", { class: "todo-bit", "data-tip": tr("todo.lease.by", { name: holderName(card.claimedBy) }) }, icon("user"), h("span", { class: "wrap" }, holderName(card.claimedBy))));
+      if (card.space && card.space !== space) bits.push(h("span", { class: "wrap todo-ms", "data-tip": tr("todo.space.sub", { name: card.space }) }, card.space));
       if (card.openChildren) bits.push(h("span", { class: "todo-bit num", "data-tip": tr("todo.children.n", { n: card.openChildren }) }, icon("list"), String(card.openChildren)));
     }
     bits.push(h("span", { class: "todo-spacer" }));
@@ -343,10 +346,10 @@ export function mountTodo(container, ctx) {
     return h("span", { class: "todo-meta" }, bits);
   }
 
-  function cardHit(card, lines) {
+  function cardHit(card) {
     const hit = h("button", { type: "button", class: `todo-hit${card.state === "done" || card.state === "closed" ? " finished" : ""}`, "data-key": card.key, "aria-describedby": "todo-card-hint", draggable: writable() ? "true" : undefined },
-      h("span", { class: `todo-title clamp-${lines}`, "data-tip": card.title }, card.title),
-      card.blocked ? h("span", { class: "todo-blocked", "data-tip": card.blocked, "aria-label": tr("todo.blocked.label", { text: card.blocked }) }, icon("lock"), h("span", { class: "clamp-1" }, card.blocked)) : null,
+      h("span", { class: "todo-title wrap" }, plainSummary(card.title)),
+      card.blocked ? h("span", { class: "todo-blocked", "data-tip": plainSummary(card.blocked), "aria-label": tr("todo.blocked.label", { text: plainSummary(card.blocked) }) }, icon("lock"), h("span", { class: "wrap" }, plainSummary(card.blocked))) : null,
       cardMeta(card));
     hit.addEventListener("click", () => openSheet(card.key));
     hit.addEventListener("keydown", (event) => cardKey(event, card));
@@ -373,9 +376,9 @@ export function mountTodo(container, ctx) {
     const columns = currentColumns(visible);
     const lanes = h("div", { class: `todo-board${st.dense ? " dense" : ""}` }, columns.map((column) => {
       const name = columnLabel(column);
-      const stack = h("div", { class: "todo-stack", role: "list" }, column.cards.map((card) => h("div", { class: "todo-card", role: "listitem" }, cardHit(card, st.dense ? 2 : 3), moreButton(card, columns))));
+      const stack = h("div", { class: "todo-stack", role: "list" }, column.cards.map((card) => h("div", { class: "todo-card", role: "listitem" }, cardHit(card), moreButton(card, columns))));
       const lane = h("div", { class: `todo-col${st.grab?.over === column.key ? " over" : ""}`, role: "group", "data-col": column.key, "aria-label": tr("todo.column", { name, n: column.cards.length }) },
-        h("header", null, h("h3", { class: "clamp-1", "data-tip": name }, name), h("span", { class: "badge num" }, String(column.cards.length))), stack);
+        h("header", null, h("h3", { class: "wrap" }, name), h("span", { class: "badge num" }, String(column.cards.length))), stack);
       lane.addEventListener("dragover", (event) => {
         if (!st.drag || !writable()) return;
         event.preventDefault();
@@ -403,9 +406,9 @@ export function mountTodo(container, ctx) {
     const rows = sorted.map((card) => {
       const column = columns.find((item) => item.cards.includes(card));
       const stateButton = h("button", { type: "button", class: "todo-state", "aria-haspopup": "menu", "aria-label": `${tr("todo.move.label")}: ${column ? columnLabel(column) : ""}`, "data-tip": tr("todo.move.label") },
-        h("span", { class: `dot ${card.state === "done" || card.state === "closed" ? "ok" : card.blocked ? "warn" : ""}`, "aria-hidden": "true" }), h("span", { class: "clamp-1" }, column ? columnLabel(column) : ""));
+        h("span", { class: `dot ${card.state === "done" || card.state === "closed" ? "ok" : card.blocked ? "warn" : ""}`, "aria-hidden": "true" }), h("span", { class: "wrap" }, column ? columnLabel(column) : ""));
       stateButton.addEventListener("click", (event) => openMoveMenu(event.currentTarget, card, columns));
-      return h("li", { class: "todo-row" }, stateButton, cardHit(card, 2));
+      return h("li", { class: "todo-row" }, stateButton, cardHit(card));
     });
     return h("ul", { class: `boxed todo-list${st.dense ? " dense" : ""}` }, rows, h("li", { class: "sr-only", id: "todo-card-hint" }, tr("todo.card.hint")));
   }
@@ -580,7 +583,7 @@ export function mountTodo(container, ctx) {
         const others = st.cards.filter((item) => item.key !== card.key && item.state !== "done");
         const checks = others.map((item) => {
           const box = h("input", { type: "checkbox", value: item.id, id: `todo-w-${item.key}` });
-          return h("li", { class: "todo-check" }, box, h("label", { for: box.id, class: "wrap clamp-2" }, item.title));
+          return h("li", { class: "todo-check" }, box, h("label", { for: box.id, class: "wrap" }, plainSummary(item.title)));
         });
         body = [h("p", { class: "caption" }, tr("todo.waiting.text")), checks.length ? h("ul", { class: "boxed todo-checks" }, checks) : h("p", { class: "caption" }, tr("todo.waiting.none"))];
         collect = () => {
@@ -681,7 +684,7 @@ export function mountTodo(container, ctx) {
   function sheetEl() {
     const card = st.cards.find((item) => item.key === st.sheet.key);
     // It slides in when it opens, not each time it is drawn again (a fade in progress also hides the text from reading).
-    const sheet = h("aside", { class: st.sheet.drawn ? "todo-sheet" : "todo-sheet enter", role: "dialog", "aria-label": card?.title || "", tabindex: "-1" });
+    const sheet = h("aside", { class: st.sheet.drawn ? "todo-sheet" : "todo-sheet enter", role: "dialog", "aria-label": plainSummary(card?.title), tabindex: "-1" });
     st.sheet.drawn = true;
     if (!card) return sheet;
     const columns = currentColumns();
@@ -690,8 +693,8 @@ export function mountTodo(container, ctx) {
       h("div", { class: "todo-sheet-id caption" }, card.source === "git" ? tr("todo.sheet.number", { n: card.number }) : card.space && card.space !== space ? tr("todo.space.sub", { name: card.space }) : tr("todo.source.native")),
       iconButton({ icon: "x", label: tr("todo.sheet.close"), onClick: closeSheet }));
     const body = h("div", { class: "todo-sheet-body" });
-    body.append(h("h3", { class: "todo-sheet-title wrap" }, card.title));
-    if (card.blocked) body.append(h("div", { class: "banner inline warn todo-sheet-blocked", role: "note" }, icon("lock"), h("span", { class: "msg wrap" }, card.blocked)));
+    body.append(h("h3", { class: "todo-sheet-title wrap" }, plainSummary(card.title)));
+    if (card.blocked) body.append(h("div", { class: "banner inline warn todo-sheet-blocked", role: "note" }, icon("lock"), h("span", { class: "msg wrap" }, plainSummary(card.blocked))));
     // State
     const facts = h("dl", { class: "todo-facts" });
     const fact = (label, node) => facts.append(h("dt", null, label), h("dd", null, node));

@@ -61,7 +61,7 @@ export default {
       const rows = roles.map((role) => {
         const n = role.worn_by.length;
         const sub = [tr("roles.row.sub", { laws: role.counts.laws, truths: role.counts.truths, skills: role.counts.skills }), n ? tr("roles.row.worn", { n }) : tr("roles.row.worn.none")].join(" · ");
-        return row({ icon: "briefcase", title: role.name, subtitle: sub, onActivate: () => ctx.router.go(`#/roles/${encodeURIComponent(role.id)}`), clamp: 1, suffix: [chip({ label: tr(`config.mode.${role.mode || "hybrid"}`), outline: true })], label: role.name });
+        return row({ icon: "briefcase", title: role.name, subtitle: sub, onActivate: () => ctx.router.go(`#/roles/${encodeURIComponent(role.id)}`), suffix: [chip({ label: tr(`config.mode.${role.mode || "hybrid"}`), outline: true })], label: role.name });
       });
       root.replaceChildren(
         h("header", { class: "set-subhead" }, h("div", null, h("p", null, tr("roles.intro")))),
@@ -96,13 +96,13 @@ export default {
       const defaults = group({ title: tr("roles.e.defaults"), description: tr("roles.e.defaults.text"), content: h("div", { class: "roles-card" }, field({ label: tr("roles.e.mode"), control: mode }), field({ label: tr("roles.e.harness"), control: provider }), field({ label: tr("roles.e.model"), control: model }), field({ label: tr("roles.e.effort"), control: effort })) });
 
       const tools = [...new Set([...TOOLS, ...(role.ceiling || [])])];
-      const ceilingRows = tools.map((tool) => row({ icon: "plug", title: tool, clamp: 1, suffix: toggleSwitch({ label: tr("roles.e.ceiling.switch", { name: tool }), checked: (draft.ceiling || []).includes(tool), onChange: (on) => { const next = on ? [...new Set([...(draft.ceiling || []), tool])] : (draft.ceiling || []).filter((n) => n !== tool); draft.ceiling = next.length ? next : null; } }) }));
+      const ceilingRows = tools.map((tool) => row({ icon: "plug", title: tool, suffix: toggleSwitch({ label: tr("roles.e.ceiling.switch", { name: tool }), checked: (draft.ceiling || []).includes(tool), onChange: (on) => { const next = on ? [...new Set([...(draft.ceiling || []), tool])] : (draft.ceiling || []).filter((n) => n !== tool); draft.ceiling = next.length ? next : null; } }) }));
       const ceiling = group({ title: tr("roles.e.ceiling"), description: tr("roles.e.ceiling.text"), content: boxedList(ceilingRows, { label: tr("roles.e.ceiling") }) });
 
       // skills: the server lists them and adds one; it has no route to edit or remove one
       const skillSlot = h("div");
       const drawSkills = () => {
-        const rows = draft.skills.map((skill) => row({ icon: "notes", title: skill.name, subtitle: skill.description, clamp: 1, label: skill.name }));
+        const rows = draft.skills.map((skill) => row({ icon: "notes", title: skill.name, subtitle: skill.description, label: skill.name }));
         rows.push(row({ icon: "plus", title: tr("roles.e.skill.add"), onActivate: () => skillDialog() }));
         skillSlot.replaceChildren(boxedList(rows, { label: tr("roles.e.skills") }));
       };
@@ -128,7 +128,7 @@ export default {
       drawSkills();
       const skills = group({ title: tr("roles.e.skills"), description: tr("roles.e.skills.text"), content: skillSlot });
 
-      const wornBy = (role.worn_by || []).map((id) => row({ icon: "folder", title: folderLabels.get(id) || id, clamp: 1, onActivate: () => ctx.router.go(`#/f/${encodeURIComponent(id)}/config`), suffix: ui.icon("chevR") }));
+      const wornBy = (role.worn_by || []).map((id) => row({ icon: "folder", title: folderLabels.get(id) || id, onActivate: () => ctx.router.go(`#/f/${encodeURIComponent(id)}/config`), suffix: ui.icon("chevR") }));
       const worn = group({ title: tr("roles.e.worn"), description: tr("roles.e.worn.text"), content: wornBy.length ? boxedList(wornBy, { label: tr("roles.e.worn") }) : h("p", { class: "conn-note" }, tr("roles.e.worn.none")) });
 
       const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);

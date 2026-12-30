@@ -54,8 +54,8 @@ export function createFolderView({ services, registry, store, getMode, openSearc
   expandButton.classList.add("expand-btn");
   const closeDrawerButton = iconButton({ icon: "x", label: t("panel.close"), onClick: () => toggleDrawer(false) });
   closeDrawerButton.classList.add("only-narrow");
-  const phoneTitle = h("span", { class: "title clamp-1" });
-  const phoneFolder = h("small", { class: "clamp-1" });
+  const phoneTitle = h("span", { class: "title wrap" });
+  const phoneFolder = h("small", { class: "wrap" });
   const phoneBack = iconButton({ icon: "arrowL", label: t("a.back"), onClick: () => router.go({ view: "folder", folder: current.folderId, tab: "chat" }) });
   const inspector = h("aside", { class: "inspector", "aria-label": t("panel.label") },
     h("header", { class: "hb phone-head" }, phoneBack, h("div", { class: "title" }, phoneTitle, phoneFolder)),

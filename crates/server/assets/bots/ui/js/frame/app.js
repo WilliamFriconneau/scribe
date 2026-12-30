@@ -110,7 +110,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
   function phoneHeader(title, up = "#/") {
     const back = ui.iconButton({ icon: "arrowL", label: t("a.back"), onClick: () => router.go(up) });
     back.classList.add("back-btn");
-    return h("header", { class: "hb" }, back, title ? h("h1", { class: "title clamp-1" }, title) : h("h1", { class: "sr-only" }, t("app.title")));
+    return h("header", { class: "hb" }, back, title ? h("h1", { class: "title wrap" }, title) : h("h1", { class: "sr-only" }, t("app.title")));
   }
 
   function disposeFolder() {

@@ -5,7 +5,7 @@
 
 import { h, svg } from "../../core/dom.js";
 import { icon } from "../../icons.js";
-import { NODE_W, NODE_H, visibleIds, edgePath } from "./model.js";
+import { SIZE, visibleIds, edgePath } from "./model.js";
 import { workerElement } from "./workers.js";
 import { budgetElement } from "./budgets.js";
 
@@ -65,6 +65,28 @@ export function nodeElement(info, L, on, money) {
   return el;
 }
 
+/**
+ * The card size for these folder names: it follows the text size, and grows by the lines the
+ * longest name needs, so that no name and no row of a card is cut.
+ */
+export function cardSize(labels) {
+  const k = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
+  const w = Math.round(SIZE.w * k);
+  const name = h("span", { class: "tname" }, "x");
+  const probe = h("div", { class: "tnode probe", "aria-hidden": "true", style: `width:${w}px` },
+    h("div", { class: "tn1" }, icon("folder", "ficon"), name, h("span", { class: "chip" }, icon("eye")), h("span", { class: "tnm" })));
+  document.body.append(probe);
+  const one = name.offsetHeight;
+  let extra = 0;
+  for (const label of labels) {
+    name.textContent = label;
+    extra = Math.max(extra, name.offsetHeight - one);
+  }
+  probe.remove();
+  const height = Math.round(SIZE.h * k) + extra;
+  return { w, h: height, colW: Math.round(SIZE.colW * k), rowH: height + Math.round((SIZE.rowH - SIZE.h) * k) };
+}
+
 export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, money }) {
   const canvas = h("div", { class: "tv-canvas", role: "tree", "aria-label": L("tree.label") });
   const edgeLayer = svg("svg", { class: "tv-edges", width: "1", height: "1", "aria-hidden": "true" });
@@ -97,7 +119,7 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
     for (const [from, to] of lay.edges) {
       const a = lay.nodes.get(from);
       const b = lay.nodes.get(to);
-      const path = edgePath(a, b);
+      const path = edgePath(a, b, lay.size);
       const top = Math.min(path.y1, path.y2);
       const bottom = Math.max(path.y1, path.y2);
       if (path.x2 < rect.x || path.x1 > rect.x + rect.w || bottom < rect.y || top > rect.y + rect.h) continue;
@@ -130,6 +152,8 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
       if (els.has(id)) continue;
       const el = nodeElement(info(id), L, on, money);
       const at = lay.nodes.get(id);
+      el.style.width = `${lay.size.w}px`;
+      el.style.height = `${lay.size.h}px`;
       el.style.transform = `translate(${at.x}px,${at.y}px)`;
       canvas.append(el);
       els.set(id, el);
@@ -160,25 +184,29 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
     const { w, h: height } = size();
     const s = zoom ? clamp(zoom, MIN_ZOOM, MAX_ZOOM) : view.s;
     if (smooth) animate();
-    view = { s, tx: w / 2 - (at.x + NODE_W / 2) * s, ty: height / 2 - (at.y + NODE_H / 2) * s };
+    view = { s, tx: w / 2 - (at.x + lay.size.w / 2) * s, ty: height / 2 - (at.y + lay.size.h / 2) * s };
     render();
   }
 
   /**
    * Scale the diagram to the window, never below `least`. When the tree is too big to fit at that scale
-   * the view opens on the selected folder (or the top left) instead of shrinking the text.
+   * the view opens on the selected folder (or the top left) instead of shrinking the text. A phone
+   * fits the whole width whatever `least` says: no card starts cut at the side.
    */
   function fit(least = MIN_ZOOM) {
     const { w, h: height } = size();
-    const floor = typeof least === "number" ? least : MIN_ZOOM;
-    const raw = Math.min(w / (lay.w + 80), height / (lay.h + 60));
+    const narrow = matchMedia("(max-width: 720px)").matches;
+    const floor = typeof least === "number" && !narrow ? least : MIN_ZOOM;
+    const raw = narrow ? (w - 32) / lay.w : Math.min(w / (lay.w + 80), height / (lay.h + 60));
     const s = clamp(raw, floor, 1);
     animate();
     const at = raw < s && selected ? lay.nodes.get(selected) : null;
     // Centring on the selected folder must not leave a blank band on a side where the diagram has
     // nothing more to show: the offset stays between the near edge and the far edge of the diagram.
     const along = (wanted, span, room) => Math.max(Math.min(24, wanted), Math.min(24, room - span * s - 24));
-    view = at ? { s, tx: along(w / 2 - (at.x + NODE_W / 2) * s, lay.w, w), ty: along(height / 2 - (at.y + NODE_H / 2) * s, lay.h, height) } : { s, tx: 24, ty: 24 };
+    const edge = narrow ? 16 : 24;
+    const tx = (x) => (narrow ? edge : along(x, lay.w, w));
+    view = at ? { s, tx: tx(w / 2 - (at.x + lay.size.w / 2) * s), ty: along(height / 2 - (at.y + lay.size.h / 2) * s, lay.h, height) } : { s, tx: edge, ty: edge };
     render();
   }
 
@@ -188,7 +216,7 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
     const { w, h: height } = size();
     const sx = view.tx + at.x * view.s;
     const sy = view.ty + at.y * view.s;
-    if (sx < 0 || sy < 0 || sx > w - NODE_W * view.s || sy > height - NODE_H * view.s) centerOn(id);
+    if (sx < 0 || sy < 0 || sx > w - lay.size.w * view.s || sy > height - lay.size.h * view.s) centerOn(id);
   }
 
   // ---- pan, pinch, wheel ----------------------------------------------------------------
@@ -327,7 +355,7 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
       let rest = "";
       let own = "";
       for (const [id, at] of lay.nodes) {
-        const rect = `M${(mx + at.x * mscale).toFixed(1)} ${(my + at.y * mscale).toFixed(1)}h${(NODE_W * mscale).toFixed(1)}v${Math.max(1, NODE_H * mscale).toFixed(1)}h${(-NODE_W * mscale).toFixed(1)}z`;
+        const rect = `M${(mx + at.x * mscale).toFixed(1)} ${(my + at.y * mscale).toFixed(1)}h${(lay.size.w * mscale).toFixed(1)}v${Math.max(1, lay.size.h * mscale).toFixed(1)}h${(-lay.size.w * mscale).toFixed(1)}z`;
         if (isOverride(id)) own += rect;
         else rest += rect;
       }

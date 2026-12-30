@@ -2,6 +2,8 @@
 // Pure model of the Todo tab (no DOM): card normalisation for the two sources, columns, filters,
 // error mapping. Contract of the git proxy: docs/ui/todo-proxy.md. Unit tested in scripts/ui-unit.
 
+import { plainSummary } from "../../core/text.js";
+
 export const NATIVE_STATES = ["open", "in_progress", "waiting", "needs_you", "needs_review", "done"];
 export const PRIORITIES = ["P1", "P2", "P3"];
 export const NO_VALUE = "";
@@ -95,7 +97,7 @@ export function filterCards(cards, { text = "", kind = "all", includeDone = fals
     if (!includeDone && (card.state === "done" || card.state === "closed")) return false;
     if (kind === "claimed" && !(card.claimedBy || card.assignee)) return false;
     if (kind === "blocked" && !card.blocked) return false;
-    return !needle || card.title.toLowerCase().includes(needle);
+    return !needle || plainSummary(card.title).toLowerCase().includes(needle);
   });
 }
 
