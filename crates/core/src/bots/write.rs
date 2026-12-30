@@ -71,6 +71,43 @@ impl Store {
         Ok(retired.is_none())
     }
 
+    /// Bind a space to a provider: the provider, model and effort of its settings row.
+    /// The bot is created when it does not exist; the other settings are kept. Returns
+    /// false when the bot of the space was retired.
+    pub fn bot_settings_bind(
+        &self,
+        account: &str,
+        space: &str,
+        provider: &str,
+        model: Option<&str>,
+        effort: Option<&str>,
+        now: i64,
+    ) -> Result<bool> {
+        if !self.bot_ensure(account, space, now)? {
+            return Ok(false);
+        }
+        self.conn.execute(
+            "INSERT INTO bot_settings (account, space, provider, model, effort, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (account, space) DO UPDATE SET
+                provider = excluded.provider, model = excluded.model,
+                effort = excluded.effort, updated_at = excluded.updated_at",
+            params![account, space, provider, model, effort, now],
+        )?;
+        Ok(true)
+    }
+
+    /// Remove the binding of a space: provider, model and effort become unset, so that the
+    /// space follows its nearest bound ancestor again. Returns whether a row existed.
+    pub fn bot_settings_unbind(&self, account: &str, space: &str, now: i64) -> Result<bool> {
+        let changed = self.conn.execute(
+            "UPDATE bot_settings SET provider = NULL, model = NULL, effort = NULL, updated_at = ?3
+             WHERE account = ?1 AND space = ?2",
+            params![account, space, now],
+        )?;
+        Ok(changed == 1)
+    }
+
     /// Append a message and return its id. Oversized text or events are cut
     /// (events that cannot be cut safely are replaced by an empty list).
     #[allow(clippy::too_many_arguments)]
