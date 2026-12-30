@@ -7,7 +7,7 @@ import { shortDate } from "../../core/text.js";
 import { debounce } from "../shared/http.js";
 
 const PAGE = 100;
-const ROW = 76;
+const ROW_PX = 76; // height of a note row at the default text size; it grows with it
 const SORTS = [
   ["updated", "desc", "memory.sort.recent"],
   ["updated", "asc", "memory.sort.oldest"],
@@ -18,6 +18,7 @@ const DATES = [[0, "memory.date.any"], [7, "memory.date.week"], [30, "memory.dat
 
 export function mountMemory(container, ctx, tx) {
   const { ui } = ctx;
+  const ROW = Math.round((ROW_PX * parseFloat(getComputedStyle(document.documentElement).fontSize)) / 16);
   const { h, icon } = ui;
   ctx.useStyle(new URL("./memory.css", import.meta.url));
   const folder = ctx.folder;
