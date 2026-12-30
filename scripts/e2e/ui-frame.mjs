@@ -463,6 +463,26 @@ try {
       }
       await context.close();
     }
+    // The French labels of the Watcher tabs are the longest: each one stays whole on a phone.
+    for (const [width, height] of [[390, 844], [360, 740]]) {
+      const context = await browser.newContext({ viewport: { width, height }, locale: "fr-FR", hasTouch: true, isMobile: true });
+      await context.addInitScript(() => localStorage.setItem("scribe.ui.lang", "fr"));
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Page.enable");
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 24 } });
+      await page.goto(`${url}/#token=${SECRET}`);
+      await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+      await page.goto(`${url}/#/veilleur`);
+      await page.locator(".vl-root .itabs [role=tab]").first().waitFor();
+      const clipped = await page.locator(".vl-root .itabs [role=tab]").evaluateAll((tabs) => tabs.filter((el) => {
+        const box = el.getBoundingClientRect();
+        const strip = el.parentElement.getBoundingClientRect();
+        return box.left < strip.left - 1 || box.right > strip.right + 1 || el.scrollWidth > el.clientWidth + 1;
+      }).length);
+      ok(clipped === 0, `${clipped} Watcher tabs clipped ${width}x${height} text 24`);
+      await context.close();
+    }
   });
 } finally {
   await browser?.close();
