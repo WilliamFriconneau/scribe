@@ -491,7 +491,7 @@ try {
         ok(layout.text >= 200 && layout.right <= 1, `the retire explanation keeps a readable column, ${tag} (${Math.round(layout.text)}px)`);
         ok(layout.narrow.length === 0, `no row is squeezed beside its control, ${tag} ${JSON.stringify(layout.narrow)}`);
         if (width < 720 && px === 24) ok(layout.under, `the retire link goes under the explanation, ${tag}`);
-        if (shots) await page.locator(".cfg-root li.row").filter({ has: link }).screenshot({ path: join(shots, `danger-${folder}-${width}-${px}.png`) });
+        if (shots) await page.locator(".cfg-root li.row").filter({ has: page.locator(`a.btn[href="${href}"]`) }).screenshot({ path: join(shots, `danger-${folder}-${width}-${px}.png`) });
       }
       await page.context().close();
     }
@@ -502,21 +502,94 @@ try {
     // What `bots bootstrap` leaves on every folder: a `demo` row, which means "not set".
     const written = await api("POST", "spaces/dev-lib/binding", { provider: "demo" });
     ok(written.status === 200, `a demo row is written on the folder: ${written.status}`);
+    // A broken engine keeps its warning on a phone too.
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const page = await newPage(width, height);
+      await page.route("**/api/bots/v1/harness/overview", async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        for (const row of json.providers) if (row.id === "pi-go") Object.assign(row, { executable_present: true, credentials_present: false });
+        await route.fulfill({ response, json });
+      });
+      await page.goto(`${url}/#/f/dev-lib`);
+      const chip = page.locator(".chat-pane .chip.engine-chip");
+      await chip.waitFor();
+      await page.locator(".chat-state .chat-fix").waitFor({ timeout: 5000 }).catch(() => {});
+      ok((await chip.innerText()).trim().startsWith("pi-go · "), `the header names the inherited engine: ${await chip.innerText()}`);
+      ok((await page.locator(".chat-state .chat-fix").count()) === 1, "the header state is that of the inherited engine, here without credentials");
+      ok(!(await page.locator(".chat-pane > header").innerText()).includes("demo"), "no part of the header still says demo");
+      ok(await page.locator(".chat-state .chat-fix").isVisible(), `the missing credentials are visible, ${width} wide`);
+      ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `the header with a long engine name stays inside the screen, ${width} wide`);
+      await shoot(page, `header-nocred-${width}`);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.context().close();
+    }
+  });
+
+  // ---- a folder with no engine at all: the header says it, as the Config tab does, until one is linked --------
+  await section("header without engine", async () => {
+    for (const [lang, demo, unlinked] of [["fr", "Démo", "Aucun moteur relié · Corriger"], ["en", "Demo", "No engine linked · Fix"]]) {
+      const page = await newPage();
+      await page.evaluate((code) => localStorage.setItem("scribe.ui.lang", code), lang);
+      await page.goto(`${url}/#/f/house`);
+      await page.reload();
+      const chip = page.locator(".chat-pane .chip.engine-chip");
+      const state = page.locator(".chat-pane .chat-state");
+      await state.locator(".chat-fix").waitFor({ timeout: 5000 }).catch(() => {});
+      ok((await state.innerText()).trim() === unlinked, `${lang}: no engine, the state says so: ${await state.innerText()}`);
+      ok((await state.locator(".dot.warn").count()) === 1, `${lang}: no engine, the dot is not green`);
+      ok((await state.locator('a[href="#/settings/harnesses"]').count()) === 1, `${lang}: no engine, the state leads to the fix`);
+      ok((await chip.innerText()).trim() === demo, `${lang}: no engine, the chip names the demo assistant: ${await chip.innerText()}`);
+      // The server answers with its demo assistant, so the composer stays open.
+      ok(await page.locator("#chat-input").isEnabled(), `${lang}: the demo assistant can be written to`);
+      await page.context().close();
+    }
+    // Where the header is narrow (phone, laptop with the panel open), the warning and its fix stay on screen.
+    for (const [width, height, px] of [[390, 844, 16], [390, 844, 24], [360, 800, 24], [1280, 800, 16], [1280, 800, 24]]) {
+      const page = await newPage(width, height, "light", width < 500 ? { hasTouch: true, isMobile: true } : {});
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+      await page.goto(`${url}/#/f/house`);
+      await page.reload();
+      const tag = `${width} wide, ${px}px text`;
+      const fix = page.locator(".chat-pane .chat-state .chat-fix");
+      await fix.waitFor({ state: "attached", timeout: 5000 }).catch(() => {});
+      ok(await fix.isVisible(), `no engine, the warning and its fix are visible, ${tag}`);
+      ok(await page.locator(".chat-pane .chip.engine-chip").isVisible(), `no engine, the demo chip is visible, ${tag}`);
+      const layout = await page.evaluate(() => {
+        const head = document.querySelector(".chat-pane > header");
+        const inside = (el) => { const b = el.getBoundingClientRect(); const h = head.getBoundingClientRect(); return b.width > 0 && b.left >= h.left - 1 && b.right <= h.right + 1; };
+        const state = head.querySelector(".chat-state");
+        return {
+          all: [...head.querySelectorAll(".chat-state, .chat-fix, .engine-chip, .chip.rules, .crumbs")].every(inside),
+          clipped: state.scrollWidth > state.clientWidth + 1,
+          fix: head.querySelector(".chat-fix").getBoundingClientRect().height,
+          folder: head.querySelector(".crumbs .c.last").getBoundingClientRect().width,
+          gap: head.querySelector(".engine-chip").getBoundingClientRect().top - head.querySelector(".chip.rules").getBoundingClientRect().bottom,
+        };
+      });
+      ok(layout.all && !layout.clipped, `no engine, nothing in the header is cut, ${tag} ${JSON.stringify(layout)}`);
+      ok(layout.folder >= 60, `no engine, the folder keeps its name, ${tag} (${Math.round(layout.folder)}px)`);
+      ok(layout.gap >= 3, `no engine, the two chips do not touch, ${tag} (${layout.gap}px)`);
+      if (width < 500) ok(layout.fix >= 43, `no engine, the fix is a touch target, ${tag} (${Math.round(layout.fix)}px)`);
+      await shoot(page, `header-noengine-${width}-${px}`);
+      if (width === 390 && px === 24) {
+        await fix.click();
+        await page.waitForURL(/#\/settings\/harnesses/, { timeout: 5000 }).catch(() => {});
+        ok(/#\/settings\/harnesses/.test(page.url()), "the fix opens the harness screen on a phone");
+      }
+      await page.context().close();
+    }
     const page = await newPage();
-    await page.route("**/api/bots/v1/harness/overview", async (route) => {
-      const response = await route.fetch();
-      const json = await response.json();
-      for (const row of json.providers) if (row.id === "pi-go") Object.assign(row, { executable_present: true, credentials_present: false });
-      await route.fulfill({ response, json });
-    });
-    await page.goto(`${url}/#/f/dev-lib`);
+    await page.goto(`${url}/#/f/house/config`);
+    await page.locator(".chat-pane .chat-state .chat-fix").waitFor({ timeout: 5000 }).catch(() => {});
+    await page.getByRole("button", { name: /^Définir ici : / }).first().click();
     const chip = page.locator(".chat-pane .chip.engine-chip");
-    await chip.waitFor();
-    await page.locator(".chat-state .chat-fix").waitFor({ timeout: 5000 }).catch(() => {});
-    ok((await chip.innerText()).trim().startsWith("pi-go · "), `the header names the inherited engine: ${await chip.innerText()}`);
-    ok((await page.locator(".chat-state .chat-fix").count()) === 1, "the header state is that of the inherited engine, here without credentials");
-    ok(!(await page.locator(".chat-pane > header").innerText()).includes("demo"), "no part of the header still says demo");
+    await page.waitForFunction(() => !document.querySelector(".chat-pane .chat-state")?.textContent.includes("Aucun moteur"), null, { timeout: 5000 }).catch(() => {});
+    ok(!/^(demo|démo)$/i.test((await chip.innerText()).trim()), `the header follows an engine linked in Config: ${await chip.innerText()}`);
+    ok(!(await page.locator(".chat-pane .chat-state").innerText()).includes("Aucun moteur"), "the header no longer says no engine is linked");
     await page.context().close();
+    await api("POST", "spaces/house/binding/clear", {});
   });
 
   // ---- geometry on every route, size and theme ------------------------------------------------------------------
