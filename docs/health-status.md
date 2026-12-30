@@ -62,6 +62,11 @@ is ignored and the response returns the retained state (`applied: false`, `reaso
 a tie, the existing row is kept (`reason: "same_instant"`). A `modifie_le` more than 24 h in the
 future is refused.
 
+A row retired from the base (`base_retire`) is final: a later write of the same `id` is ignored
+(`applied: false`, `reason: "retired"`) whatever its `modifie_le`, and the returned state has
+`retire: true`. This is not the `retire` field of a record, which is a value of the row and follows
+the rule above.
+
 ### Writing with a health key
 
 `health_ingest` with `kind: "status_period"`, one record per status; the call's `source` field must be `app`, `agent` or `arcula`. The key must have full

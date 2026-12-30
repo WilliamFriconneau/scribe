@@ -1,7 +1,7 @@
 //! A base of the memory seen as typed rows: the cells of a row are text in the journal and
 //! come back as numbers or text according to the column kind.
 
-use arcula_core::{cell_text, typed_values, Base, BaseColumn, EventKind, NewEvent};
+use arcula_core::{cell_text, typed_values, Base, BaseColumn, EventKind, NewEvent, RowStatus};
 use serde_json::{json, Map, Value};
 
 #[derive(Clone, Copy)]
@@ -33,6 +33,8 @@ pub(super) struct Table {
     columns: Vec<BaseColumn>,
     /// The id of each active row (rows not yet journaled have the id they will get) and its cells.
     rows: Vec<(String, Vec<String>)>,
+    /// The cells of the retired rows, oldest first: an entry retired stays retired.
+    retired: Vec<Vec<String>>,
     created_at: i64,
     /// Whether the base is already in the journal.
     stored: bool,
@@ -62,6 +64,13 @@ pub(super) fn same_row(old: &Map<String, Value>, new: &Map<String, Value>) -> bo
             .all(|(key, value)| old.get(key).is_some_and(|before| same(before, value)))
 }
 
+fn cells_of(columns: &[BaseColumn], values: &Map<String, Value>) -> Vec<String> {
+    columns
+        .iter()
+        .map(|column| values.get(&column.name).map(cell_text).unwrap_or_default())
+        .collect()
+}
+
 fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
@@ -73,6 +82,7 @@ impl Table {
             name: name.to_owned(),
             columns,
             rows: Vec::new(),
+            retired: Vec::new(),
             created_at: arcula_core::now(),
             stored: false,
             pending: Vec::new(),
@@ -89,6 +99,12 @@ impl Table {
                 .map(|row| row.id.clone())
                 .zip(base.rows.iter().cloned())
                 .collect(),
+            retired: base
+                .row_log
+                .iter()
+                .filter(|row| row.status == RowStatus::Retired)
+                .map(|row| cells_of(&base.columns, &row.values))
+                .collect(),
             created_at: base.created_at,
             // A dropped base is brought back with its first new row.
             stored: !base.is_dropped(),
@@ -101,14 +117,24 @@ impl Table {
     }
 
     fn cells(&self, values: &Map<String, Value>) -> Vec<String> {
-        self.columns
-            .iter()
-            .map(|column| values.get(&column.name).map(cell_text).unwrap_or_default())
-            .collect()
+        cells_of(&self.columns, values)
     }
 
     pub(super) fn rows(&self) -> impl Iterator<Item = Map<String, Value>> + '_ {
         self.rows.iter().map(|(_, cells)| self.typed(cells))
+    }
+
+    pub(super) fn retired_rows(&self) -> impl Iterator<Item = Map<String, Value>> + '_ {
+        self.retired.iter().map(|cells| self.typed(cells))
+    }
+
+    /// The latest retired row `found` accepts, when no active row does. A retired entry is
+    /// final: a writer that gets one must not add it again.
+    pub(super) fn retired(&self, found: impl Fn(&Map<String, Value>) -> bool) -> Option<Map<String, Value>> {
+        if self.rows().any(|row| found(&row)) {
+            return None;
+        }
+        self.retired_rows().filter(|row| found(row)).last()
     }
 
     pub(super) fn insert(

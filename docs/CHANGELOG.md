@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- Health: an entry that was retired stays retired when a client sends it again with the same id.
+
 ## 2.0.2
 
 - A folder's bot now answers with a real agent: the chat uses the harness bound to the folder (or to its nearest parent), with the folder's laws and truths as instructions, the memory over a scoped read-only STDIO process, native memory switched off and the write guard on.
