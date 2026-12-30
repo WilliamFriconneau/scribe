@@ -225,6 +225,7 @@ impl Store {
             "last_tick_note": control.last_tick_note,
             "next_wakeups": next,
             "spend_today": spend,
+            "goals": self.autonomy_goal_counts(account)?,
             "pacing": pacing::describe(&self.autonomy_pace_all(account, now)?),
             "journal": self.autonomy_journal_tail(account, 10)?.into_iter()
                 .map(|(at, kind, subject, line)| json!({ "at": at, "kind": kind, "subject": subject, "line": line }))

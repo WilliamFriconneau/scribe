@@ -207,7 +207,22 @@ impl Store {
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
+        // The goal a ticket belongs to may hold it back (paused, cancelled, over budget) and
+        // gives it its priority when that is higher.
+        let has_goals: i64 = self.conn().query_row("SELECT COUNT(*) FROM autonomy_goals WHERE account = ?1", params![account], |row| row.get(0))?;
+        if has_goals == 0 {
+            return Ok(rows);
+        }
+        let mut kept = Vec::with_capacity(rows.len());
+        for mut candidate in rows {
+            let (reason, priority) = self.autonomy_goal_block(account, &candidate.card_id)?;
+            if reason.is_none() {
+                candidate.priority = candidate.priority.max(priority);
+                kept.push(candidate);
+            }
+        }
+        kept.sort_by_key(|candidate| std::cmp::Reverse(candidate.priority));
+        Ok(kept)
     }
 
     /// The tickets to start now, under the global and per-folder caps. Empty when paused or killed.

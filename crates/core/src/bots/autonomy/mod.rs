@@ -17,9 +17,11 @@
 //! - [`watchdog`]: the pure rules that find stuck work, and the short journal.
 //! - [`pacing`]: the usage ledger, the caps and the decision go, slow down or stop.
 //! - [`control`]: pause, resume, the kill switch, the heartbeat and the status snapshot.
+//! - [`goals`]: what the owner tells the Veilleur: durable goals, their plan ticket, their progress.
 
 pub mod clock;
 pub mod control;
+pub mod goals;
 pub mod pacing;
 pub mod queue;
 pub mod schedule;
@@ -132,11 +134,29 @@ CREATE TABLE IF NOT EXISTS autonomy_journal (
     line TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS autonomy_journal_by_account ON autonomy_journal (account, id);
+-- What the owner tells the Veilleur: a goal, with the ticket that plans it.
+CREATE TABLE IF NOT EXISTS autonomy_goals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    text TEXT NOT NULL CHECK (length(trim(text)) > 0),
+    status TEXT NOT NULL DEFAULT 'planning'
+        CHECK (status IN ('planning', 'active', 'paused', 'done', 'cancelled')),
+    priority INTEGER NOT NULL DEFAULT 0,
+    folders TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(folders)),
+    budget_cap_micro INTEGER CHECK (budget_cap_micro IS NULL OR budget_cap_micro >= 0),
+    currency TEXT NOT NULL DEFAULT 'EUR',
+    plan_card TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS autonomy_goals_by_account ON autonomy_goals (account, status);
 -- Usage ledger and caps (pacing).
 CREATE TABLE IF NOT EXISTS autonomy_ledger (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     account TEXT NOT NULL,
     run_id INTEGER,
+    card_id TEXT,
     harness TEXT NOT NULL,
     credential TEXT NOT NULL DEFAULT '',
     at INTEGER NOT NULL,
@@ -145,6 +165,7 @@ CREATE TABLE IF NOT EXISTS autonomy_ledger (
     cost_micro INTEGER CHECK (cost_micro IS NULL OR cost_micro >= 0)
 );
 CREATE INDEX IF NOT EXISTS autonomy_ledger_by_time ON autonomy_ledger (account, at);
+CREATE INDEX IF NOT EXISTS autonomy_ledger_by_card ON autonomy_ledger (card_id);
 CREATE TABLE IF NOT EXISTS autonomy_limits (
     account TEXT NOT NULL,
     scope TEXT NOT NULL CHECK (scope IN ('global', 'harness', 'credential')),
@@ -188,6 +209,7 @@ DROP TABLE IF EXISTS autonomy_quota;
 DROP TABLE IF EXISTS autonomy_rates;
 DROP TABLE IF EXISTS autonomy_limits;
 DROP TABLE IF EXISTS autonomy_ledger;
+DROP TABLE IF EXISTS autonomy_goals;
 DROP TABLE IF EXISTS autonomy_journal;
 DROP TABLE IF EXISTS autonomy_events;
 DROP TABLE IF EXISTS autonomy_triggers;
