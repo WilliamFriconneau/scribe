@@ -432,6 +432,9 @@ try {
         ok(found.tools === 0, `${found.tools} tree tools cut off ${tag}`);
         const m = await measure(page);
         if (route !== "#/tree") ok(!m.scrollOverflow && !m.overflowing.length, `horizontal overflow ${tag} ${JSON.stringify(m.overflowing)}`);
+        // What can be changed on a role is only said once there is a role.
+        if (route === "#/roles") ok(await page.evaluate(() => !document.querySelector(".roles-page .banner") || Boolean(document.querySelector(".roles-page .boxed"))), `the roles notice shows without any role ${tag}`);
+        if (route === "#/veilleur") ok(!/\s:/.test(await page.locator(".vl-wake").first().innerText().catch(() => "")), `a space before the colon in English ${tag}`);
         if (route === "#/onboarding/3") ok(await page.locator(".cfg-icons").first().evaluate((el) => ["grid", "flex"].includes(getComputedStyle(el).display)), `the icon picker is not laid out ${tag}`);
         if (route.endsWith("/todo") && !phone) {
           // Only whole columns, before and after scrolling sideways.
