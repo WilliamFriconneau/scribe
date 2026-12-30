@@ -84,11 +84,14 @@
     move: '<path d="M12 3.5v17M3.5 12h17M12 3.5l-2.5 2.5M12 3.5L14.5 6M12 20.5L9.5 18M12 20.5l2.5-2.5M3.5 12L6 9.5M3.5 12L6 14.5M20.5 12L18 9.5M20.5 12L18 14.5"/>',
     tree: '<rect x="3.5" y="4" width="6" height="4.5" rx="1.2"/><rect x="14.5" y="10" width="6" height="4.5" rx="1.2"/><rect x="14.5" y="16.5" width="6" height="3.5" rx="1.2"/><path d="M6.5 8.5V18H14.5M6.5 12H14.5"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/>',
+    mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/>',
+    xcircle: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
+    checkc: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.5 2.5 4.5-5"/>',
     github: '<path d="M9 19c-4 1.2-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 00-1.3-3.2 4.2 4.2 0 00-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 00-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 00-.1 3.2A4.6 4.6 0 004 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/>'
   };
   window.SC_ICONS = I;
   window.ic = function (n, cls) {
-    return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (I[n] || I.file) + '</svg>';
+    return '<svg class="ic ic-' + n + ' ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (I[n] || I.file) + '</svg>';
   };
   window.FOLDER_ICONS = ['folder','home','heart','car','cube','coins','code','brief','book','steth','music','camera','plane','leaf','flame','flag','bolt','cart','cap','shield','users','paw','wrench','palette','mail','cal','db','globe'];
 })();

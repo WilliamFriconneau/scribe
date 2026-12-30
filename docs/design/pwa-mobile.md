@@ -4,8 +4,8 @@ The phone is a first-class target (iPhone first, then desktop), not a shrunk des
 
 ## 1. Navigation on a phone
 - Navigation split view collapsed: the folder tree is the first, full-screen page. Selecting a folder pushes the folder page; the back chevron returns to the tree. The breadcrumb collapses to an ellipsis menu (all ancestors) and the current folder below 330 px.
-- Bottom bar in a folder: Chat, Memory, Todo, Laws, More. More is a sheet: Files, Truths, Config, then global entries (Search, Connections, All files, Settings). A badge on Chat shows approvals waiting.
-- One large primary action, reachable with the thumb: a 56 px round button at the bottom right of the panel pages (New task, Add a law, New note, Add a file). In Chat the composer is the action.
+- Bottom bar in a folder, six slots: Chat, Memory, Files, Todo, Laws, More. More is a sheet: Truths, Config, custom tabs, Add a tab, then global entries (Search, Approvals, Connections, All files, Settings). Search is also a button in every header bar. A badge on Chat shows approvals waiting. The bar is hidden only when the visual viewport shrinks (virtual keyboard), never on focus, and the Send button keeps the focus in the text area so a tap always sends.
+- One large primary action, reachable with the thumb: a 56 px round button on pages that have no visible entry field (Todo with a native source, Memory). It is hidden when the source is read only. Laws and Files already show their own entry control.
 - Gestures: swipe back is the browser edge gesture; the app does not intercept it. Pull to refresh on lists is a planned enhancement (the server can reload the folder); the prototype does not simulate it.
 - Long press on a tree row opens the folder menu (rename, icon, Move to…, link, delete). Move to… replaces drag and drop and opens a searchable folder list. The same applies to files.
 - Targets 44 px minimum, bottom bar 56 px, tree rows 48 px, inputs 16 px font to avoid zoom.

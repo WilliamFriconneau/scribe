@@ -6,7 +6,7 @@ Target: WCAG 2.2 level AA (https://www.w3.org/TR/WCAG22/), WAI-ARIA Authoring Pr
 Computed for every text and control pair in both themes (table in design-system.md): text at least 4.5:1, input boundaries and focus rings at least 3:1. `prefers-contrast: more` darkens hairlines and secondary text.
 
 ## Targets
-Coarse pointer or width up to 720 px: every interactive element at least 44 by 44 px (rows, buttons, tabs, tree rows, bottom bar at 56 px). Pointer on desktop: 34 px high controls and 28 px dense toggles, which satisfy WCAG 2.2 criterion 2.5.8 (24 px) but not the 44 px recommendation. Decision: dense desktop is kept for data-heavy surfaces; the owner works on a phone for touch and on a desktop with a pointer.
+Coarse pointer or width up to 720 px: every interactive element at least 44 by 44 px (rows, buttons, tabs, tree rows, bottom bar at 56 px). Pointer on desktop: 34 px high controls, 24 px minimum everywhere (tree chevron 24 px wide), which satisfies WCAG 2.2 criterion 2.5.8 but not the 44 px recommendation. Decision: dense desktop is kept for data-heavy surfaces; the owner works on a phone for touch and on a desktop with a pointer.
 
 ## Focus
 2 px accent outline with 2 px offset on every control (`:focus-visible`). Focus is never hidden by sticky bars. Dialogs trap focus, move it to the first field or action, and restore it to the opener on close. The skip link jumps to the content.
@@ -34,3 +34,7 @@ Reduced motion removes transitions, shimmer and pulse. Colour scheme follows the
 - Live announcements for background bot activity (a bot finished) are not simulated.
 - Tested by script for overflow, tab wrap, large radii and target size; not tested with a screen reader. A manual pass with VoiceOver (iOS and macOS), Orca and NVDA is required before release.
 - Automated axe or Lighthouse runs were not available in the build environment.
+
+## Review pass (2026-12-30)
+Fixed: switch off state 3:1, hover, pressed and selected text at 4.5:1 (118 pairs scripted), chart series at 3:1 with direct labels, status never colour alone, forced-colors rules, rem type with 16 px body on touch, selects with names, radios without aria-pressed, focusable scrollable regions, 400 percent zoom layout, composer and splitter focus rings, a hidden h1 per folder view, skip link and region labels in the interface language.
+Still open: screen reader pass, keyboard reordering of cards, keyboard path for the custom-tab frame (the frame is opaque to the host), live announcements for background activity.

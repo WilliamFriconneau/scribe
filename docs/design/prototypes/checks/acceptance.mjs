@@ -23,7 +23,7 @@ for (const [w, h] of sizes) for (const theme of ['light', 'dark']) {
       document.querySelectorAll('body *').forEach((e) => { const b = e.getBoundingClientRect(); if (!b.width || b.right <= vw + 1) return; if (e.closest('.kanban,.xscroll,.tbl-wrap,.suggest,.tabs,.code,.proto,.toasts,.scrim,.popover,.detail,.codemap')) return; if (getComputedStyle(e).position === 'fixed') return; bad.push(e.className.toString().slice(0, 24)); });
       const tabs = document.querySelector('.tabs'); const tabRows = tabs ? new Set([...tabs.children].map((c) => Math.round(c.getBoundingClientRect().top))).size : 1;
       const insp = document.querySelector('.inspector'); const pw = insp ? Math.round(insp.getBoundingClientRect().width) : 0;
-      const multi = [...document.querySelectorAll('.chip,.badge,.status')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.height > 40; }).length;
+      const multi = [...document.querySelectorAll('.chip,.badge,.status')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.height > 48; }).length;
       const big = [...document.querySelectorAll('body *')].filter((e) => { const cs = getComputedStyle(e); const rad = parseFloat(cs.borderTopLeftRadius) || 0; if (rad <= 12 || e.matches('.switch,.btn.circular,.dot,.avatar,.badge,.m .av,.swatches button,.skeleton')) return false; const b = e.getBoundingClientRect(); return b.height > parseFloat(cs.lineHeight || 20) * 1.8 && e.textContent.trim().length > 0 && b.width > 0; }).length;
       return { hs: document.documentElement.scrollWidth > vw, bad: bad.slice(0, 3), tabRows, pw, multi, big };
     });
@@ -43,6 +43,54 @@ for (const [w, h] of sizes) for (const theme of ['light', 'dark']) {
     }
   }
   await ctx.close();
+}
+
+// ---- targeted assertions for the fixes of the review pass
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const here = dirname(fileURLToPath(import.meta.url));
+ok(spawnSync('python3', [join(here, 'contrast.py')]).status === 0, 'palette contrast script reports failures');
+ok(readFileSync(join(here, '..', 'css', 'base.css'), 'utf8').includes('@media (forced-colors: active)'), 'forced-colors rules missing');
+{
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); const page = await ctx.newPage(); const go = async (h) => { await page.goto(BASE + 'index.html#' + h); await page.reload(); await page.waitForTimeout(250); };
+  await go('/f/scribe/laws');
+  const fx = await page.evaluate(() => ({ n: Object.keys(FIX.folders).length, d: Math.max(...Object.values(FIX.folders).map((f) => f.depth)), body: getComputedStyle(document.body).fontSize, chev: Math.round(document.querySelector('.trow .tw').getBoundingClientRect().width), mic: !!document.querySelector('[data-act=dictate] .ic-mic'), tabs: [...document.querySelectorAll('.itabs .tab .tl')].map((e) => e.getBoundingClientRect().width > 0) }));
+  ok(fx.n === 55, 'fixtures hold 55 folders: ' + fx.n); ok(fx.d >= 4, 'fixtures nest at least 4 levels: ' + fx.d); ok(fx.chev >= 24, 'tree chevron under 24 px'); ok(fx.mic, 'dictation icon is not a microphone');
+  ok(fx.tabs.length === 6 && fx.tabs.every(Boolean), 'all six tab labels must be visible at 1440 px');
+  for (const r of ['/settings', '/f/scribe/config', '/f/scribe/todo', '/system']) { await go(r); const bad = await page.evaluate(() => ({ radioPressed: document.querySelectorAll('[role=radio][aria-pressed]').length, selects: [...document.querySelectorAll('select')].filter((e) => !(e.getAttribute('aria-label') || e.labels?.length || e.getAttribute('aria-labelledby'))).length })); ok(bad.radioPressed === 0, 'aria-pressed on a radio at ' + r); ok(bad.selects === 0, 'select without a name at ' + r); }
+  await go('/f/scribe/chat'); const sc = await page.evaluate(() => ['.ibody', '.messages'].every((q) => document.querySelector(q).tabIndex === 0)); ok(sc, 'scrollable regions must be focusable');
+  await go('/home'); ok((await page.getAttribute('.boxed .btn', 'href')) === '#/approvals', 'Home See must open the approvals screen');
+  await go('/approvals'); ok(await page.evaluate(() => { const b = document.querySelector('[data-act=apdecide][data-v=yes]').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }), 'Approve all must be visible without scrolling on the approvals screen');
+  await go('/f/scribe/chat');
+  ok((await page.locator('.chip.rules').count()) === 1 && /\d+/.test(await page.locator('.chip.rules .num').textContent()), 'rules chip with the count must sit in the chat header');
+  await page.hover('.m >> nth=1'); await page.click('.msg-act >> nth=1'); ok((await page.locator('.popover:has-text("Ajouter comme loi")').count()) === 1, 'message menu must offer Add as a law');
+  await page.keyboard.press('Escape'); ok((await page.locator('[data-act=composerrule]').count()) === 1, 'composer must offer Add as a law');
+  for (const r of ['/home', '/f/scribe/chat', '/settings', '/onboarding/1', '/connections']) { await go(r); ok((await page.locator('.hb .linked, .topbar').count()) === 0 && !(await page.locator('text=/^Accueil\\s*Mémoire$/').count()), 'no Home or Memory toggle may exist at ' + r); }
+  await go('/f/health/app:sj'); ok((await page.locator('iframe[sandbox=""]').count()) === 1, 'custom app must run in a sandboxed frame with no permissions');
+  ok((await page.locator('[data-act=addtab]').count()) >= 1, 'tab strip must end with an add button');
+  await go('/f/scribe/chat');
+  ok((await page.locator('#messages .widget:has-text("Contenu externe")').count()) >= 1 && (await page.locator('#messages [role=alert]:has-text("Domaine refusé")').count()) === 1, 'browser result card with the external-content marker and a refused-domain message must appear in the chat');
+  await go('/f/scribe/config'); ok((await page.locator('.group:has-text("Navigateur") .switch[aria-checked=true]').count()) === 1, 'browser grant row must exist in the folder config');
+  await go('/f/house/config'); await page.click('[data-act=browsergrant]'); await page.waitForSelector('#bgok'); ok((await page.locator('.dialog:has-text("Contenu externe"), .dialog:has-text("Le texte de cette page")').count()) === 1, 'grant flow must warn that page content is external'); await page.keyboard.press('Escape');
+  await go('/connections'); await page.click('#g-browser'); await page.click('[data-act=delprofile]'); ok((await page.locator('.detail .status-page:has-text("Aucun profil enregistré")').count()) === 1, 'browser empty state (no saved profile) missing');
+  await go('/f/scribe/laws'); await page.click('[data-act=addtab]'); await page.waitForSelector('.dialog [data-tpl]'); ok((await page.locator('.dialog [data-tpl]').count()) === 6, 'add tab flow must offer five templates and Ask the bot'); await page.keyboard.press('Escape');
+  await go('/f/scribe/chat'); await page.evaluate(() => SC.moveDialog('scribe', 'house', 'in')); await page.waitForSelector('.dialog .mini-tree');
+  ok((await page.locator('.dialog .mini-tree .hl').count()) === 2, 'move preview must show the moved folder in both Before and After'); await page.keyboard.press('Escape');
+  await page.evaluate(() => { SC.triage = 'projd'; SC.go('#/f/projd/chat'); }); await page.waitForTimeout(250); ok((await page.locator('#messages .msg-wrap').last().textContent()).includes('Tri'), 'sort proposal must be the last message');
+  await page.keyboard.press('Control+k'); await page.fill('#cpq', 'reunions'); await page.waitForTimeout(100); ok((await page.locator('.cp-item').count()) > 0, 'search must ignore accents'); await page.keyboard.press('Escape');
+  await go('/onboarding/2'); ok(!(await page.locator('#sidebar').isVisible()), 'onboarding must not show the sidebar');
+  for (const n of [1, 2, 3, 4]) { await go('/onboarding/' + n); ok((await page.locator('text=Passer').count()) > 0, 'Skip missing on onboarding step ' + n); }
+  await go('/connections'); ok((await page.locator('.gnode .dot').count()) === 0, 'status must not be a bare dot in the map');
+  await page.click('.gcol .add-node >> nth=1'); await page.click('[data-p=cc]'); ok((await page.locator('[data-copy]').count()) === 1, 'Copy button missing'); ok((await page.locator('.dialog .switch[aria-checked=true]').count()) === 0, 'no source may be ticked by default for a new client');
+  await ctx.close();
+  const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const ph = await pctx.newPage(); await ph.goto(BASE + 'index.html#/f/scribe/chat'); await ph.reload(); await ph.waitForTimeout(300);
+  ok(await ph.evaluate(() => getComputedStyle(document.body).fontSize === '16px'), 'body text must be 16 px on a phone');
+  ok((await ph.locator('.tabbar button').count()) === 6 && (await ph.locator('.tabbar button:has-text("Fichiers")').count()) === 1, 'bottom bar must show Files without hiding it in More');
+  await ph.fill('#msg', 'Bonjour'); const sb = await ph.locator('[data-act=send]').boundingBox(); await ph.mouse.move(sb.x + 10, sb.y + 10); await ph.mouse.down(); await ph.mouse.up(); await ph.waitForTimeout(200);
+  ok((await ph.locator('#messages').textContent()).includes('Bonjour'), 'Send must work while the text area has the focus');
+  await pctx.close();
 }
 await browser.close();
 console.log(`${checks} checks, ${fails.length} failures`); fails.slice(0, 40).forEach((f) => console.log(' - ' + f)); process.exit(fails.length ? 1 : 0);

@@ -48,5 +48,25 @@ Settings, Harnesses and accounts. Install: three steps with progress (download, 
 ## F10. See what bots did and approve their writes
 Home lists approvals with age and folder. In the chat the approval widget lists each write; Approve all, Choose, Refuse. Approved or refused state replaces the buttons and offers Undo. Settings controls notifications and quiet hours. Config sets when the bot must ask: always, deletions only, never.
 
-## F11. First run
-Four steps (`#/onboarding/1` to `4`): welcome with three promises, choose an engine and paste a key, name the first folder and pick its icon, ask the first question. Skip is always available.
+## F11. First run (revised)
+Four calm screens without the sidebar (`#/onboarding/1` to `4`): welcome with a real example law and truth, Choose an assistant (the simplest needs no key; advanced settings hold the key), name the first folder and pick its icon, ask the first question with three ideas. Skip is on every step and the folder name typed in step three is reused.
+
+## F12. Rules first (chat as the heart)
+1. Open any folder: the chat is shown. The header shows a rules chip with the number of laws that apply; it opens the Laws tab (phone: the Laws page).
+2. On any message, the actions menu (hover, always visible on touch, long press) offers Add as a law, Add as a truth, Create a task, Copy.
+3. Add as a law opens a short dialog prefilled with the first 20 words, with the word counter and the dated-text warning; Add saves it, the chip count rises and a toast offers Undo.
+4. The composer has a law button that does the same with what is typed, so a rule can be stated without sending it as a message.
+
+## F13. Custom tab
+1. Plus at the end of the tab strip (phone: More, Add a tab). Name it, pick a template (table, form, dashboard, checklist, empty app) or Ask the bot and describe it.
+2. The app opens in the panel inside a sandboxed frame with the security line visible. Example: a health journal dashboard in the health folder (`#/f/health/app:sj`).
+3. Menu of the tab: rename, change icon, move left or right, delete (confirmation, Undo). Empty state: Empty app with Ask the bot.
+
+## F14. Give the browser to a folder
+Config, Browser, switch on. Dialog: what it does, external-content warning, domain mode and list, session (isolated or a saved profile). Result cards appear in the chat. Refused domain: banner with Set access. Revoke with the same switch.
+
+## F15. Saved signed-in profile
+Connections, Browser, Create a signed-in profile (or from the session choice in a folder config). Three steps: name and site, sign in inside a remote view of the browser, saved. Delete a profile from the Browser detail; with none left the empty state explains that sessions stay isolated.
+
+## F16. Approve from the approvals screen
+Sidebar or More, À valider. Each request lists every write in full. Refuse is separated from Approve all; View in the chat opens the request in its thread, scrolled to the card.

@@ -3,11 +3,15 @@
   // [id, name, icon, children, options]
   const T = [
     ['perso', 'Perso', 'user', [
-      ['house', 'Foyer', 'home', [['ha', 'Home Assistant', 'bolt', null, { notes: 212 }], ['3d', 'Impression 3D', 'cube', null, { notes: 64 }], ['voitures', 'Voitures', 'car', null, { notes: 31 }]], { notes: 148, todo: 'native' }],
+      ['house', 'Foyer', 'home', [['ha', 'Home Assistant', 'bolt', [['auto', 'Automatisations', 'folder', [['volets', 'Volets', 'folder', null, { notes: 14 }]], { notes: 40 }]], { notes: 212 }], ['3d', 'Impression 3D', 'cube', null, { notes: 64 }], ['voitures', 'Voitures', 'car', null, { notes: 31 }]], { notes: 148, todo: 'native' }],
       ['health', 'Bien-être', 'heart', [['coach', 'Coach', 'flame', null, { notes: 420 }], ['medecin', 'Médecin', 'steth', null, { notes: 57 }], ['archive', 'Archive', 'folder', null, { notes: 1380 }]], { notes: 96 }],
-      ['finances', 'Finances', 'coins', [['admin', 'Administratif', 'brief', null, { notes: 240 }]], { notes: 88 }],
+      ['finances', 'Finances', 'coins', [['admin', 'Administratif', 'brief', [['impots', 'Impôts', 'folder', null, { notes: 58 }]], { notes: 240 }]], { notes: 88 }],
       ['dev', 'Développement', 'code', [
-        ['scribe', 'Scribe', 'db', null, { dev: true, todo: 'git', notes: 530, state: 'approve', repo: 'scribe-org/scribe' }],
+        ['scribe', 'Scribe', 'db', [
+          ['interface', 'Interface', 'folder', [['maquettes', 'Maquettes', 'folder', [['maquettes-tel', 'Version téléphone, essais de la barre du bas et des gestes', 'folder', null, { notes: 9 }]], { notes: 31 }]], { notes: 64 }],
+          ['serveur', 'Serveur', 'folder', [['api', 'API', 'folder', null, { notes: 48 }]], { notes: 80 }],
+          ['docs', 'Documentation', 'folder', null, { notes: 36 }]
+        ], { dev: true, todo: 'git', notes: 530, state: 'approve', repo: 'scribe-org/scribe' }],
         ['projb', 'Projet B', 'leaf', null, { dev: true, todo: 'git', notes: 118, repo: 'owner/projb' }],
         ['projc', 'Projet C', 'music', null, { dev: true, todo: 'git', notes: 76, repo: 'owner/projc' }],
         ['projd', 'Projet D', 'flag', null, { dev: true, todo: 'git', notes: 142, state: 'work', repo: 'owner/projd' }],
@@ -163,6 +167,7 @@
     { id: 'ha', name: 'Home Assistant', sub: 'home.example', icon: 'home', status: 'ok', tools: 14, kind: 'MCP' },
     { id: 'github', name: 'GitHub', sub: '3 dépôts', icon: 'github', status: 'ok', tools: 26, kind: 'MCP officiel' },
     { id: 'cal', name: 'Agenda', sub: 'CalDAV', icon: 'cal', status: 'warn', tools: 5, kind: 'MCP' },
+    { id: 'browser', name: 'Navigateur', sub: 'Bac à sable isolé', icon: 'globe', status: 'ok', tools: 6, kind: 'Navigateur sans interface' },
     { id: 'files', name: 'Fichiers du Mac', sub: 'via tunnel', icon: 'laptop', status: 'danger', tools: 4, kind: 'MCP local' }
   ];
   const clients = [
@@ -192,5 +197,8 @@
     { folder: 'house', t: 'Rien à signaler depuis hier', age: '8 h' },
     { folder: 'journal', t: 'Note du jour créée', age: '9 h' }
   ];
-  window.FIX = { folders: folders, order: order, roots: ['perso', 'travail', 'assistants'], laws: laws, truths: truths, legacy: legacy, tasksGit: mk(tasksGit), tasksNative: mk(tasksNative), codemap: codemap, files: files, notes: notes, sources: sources, clients: clients, harnesses: harnesses, accounts: accounts, approvals: approvals, activity: activity, LONG: LONG, URLT: URLT, BLOCK: BLOCK };
+  const custom = { health: [{ id: 'sj', name: 'Journal santé', icon: 'chart', tpl: 'dashboard' }] };
+  const profiles = [{ id: 'p1', name: 'Portail professionnel', site: 'portail.example', age: 'Connecté il y a 3 jours' }];
+  const browser = { scribe: { on: true, mode: 'only', domains: ['github.com', 'docs.rs'], session: 'isolated' } };
+  window.FIX = { profiles: profiles, browser: browser, custom: custom, folders: folders, order: order, roots: ['perso', 'travail', 'assistants'], laws: laws, truths: truths, legacy: legacy, tasksGit: mk(tasksGit), tasksNative: mk(tasksNative), codemap: codemap, files: files, notes: notes, sources: sources, clients: clients, harnesses: harnesses, accounts: accounts, approvals: approvals, activity: activity, LONG: LONG, URLT: URLT, BLOCK: BLOCK };
 })();

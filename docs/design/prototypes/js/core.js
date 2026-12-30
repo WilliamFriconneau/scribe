@@ -9,9 +9,9 @@
   SC.state = {
     lang: store.get('lang', 'fr'), theme: store.get('theme', 'auto'),
     folder: 'scribe', tab: 'chat', expanded: new Set(['perso', 'dev', 'travail', 'assistants']),
-    panelW: parseInt(store.get('panelW', '460'), 10), wide: false, insp: false,
+    panelW: parseInt(store.get('panelW2', '480'), 10), wide: false, insp: false,
     todoView: store.get('todoView', 'board'), dense: store.get('dense', '0') === '1',
-    tree: null
+    tree: null, itab: 'laws'
   };
   SC.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   const esc = SC.esc;
@@ -52,7 +52,7 @@
     const app = document.getElementById('app'); const content = document.getElementById('content');
     let name = p[0] || 'f';
     if (name === 'f') { SC.state.folder = FIX.folders[p[1]] ? p[1] : 'scribe'; SC.state.tab = p[2] || 'chat'; }
-    app.dataset.view = (name === 'f' && SC.state.tab === 'tree') ? 'tree' : (name === 'f' && !r.q.noview ? 'content' : 'content');
+    app.dataset.view = 'content';
     if (name === 'f' && SC.state.tab === 'tree') { SC.state.tab = 'chat'; app.dataset.view = 'tree'; }
     if (r.q.view === 'tree') app.dataset.view = 'tree';
     SC.renderSidebar();
@@ -152,6 +152,11 @@
     const g = FIX.folders.assistants; if (!p.some(function (f) { return f.id === 'assistants'; })) { (src.assistants || []).forEach(function (x) { out.push({ text: x, from: 'assistants', own: false, general: true }); }); }
     return out;
   };
+  SC.norm = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+  // semantic folder icon: one per kind (area, folder, code folder, assistants), unless the owner picked one
+  SC.icon = function (f) { if (f.userIcon) return f.userIcon; if (f.general) return 'sparkle'; if (f.dev) return 'code'; return f.parent ? 'folder' : 'brief'; };
+  // status shapes: never colour alone
+  SC.stIcon = function (s, label) { const n = s === 'ok' ? 'checkc' : s === 'warn' ? 'warn' : 'xcircle'; const c = s === 'ok' ? 'var(--ok)' : s === 'warn' ? 'var(--warn)' : 'var(--danger)'; return '<span role="img" aria-label="' + esc(label) + '" style="display:inline-flex;color:' + c + '">' + ic(n) + '</span>'; };
   SC.words = function (s) { return s.trim() ? s.trim().split(/\s+/).length : 0; };
   SC.statusDot = function (s) { return s === 'ok' ? 'ok' : s === 'warn' ? 'warn' : s === 'danger' ? 'danger' : ''; };
   SC.empty = function (icon, title, text, btn) { return '<div class="status-page">' + ic(icon, 'xl') + '<h2 class="title-3">' + esc(title) + '</h2>' + (text ? '<p>' + esc(text) + '</p>' : '') + (btn || '') + '</div>'; };

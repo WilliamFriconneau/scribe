@@ -16,9 +16,18 @@ Decisions were made and recorded instead of left open. The questions below can o
 | Tab named Todo, not Tickets | Owner wording; native and proxied sources share the name |
 | Accent is a desaturated ink blue | Not violet, not orange-red, not acid green, not yellow; good contrast on both themes |
 | Chat is not a tab | It is the main surface of a folder; the panel is its workbench |
-| Phone bottom bar: Chat, Memory, Todo, Laws, More | Five slots; Files, Truths and Config live in More with the global entries |
-| Panel width 460 px default, 340 to 720 px range, one width for all tabs | Removes the width jump between tabs |
+| Phone bottom bar: Chat, Memory, Files, Todo, Laws, More | Files must not hide; Search lives in the header bars; Truths and Config in More |
+| Panel width 480 px default, 340 to 720 px range, one width for all tabs | Removes the width jump between tabs; six text labels fit from 440 px |
 | Dense 34 px desktop rows | Linear-like density with a pointer; 44 px on touch |
 | Toast duration 6 s | Time to reach Undo |
 | Geist | Already vendored under an open licence |
 | Prototype data in French, interface in French with English switch | The owner is French speaking; sample content stays French |
+
+| Custom tabs are sandboxed frames with a scoped token and no network | The owner writes or generates apps; they must not reach outside the folder subtree |
+| Browser access is opt-in per folder, isolated by default, public Internet only | Page text is external data; credentials never pass through Scribe |
+| Approvals are a first-level screen | Approving is a daily task and must not depend on finding a chat |
+| Two grey surfaces per theme | Clear roles, less visual noise |
+| Harness wording kept, with an explanation line | Owner's word, one concrete sentence |
+
+## Still to decide with measurements
+Real push delivery on iPhone, the cost of the sandbox frame on a mid-range phone, and the keyboard behaviour of the frame.

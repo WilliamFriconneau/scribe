@@ -74,5 +74,17 @@ Long folder name, chip, 300 character card title with 400 character blocked reas
 ## S20. Design system `#/system`
 Colours, type scale, buttons, inputs and states, rows, widgets, kanban, status page.
 
+## S21. Approvals `#/approvals`
+One card per request with the full list of writes, Refuse on the left, View in the chat and Approve all on the right. Empty: left-aligned status with a link to Home.
+
+## S22. Custom tab `#/f/health/app:sj`
+Name and sandbox chip, Edit with the bot, tab menu, a sandboxed frame with a dashboard (sleep bars, fatigue figure, latest entries). Add flow dialog: security banner, name, six templates.
+
+## S23. Rules from the chat
+Rules chip in the chat header, message actions menu, composer law button, law dialog (counter, dated warning).
+
+## S24. Browser
+Config group (grant switch, domains, session), grant dialog, profile sign-in dialog with a remote view, Connections detail with profiles and the empty state, chat card with screenshot, address, time, Open, Copy address and the External content marker, refused domain banner.
+
 ## Language
 French by default; English switch in Settings and the main menu translates every interface string. Sample data stays French.
