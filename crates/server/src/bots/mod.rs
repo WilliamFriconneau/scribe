@@ -29,9 +29,12 @@ pub mod memory_guard;
 pub mod memory_session;
 pub mod mcp;
 mod perimeter;
+pub mod prompt_build;
+pub mod role_policy;
 pub mod provider;
 pub mod provider_config;
 mod provider_routes;
+mod roles_routes;
 pub mod sandbox;
 pub mod stdio_memory;
 mod ticket_routes;
@@ -42,3 +45,18 @@ mod widget;
 pub use auth::{authorize, Authenticator, Identity, Intent, LocalTokenAuth, Refusal, Runtime, SessionAuth};
 pub use config::BotsConfig;
 pub use web::{asset_paths, router, Shell, API_BASE, SHELL_CSP};
+
+/// The permanent roles of a folder, resolved from the live memory (docs/bots-roles.md). `None`
+/// when the settings cannot be read.
+pub fn roles_of(store: &arcula_core::Store, state: &arcula_core::State, account: &str, space: &str) -> Option<arcula_core::roles::Roles> {
+    let settings = store.bot_settings_of(account).ok()?;
+    let instructions = store
+        .bots_of(account)
+        .ok()?
+        .into_iter()
+        .filter(|(_, bot)| bot.retired_at.is_none())
+        .map(|(name, bot)| (name, bot.instructions))
+        .collect();
+    let tree = arcula_core::laws::Tree::new(api::visible(state, account), Some(config::BotsConfig::from_env().general_space.as_str()).filter(|g| !g.is_empty()));
+    Some(arcula_core::roles::resolve(state, account, &tree, &settings, &instructions, space))
+}

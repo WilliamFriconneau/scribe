@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use arcula_core::laws::{self, Budget, ItemKind, NewItem, Tree, WriteError};
+use arcula_core::laws::{self, ItemKind, NewItem, Tree, WriteError};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -21,19 +21,20 @@ use serde_json::{json, Value};
 use super::api::{label_of, no_space, unavailable, visible};
 use super::auth::Identity;
 use super::perimeter::Tree as Perimeter;
+use super::prompt_build;
 use super::web::{error, BotsState};
 
 const MAX_BODY: usize = 64 * 1024;
 const ACTOR: &str = "workspace";
 
 /// Everything a handler needs about the account: the store, its replayed state, the tree.
-struct Open {
-    store: arcula_core::Store,
-    state: std::sync::Arc<arcula_core::State>,
-    tree: Tree,
+pub(super) struct Open {
+    pub(super) store: arcula_core::Store,
+    pub(super) state: std::sync::Arc<arcula_core::State>,
+    pub(super) tree: Tree,
 }
 
-fn open(state: &BotsState, identity: &Identity, space: &str) -> Result<Open, Response> {
+pub(super) fn open(state: &BotsState, identity: &Identity, space: &str) -> Result<Open, Response> {
     let store = state.app.memory(&identity.account).ok_or_else(unavailable)?;
     let replayed = store.state().map_err(|_| unavailable())?;
     let spaces = visible(&replayed, &identity.account);
@@ -44,7 +45,7 @@ fn open(state: &BotsState, identity: &Identity, space: &str) -> Result<Open, Res
     Ok(Open { store, state: replayed, tree })
 }
 
-fn refuse(error: WriteError) -> Response {
+pub(super) fn refuse(error: WriteError) -> Response {
     match error {
         WriteError::Invalid { field, message } => {
             let body = json!({ "error": { "code": "invalid", "message": message, "field": field } });
@@ -60,7 +61,7 @@ fn error_response(status: StatusCode, code: &str, message: &str) -> Response {
     error(status, code, message)
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(bytes: &Bytes) -> Result<T, Response> {
+pub(super) fn parse<T: for<'de> Deserialize<'de>>(bytes: &Bytes) -> Result<T, Response> {
     if bytes.len() > MAX_BODY {
         return Err(error_response(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large."));
     }
@@ -84,7 +85,16 @@ pub struct ReadQuery {
 
 /// The effective list with everything the workspace shows around it.
 fn view(open: &Open, account: &str, space: &str) -> Value {
-    let effective = laws::effective(&open.state, account, &open.tree, space, Budget::default());
+    // The same builder as the chat: what the bot of this folder is told, section by section.
+    let settings = open.store.bot_settings_of(account).unwrap_or_default();
+    let instructions: BTreeMap<String, String> = open
+        .store
+        .bots_of(account)
+        .map(|bots| bots.into_iter().filter(|(_, bot)| bot.retired_at.is_none()).map(|(name, bot)| (name, bot.instructions)).collect())
+        .unwrap_or_default();
+    let general = open.tree.general.clone().unwrap_or_default();
+    let built = prompt_build::build(Some(&open.store), &open.state, account, &general, &settings, &instructions, space, arcula_core::now());
+    let effective = built.effective.clone();
     let held = laws::own(&open.state, account, space);
     let mut labels: BTreeMap<String, String> = BTreeMap::new();
     for name in effective.chain.iter().map(|link| &link.space) {
@@ -120,7 +130,30 @@ fn view(open: &Open, account: &str, space: &str) -> Value {
         "own_links": held.links,
         "own_exceptions": held.exceptions,
         "effective": effective,
-        "text": laws::render(&effective),
+        "text": built.prompt.text,
+        "prompt": {
+            "tokens": built.prompt.tokens,
+            "sections": built.prompt.sections,
+            "mode": built.mode,
+            "roles": built.roles.defs.iter().map(|d| json!({ "name": d.name, "label": d.label })).collect::<Vec<_>>(),
+            "roles_from": built.roles.from,
+            "role_notices": built.roles.notices,
+            "organisation": {
+                "tokens": built.prompt.organisation.tokens,
+                "full_tokens": built.prompt.organisation.full_tokens,
+                "budget": built.prompt.organisation.budget,
+                "folders": built.prompt.organisation.folders,
+                "shown": built.prompt.organisation.shown,
+                "folded": built.prompt.organisation.folded,
+            },
+            "domain_todo": {
+                "domain": built.prompt.domain_todo.domain,
+                "tokens": built.prompt.domain_todo.tokens,
+                "budget": built.prompt.domain_todo.budget,
+                "total": built.prompt.domain_todo.total,
+                "omitted": built.prompt.domain_todo.omitted,
+            },
+        },
     })
 }
 

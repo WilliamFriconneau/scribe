@@ -260,15 +260,27 @@ enum BotsCmd {
         space: String,
         #[arg(long)]
         account: String,
-        /// Provider id from `scribe bots provider list`, or `demo`.
+        /// Provider id from `scribe bots provider list`, or `demo`. Without it, only the
+        /// settings named by the other flags change.
         #[arg(long)]
-        provider: String,
+        provider: Option<String>,
         /// Model (default: the default model of the provider).
         #[arg(long)]
         model: Option<String>,
         /// Effort or thinking level (default: the one of the provider).
         #[arg(long)]
         effort: Option<String>,
+        /// Mode of the bot: `plan`, `exec`, `hybrid`, or `inherit-default` to go back to the
+        /// default of its place in the tree (root and parent folders plan, leaves do both).
+        #[arg(long)]
+        mode: Option<String>,
+        /// Permanent roles worn, comma separated (`developer,reviewer`), `none` to wear none
+        /// here, or `inherit` to follow the nearest ancestor again.
+        #[arg(long)]
+        roles: Option<String>,
+        /// Tool ceiling of a role folder, comma separated, or `none` to remove it.
+        #[arg(long)]
+        tool_ceiling: Option<String>,
         /// Account database to open (default `<instance>/accounts/<account>/arcula.db`).
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
@@ -1359,9 +1371,24 @@ async fn run_bots_admin(path: &Path, cmd: BotsCmd) -> Result<(), Box<dyn std::er
                 println!("provider {id} removed");
             }
         },
-        BotsCmd::Bind { space, account, provider, model, effort, account_db } => {
+        BotsCmd::Bind { space, account, provider, model, effort, mode, roles, tool_ceiling, account_db } => {
             let store = open_account_store(path, &account, account_db)?;
-            print(admin::bind(&store, &account, &space, &provider, model.as_deref(), effort.as_deref(), now)?)?;
+            let mut shown = serde_json::json!({ "space": space });
+            if let Some(provider) = &provider {
+                shown = admin::bind(&store, &account, &space, provider, model.as_deref(), effort.as_deref(), now)?;
+            } else if model.is_some() || effort.is_some() {
+                return Err("--model and --effort need --provider".into());
+            }
+            if let Some(mode) = &mode {
+                shown["mode"] = admin::set_mode(&store, &account, &space, mode, now)?;
+            }
+            if let Some(roles) = &roles {
+                shown["roles"] = admin::set_roles(&store, &account, &space, roles, now)?;
+            }
+            if let Some(ceiling) = &tool_ceiling {
+                shown["tool_ceiling"] = admin::set_tool_ceiling(&store, &account, &space, ceiling, now)?;
+            }
+            print(shown)?;
         }
         BotsCmd::Unbind { space, account, account_db } => {
             let store = open_account_store(path, &account, account_db)?;

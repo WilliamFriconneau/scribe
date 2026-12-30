@@ -126,6 +126,8 @@ pub fn ticket_json(ticket: &Ticket) -> Value {
         "comments": ticket.comments.iter()
             .map(|c| json!({ "author": c.author, "text": c.text, "at": c.at })).collect::<Vec<_>>(),
         "result": ticket.result,
+        "author": ticket.author,
+        "priority": ticket.priority,
         "created_at": ticket.created_at,
         "updated_at": ticket.updated_at,
     })
@@ -198,10 +200,23 @@ impl Ctx<'_> {
     }
 
     pub fn create(&self, space: Option<&str>, title: &str, body: &str, parent: Option<&str>) -> Result<Ticket, Failure> {
+        self.create_with(space, title, body, parent, 0)
+    }
+
+    /// Creates a ticket with a priority; above 0 it is on the shared todo of the domain. The
+    /// folder must be in the perimeter of the caller (its own folder or one below it), and the
+    /// creator is recorded as the author.
+    pub fn create_with(&self, space: Option<&str>, title: &str, body: &str, parent: Option<&str>, priority: i64) -> Result<Ticket, Failure> {
         let scope = self.scope()?;
         let space = space.unwrap_or(self.root);
-        let result = self.store.ticket_create(self.account, &scope, space, title, body, parent, &self.actor, self.now());
+        let result = self.store.ticket_create_with(self.account, &scope, space, title, body, parent, priority, &self.actor, self.now());
         self.checked(space, result)
+    }
+
+    pub fn update(&self, id: &str, title: Option<&str>, body: Option<&str>, priority: Option<i64>, expected: Option<i64>) -> Result<Ticket, Failure> {
+        let scope = self.scope()?;
+        let result = self.store.ticket_update(self.account, &scope, id, title, body, priority, expected, &self.actor, self.now());
+        self.checked(id, result)
     }
 
     pub fn get(&self, id: &str) -> Result<arcula_core::tickets::TicketDetail, Failure> {
@@ -293,6 +308,20 @@ pub struct CreateArgs {
     title: String,
     body: Option<String>,
     parent: Option<String>,
+    /// 0 to 9; above 0 the ticket is on the shared todo of the domain.
+    priority: Option<i64>,
+    /// Tickets this one waits on: it is created `waiting` on them.
+    depends_on: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateArgs {
+    ticket: String,
+    title: Option<String>,
+    body: Option<String>,
+    priority: Option<i64>,
+    expected_version: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -332,6 +361,7 @@ pub struct ClaimArgs {
 pub enum Tool {
     List(ListArgs),
     Create(CreateArgs),
+    Update(UpdateArgs),
     Get(IdArgs),
     Comment(CommentArgs),
     Transition(TransitionArgs),
@@ -340,14 +370,27 @@ pub enum Tool {
 }
 
 /// Names of the tools, as providers emit them.
-pub const TOOL_NAMES: [&str; 7] = [
+pub const TOOL_NAMES: [&str; 8] = [
     "ticket_list",
     "ticket_create",
+    "ticket_update",
     "ticket_get",
     "ticket_comment",
     "ticket_transition",
     "ticket_claim",
     "ticket_release",
+];
+
+/// One line per tool, for the tool list of the memory process.
+pub const TOOL_HELP: &[(&str, &str)] = &[
+    ("ticket_list", "List the tickets of your folder and the folders below it. Arguments: space?, include_done?."),
+    ("ticket_create", "Create a ticket in your folder or one below it. Arguments: title, body?, space?, parent?, priority? (0-9; above 0 it is on the shared todo of the domain), depends_on? (ticket ids). You are recorded as its author. For another folder, ask its bot with /ask."),
+    ("ticket_update", "Change the title, body or priority of a ticket. Arguments: ticket, title?, body?, priority?, expected_version?."),
+    ("ticket_get", "Read one ticket with its comments. Arguments: ticket."),
+    ("ticket_comment", "Comment on a ticket. Arguments: ticket, text, expected_version?."),
+    ("ticket_transition", "Move a ticket to another state (open, in_progress, waiting, needs_you, needs_review, done; close as a duplicate with done and a result). Arguments: ticket, state, expected_version, question?, waiting_on?, result?."),
+    ("ticket_claim", "Claim a ticket for your folder (a lease). Arguments: ticket, expected_version?."),
+    ("ticket_release", "Release a ticket you claimed. Arguments: ticket, expected_version?."),
 ];
 
 /// Whether a tool name belongs to the ticket tools (known or not).
@@ -365,6 +408,7 @@ impl Tool {
         Ok(match name {
             "ticket_list" => Tool::List(args(input)?),
             "ticket_create" => Tool::Create(args(input)?),
+            "ticket_update" => Tool::Update(args(input)?),
             "ticket_get" => Tool::Get(args(input)?),
             "ticket_comment" => Tool::Comment(args(input)?),
             "ticket_transition" => Tool::Transition(args(input)?),
@@ -376,14 +420,23 @@ impl Tool {
 
     /// Runs the tool. The answer is bounded: a list holds a line per ticket.
     pub fn run(self, ctx: &Ctx<'_>) -> Result<(Value, Option<String>), Failure> {
-        let short = |t: &Ticket| json!({ "id": t.id, "space": t.space, "title": t.title, "state": t.state.as_str(), "version": t.version });
+        let short = |t: &Ticket| {
+            json!({ "id": t.id, "space": t.space, "title": t.title, "state": t.state.as_str(), "version": t.version, "priority": t.priority, "author": t.author })
+        };
         match self {
             Tool::List(a) => {
                 let tickets = ctx.list(a.space.as_deref(), a.include_done.unwrap_or(false))?;
                 Ok((json!({ "tickets": tickets.iter().map(short).collect::<Vec<_>>() }), None))
             }
             Tool::Create(a) => {
-                let t = ctx.create(a.space.as_deref(), &a.title, a.body.as_deref().unwrap_or(""), a.parent.as_deref())?;
+                let mut t = ctx.create_with(a.space.as_deref(), &a.title, a.body.as_deref().unwrap_or(""), a.parent.as_deref(), a.priority.unwrap_or(0))?;
+                if let Some(deps) = a.depends_on.filter(|deps| !deps.is_empty()) {
+                    t = ctx.transition(&t.id, "waiting", t.version, &Extras { waiting_on: &deps, ..Extras::default() })?;
+                }
+                Ok((json!({ "ticket": short(&t) }), Some(t.id)))
+            }
+            Tool::Update(a) => {
+                let t = ctx.update(&a.ticket, a.title.as_deref(), a.body.as_deref(), a.priority, a.expected_version)?;
                 Ok((json!({ "ticket": short(&t) }), Some(t.id)))
             }
             Tool::Get(a) => {
