@@ -88,9 +88,37 @@ const ASSETS: &[Asset] = &[
     asset!("vendor/xterm/xterm.css", "text/css; charset=utf-8"),
 ];
 
+/// The Scribe 2 interface: every file of `assets/bots/ui/`, embedded by `build.rs` (served under `/ui/`).
+mod ui_assets {
+    include!(concat!(env!("OUT_DIR"), "/ui_assets.rs"));
+}
+use ui_assets::UI_FILES;
+
+/// The page served at `/`: the Scribe 2 frame.
+fn ui_index() -> &'static [u8] {
+    UI_FILES.iter().find(|(path, _, _)| *path == "ui/index.html").map(|(_, _, bytes)| *bytes).unwrap_or_default()
+}
+
+/// Debug builds only: with `SCRIBE_UI_DIR=<path to assets/bots/ui>` the interface files are read from
+/// disk on each request, so a front-end change shows on reload without rebuilding.
+#[cfg(debug_assertions)]
+fn ui_from_disk(path: &str, kind: &'static str) -> Option<Response> {
+    let dir = std::env::var_os("SCRIBE_UI_DIR")?;
+    let relative = path.strip_prefix("ui/")?;
+    if relative.contains("..") {
+        return None;
+    }
+    let bytes = std::fs::read(std::path::Path::new(&dir).join(relative)).ok()?;
+    let mut response = Response::new(axum::body::Body::from(bytes));
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response.extensions_mut().insert(Shell);
+    Some(response)
+}
+
 /// Paths of the embedded files, relative to `assets/bots/`.
 pub fn asset_paths() -> Vec<&'static str> {
-    ASSETS.iter().map(|asset| asset.path).collect()
+    ASSETS.iter().map(|asset| asset.path).chain(UI_FILES.iter().map(|(path, _, _)| *path)).collect()
 }
 
 fn shell_response(kind: &'static str, bytes: &'static [u8], cache: &'static str) -> Response {
@@ -114,7 +142,18 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
     .with_general(&runtime.config.general_space);
     let provider_runtime = Arc::new(ProvidersRuntime::new(runtime.providers_config()));
     let state = BotsState { app: app.clone(), runtime: Arc::new(runtime), chat: Arc::new(chat), providers: provider_runtime };
-    let mut router: Router<BotsState> = Router::new().route("/", get(home));
+    // `/` is the Scribe 2 frame; the previous interface stays reachable at `/legacy`.
+    let mut router: Router<BotsState> = Router::new().route("/", get(home)).route("/legacy", get(legacy));
+    for &(path, kind, bytes) in UI_FILES {
+        let serve = move || async move {
+            #[cfg(debug_assertions)]
+            if let Some(response) = ui_from_disk(path, kind) {
+                return response;
+            }
+            shell_response(kind, bytes, "no-cache")
+        };
+        router = router.route(&format!("/{path}"), get(serve));
+    }
     for asset in ASSETS {
         // The shell and its files hold no data: they are the same for everyone, and the
         // manifest is fetched by the browser without credentials. Every call that returns
@@ -160,9 +199,25 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
     router.merge(api).with_state(state)
 }
 
-/// Home page: the workspace shell. With the account session, a person who is not
-/// signed in is sent to the sign-in page, which comes back here afterwards.
+/// Home page: the Scribe 2 frame.
 async fn home(State(state): State<BotsState>, request: Request) -> Response {
+    #[cfg(debug_assertions)]
+    if let Some(response) = ui_from_disk("ui/index.html", "text/html; charset=utf-8") {
+        // Same sign-in rule as the embedded page: let `workspace_page` decide, then swap the body.
+        let gate = workspace_page(state, request, "text/html; charset=utf-8", b"");
+        return if gate.status() == StatusCode::OK { response } else { gate };
+    }
+    workspace_page(state, request, "text/html; charset=utf-8", ui_index())
+}
+
+/// The previous workspace shell, kept at `/legacy` until the new interface covers everything.
+async fn legacy(State(state): State<BotsState>, request: Request) -> Response {
+    workspace_page(state, request, ASSETS[0].kind, ASSETS[0].bytes)
+}
+
+/// A workspace page. With the account session, a person who is not
+/// signed in is sent to the sign-in page, which comes back here afterwards.
+fn workspace_page(state: BotsState, request: Request, kind: &'static str, page: &'static [u8]) -> Response {
     let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|info| info.0);
     let headers = request.headers();
     let auth = state.runtime.auth.as_ref();
@@ -176,7 +231,7 @@ async fn home(State(state): State<BotsState>, request: Request) -> Response {
         let next = crate::loculus::requested_next(request.uri().query()).unwrap_or_else(|| "/".to_string());
         return Redirect::to(&format!("/mem?next={}", crate::loculus::encode(&next))).into_response();
     }
-    shell_response(ASSETS[0].kind, ASSETS[0].bytes, "no-store")
+    shell_response(kind, page, "no-store")
 }
 
 /// Runs before every API route, WebSocket upgrades included.
