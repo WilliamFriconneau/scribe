@@ -3,6 +3,11 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Unreleased
+
+- Harnesses: a new section (Connections, then Add source, or `/harnesses`) installs pi, OpenCode, Claude Code and Codex from their official packages (pinned version, fingerprints shown before the click, no install script, rollback), adds accounts (write-only keys, upload of a pi auth file, guided Claude Code and Codex sign-in), lists models, tests the connection with a real turn and binds a setup to folders with inheritance. French and English, with a first-run wizard. See `docs/bots-harnesses.md`.
+- Providers: OpenCode plugin (`opencode acp`).
+
 ## 2.0.1
 
 - Connections map: the connection page is a graph with Scribe in the centre, the sources and tools Scribe uses on the left and the clients that use Scribe on the right, with a "+" on each side.
