@@ -88,3 +88,18 @@ Config group (grant switch, domains, session), grant dialog, profile sign-in dia
 
 ## Language
 French by default; English switch in Settings and the main menu translates every interface string. Sample data stays French.
+
+## S25. Tree `#/tree`
+Header with Arbre and Plan toggle, search, demo and reset, assistant palette, canvas with nodes and branch lines, zoom buttons, mini-map, legend (inherited line, own choice, solid and faded badge). Phone: outline by default.
+
+## S26. Assign dialog
+Assistant, model, effort, live preview of what changes, Apply. Opens from drag and drop, node menu, key A, or palette pick.
+
+## S27. Veilleur `#/veilleur`, `#/veilleur/pace`
+Chat with heartbeat strip and pause-all switch; panel tabs Objectifs and Rythme.
+
+## S28. Import `#/settings/import`
+Detected accounts, explanation lines, Import, result with Sign in for subscriptions.
+
+## S29. Config with inheritance
+Group headers carry the inheritance marker; the engine group shows assistant, model, account, effort and the daily budget.

@@ -277,3 +277,17 @@ Sources (institutional documentation of the GNOME project; consulted by name, to
 - Tree icons are semantic: one icon per kind of folder (area, folder, code folder linked to a repository, assistants area). The owner can pick a custom icon and a quiet tint per folder; counters are neutral.
 - Empty states are left aligned, with a 32 px icon, one sentence and a concrete next action.
 - No gradients anywhere (skeletons pulse, radios use an inset ring).
+
+## 11. Tree view components (2026-12-30)
+
+| Component | Class | Notes |
+|---|---|---|
+| Tree node | `.tnode` | 244 by 76 px: icon, name, state (shape plus text), engine badge, counts, fold button; states rest, hover, selected, search hit, drop target |
+| Engine badge | `.eng.solid`, `.eng.faded` | Solid accent when set on the folder, faded italic with outline when inherited; tooltip names the source |
+| Branch line | `.tv-edges path.in`, `.ov` | Orthogonal; thin grey with arrow for inherited, thick accent for override |
+| Palette chip | `.pal` | Draggable, also a button (keyboard and touch) |
+| Mini-map | `.tv-mini` | Click recentres; accent rects are overrides |
+| Heartbeat strip | `.hbeat` | Shape plus text, last tick |
+| Inheritance marker | chip plus flat button | "Hérité de X" with Override, or "Défini ici" with Back to inherited |
+
+Bot states are shown as shape plus text: check circle (idle), refresh (running), clock (waiting for you), cross circle (stuck), stop (paused). Zoom range 0.3 to 1.6. The diagram is a visual layer: the outline view is the accessible, keyboard-complete equivalent.

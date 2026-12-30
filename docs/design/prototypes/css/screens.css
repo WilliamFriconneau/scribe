@@ -340,3 +340,48 @@ details.adv[open] { padding-bottom: var(--g2); }
 .itabs .tabs { flex: 1 1 auto; }
 @container chat (max-width: 640px) { .engine, .chip.rules .rl { display: none; } }
 @container chat (max-width: 640px) { .hb .status { display: none; } }
+
+/* tree view */
+.tv-bar { display: flex; align-items: center; gap: var(--g1); padding: var(--g1) var(--g2); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tv-bar .sp { flex: 1; }
+.tv-focus { display: inline-flex; align-items: center; gap: 6px; }
+.tv-pal { display: flex; align-items: center; gap: var(--g1); padding: var(--g1) var(--g2); border-bottom: 1px solid var(--line); overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; background: var(--ground); }
+.tv-pal .caption { flex: none; }
+.pal { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r1); background: var(--view); cursor: grab; flex: none; white-space: nowrap; }
+.pal:hover { background: var(--hover); }
+.tv-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+.tv { flex: 1; position: relative; overflow: hidden; background: var(--view); cursor: grab; touch-action: none; }
+.tv.pan { cursor: grabbing; }
+.tv.hide, .tv-outline.hide { display: none; }
+.tv-outline { flex: 1; overflow: auto; padding: var(--g2); }
+.tv-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.tv-canvas.anim { transition: transform .28s var(--ease); }
+.tv-edges { position: absolute; overflow: visible; }
+.tv-edges path { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.tv-edges path.ov { stroke: var(--accent); stroke-width: 2.5; }
+.tv-edges path.ar { stroke: var(--ink-2); stroke-width: 1.5; }
+.tnode { position: absolute; background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); padding: 6px 10px; display: grid; grid-template-rows: auto auto auto; align-content: center; gap: 2px; cursor: default; box-shadow: var(--shadow); }
+.tnode:hover { border-color: var(--edge); }
+.tnode.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tnode.hit { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tnode.over { border-color: var(--accent); background: var(--select); }
+.tn1, .tn2, .tn3 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tn1 .tname { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn1 .ficon { color: var(--ink-2); }
+.tn1 .tnm { min-height: 24px; width: 24px; }
+.tn2 { font-size: var(--t-caption); justify-content: space-between; }
+.tn3 { font-size: var(--t-caption); color: var(--ink-2); gap: 10px; }
+.tn3 > span { display: inline-flex; gap: 4px; align-items: center; }
+.tn3 .tog { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--line); background: var(--view); border-radius: var(--r1); min-height: 24px; padding: 0 6px; color: var(--ink-2); }
+.eng { display: inline-flex; align-items: center; gap: 4px; max-width: 120px; min-width: 0; font-size: var(--t-caption); border-radius: var(--r1); padding: 0 6px; height: 22px; white-space: nowrap; }
+.eng > span { overflow: hidden; text-overflow: ellipsis; }
+.eng.solid { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.eng.faded { color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); font-style: italic; }
+.tv-tools { position: absolute; right: 12px; top: 12px; display: grid; gap: 4px; }
+.tv-tools .btn { background: var(--view); box-shadow: 0 0 0 1px var(--line); }
+.tv-mini { position: absolute; right: 12px; bottom: 12px; background: var(--ground); border: 1px solid var(--line); border-radius: var(--r1); cursor: pointer; line-height: 0; }
+.tv-legend { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 12px; align-items: center; background: var(--ground); border: 1px solid var(--line); border-radius: var(--r1); padding: 4px 8px; flex-wrap: wrap; max-width: calc(100% - 220px); }
+.tv-legend .lg { display: inline-block; width: 22px; height: 0; border-top: 1.5px solid var(--edge); margin-right: 6px; vertical-align: middle; }
+.tv-legend .lg.ov { border-top: 3px solid var(--accent); }
+.hbeat { display: flex; gap: var(--g3); align-items: center; padding: var(--g1) var(--g2); border-bottom: 1px solid var(--line); font-size: var(--t-caption); flex-wrap: wrap; background: var(--ground); }
+@media (max-width: 720px) { .tv-legend, .tv-mini { display: none; } .tv-pal { padding-bottom: 6px; } }

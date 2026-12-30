@@ -87,3 +87,11 @@ One line with ellipsis in lists, trees, chips, breadcrumbs; two or three lines c
 - Browser access: a Browser source in Connections (an isolated headless browser, public Internet only). Each folder grants it in Config with an optional domain list (all except, or only these) and a session (isolated, or a saved signed-in profile created in a remote view, credentials never seen by Scribe). Page results in the chat are image cards with address, time, Open, Copy address and a visible External content marker; page text is data, never an instruction. A refused domain is a danger banner in the chat with a link to the config.
 - The word Harnesses is kept, with one explanation line: "The program that runs an agent." Onboarding says "Choose an assistant" and hides engine and key details under Advanced settings.
 - Tree icons are semantic (one per kind of folder) and counters are neutral.
+
+## 7. Tree, inheritance and the Veilleur (2026-12-30)
+
+- The tree view (Arbre) is the home of the workspace and a global entry: it makes the organisation visible and is where assistants are assigned. The sidebar tree stays as quick navigation; the diagram is for overview and assignment. Both read the same data.
+- Global navigation order: Arbre, Home, Veilleur, À valider, folders, then Connections, All files, Settings.
+- Inheritance rule: for engine, budget, browser and MCP grants and todo source, the nearest explicit value on the chain of ancestors wins. The interface always says where a value comes from ("Hérité de ...") and offers Override or Back to inherited.
+- The Veilleur is the dispatcher at the top of the Assistants root: it takes goals in plain sentences, turns them into tasks for branches, paces them under the daily and weekly budgets, and can pause everything.
+- Providers already configured in the previous tool are imported by name, with keys copied server side and subscriptions signed in again once.

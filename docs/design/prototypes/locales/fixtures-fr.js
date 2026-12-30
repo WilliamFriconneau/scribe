@@ -29,7 +29,7 @@
     ['travail', 'Travail', 'brief', [
       ['acmecare', 'acme.care', 'heart', [
         ['acore', 'acme.core', 'code', null, { dev: true, todo: 'git', notes: 160, repo: 'acme/core' }],
-        ['adex', 'acme.dex', 'code', null, { dev: true, todo: 'git', notes: 98, repo: 'acme/dex', state: 'work' }],
+        ['adex', 'acme.dex', 'code', null, { dev: true, todo: 'git', notes: 98, repo: 'acme/dex', state: 'stuck' }],
         ['aflow', 'acme.flow', 'code', null, { dev: true, todo: 'git', notes: 52, repo: 'acme/flow' }],
         ['aform', 'acme.form', 'code', null, { dev: true, todo: 'git', notes: 44, repo: 'acme/form' }]
       ], { notes: 61 }],
@@ -39,7 +39,7 @@
       ['pilotage', 'Pilotage', 'chart', null, { notes: 70 }],
       ['pompiers', 'Pompiers', 'flame', null, { notes: 215 }],
       ['infirmier', 'Infirmier', 'steth', null, { notes: 640 }],
-      ['cursus', 'Cursus', 'cap', null, { notes: 130 }]
+      ['cursus', 'Cursus', 'cap', null, { notes: 130, state: 'paused' }]
     ], { notes: 9 }],
     ['assistants', 'Assistants', 'sparkle', [
       ['cadre', 'Cadre des bots', 'shield', null, { notes: 28 }],
@@ -200,5 +200,32 @@
   const custom = { health: [{ id: 'sj', name: 'Journal santé', icon: 'chart', tpl: 'dashboard' }] };
   const profiles = [{ id: 'p1', name: 'Portail professionnel', site: 'portail.example', age: 'Connecté il y a 3 jours' }];
   const browser = { scribe: { on: true, mode: 'only', domains: ['github.com', 'docs.rs'], session: 'isolated' } };
-  window.FIX = { profiles: profiles, browser: browser, custom: custom, folders: folders, order: order, roots: ['perso', 'travail', 'assistants'], laws: laws, truths: truths, legacy: legacy, tasksGit: mk(tasksGit), tasksNative: mk(tasksNative), codemap: codemap, files: files, notes: notes, sources: sources, clients: clients, harnesses: harnesses, accounts: accounts, approvals: approvals, activity: activity, LONG: LONG, URLT: URLT, BLOCK: BLOCK };
+
+  // assistants that can be assigned: a program (harness) plus an account, and the models it offers
+  const assistants = [
+    { id: 'pi-ocgo', label: 'pi · OpenCode Go', h: 'pi', a: 'OpenCode Go', models: ['GLM-5', 'Qwen 3'], from: 'base' },
+    { id: 'sonnet', label: 'Claude Sonnet', h: 'Claude Code', a: 'Abonnement Claude', models: ['Claude Sonnet'], from: 'base' },
+    { id: 'opus', label: 'Claude Opus', h: 'Claude Code', a: 'Abonnement Claude', models: ['Claude Opus'], from: 'base' },
+    { id: 'mistral', label: 'Mistral', h: 'OpenCode', a: 'Mistral', models: ['Mistral Large', 'Codestral'], from: 'import' },
+    { id: 'claude-api', label: 'Claude (clé API)', h: 'Claude Code', a: 'Clé API Claude', models: ['Claude Sonnet', 'Claude Haiku'], from: 'import' },
+    { id: 'gemini', label: 'Gemini', h: 'OpenCode', a: 'Compte Gemini', models: ['Gemini Pro', 'Gemini Flash'], from: 'import' }
+  ];
+  const eng = { perso: { as: 'pi-ocgo', m: 'GLM-5', e: 'mid' }, travail: { as: 'sonnet', m: 'Claude Sonnet', e: 'mid' }, assistants: { as: 'pi-ocgo', m: 'GLM-5', e: 'low' } };
+  const bud = { perso: { day: 3 }, travail: { day: 6 }, assistants: { day: 2 } };
+  const own = { browser: { scribe: 1 }, mcp: { perso: 1, travail: 1 }, todo: { scribe: 1, projets: 1 } };
+  const detected = [
+    { id: 'd1', name: 'OpenCode Go', kind: 'key', models: ['GLM-5', 'Qwen 3'], to: 'base' },
+    { id: 'd2', name: 'Mistral', kind: 'key', models: ['Mistral Large', 'Codestral'], to: 'mistral' },
+    { id: 'd3', name: 'Claude, abonnement personnel', kind: 'sub', models: ['Claude Sonnet', 'Claude Opus'], to: 'base' },
+    { id: 'd4', name: 'Claude, abonnement professionnel', kind: 'sub', models: ['Claude Sonnet'], to: 'sub2' },
+    { id: 'd5', name: 'Claude, clé API', kind: 'key', models: ['Claude Sonnet', 'Claude Haiku'], to: 'claude-api' },
+    { id: 'd6', name: 'Compte Gemini', kind: 'sub', models: ['Gemini Pro', 'Gemini Flash'], to: 'gemini' }
+  ];
+  const goals = [
+    { id: 'g1', t: 'La version 2.1 sort avant la fin de janvier.', st: 'running', tasks: [['scribe', 'Fermer les tâches de la version 2.1'], ['projd', 'Préparer la livraison'], ['docs', 'Mettre la documentation à jour']] },
+    { id: 'g2', t: 'Mes impôts sont prêts avant mars.', st: 'proposed', tasks: [['impots', 'Rassembler les justificatifs'], ['admin', 'Classer les relevés de l’année']] },
+    { id: 'g3', t: 'Le suivi de la forme tient sur une seule page.', st: 'blocked', tasks: [['health', 'Construire le tableau de bord']] },
+    { id: 'g4', t: 'Les mails de la semaine sont rangés chaque dimanche.', st: 'done', tasks: [['inbox', 'Ranger la boîte de réception']] }
+  ];
+  window.FIX = { assistants: assistants, eng: eng, bud: bud, own: own, detected: detected, goals: goals, imported: false, profiles: profiles, browser: browser, custom: custom, folders: folders, order: order, roots: ['perso', 'travail', 'assistants'], laws: laws, truths: truths, legacy: legacy, tasksGit: mk(tasksGit), tasksNative: mk(tasksNative), codemap: codemap, files: files, notes: notes, sources: sources, clients: clients, harnesses: harnesses, accounts: accounts, approvals: approvals, activity: activity, LONG: LONG, URLT: URLT, BLOCK: BLOCK };
 })();

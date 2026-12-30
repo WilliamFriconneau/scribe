@@ -31,3 +31,14 @@ Decisions were made and recorded instead of left open. The questions below can o
 
 ## Still to decide with measurements
 Real push delivery on iPhone, the cost of the sandbox frame on a mid-range phone, and the keyboard behaviour of the frame.
+
+## Decisions of the tree pass
+| Decision | Reason |
+|---|---|
+| Arbre is the start page and a global entry | The owner wants the organisation visible like a company seen from above |
+| Left-to-right org chart with orthogonal lines | Calm, readable at 55 folders and 6 levels, no illustration |
+| Assignment dialog doubles as the preview | One place to choose and to see the consequences |
+| Subscriptions cannot be imported, only re-signed | They are not copyable; one line says so |
+| Veilleur is a global entry and a chip on the Assistants node | Reachable from navigation and from the tree root |
+
+Open: the exact cost model (per token or per run) behind the daily cap and the cost shown on each node, and how a stuck bot is detected.

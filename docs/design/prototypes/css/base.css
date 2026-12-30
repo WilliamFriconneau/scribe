@@ -114,7 +114,7 @@ kbd { font: 500 0.75rem/1 var(--mono); padding: 3px 5px; border-radius: 4px; bac
 .page > *, .gallery section { min-width: 0; }
 .page.wide { max-width: 1040px; }
 .group { display: grid; gap: var(--g1); }
-.group > header { display: flex; align-items: end; justify-content: space-between; gap: var(--g2); padding: 0 4px; }
+.group > header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--g2); padding: 0 4px; }
 .group > header h3 { font-size: var(--t-heading); font-weight: 650; }
 .group > header p { font-size: var(--t-caption); color: var(--ink-2); }
 .boxed { list-style: none; margin: 0; padding: 0; background: var(--view); border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; }

@@ -38,3 +38,6 @@ Reduced motion removes transitions, shimmer and pulse. Colour scheme follows the
 ## Review pass (2026-12-30)
 Fixed: switch off state 3:1, hover, pressed and selected text at 4.5:1 (118 pairs scripted), chart series at 3:1 with direct labels, status never colour alone, forced-colors rules, rem type with 16 px body on touch, selects with names, radios without aria-pressed, focusable scrollable regions, 400 percent zoom layout, composer and splitter focus rings, a hidden h1 per folder view, skip link and region labels in the interface language.
 Still open: screen reader pass, keyboard reordering of cards, keyboard path for the custom-tab frame (the frame is opaque to the host), live announcements for background activity.
+
+## Tree view
+The diagram nodes are focusable `treeitem`s with arrows (left and right fold and move to parent or first child, up and down siblings), Enter opens the folder, A assigns, Shift F10 or Menu opens the node menu. Dragging has alternatives (node menu, key A, palette pick). The outline view is a full alternative with the same actions and is the default on phones. Zoom and pan have buttons; the mini-map is decorative and labelled.

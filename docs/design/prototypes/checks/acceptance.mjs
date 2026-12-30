@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const BASE = process.env.BASE || 'http://127.0.0.1:8000/';
-const routes = ['/home', '/f/scribe/chat', '/f/house/chat', '/f/scribe/memory', '/f/journal/memory', '/f/scribe/files', '/f/scribe/files?v=code', '/f/house/files', '/f/scribe/todo', '/f/projets/todo', '/f/proje/todo', '/f/scribe/laws', '/f/scribe/truths', '/f/scribe/config', '/f/house/config', '/connections', '/files', '/settings', '/settings/harnesses', '/onboarding/1', '/onboarding/2', '/states', '/system'];
+const routes = ['/tree', '/veilleur', '/settings/import', '/home', '/f/scribe/chat', '/f/house/chat', '/f/scribe/memory', '/f/journal/memory', '/f/scribe/files', '/f/scribe/files?v=code', '/f/house/files', '/f/scribe/todo', '/f/projets/todo', '/f/proje/todo', '/f/scribe/laws', '/f/scribe/truths', '/f/scribe/config', '/f/house/config', '/connections', '/files', '/settings', '/settings/harnesses', '/onboarding/1', '/onboarding/2', '/states', '/system'];
 const sizes = [[1440, 900], [1280, 800], [390, 844], [360, 800]];
 const fails = []; let checks = 0;
 const ok = (cond, msg) => { checks++; if (!cond) fails.push(msg); };
@@ -20,7 +20,7 @@ for (const [w, h] of sizes) for (const theme of ['light', 'dark']) {
     const tag = `${w}x${h} ${theme} ${r}`;
     const res = await page.evaluate(() => {
       const vw = innerWidth; const bad = [];
-      document.querySelectorAll('body *').forEach((e) => { const b = e.getBoundingClientRect(); if (!b.width || b.right <= vw + 1) return; if (e.closest('.kanban,.xscroll,.tbl-wrap,.suggest,.tabs,.code,.proto,.toasts,.scrim,.popover,.detail,.codemap')) return; if (getComputedStyle(e).position === 'fixed') return; bad.push(e.className.toString().slice(0, 24)); });
+      document.querySelectorAll('body *').forEach((e) => { const b = e.getBoundingClientRect(); if (!b.width || b.right <= vw + 1) return; if (e.closest('.kanban,.xscroll,.tv-pal,.tv,.tbl-wrap,.suggest,.tabs,.code,.proto,.toasts,.scrim,.popover,.detail,.codemap')) return; if (getComputedStyle(e).position === 'fixed') return; bad.push(e.className.toString().slice(0, 24)); });
       const tabs = document.querySelector('.tabs'); const tabRows = tabs ? new Set([...tabs.children].map((c) => Math.round(c.getBoundingClientRect().top))).size : 1;
       const insp = document.querySelector('.inspector'); const pw = insp ? Math.round(insp.getBoundingClientRect().width) : 0;
       const multi = [...document.querySelectorAll('.chip,.badge,.status')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.height > 48; }).length;
@@ -63,6 +63,18 @@ ok(readFileSync(join(here, '..', 'css', 'base.css'), 'utf8').includes('@media (f
   await go('/f/scribe/chat'); const sc = await page.evaluate(() => ['.ibody', '.messages'].every((q) => document.querySelector(q).tabIndex === 0)); ok(sc, 'scrollable regions must be focusable');
   await go('/home'); ok((await page.getAttribute('.boxed .btn', 'href')) === '#/approvals', 'Home See must open the approvals screen');
   await go('/approvals'); ok(await page.evaluate(() => { const b = document.querySelector('[data-act=apdecide][data-v=yes]').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }), 'Approve all must be visible without scrolling on the approvals screen');
+  await go('/tree');
+  ok((await page.locator('.tnode').count()) > 10 && (await page.locator('.pal').count()) >= 3 && (await page.locator('.tv-mini svg').count()) === 1, 'tree view needs nodes, an assistant palette and a mini-map');
+  const nb = await page.locator('.tnode').count(); await page.click('[data-act=tntoggle][data-id=dev]'); ok((await page.locator('.tnode').count()) < nb, 'collapse must hide the descendants');
+  await page.click('[data-act=tntoggle][data-id=dev]'); await page.fill('#tvq', 'api'); await page.waitForTimeout(500); ok((await page.locator('.tnode.hit').count()) >= 1, 'search must find and highlight a node');
+  await page.fill('#tvq', 'Développement'); await page.waitForTimeout(500); await page.fill('#tvq', ''); await page.dragAndDrop('[data-as=opus]', '#tn-dev'); await page.waitForSelector('#asok'); ok((await page.locator('.dialog:has-text("Ce qui va changer")').count()) === 1, 'assignment needs the what-will-change preview'); await page.click('#asok'); await page.waitForTimeout(300);
+  ok((await page.locator('#tn-projc .eng.faded').count()) === 1 && (await page.locator('#tn-dev .eng.solid').count()) === 1, 'children inherit (faded badge) and the branch shows a solid one');
+  await page.fill('#tvq', 'Projet B'); await page.waitForTimeout(500); await page.fill('#tvq', ''); await page.click('[data-act=tnmenu][data-id=projb]'); await page.click('text=Assigner un assistant'); await page.selectOption('#asa', 'pi-ocgo'); await page.click('#asok'); await page.waitForTimeout(300); ok((await page.locator('#tn-projb .eng.solid').count()) === 1 && (await page.locator('#tn-projc .eng.faded').count()) === 1, 'override of one project must not change its siblings');
+  await page.click('[data-act=tview][data-v=outline]'); ok((await page.locator('.tv-outline [role=tree] [role=treeitem]').count()) > 10, 'outline alternative must list the same folders'); await page.evaluate(() => SC.ACT.tvreset()); 
+  await go('/f/projc/config'); ok((await page.locator('.group:has-text("Moteur") .chip:has-text("Hérité de")').count()) >= 1, 'config must mark inherited settings with the source folder');
+  await go('/veilleur'); ok((await page.locator('.hbeat').count()) === 1, 'heartbeat strip missing'); await page.click('.switch[data-act=vlpause]'); ok((await page.locator('.banner:has-text("Tout est en pause")').count()) === 1, 'pause all must show a banner'); await page.click('.switch[data-act=vlpause]');
+  const gl = await page.locator('#vbody .boxed > li').count(); await page.fill('#goalin', 'Un objectif de test.'); await page.click('[data-act=goaladd]'); ok((await page.locator('#vbody .boxed > li').count()) === gl + 1, 'a goal must be added to the list');
+  await go('/settings/import'); ok((await page.locator('input[data-k]').count()) === 6 && !/sk-|key_|[A-Za-z0-9]{32}/.test(await page.locator('.page').textContent()), 'import lists six accounts by name only'); await page.click('#impgo'); await page.waitForTimeout(200); await page.evaluate(() => SC.go('#/settings/harnesses')); await page.waitForTimeout(200); ok((await page.locator('.boxed:has-text("Mistral")').count()) >= 1, 'imported accounts must appear in Harnesses and accounts');
   await go('/f/scribe/chat');
   ok((await page.locator('.chip.rules').count()) === 1 && /\d+/.test(await page.locator('.chip.rules .num').textContent()), 'rules chip with the count must sit in the chat header');
   await page.hover('.m >> nth=1'); await page.click('.msg-act >> nth=1'); ok((await page.locator('.popover:has-text("Ajouter comme loi")').count()) === 1, 'message menu must offer Add as a law');
@@ -87,6 +99,8 @@ ok(readFileSync(join(here, '..', 'css', 'base.css'), 'utf8').includes('@media (f
   await ctx.close();
   const pctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const ph = await pctx.newPage(); await ph.goto(BASE + 'index.html#/f/scribe/chat'); await ph.reload(); await ph.waitForTimeout(300);
   ok(await ph.evaluate(() => getComputedStyle(document.body).fontSize === '16px'), 'body text must be 16 px on a phone');
+  await ph.goto(BASE + 'index.html#/tree'); await ph.reload(); await ph.waitForTimeout(300); ok(await ph.locator('.tv-outline:not(.hide)').count() === 1, 'phone tree view must default to the outline');
+  await ph.goto(BASE + 'index.html#/f/scribe/chat'); await ph.reload(); await ph.waitForTimeout(300);
   ok((await ph.locator('.tabbar button').count()) === 6 && (await ph.locator('.tabbar button:has-text("Fichiers")').count()) === 1, 'bottom bar must show Files without hiding it in More');
   await ph.fill('#msg', 'Bonjour'); const sb = await ph.locator('[data-act=send]').boundingBox(); await ph.mouse.move(sb.x + 10, sb.y + 10); await ph.mouse.down(); await ph.mouse.up(); await ph.waitForTimeout(200);
   ok((await ph.locator('#messages').textContent()).includes('Bonjour'), 'Send must work while the text area has the focus');

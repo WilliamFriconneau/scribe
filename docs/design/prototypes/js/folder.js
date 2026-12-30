@@ -86,7 +86,7 @@
   SC.ACT.dictate = function (el) { const on = el.getAttribute('aria-pressed') !== 'true'; el.setAttribute('aria-pressed', on); if (on) { SC.toast(t('chat.listening')); setTimeout(function () { const ta = SC.$('#msg'); if (ta && el.getAttribute('aria-pressed') === 'true') { ta.value = t('chat.dictated'); el.setAttribute('aria-pressed', 'false'); } }, 1600); } };
   SC.ACT.attach = function () { SC.menu(SC.$('[data-act="attach"]'), [{ label: t('att.photo'), icon: 'image' }, { label: t('att.file'), icon: 'file' }, { label: t('att.note'), icon: 'notes' }]); };
 
-  function engineLabel(f) { return f.dev ? 'OpenCode · GLM' : 'pi · Claude'; }
+  function engineLabel(f) { const e = SC.engineOf(f.id); return e.as.label.replace('Claude ', '') + (e.as.models.length > 1 ? ' · ' + e.m : ''); }
   SC.screens.f = function (content, r) {
     const id = SC.state.folder; const f = FIX.folders[id]; const tab = SC.state.tab; const q = r.q;
     if (tab !== 'chat' && tab !== 'tree') SC.state.itab = tab; const itab = SC.state.itab || 'laws';

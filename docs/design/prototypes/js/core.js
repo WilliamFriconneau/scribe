@@ -37,7 +37,7 @@
 
   // routing
   SC.parse = function () {
-    const raw = (location.hash || '#/f/scribe/chat').slice(1); const qi = raw.indexOf('?');
+    const raw = (location.hash || '#/tree').slice(1); const qi = raw.indexOf('?');
     const path = (qi < 0 ? raw : raw.slice(0, qi)).split('/').filter(Boolean);
     const q = {}; if (qi >= 0) raw.slice(qi + 1).split('&').forEach(function (p) { const a = p.split('='); q[a[0]] = decodeURIComponent(a[1] || ''); });
     return { path: path, q: q };

@@ -70,3 +70,15 @@ Connections, Browser, Create a signed-in profile (or from the session choice in 
 
 ## F16. Approve from the approvals screen
 Sidebar or More, À valider. Each request lists every write in full. Refuse is separated from Approve all; View in the chat opens the request in its thread, scrolled to the card.
+
+## F17. Assign an assistant from the tree
+Arbre. Drag an assistant from the palette onto a branch (or node menu, Assign an assistant, or key A on a node, or pick it in the palette then choose the branch). In the dialog choose model and effort; read "Ce qui va changer" (folders that will use it, folders that keep their own choice); Apply. Descendants show a faded badge naming the source; override one folder the same way and it shows a solid badge and a thick branch line. Back to inherited removes the override.
+
+## F18. Find and focus
+Search a folder name in the tree toolbar: collapsed ancestors open and the node is centred and outlined. Node menu, Isolate this branch, shows one subtree; Show all restores. Mini-map click recentres. Plan (outline) is the list alternative.
+
+## F19. Tell the Veilleur what you want
+Veilleur, chat: write a goal. It proposes a plan (tasks per branch) with Start the plan. Objectifs tab: add a goal in a sentence; each goal shows status and the branches that received tasks. Rythme tab: daily cap, weekly quota, budget by branch (inherited, overridable). The pause-all switch stops every bot and shows a banner with Resume.
+
+## F20. Import providers from the old tool
+Settings, Harnesses and accounts, Import from the old tool. Tick accounts (names only). Keys are copied and never shown; subscriptions show Sign in, which runs the guided sign-in once. The result list links to Harnesses and accounts where each account shows its models.

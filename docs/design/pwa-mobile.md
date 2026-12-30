@@ -54,3 +54,6 @@ Chat with thumb-friendly approval card (full-width buttons in the footer, 44 px)
 - Viewports 390 by 844, 360 by 800 and landscape 844 by 390: no horizontal scroll, bottom bar usable, composer above the keyboard, safe areas respected.
 - First view at most 150 KB transferred on a cold cache; no layout shift measured.
 - The automated checks in `prototypes/checks/acceptance.mjs` pass: no horizontal overflow at 360, 390, 1280 and 1440 px in both themes, tab strip never wraps, equal panel width across tabs, no multi-line chip or large radius around multi-line text, 44 px targets on phone.
+
+## 9. Tree on a phone
+The tree view defaults to the vertical outline (same data, same node menu, assignment through the menu or by picking an assistant then a branch). The diagram stays available with a toggle for tablets and landscape; the mini-map and legend are hidden below 720 px.

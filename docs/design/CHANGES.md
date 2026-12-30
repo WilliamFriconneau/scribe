@@ -1,5 +1,28 @@
 # Changes to the design spec
 
+## 2026-12-30, tree view, inheritance, Veilleur, import (latest)
+
+### Tree view (Arbre), the home of the workspace
+- New global entry and default start page `#/tree`: the whole organisation as a left-to-right tree diagram with orthogonal branch lines (a calm org chart, no illustration). Zoom (wheel, buttons), pan (drag), fit, mini-map, search that opens collapsed ancestors and centres the node, collapse and expand per node (default: roots and first level open, Development open), isolate a subtree.
+- A node shows icon, name, bot state as shape plus text (idle, running, waiting for you, stuck, paused), an engine badge (solid when chosen on that folder, faded italic when inherited, source on hover and focus), open tasks, laws that apply, cost today, a descendants counter on the fold button, and a node menu.
+- Lines flowing down show inheritance: thin grey with an arrow when the child inherits, thick accent when the child overrides.
+- Assigning: a palette of available assistants (harness plus account) is dragged onto a branch. Alternatives: the node menu "Assign an assistant", the key `A` on a focused node, and picking the assistant in the palette then the branch in a searchable list (phone). One dialog sets assistant, model and effort and shows "Ce qui va changer": how many folders will use it, which keep their own choice. Applying cascades to every descendant unless a child overrides. A guided demo assigns Claude Opus on Development then overrides Project B with pi.
+- Alternative for screen readers and phones: a vertical outline (`role=tree`, same data, same actions), the default below 720 px.
+
+### Parent settings inherited, everywhere
+Engine (assistant, model, account, effort), daily budget, browser and MCP grants and the todo source are set on a parent and inherited. Config shows a marker per group: "Hérité de <dossier>" with Override, or "Défini ici" with Back to inherited. Engine and budget cascade for real in the prototype; browser, MCP and todo show the marker with their existing values.
+
+### The Veilleur
+Special bot at the top of the Assistants root. Global entry "Veilleur" (and a chip on the Assistants node of the tree) opens a dedicated chat with a heartbeat strip (queue, running, stuck, last tick), a pause-all switch with a banner, an Objectifs tab (plain-sentence goals, status, tasks per branch, add a goal) and a Rythme tab (daily cap, weekly quota, budget by branch with inheritance markers).
+
+### Import from the old tool
+`#/settings/import`, linked from Harnesses and accounts and from the tree palette. Lists the accounts detected by name, kind and models only, never a key. API keys are copied server side, write only; subscription sign-ins cannot be copied and are redone once with the guided sign-in (one line says why). Afterwards the accounts, with their models, appear in Harnesses and accounts and in the palette.
+
+### Acceptance
+New assertions cover the tree (nodes, palette, mini-map, collapse, search, drag assignment with preview, inheritance badges, override, outline), inheritance markers in Config, the Veilleur (heartbeat, pause, goals) and the import (names only, accounts listed afterwards).
+
+---
+
 ## 2026-12-30, review pass (after the visual and the flows reviews)
 
 Implementers: these supersede the first version of the tokens and of the phone navigation.
