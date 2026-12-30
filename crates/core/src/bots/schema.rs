@@ -314,6 +314,36 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_table_made_before_mode_and_roles_gains_the_columns_without_a_version_change() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE bots_schema_version (version INTEGER NOT NULL);
+             INSERT INTO bots_schema_version VALUES (5);
+             CREATE TABLE bot_settings (account TEXT NOT NULL, space TEXT NOT NULL, provider TEXT, model TEXT, effort TEXT,
+                context_tokens INTEGER, budget_tokens INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (account, space));
+             INSERT INTO bot_settings (account, space, provider, updated_at) VALUES ('a', 's', 'demo', 1);",
+        )
+        .unwrap();
+        migrate_up(&conn).unwrap();
+        let columns: Vec<String> = conn
+            .prepare("SELECT name FROM pragma_table_info('bot_settings')")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(|c| c.unwrap())
+            .collect();
+        for wanted in ["mode", "roles", "tool_ceiling"] {
+            assert!(columns.iter().any(|c| c == wanted), "{wanted} in {columns:?}");
+        }
+        assert_eq!(version(&conn).unwrap(), Some(5));
+        // The old row is kept and the new columns are unset; a second call changes nothing.
+        let mode: Option<String> = conn.query_row("SELECT mode FROM bot_settings WHERE space = 's'", [], |r| r.get(0)).unwrap();
+        assert_eq!(mode, None);
+        migrate_up(&conn).unwrap();
+        assert!(constraint(conn.execute("UPDATE bot_settings SET mode = 'boss'", [])));
+    }
+
+    #[test]
     fn up_is_idempotent_and_versioned() {
         let conn = db();
         let before = tables(&conn);

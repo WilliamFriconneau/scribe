@@ -94,3 +94,6 @@ pub fn assemble(input: &PromptInput<'_>, effective: &Effective) -> Prompt {
     }
     Prompt { tokens: tokens(&text_all), text: text_all, sections, organisation, domain_todo: todo }
 }
+
+#[cfg(test)]
+mod tests;
