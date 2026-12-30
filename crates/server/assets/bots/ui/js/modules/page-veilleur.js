@@ -48,7 +48,7 @@ export default {
     pauseSwitch.setAttribute("aria-label", L("veilleur.pause"));
 
     function elapsed() {
-      return S.status ? S.status.last_tick_age_seconds + (Date.now() - S.fetchedAt) / 1000 : null;
+      return S.status?.last_tick_at ? S.status.last_tick_age_seconds + (Date.now() - S.fetchedAt) / 1000 : null;
     }
 
     function drawHeart() {
@@ -56,9 +56,11 @@ export default {
       if (!st) return;
       const age = elapsed();
       const silent = st.state === "running" && age !== null && age > 120;
-      const kind = st.state === "killed" ? "danger" : st.state === "paused" ? "info" : silent ? "warn" : "ok";
-      const label = L(silent ? "veilleur.state.silent" : `veilleur.state.${st.state}`);
-      const parts = st.last_tick_at ? ageParts(age) : null;
+      // No pass yet: the switch says "running" but nothing will start (the engine may be off).
+      const never = st.state === "running" && !st.last_tick_at;
+      const kind = st.state === "killed" ? "danger" : st.state === "paused" ? "info" : silent || never ? "warn" : "ok";
+      const label = L(never ? "veilleur.state.never" : silent ? "veilleur.state.silent" : `veilleur.state.${st.state}`);
+      const parts = age === null ? null : ageParts(age);
       const wake = (st.next_wakeups || []).slice(0, 3).map((item) => {
         const left = ageParts(item.at - st.now - (Date.now() - S.fetchedAt) / 1000);
         return `${L(`veilleur.wake.in.${left.unit}`, { n: left.n })} · ${ctx.i18n.has(`veilleur.wake.${item.what}`) ? L(`veilleur.wake.${item.what}`) : item.what}`;
@@ -67,18 +69,19 @@ export default {
         lastState = label;
         live.textContent = label;
       }
-      heart.replaceChildren(
+      heart.replaceChildren(...[
         h("span", { class: "status" }, h("span", { class: `dot ${kind === "ok" ? "ok" : kind}`, "aria-hidden": "true" }), label),
         h("span", { class: "num" }, L("veilleur.queue", { n: st.queue_depth })),
         h("span", { class: "num" }, L("veilleur.running", { n: st.running_count })),
         h("span", { class: `num${st.stuck_count ? " bad" : ""}` }, L("veilleur.stuck", { n: st.stuck_count })),
-        h("span", { class: "caption" }, parts ? L(`veilleur.tick.${parts.unit}`, { n: parts.n }) : L("veilleur.tick.never")),
+        parts ? h("span", { class: "caption" }, L(`veilleur.tick.${parts.unit}`, { n: parts.n })) : null,
         h("span", { class: "caption vl-wake" }, h("b", null, `${L("veilleur.wake.title")} `), wake.length ? wake.join(" ; ") : L("veilleur.wake.none")),
-      );
+      ].filter(Boolean));
       pauseSwitch.setAttribute("aria-checked", String(st.state !== "running"));
       pauseSwitch.disabled = st.state === "killed";
       const banners = [];
       if (S.auto?.fixture) banners.push(ui.banner({ kind: "info", text: L("veilleur.fixture"), inline: true }));
+      if (never) banners.push(ui.banner({ kind: "warn", text: L("veilleur.never"), inline: true }));
       if (silent) banners.push(ui.banner({ kind: "warn", text: L("veilleur.silent"), inline: true }));
       if (st.state === "paused") banners.push(ui.banner({ kind: "warn", text: L("veilleur.paused.banner"), action: { label: L("veilleur.resume"), onClick: () => control("resume") }, inline: true }));
       if (st.state === "killed") banners.push(ui.banner({ kind: "danger", text: L("veilleur.killed.banner"), action: { label: L("veilleur.resume"), onClick: () => control("resume") }, inline: true }));
@@ -186,7 +189,7 @@ export default {
     function limitRow(period) {
       const limit = limitOf(period);
       const entry = (S.status?.pacing || []).find((p) => p.limit?.scope === "global" && p.limit?.period === period);
-      const input = ui.input("number", { min: "0", step: "1", inputmode: "decimal", value: limit?.max_cost ?? "", "aria-label": L("veilleur.pace.amount") });
+      const input = ui.input("number", { min: "0", step: "1", inputmode: "decimal", value: limit?.max_cost ?? "", placeholder: L("veilleur.pace.nocap"), "aria-label": L("veilleur.pace.amount") });
       const save = ui.button({ label: L("veilleur.pace.save"), size: "sm", onClick: async () => {
         const value = input.value === "" ? null : Number(input.value);
         if (value !== null && (!Number.isFinite(value) || value < 0)) {
@@ -207,13 +210,14 @@ export default {
       const pace = entry?.pace;
       return h("li", { class: "row stack vl-limit" },
         h("span", { class: "body" }, h("span", { class: "rt" }, L(`veilleur.pace.${period === "day" ? "daily" : "weekly"}`)), h("span", { class: "rs" }, L(`veilleur.pace.${period === "day" ? "daily" : "weekly"}.text`)),
+          limit?.max_cost == null ? h("span", { class: "rs" }, L("veilleur.pace.none")) : null,
           limit?.max_cost && used.cost !== null
             ? h("span", { class: "rs" },
               h("span", { class: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(percent), "aria-label": L(used.complete ? "veilleur.pace.used" : "veilleur.pace.used.min", { used: money(used.cost), max: money(limit.max_cost) }) }, h("i", { style: { width: `${percent}%` } })),
               h("span", { class: "num" }, L(used.complete ? "veilleur.pace.used" : "veilleur.pace.used.min", { used: money(used.cost), max: money(limit.max_cost) })),
               pace ? h("span", { class: "status" }, h("span", { class: `dot ${{ go: "ok", slow: "warn", stop: "danger" }[pace] || ""}`, "aria-hidden": "true" }), L(`veilleur.pace.${pace}`)) : null)
             : null),
-        h("span", { class: "suffix vl-edit" }, input, save));
+        h("span", { class: "suffix vl-edit" }, input, h("span", { "aria-hidden": "true" }, "€"), save));
     }
     function drawPace() {
       const st = S.status;

@@ -12,7 +12,7 @@ export function createThread({ ctx, L, space }) {
   const { h } = ui;
   const log = h("div", { class: "vl-log", role: "log", "aria-label": L("veilleur.chat.log"), tabindex: "0" });
   const state = h("p", { class: "caption vl-conn", role: "status" });
-  const field = ui.textarea({ rows: "1", maxlength: String(MAX_CHARS), placeholder: L("veilleur.chat.placeholder"), "aria-label": L("veilleur.chat.placeholder") });
+  const field = ui.textarea({ rows: "1", maxlength: String(MAX_CHARS), placeholder: L("veilleur.chat.placeholder"), "aria-label": L("veilleur.chat.label") });
   const send = ui.iconButton({ icon: "send", label: L("veilleur.chat.send"), variant: "suggested", circular: true, onClick: () => submit() });
   const stop = ui.button({ label: L("veilleur.chat.stop"), variant: "flat", size: "sm", onClick: () => socket?.readyState === 1 && socket.send(JSON.stringify({ type: "cancel" })) });
   stop.hidden = true;

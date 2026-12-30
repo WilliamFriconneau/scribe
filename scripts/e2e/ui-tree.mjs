@@ -373,7 +373,10 @@ try {
     }
     const { context, page } = await open(browser, 1440, 900, "light", "#/veilleur");
     await page.locator(".vl-heart").waitFor();
-    ok((await page.locator(".vl-heart").textContent()).includes("en file"), "the heartbeat strip shows the queue");
+    ok((await page.locator(".vl-heart").textContent()).includes("en file"), "the status strip shows the queue");
+    // The autonomy loop is off on the test server: the screen must not claim to be active.
+    ok((await page.locator(".vl-heart").textContent()).includes("Pas démarré"), "an engine that never ran is not shown as active");
+    ok(await page.locator(".vl-banners .banner", { hasText: "jamais tourné" }).count() === 1, "and the screen says why nothing starts");
     ok(await page.locator(".vl-goal").count() >= 3, "goals are listed");
     // Live goals have no tasks yet: the row says so instead of a progress bar (the fixture had one).
     ok((await page.locator(".vl-goal", { hasText: "Pas encore de tâches" }).count()) >= 3, "goals without a plan say so");
@@ -381,7 +384,7 @@ try {
     await page.locator(".banner", { hasText: "Tout est en pause" }).waitFor();
     ok(true, "pausing shows the banner");
     await page.getByRole("button", { name: "Reprendre" }).click();
-    await page.waitForFunction(() => !document.querySelector(".vl-banners .banner.warn"));
+    await page.waitForFunction(() => !document.querySelector(".vl-banners").textContent.includes("Tout est en pause"));
     // hostile data: a very long sentence must wrap, never overflow
     await page.locator(".vl-add input").fill(`Hostile text: ${"and keep every promise made to the family ".repeat(10)}`.slice(0, 450));
     await page.getByRole("button", { name: "Ajouter" }).click();
@@ -394,6 +397,7 @@ try {
     await page.getByRole("tab", { name: "Rythme" }).click();
     await page.locator(".vl-limit").first().waitFor();
     ok(await page.locator(".vl-limit").count() === 2, "the pace tab shows the daily cap and the weekly quota");
+    ok((await page.locator(".vl-limit", { hasText: "€" }).count()) === 2 && (await page.locator(".vl-limit input[placeholder='Aucun']").count()) === 2, "both caps show their unit and that none is set");
     await shot(page, "1440-light-veilleur-pace");
     // the chat of the Veilleur talks to the general folder over the socket
     await page.getByRole("tab", { name: "Objectifs" }).click();
@@ -407,6 +411,7 @@ try {
     ok(await phone.page.getByRole("tab", { name: "Discussion" }).isVisible(), "narrow screens get a Chat tab");
     await phone.page.getByRole("tab", { name: "Discussion" }).click();
     await phone.page.locator(".vl-chat textarea").waitFor();
+    ok(await phone.page.locator(".vl-chat textarea").evaluate((el) => el.scrollHeight <= el.clientHeight + 1), "the input hint is whole on a phone");
     await shot(phone.page, "390-light-veilleur-chat");
     await phone.context.close();
   });
