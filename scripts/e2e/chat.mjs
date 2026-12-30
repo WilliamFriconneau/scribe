@@ -165,6 +165,14 @@ try {
     await idle(page);
     ok((await page.locator("[role=log]").count()) === 1, "the thread appears after the first message");
     ok((await page.locator(".m.me").count()) === 1 && (await page.locator(".m:not(.me)").count()) >= 1, "one user message and a reply");
+    ok((await page.locator('.demo-note a[href$="/config"]').count()) === 1, "the demonstration note links to the folder settings");
+    // A tab that shows its whole label needs no bubble; one reduced to its icon keeps it.
+    const shown = await page.evaluate(() => [...document.querySelectorAll("[role=tab][data-tip]")].filter((el) => el.querySelector(".tl")?.getBoundingClientRect().width > 1).map((el) => el.id)[0]);
+    ok(Boolean(shown), "a tab shows its label");
+    await page.locator(`[id="${shown}"]`).hover();
+    await page.waitForTimeout(700);
+    ok((await page.locator(".tooltip").count()) === 0, "no bubble repeats a tab label shown whole");
+    await page.mouse.move(0, 0);
     ok((await page.locator(BAR).inputValue()) === "", "the composer is empty after sending");
     // keyboard: Shift+Enter is a new line, Enter sends
     await page.locator(BAR).fill("ligne un");
