@@ -32,6 +32,14 @@ verified backup and automatic rollback. It was first used on 20/12/2026 to go fr
    ./target/release/scribe --version   # must show the desired version
    ```
 
+## Feed classification variables
+
+Feed views classify folders with `ARCULA_FEED_WORK_ROOTS` and `ARCULA_FEED_AGENT_ROOTS`
+(comma separated folder names) and `ARCULA_FEED_WORK_WORDS` (matched in tags and folder
+names). Each configured name matches the folder itself and every ancestor, not only the
+top folder, so moving a configured folder under a new parent keeps its group. Precedence
+is work, then agents, then mine.
+
 ## Deployment script steps
 
 The script is kept outside the repository, next to the worktree, under the name
