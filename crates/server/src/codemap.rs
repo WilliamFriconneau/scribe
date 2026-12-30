@@ -269,7 +269,7 @@ pub fn copies(data: &Path, account: &str) -> Vec<String> {
     found
 }
 
-fn read(data: &Path, account: &str, name: &str) -> Option<Snapshot> {
+pub(crate) fn read(data: &Path, account: &str, name: &str) -> Option<Snapshot> {
     if !valid_name(name) {
         return None;
     }
@@ -287,7 +287,7 @@ fn setting_key(account: &str, space: &str) -> String {
 }
 
 /// The copy a folder is linked to, when it still exists.
-fn linked(app: &App, account: &str, space: &str) -> Option<String> {
+pub(crate) fn linked(app: &App, account: &str, space: &str) -> Option<String> {
     let name = app.store.lock().ok()?.setting(&setting_key(account, space)).ok()??;
     let data = data_of(app)?;
     copies(&data, account).contains(&name).then_some(name)
