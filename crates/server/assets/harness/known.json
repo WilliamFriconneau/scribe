@@ -1,0 +1,213 @@
+{
+ "schema": 1,
+ "registry": "https://registry.npmjs.org/",
+ "min_age_days": 14,
+ "harnesses": [
+  {
+   "id": "pi",
+   "kind": "pi",
+   "name": "pi coding agent",
+   "summary": "Terminal coding agent with many model providers, driven over its RPC mode.",
+   "package": "@earendil-works/pi-coding-agent",
+   "license": "MIT",
+   "repository": "https://github.com/earendil-works/pi",
+   "homepage": "https://github.com/earendil-works/pi",
+   "docs": [
+    "https://github.com/earendil-works/pi/tree/main/packages/coding-agent/docs"
+   ],
+   "needs_node": ">=22.19.0",
+   "root": "node_modules/@earendil-works/pi-coding-agent",
+   "executables": {
+    "linux-x64": [
+     "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+    ],
+    "linux-arm64": [
+     "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+    ]
+   },
+   "versions": [
+    {
+     "version": "1.10.0",
+     "published_at": "2026-12-11T22:25:19.042Z",
+     "integrity": "sha512-9300XHCA+1ZeRH8QeDhA2JVKhDhRAtyUZ5/goIzDMy0dfmNH+K4/wtLZczrSy10KyULW3c2a6E8XLmHqr6rArg==",
+     "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.10.0.tgz",
+     "lock": "locks/pi-1.10.0.json",
+     "sizes": {
+      "linux-x64": {
+       "bytes": 26857345,
+       "packages": 121
+      },
+      "linux-arm64": {
+       "bytes": 26857345,
+       "packages": 121
+      }
+     },
+     "tested": true
+    }
+   ],
+   "accounts": [
+    "api_key",
+    "file_import"
+   ],
+   "efforts": [
+    "off",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ]
+  },
+  {
+   "id": "opencode",
+   "kind": "opencode",
+   "name": "OpenCode",
+   "summary": "Open source coding agent; OpenCode Go and other providers.",
+   "package": "@opencode/cli",
+   "license": "MIT",
+   "repository": "https://github.com/anomalyco/opencode",
+   "homepage": "https://opencode.ai",
+   "docs": [
+    "https://opencode.ai/docs/cli/commands",
+    "https://opencode.ai/docs/cli/providers"
+   ],
+   "needs_node": null,
+   "root": "node_modules/@opencode/cli",
+   "executables": {
+    "linux-x64": [
+     "node_modules/@opencode/cli-linux-x64/bin/opencode",
+     "node_modules/@opencode/cli-linux-x64-baseline/bin/opencode"
+    ],
+    "linux-arm64": [
+     "node_modules/@opencode/cli-linux-arm64/bin/opencode"
+    ]
+   },
+   "versions": [
+    {
+     "version": "2.5.1",
+     "published_at": "2026-12-09T20:35:20.339Z",
+     "integrity": "sha512-vUWsKoDm+5NhctiJazpIweiMuGL0qRq/i5L7Q+/JZfYK0GOv1TFG63FlkSfbd2/gnM8F9CennMkUQ/aDo8XaMw==",
+     "tarball": "https://registry.npmjs.org/@opencode/cli/-/cli-2.5.1.tgz",
+     "lock": "locks/opencode-2.5.1.json",
+     "sizes": {
+      "linux-x64": {
+       "bytes": 267306657,
+       "packages": 3
+      },
+      "linux-arm64": {
+       "bytes": 131424358,
+       "packages": 2
+      }
+     },
+     "tested": false
+    }
+   ],
+   "accounts": [
+    "api_key"
+   ],
+   "efforts": []
+  },
+  {
+   "id": "claude",
+   "kind": "claude",
+   "name": "Claude Code",
+   "summary": "Anthropic's coding agent, signed in with a Claude subscription.",
+   "package": "@anthropic-ai/claude-code",
+   "license": "Anthropic commercial terms",
+   "repository": "https://github.com/anthropics/claude-code",
+   "homepage": "https://code.claude.com",
+   "docs": [
+    "https://code.claude.com/docs/en/setup",
+    "https://code.claude.com/docs/en/authentication"
+   ],
+   "needs_node": null,
+   "root": "node_modules/@anthropic-ai/claude-code",
+   "executables": {
+    "linux-x64": [
+     "node_modules/@anthropic-ai/claude-code-linux-x64/claude"
+    ],
+    "linux-arm64": [
+     "node_modules/@anthropic-ai/claude-code-linux-arm64/claude"
+    ]
+   },
+   "versions": [
+    {
+     "version": "2.1.322",
+     "published_at": "2026-11-10T01:58:41.811Z",
+     "integrity": "sha512-oP7oW4vM5DREWfL1jn4JSGlmLcrJ5QmppgADrVNJBUPiC1mQ5YvRrke0on+YZ/3QhKIaCJtdr6jPvehcAQIHLQ==",
+     "tarball": "https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.322.tgz",
+     "lock": "locks/claude-2.1.322.json",
+     "sizes": {
+      "linux-x64": {
+       "bytes": 159294046,
+       "packages": 2
+      },
+      "linux-arm64": {
+       "bytes": 160309703,
+       "packages": 2
+      }
+     },
+     "tested": true
+    }
+   ],
+   "accounts": [
+    "subscription"
+   ],
+   "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ]
+  },
+  {
+   "id": "codex",
+   "kind": "codex",
+   "name": "Codex",
+   "summary": "OpenAI's coding agent, signed in with a ChatGPT plan.",
+   "package": "@openai/codex",
+   "license": "Apache-2.0",
+   "repository": "https://github.com/openai/codex",
+   "homepage": "https://developers.openai.com/codex",
+   "docs": [
+    "https://developers.openai.com/codex/auth"
+   ],
+   "needs_node": null,
+   "root": "node_modules/@openai/codex",
+   "executables": {
+    "linux-x64": [
+     "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex"
+    ],
+    "linux-arm64": [
+     "node_modules/@openai/codex-linux-arm64/vendor/aarch64-unknown-linux-musl/bin/codex"
+    ]
+   },
+   "versions": [
+    {
+     "version": "0.177.4",
+     "published_at": "2026-12-12T22:05:14.056Z",
+     "integrity": "sha512-lfogbYX9uDPAxBbIsVx1RbkYqwmi3Ir8EtY5O/yc3C2/lw0wFT91gNxh52Pv3jAymVjG67t5xByWEms3IX7rpw==",
+     "tarball": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4.tgz",
+     "lock": "locks/codex-0.177.4.json",
+     "sizes": {
+      "linux-x64": {
+       "bytes": 156577426,
+       "packages": 2
+      },
+      "linux-arm64": {
+       "bytes": 158908003,
+       "packages": 2
+      }
+     },
+     "tested": false
+    }
+   ],
+   "accounts": [
+    "subscription"
+   ],
+   "efforts": []
+  }
+ ]
+}

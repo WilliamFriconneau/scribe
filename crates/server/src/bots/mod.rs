@@ -24,6 +24,7 @@ mod chat;
 mod config;
 mod demo_script;
 mod engine;
+pub mod harness;
 mod laws_routes;
 pub mod memory_guard;
 pub mod memory_session;

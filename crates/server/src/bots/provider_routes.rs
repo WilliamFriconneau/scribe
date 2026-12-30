@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use super::api::unavailable;
 use super::auth::Identity;
-use super::provider::cli::{claude, pi, version::Range};
+use super::provider::cli::{claude, opencode, pi, version::Range};
 use super::provider::demo::DemoProvider;
 use super::provider::{Event, Provider, SessionRequest, UserMessage};
 use super::provider_config::{apply, dialect_for, validate, BuildError, Invalid, KINDS};
@@ -74,6 +74,7 @@ fn kind_json(kind: &str) -> Value {
     let (program, range, efforts): (_, Option<Range>, Vec<&str>) = match kind {
         "pi" => ("pi", Some(pi::RANGE), pi::THINKING_LEVELS.to_vec()),
         "claude" => ("claude", Some(claude::RANGE), claude::EFFORTS.to_vec()),
+        "opencode" => ("opencode", Some(opencode::RANGE), vec![]),
         _ => ("", None, vec![]),
     };
     json!({

@@ -16,7 +16,7 @@
 //! - a spending cap per session, from the cost the CLI reports.
 
 use super::dialect::{
-    Dialect, Parsed, Plan, PlanCtx, StartInfo, Startup, StreamParser, CREDENTIAL_MISSING,
+    Dialect, Parsed, ParserCtx, Plan, PlanCtx, StartInfo, Startup, StreamParser, CREDENTIAL_MISSING,
     OVER_BUDGET, UNAUTHENTICATED,
 };
 use super::mcp::{McpConfig, McpServerSpec, McpSource, StaticMcp};
@@ -960,7 +960,12 @@ impl Runner {
             stdin,
             lines: LineReader::new(stdout),
             id,
-            parser: shared.dialect.parser(),
+            parser: shared.dialect.parser_with(&ParserCtx {
+                cwd: &self.staged.dirs.work,
+                model: self.model.as_deref(),
+                effort: self.effort.as_deref(),
+                mcp: &self.mcp,
+            }),
             stderr_tail: tail,
         };
         let outcome = tokio::time::timeout(
@@ -1016,7 +1021,13 @@ impl Runner {
             loop {
                 match proc.lines.next_line(limits.max_line_bytes).await {
                     Ok(Some(raw)) => match proc.parser.startup(&raw) {
-                        Startup::Pending => {}
+                        Startup::Pending => {
+                            if let Some(next) = proc.parser.startup_next() {
+                                write_bytes(&mut proc.stdin, &next, limits.write_timeout)
+                                    .await
+                                    .map_err(StartError::Other)?;
+                            }
+                        }
                         Startup::Ready(info) => return Ok(info),
                         Startup::Failed(why) => {
                             return Err(StartError::Other(self.shared.redactor.redact(&why)))
@@ -1197,7 +1208,10 @@ impl Runner {
         let shared = self.shared.clone();
         let limits = &shared.settings.limits;
         let turn = self.turn_seq;
-        let line = shared.dialect.prompt_line(turn, text);
+        let line = match proc.parser.prompt_line(turn, text) {
+            Some(line) => line,
+            None => shared.dialect.prompt_line(turn, text),
+        };
         if let Err(e) = write_bytes(&mut proc.stdin, &line, limits.write_timeout).await {
             self.finish(out, Event::error(ErrorCode::Unavailable, e, true)).await;
             return Health::Bad;
@@ -1229,7 +1243,7 @@ impl Runner {
             match step {
                 Step::Cancel => {
                     cancel_sent = Some(Instant::now());
-                    if let Some(line) = shared.dialect.cancel_line(turn) {
+                    if let Some(line) = proc.parser.cancel_line(turn).or_else(|| shared.dialect.cancel_line(turn)) {
                         let _ = write_bytes(&mut proc.stdin, &line, limits.write_timeout).await;
                     }
                 }
@@ -1291,10 +1305,13 @@ impl Runner {
                                 if self.budget.is_some_and(|b| spent > b) {
                                     budget_stop = true;
                                     cancel_sent = Some(Instant::now());
-                                    if let Some(line) = shared.dialect.cancel_line(turn) {
+                                    if let Some(line) = proc.parser.cancel_line(turn).or_else(|| shared.dialect.cancel_line(turn)) {
                                         let _ = write_bytes(&mut proc.stdin, &line, limits.write_timeout).await;
                                     }
                                 }
+                            }
+                            Parsed::Write(line) => {
+                                let _ = write_bytes(&mut proc.stdin, &line, limits.write_timeout).await;
                             }
                             Parsed::Event(event) if event.is_terminal() => {
                                 let violated = self.finish(out, event).await;

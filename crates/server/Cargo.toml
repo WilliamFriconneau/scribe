@@ -39,6 +39,9 @@ rpassword = "7"
 fs2 = "0.4"
 argon2 = "0.5"
 chacha20poly1305 = "0.10"
+tar = { version = "0.4", optional = true }
+tempfile = { workspace = true, optional = true }
+flate2 = { version = "1", optional = true }
 qrcode = { version = "0.14", features = ["svg"] }
 base32 = "0.5"
 sha1 = "0.10"
@@ -58,7 +61,7 @@ psl = "2"
 
 [features]
 # Per-space bots module. Off by default: the build is unchanged without it.
-bots = ["arcula-core/bots", "axum/ws", "tokio/process", "tokio/io-util", "tokio/time", "tokio/sync"]
+bots = ["arcula-core/bots", "dep:tar", "dep:flate2", "dep:tempfile", "axum/ws", "tokio/process", "tokio/io-util", "tokio/time", "tokio/sync"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util", "time"] }

@@ -3,11 +3,19 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## 2.0.2
+## Unreleased
+
+### Real bots
+
 
 - A folder's bot now answers with a real agent: the chat uses the harness bound to the folder (or to its nearest parent), with the folder's laws and truths as instructions, the memory over a scoped read-only STDIO process, native memory switched off and the write guard on.
 - `scribe bots provider add|list|test|remove` and `scribe bots bind <folder> --provider <id> --model <model>` register a harness and bind it to a folder; see `docs/bots-first-run.md`.
 - Errors of a harness (missing credential, not signed in, quota, sandbox unavailable) are shown in the chat in plain words.
+
+### Harness manager
+
+- Harnesses: a new section (Connections, then Add source, or `/harnesses`) installs pi, OpenCode, Claude Code and Codex from their official packages (pinned version, fingerprints shown before the click, no install script, rollback), adds accounts (write-only keys, upload of a pi auth file, guided Claude Code and Codex sign-in), lists models, tests the connection with a real turn and binds a setup to folders with inheritance. French and English, with a first-run wizard. See `docs/bots-harnesses.md`.
+- Providers: OpenCode plugin (`opencode acp`).
 
 ## 2.0.1
 

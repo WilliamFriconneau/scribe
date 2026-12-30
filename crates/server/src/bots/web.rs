@@ -18,6 +18,7 @@ use std::sync::Arc;
 use super::api;
 use super::laws_routes as laws;
 use super::chat::{self, ChatHub};
+use super::harness::HarnessRuntime;
 use super::provider_config::ProvidersRuntime;
 use super::provider_routes as providers;
 use super::ticket_routes as tickets;
@@ -34,6 +35,7 @@ pub struct BotsState {
     pub runtime: Arc<Runtime>,
     pub chat: Arc<ChatHub>,
     pub providers: Arc<ProvidersRuntime>,
+    pub harness: Arc<HarnessRuntime>,
 }
 
 /// Marks the responses that carry the workspace shell, so that the security
@@ -67,6 +69,8 @@ const ASSETS: &[Asset] = &[
     asset!("index.html", "text/html; charset=utf-8"),
     asset!("app.css", "text/css; charset=utf-8"),
     Asset { path: "shell.css", kind: "text/css; charset=utf-8", bytes: crate::mem::SHELL_TOKENS.as_bytes() },
+    asset!("harnesses.html", "text/html; charset=utf-8"),
+    asset!("harness.css", "text/css; charset=utf-8"),
     asset!("manifest.webmanifest", "application/manifest+json"),
     asset!("sw.js", JS),
     asset!("icon.svg", "image/svg+xml"),
@@ -79,6 +83,16 @@ const ASSETS: &[Asset] = &[
     asset!("js/dom.js", JS),
     asset!("js/laws.js", JS),
     asset!("js/panels.js", JS),
+    asset!("js/harness/accounts.js", JS),
+    asset!("js/harness/bindings.js", JS),
+    asset!("js/harness/client.js", JS),
+    asset!("js/harness/errors.js", JS),
+    asset!("js/harness/harnesses.js", JS),
+    asset!("js/harness/i18n.js", JS),
+    asset!("js/harness/install.js", JS),
+    asset!("js/harness/main.js", JS),
+    asset!("js/harness/ui.js", JS),
+    asset!("js/harness/wizard.js", JS),
     asset!("js/terminal.js", JS),
     asset!("js/theme.js", JS),
     asset!("js/transcript.js", JS),
@@ -112,15 +126,18 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         None => ChatHub::demo(),
     }
     .with_general(&runtime.config.general_space);
-    let provider_runtime = Arc::new(ProvidersRuntime::new(runtime.providers_config()));
-    let state = BotsState { app: app.clone(), runtime: Arc::new(runtime), chat: Arc::new(chat), providers: provider_runtime };
-    let mut router: Router<BotsState> = Router::new().route("/", get(home));
+    let providers_config = runtime.providers_config();
+    let harness_runtime = Arc::new(HarnessRuntime::new(providers_config.clone()));
+    let provider_runtime = Arc::new(ProvidersRuntime::new(providers_config));
+    let state = BotsState { app: app.clone(), runtime: Arc::new(runtime), chat: Arc::new(chat), providers: provider_runtime, harness: harness_runtime };
+    let mut router: Router<BotsState> = Router::new().route("/", get(home)).route("/harnesses", get(harnesses_page));
     for asset in ASSETS {
         // The shell and its files hold no data: they are the same for everyone, and the
         // manifest is fetched by the browser without credentials. Every call that returns
         // data goes through the guard below.
         let cache = if asset.path == "index.html" { "no-store" } else { "public, no-cache" };
         let serve = move || async move { shell_response(asset.kind, asset.bytes, cache) };
+        // `harnesses.html` is also served at `/harnesses`, which sends a signed-out visitor to sign in.
         router = router.route(&format!("/{}", asset.path), get(serve));
     }
     let api = Router::new()
@@ -156,27 +173,37 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/providers/{id}/test", post(providers::test))
         .route("/api/bots/v1/{*rest}", any(api::unknown));
     // The registry of MCP servers (#265, #270) has its own routes; they sit behind the same guard.
-    let api = super::mcp::routes::mount(api).layer(middleware::from_fn_with_state(state.clone(), guard));
+    let api = super::harness::routes::mount(super::mcp::routes::mount(api)).layer(middleware::from_fn_with_state(state.clone(), guard));
     router.merge(api).with_state(state)
+}
+
+/// The Harnesses page: same sign-in rules as the home page, then the page of the harness manager.
+async fn harnesses_page(State(state): State<BotsState>, request: Request) -> Response {
+    page(&state, request, "harnesses.html", "/harnesses")
 }
 
 /// Home page: the workspace shell. With the account session, a person who is not
 /// signed in is sent to the sign-in page, which comes back here afterwards.
 async fn home(State(state): State<BotsState>, request: Request) -> Response {
+    page(&state, request, "index.html", "/")
+}
+
+fn page(state: &BotsState, request: Request, file: &str, default_next: &str) -> Response {
     let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|info| info.0);
     let headers = request.headers();
     let auth = state.runtime.auth.as_ref();
     if let Err(refusal) = auth.admit(peer, headers) {
-        return refuse(&state, refusal);
+        return refuse(state, refusal);
     }
     if auth.ambient() && auth.identify(&state.app, headers).is_none() {
         // Always carry a `next`: the page asked for when it is a valid local path,
         // `/` otherwise. Other parameters (a proxy adds its own on return) are
         // dropped: forwarding them used to lose the way back to the workspace.
-        let next = crate::loculus::requested_next(request.uri().query()).unwrap_or_else(|| "/".to_string());
+        let next = crate::loculus::requested_next(request.uri().query()).unwrap_or_else(|| default_next.to_string());
         return Redirect::to(&format!("/mem?next={}", crate::loculus::encode(&next))).into_response();
     }
-    shell_response(ASSETS[0].kind, ASSETS[0].bytes, "no-store")
+    let asset = ASSETS.iter().find(|a| a.path == file).unwrap_or(&ASSETS[0]);
+    shell_response(asset.kind, asset.bytes, "no-store")
 }
 
 /// Runs before every API route, WebSocket upgrades included.

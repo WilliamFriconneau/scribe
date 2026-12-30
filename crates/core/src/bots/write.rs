@@ -318,3 +318,32 @@ impl Store {
         rows.collect::<std::result::Result<Vec<_>, _>>().map_err(Into::into)
     }
 }
+
+/// The binding of a bot to a harness, a model and an effort (#264). `None`
+/// means "not set on this bot": the value is inherited from the parent space.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Binding {
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+impl Store {
+    /// Replace the provider, model and effort of a bot, keeping its token limits.
+    /// The bot is created when it does not exist yet. Returns false when it was
+    /// retired. A binding with every field empty removes the override.
+    pub fn bot_binding_set(&self, account: &str, space: &str, binding: &Binding, now: i64) -> Result<bool> {
+        if !self.bot_ensure(account, space, now)? {
+            return Ok(false);
+        }
+        self.conn.execute(
+            "INSERT INTO bot_settings (account, space, provider, model, effort, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (account, space) DO UPDATE SET
+                 provider = excluded.provider, model = excluded.model,
+                 effort = excluded.effort, updated_at = excluded.updated_at",
+            params![account, space, binding.provider, binding.model, binding.effort, now],
+        )?;
+        Ok(true)
+    }
+}
