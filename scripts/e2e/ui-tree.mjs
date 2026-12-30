@@ -463,7 +463,8 @@ try {
     await page.getByRole("tab", { name: "Rythme" }).click();
     await page.locator(".vl-limit").first().waitFor();
     ok(await page.locator(".vl-limit").count() === 2, "the pace tab shows the daily cap and the weekly quota");
-    ok((await page.locator(".vl-limit", { hasText: "€" }).count()) === 2 && (await page.locator(".vl-limit input[placeholder='Aucun']").count()) === 2, "both caps show their unit and that none is set");
+    ok((await page.locator(".vl-limit", { hasText: "€" }).count()) === 2 && (await page.locator(".vl-limit", { hasText: "Aucun plafond n’est fixé." }).count()) === 2, "both caps show their unit and that none is set");
+    ok((await page.locator(".vl-limit input").evaluateAll((inputs) => inputs.filter((i) => i.value === "" && !i.placeholder).length)) === 2, "an unset cap says so once, in a sentence, not again inside its empty field");
     await shot(page, "1440-light-veilleur-pace");
     // the chat of the Veilleur talks to the general folder over the socket
     await page.getByRole("tab", { name: "Objectifs" }).click();
