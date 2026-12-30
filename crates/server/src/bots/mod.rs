@@ -17,6 +17,7 @@
 //! in #236.
 
 mod api;
+pub mod autonomy;
 mod auth;
 mod chat;
 mod config;
@@ -38,5 +39,7 @@ mod web;
 mod widget;
 
 pub use auth::{authorize, Authenticator, Identity, Intent, LocalTokenAuth, Refusal, Runtime, SessionAuth};
+pub use chat::ChatHub;
+pub use engine::Engine;
 pub use config::BotsConfig;
-pub use web::{asset_paths, router, Shell, API_BASE, SHELL_CSP};
+pub use web::{asset_paths, router, BotsState, Shell, API_BASE, SHELL_CSP};

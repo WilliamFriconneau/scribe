@@ -248,6 +248,21 @@ enum BotsCmd {
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
     },
+    /// The autonomy engine: heartbeat, pause, resume, kill switch, one pass.
+    Autonomy {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::AutonomyCmd,
+    },
+    /// Goals told to the Veilleur.
+    Goal {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::GoalCmd,
+    },
+    /// Autonomous work per folder.
+    Folder {
+        #[command(subcommand)]
+        cmd: arcula_server::bots::autonomy::cli::FolderCmd,
+    },
 }
 
 #[derive(Subcommand)]
@@ -871,6 +886,18 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let state = store.state()?;
             let report = store.bots_bootstrap(&state, &account, &provider, Some(&general), dry_run, arcula_core::now())?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Autonomy { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_autonomy(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Goal { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_goal(&path, cmd)?);
+        }
+        #[cfg(feature = "bots")]
+        Command::Bots { cmd: BotsCmd::Folder { cmd } } => {
+            std::process::exit(arcula_server::bots::autonomy::cli::run_folder(&path, cmd)?);
         }
         Command::SpaceCounts { account } => {
             let store = Store::open(&path).map_err(|e| format!("unreadable database: {e}"))?;

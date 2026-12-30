@@ -1,0 +1,80 @@
+[
+ {
+  "name": "autonomy-task",
+  "trigger": "you are working on ticket",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "Working on it. "
+    ]
+   },
+   {
+    "step": "tool",
+    "id": "a1",
+    "name": "ticket_comment",
+    "input": {
+     "ticket": "$ticket",
+     "text": "Done by the demo provider."
+    },
+    "result": "ok"
+   },
+   {
+    "step": "tool",
+    "id": "a2",
+    "name": "ticket_transition",
+    "input": {
+     "ticket": "$ticket",
+     "state": "done",
+     "expected_version": "$version",
+     "result": "Finished by the demo provider."
+    },
+    "result": "ok"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 100,
+    "output_tokens": 50
+   }
+  ]
+ },
+ {
+  "name": "autonomy-continue",
+  "trigger": "your turn ended but ticket",
+  "steps": [
+   {
+    "step": "text",
+    "chunks": [
+     "Finishing. "
+    ]
+   },
+   {
+    "step": "tool",
+    "id": "b1",
+    "name": "ticket_comment",
+    "input": {
+     "ticket": "$ticket",
+     "text": "Done by the demo provider."
+    },
+    "result": "ok"
+   },
+   {
+    "step": "tool",
+    "id": "b2",
+    "name": "ticket_transition",
+    "input": {
+     "ticket": "$ticket",
+     "state": "done",
+     "expected_version": "$version",
+     "result": "Finished by the demo provider."
+    },
+    "result": "ok"
+   },
+   {
+    "step": "usage",
+    "input_tokens": 20,
+    "output_tokens": 10
+   }
+  ]
+ }
+]

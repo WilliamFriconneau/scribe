@@ -360,6 +360,17 @@ impl Store {
         Ok(())
     }
 
+    /// The rates: `(harness, input, output)` in millionths per million tokens.
+    pub fn autonomy_rates(&self, account: &str) -> Result<Vec<(String, u64, u64)>> {
+        let mut statement = self.conn().prepare(
+            "SELECT harness, input_micro_per_mtok, output_micro_per_mtok FROM autonomy_rates WHERE account = ?1 ORDER BY harness",
+        )?;
+        let rows = statement
+            .query_map(params![account], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64, row.get::<_, i64>(2)? as u64)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
     fn autonomy_rate(&self, account: &str, harness: &str) -> Result<Option<(u64, u64)>> {
         Ok(self
             .conn()
@@ -424,7 +435,8 @@ impl Store {
 
     /// Decision for a harness and credential now. `live` is the tokens of the runs that are
     /// going and not yet in the ledger; each counts against the caps of its own scope, so a run
-    /// can be stopped while it runs.
+    /// can be stopped while it runs. `include_holds` adds the hold after failures of the harness:
+    /// it keeps new runs from starting but does not stop the ones going.
     pub fn autonomy_pace(
         &self,
         account: &str,
@@ -433,9 +445,10 @@ impl Store {
         now: i64,
         live: &[LiveUsage],
         quota: Option<&dyn QuotaSource>,
+        include_holds: bool,
     ) -> Result<Pace> {
         let mut paces = Vec::new();
-        if let Some(state) = self.autonomy_harness_state(account, harness)? {
+        if let Some(state) = self.autonomy_harness_state(account, harness)?.filter(|_| include_holds) {
             if let Some(until) = state.1.filter(|until| *until > now) {
                 paces.push(Pace::Stop { reason: format!("harness {harness} held back after failures"), until: Some(until) });
             }
@@ -692,26 +705,28 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let a = "alice";
         let now = MONDAY + 1000;
-        assert_eq!(store.autonomy_pace(a, "pi", "c", now, &[], None).unwrap(), Pace::Go);
+        assert_eq!(store.autonomy_pace(a, "pi", "c", now, &[], None, true).unwrap(), Pace::Go);
         store.autonomy_limit_set(a, "harness", "pi", Period::Day, Some(1000), None, 80).unwrap();
         store.autonomy_limit_set(a, "global", "", Period::Week, Some(10_000), None, 90).unwrap();
-        assert_eq!(store.autonomy_pace(a, "pi", "c", now, &[], None).unwrap(), Pace::Go);
+        assert_eq!(store.autonomy_pace(a, "pi", "c", now, &[], None, true).unwrap(), Pace::Go);
         // A running turn counts before it is in the ledger: it can be stopped while it runs.
-        assert!(matches!(store.autonomy_pace(a, "pi", "c", now, &[live("pi", 500, 300)], None).unwrap(), Pace::Slow { .. }));
-        assert!(store.autonomy_pace(a, "pi", "c", now, &[live("pi", 900, 200)], None).unwrap().is_stop());
+        assert!(matches!(store.autonomy_pace(a, "pi", "c", now, &[live("pi", 500, 300)], None, true).unwrap(), Pace::Slow { .. }));
+        assert!(store.autonomy_pace(a, "pi", "c", now, &[live("pi", 900, 200)], None, true).unwrap().is_stop());
         // Another harness is not held by the cap of pi.
-        assert_eq!(store.autonomy_pace(a, "other", "c", now, &[live("pi", 900, 200)], None).unwrap(), Pace::Go);
+        assert_eq!(store.autonomy_pace(a, "other", "c", now, &[live("pi", 900, 200)], None, true).unwrap(), Pace::Go);
         // Failures hold a harness back, and a success frees it.
         let until = store.autonomy_harness_failure(a, "other", "unavailable", now).unwrap();
         assert_eq!(until, now + 600);
-        assert!(store.autonomy_pace(a, "other", "c", now + 1, &[], None).unwrap().is_stop());
-        assert_eq!(store.autonomy_pace(a, "other", "c", until + 1, &[], None).unwrap(), Pace::Go);
+        assert!(store.autonomy_pace(a, "other", "c", now + 1, &[], None, true).unwrap().is_stop());
+        // The hold keeps new runs from starting; it does not stop the ones going.
+        assert_eq!(store.autonomy_pace(a, "other", "c", now + 1, &[], None, false).unwrap(), Pace::Go);
+        assert_eq!(store.autonomy_pace(a, "other", "c", until + 1, &[], None, true).unwrap(), Pace::Go);
         store.autonomy_harness_ok(a, "other").unwrap();
         assert_eq!(store.autonomy_harness_state(a, "other").unwrap(), Some((0, None)));
         // A quota reading from the database source.
         store.autonomy_quota_report(a, "other", "c", &QuotaReading { used_permille: 1000, resets_at: Some(now + 900), observed_at: now }).unwrap();
         let source = DbQuota { store: &store, account: a };
-        let pace = store.autonomy_pace(a, "other", "c", now, &[], Some(&source)).unwrap();
+        let pace = store.autonomy_pace(a, "other", "c", now, &[], Some(&source), true).unwrap();
         assert!(matches!(pace, Pace::Stop { until: Some(t), .. } if t == now + 900));
         // Removing the cap removes its effect.
         store.autonomy_limit_set(a, "harness", "pi", Period::Day, None, None, 80).unwrap();

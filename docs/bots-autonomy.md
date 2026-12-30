@@ -55,6 +55,8 @@ autonomy off. Mark them with `PUT autonomy/tickets/{id}`.
 1. The engine claims the ticket as `bot:<folder>` and opens the supervision record.
 2. It runs the bot of the folder, in the sandbox of its harness, with the **laws of the folder**
    as the system prompt and the ticket (title, details, last comments, version) as the task. The
+   task goes to the provider as it is: the demo script that reads keywords in chat messages does not
+   see it. The
    run shows live in the chat of the folder.
 3. The run must **end with a state change** and **a short result comment**: `done` with a result,
    `needs_review`, `needs_you` with a question, or `waiting` on other tickets. A plain sentence such
@@ -75,7 +77,7 @@ has a parent folder, a ticket is also created there ("Escalated from ..."). Stri
 
 | Finding | Fact | Action |
 |---|---|---|
-| `orphaned` | the process that owned the run is dead (identified by **pid and start time**) | record closed, ticket released, a surviving child stopped, a strike |
+| `orphaned` | the process that owned the run is dead (identified by **pid and start time**) | record closed, ticket released, a surviving child stopped; no strike (a dead process is not the ticket's fault) |
 | `no_event` | no event for 15 minutes | run stopped, ticket released, strike, harness held back |
 | `timeout` | a run lasts more than 45 minutes | same |
 | `child_dead` | the harness process reported by the adapter is gone and the run is silent for 1 minute | same |
@@ -154,7 +156,7 @@ the ticket reopens it.
 Status: `planning` (plan ticket not done), `active`, `paused`, `done` (plan done and every
 descendant done, set by the engine), `cancelled` (open descendants are put on hold).
 **Progress is rolled up from the tickets** below the plan ticket.
-A goal over its budget stops its tickets from starting and stops its runs.
+A goal over its budget stops its tickets from starting (the cap is read from the ledger before each start, so a run that is going is not cut by it; the caps of the pacing section do cut running work).
 Pausing a goal holds its tickets the same way. **Pause all** is the control `pause`; a
 **folder pause** is `PUT autonomy/folders/{space}` with `enabled: false`.
 
@@ -232,8 +234,9 @@ scribe bots folder pause | resume <space>
 The commands open the account database directly (unencrypted accounts) or, with `--url` and the
 local token in `ARCULA_BOTS_LOCAL_TOKEN`, go through the routes. `pause`, `resume`, `kill` and
 `run-once` only write the control row: the running server reads it on its next beat, so there is
-a delay of up to the beat. `status --check` exits 0 when the heartbeat is recent and 2 when it
-is older than `--max-age` (default 180 seconds): this is what the backstop timer calls.
+a delay of up to the beat. `status --check` exits 0 when the heartbeat is recent, or when the engine is paused or killed on
+purpose, and 2 when the heartbeat is older than `--max-age` (default 180 seconds): this is what the
+backstop timer calls.
 
 ## The kill switch
 

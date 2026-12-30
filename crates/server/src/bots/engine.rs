@@ -350,6 +350,25 @@ impl Engine {
         self.turn(space, Input::Text(text.to_string())).await;
     }
 
+    /// A task of the autonomy worker: stored like a message of the person, but handed to the
+    /// provider as it is, not read by the demo script (a word in a ticket must not pick a widget).
+    pub async fn task(&mut self, space: &str, text: &str) {
+        let Some(store) = self.store() else {
+            return self.abort("unavailable", "The memory is busy or locked.");
+        };
+        let now = arcula_core::now();
+        match store.bot_ensure(&self.account, space, now) {
+            Ok(true) => {}
+            Ok(false) => return self.abort("not_found", "The bot of this space was retired."),
+            Err(_) => return self.abort("unavailable", "The memory is busy or locked."),
+        }
+        if store.bot_add_message(&self.account, space, None, "user", text, "[]", now).is_err() {
+            return self.abort("unavailable", "The message could not be stored.");
+        }
+        drop(store);
+        self.turn(space, Input::Prompt(text.to_string())).await;
+    }
+
     /// An action on a widget of the space.
     pub async fn action(&mut self, space: &str, widget_id: &str, action: &str, values: &Value) {
         let Some(store) = self.store() else {
@@ -581,6 +600,12 @@ impl Engine {
         );
         let effective = arcula_core::laws::effective(&self.memory, &self.account, &tree, actor, arcula_core::laws::Budget::default());
         let mut text = arcula_core::laws::render(&effective);
+        if actor == self.hub.dispatcher_space() && !actor.is_empty() {
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(super::autonomy::goals::DISPATCHER_PROMPT);
+        }
         if let Some(own) = self.instructions.get(actor).filter(|own| !own.trim().is_empty()) {
             if !text.is_empty() {
                 text.push_str("\n\n");
@@ -670,7 +695,7 @@ impl Engine {
                 }
                 Event::ToolCall { id, name, input } => {
                     // A `ticket_*` call is run by the server for this bot, inside its perimeter.
-                    let ticket_call = tickets::is_ticket_tool(&name).then(|| (id.clone(), name.clone(), input.clone()));
+                    let ticket_call = (tickets::is_ticket_tool(&name) || super::autonomy::goals::is_goal_tool(&name)).then(|| (id.clone(), name.clone(), input.clone()));
                     let input = if input.to_string().len() > MAX_TOOL_INPUT_BYTES { json!({ "truncated": true }) } else { input };
                     let mut frame = json!({ "type": "tool_call", "id": id, "name": clip(&name, 80), "input": input });
                     if let Some(agent) = &scope.agent {
@@ -795,6 +820,9 @@ impl Engine {
 
     /// Run one typed `ticket_*` call of the bot of `actor` and report the outcome in the transcript.
     fn ticket_tool(&mut self, actor: &str, scope: &Scope, call: &str, name: &str, input: &Value) {
+        if super::autonomy::goals::is_goal_tool(name) {
+            return self.goal_tool(actor, scope, call, name, input);
+        }
         let (content, is_error, last) = match tickets::Tool::parse(name, input) {
             Err(message) => (message, true, None),
             Ok(tool) => match self.store() {
@@ -812,6 +840,27 @@ impl Engine {
             self.last_ticket = last;
         }
         self.audit(actor, Some(scope.run), if is_error { "ticket_tool_refused" } else { "ticket_tool" }, &clip(name, 40), json!({ "call": clip(call, 60) }));
+        let mut frame = json!({ "type": "tool_result", "id": call, "content": clip(&content, MAX_TOOL_RESULT_CHARS), "is_error": is_error });
+        if let Some(agent) = &scope.agent {
+            frame["agent"] = json!(agent);
+        }
+        self.emit(frame);
+    }
+
+    /// Run one `goal_*` call. Only the Veilleur, the bot of the dispatcher folder, has these tools.
+    fn goal_tool(&mut self, actor: &str, scope: &Scope, call: &str, name: &str, input: &Value) {
+        let (content, is_error) = if actor != self.hub.dispatcher_space() {
+            ("The goal tools belong to the Veilleur, the dispatcher bot.".to_string(), true)
+        } else {
+            match self.store() {
+                None => ("The memory is busy or locked.".to_string(), true),
+                Some(store) => match super::autonomy::goals::run(&store, &self.account, actor, name, input, arcula_core::now()) {
+                    Ok(value) => (value.to_string(), false),
+                    Err(message) => (message, true),
+                },
+            }
+        };
+        self.audit(actor, Some(scope.run), if is_error { "goal_tool_refused" } else { "goal_tool" }, &clip(name, 40), json!({ "call": clip(call, 60) }));
         let mut frame = json!({ "type": "tool_result", "id": call, "content": clip(&content, MAX_TOOL_RESULT_CHARS), "is_error": is_error });
         if let Some(agent) = &scope.agent {
             frame["agent"] = json!(agent);

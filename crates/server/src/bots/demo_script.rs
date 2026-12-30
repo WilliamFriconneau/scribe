@@ -40,6 +40,10 @@ use super::provider::demo::{DemoProvider, Fixture, BUILTIN_FIXTURES};
 /// Fixtures of the chat demo (the default one replaces the built-in default).
 const CHAT_FIXTURES: &str = include_str!("chat_fixtures.json");
 
+/// Fixtures that do the tickets of the autonomy worker (`$ticket` and `$version` are bound by
+/// the provider from the task text). They come first: a word in a title must not pick another one.
+const AUTONOMY_FIXTURES: &str = include_str!("autonomy_fixtures.json");
+
 /// The question every delegated bot of the demo receives. A delegation passes a
 /// question, never the context of the asking bot.
 pub const QUESTION: &str = "answer-brief";
@@ -52,6 +56,8 @@ pub fn provider() -> DemoProvider {
     fixtures.retain(|fixture| fixture.name != "default");
     let chat: Vec<Fixture> = serde_json::from_str(CHAT_FIXTURES).expect("chat fixtures");
     fixtures.extend(chat);
+    let autonomy: Vec<Fixture> = serde_json::from_str(AUTONOMY_FIXTURES).expect("autonomy fixtures");
+    fixtures.splice(0..0, autonomy);
     DemoProvider::new(fixtures).expect("the chat fixtures are valid streams")
 }
 

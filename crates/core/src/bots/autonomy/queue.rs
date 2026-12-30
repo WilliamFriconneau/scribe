@@ -373,6 +373,15 @@ impl Store {
         Ok(())
     }
 
+    /// The folders that have a setting: `(enabled, max_concurrent)`.
+    pub fn autonomy_folders(&self, account: &str) -> Result<BTreeMap<String, (bool, i64)>> {
+        let mut statement = self.conn().prepare("SELECT space, enabled, max_concurrent FROM autonomy_folders WHERE account = ?1")?;
+        let rows = statement
+            .query_map(params![account], |row| Ok((row.get::<_, String>(0)?, (row.get::<_, i64>(1)? == 1, row.get::<_, i64>(2)?))))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
     /// Changes the flags of a ticket (later, on hold, back-off, wake-up time).
     pub fn autonomy_ticket_set(&self, account: &str, card_id: &str, flags: &TicketFlags, now: i64) -> Result<()> {
         self.conn().execute(
