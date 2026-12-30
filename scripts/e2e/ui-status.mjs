@@ -195,7 +195,8 @@ try {
     ok(/jetons/.test(text), "the budget is counted in tokens against the token limit");
     ok(await page.locator('.live-bar[role=meter]').count() >= 2, "budget bars are meters");
     ok(/attend votre accord/.test(text), "approval banner");
-    ok(await page.getByRole("button", { name: "Approuver" }).count() === 1, "one Approve button");
+    // Its summary is cut short, so the banner offers no answer, only the way to the whole request.
+    ok(await page.locator(".live-approval").getByRole("button").count() === 0 && await page.getByRole("button", { name: "Approuver" }).count() === 0, "no approval from a cut summary");
     ok(/Bots au travail/.test(text), "bots at work section");
     ok(/2 en cours · 4 terminées · \d+ ouvertes?/.test(text), `the counts come from the tickets: ${(text.match(/\d+ en cours[^\n]*/) || [""])[0]}`);
     ok(await page.locator(".live-segs > i").count() > 0 && await page.locator(".live-segs > i.done").count() === 4, "segments of the progress bar");
@@ -225,10 +226,14 @@ try {
     const again = await page.locator(".live").innerText();
     ok(/2 en cours · 4 terminées/.test(again), "a discarded suggestion is not counted as work done");
 
-    // Approve from the banner.
-    await page.getByRole("button", { name: "Approuver" }).click();
-    await page.locator(".live-approval").waitFor({ state: "detached", timeout: 10000 });
+    // The banner leads to the whole request, which is answered there.
+    await page.locator(".live-approval").getByRole("link", { name: "Examiner" }).click();
+    await page.locator(".ap-card").getByRole("button", { name: "Approuver", exact: true }).click();
+    await page.locator(".ap-card").getByText("Approuvé").first().waitFor({ timeout: 10000 });
     ok((await api("approvals")).body.approvals.length === 0, "the approval was answered on the server");
+    await page.goto(`${url}/#/f/studio`);
+    await page.locator(".live .live-sec").first().waitFor();
+    ok(await page.locator(".live-approval").count() === 0, "the banner leaves with the request");
     ok(await page.locator(".live-sec").count() >= 4, "the sections stay after the answer");
     // the same word means the same number on State and on the Todo board
     const summary = await page.locator(".live-summary").innerText();

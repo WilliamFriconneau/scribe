@@ -2,12 +2,12 @@
 // The live status panel. Each section is drawn only when the server gave the data for it.
 // Sources: tickets (`spaces/{id}/tickets`, the whole subtree), `autonomy/budgets`, `autonomy/workers`,
 // `autonomy/status` (live runs), `autonomy/modes`, `autonomy/goals`, `approvals`, `spaces/{id}/roles`.
-// An approval is answered through the chat socket of its folder, exactly like the approvals page.
+// The approval banner answers nothing: its summary is cut to two lines, so it leads to the approvals
+// page, which shows the whole request.
 
 import strings from "./strings.js";
 import { icon } from "../../icons.js";
 import { plainSummary } from "../../core/text.js";
-import { oneShot, sessionBearer } from "../chat/socket.js";
 import {
   DISCARD_RESULT, subtreeLabels, findBudget, budgetView, level, approvalsIn, stats, segments, workRows,
   suggestions, planOf, stepTag, finalGoal, clock, durationParts, counted, layoutOf,
@@ -29,7 +29,7 @@ export async function mountStatus(container, ctx) {
   const labels = subtreeLabels(folder.node);
   const ids = new Set(labels.keys());
   const roleCache = new Map();
-  const busy = new Set(); // approval widget ids and suggestion ids being answered
+  const busy = new Set(); // suggestion ids being answered
   const failed = new Map(); // same keys to an error text
   let data = null;
   let timer = 0;
@@ -125,38 +125,17 @@ export async function mountStatus(container, ctx) {
     return section("budget", L("live.budget.title"), h("p", { class: "live-dim live-small live-scope" }, L("live.budget.scope")), ...flags, view.day ? budgetPeriod(view.day) : null, view.week ? budgetPeriod(view.week) : null);
   }
 
-  async function approve(item) {
-    const widget = item.widget || {};
-    const key = String(widget.id);
-    busy.add(key);
-    failed.delete(key);
-    draw();
-    const values = widget.props?.version !== undefined ? { version: widget.props.version } : {};
-    try {
-      const frame = await oneShot(item.space, { type: "widget_action", widget: key, action: "allow", values }, (f) => (f.type === "widget_action" && String(f.widget) === key ? f : undefined), { bearer: sessionBearer() });
-      if (frame.ok === false) failed.set(key, L("live.approval.failed"));
-    } catch {
-      failed.set(key, L("live.approval.failed"));
-    }
-    busy.delete(key);
-    await load();
-  }
-
   function approvalBanner() {
     const [first, ...others] = data.approvals;
     if (!first) return null;
-    const key = String(first.widget?.id);
-    const pending = busy.has(key);
     const summary = first.widget?.props?.summary;
     return h("section", { class: "live-approval", "aria-label": L("live.approval.title", { bot: first.label }) },
       h("div", { class: "live-approval-text" },
         h("strong", null, L("live.approval.title", { bot: first.label })),
         summary ? h("span", { class: "live-dim clamp-2" }, plainSummary(summary)) : null,
-        others.length ? h("a", { class: "live-link", href: "#/approvals" }, L("live.approval.more", { n: others.length })) : null,
-        failed.get(key) ? h("span", { class: "live-err", role: "alert" }, failed.get(key)) : null),
+        others.length ? h("a", { class: "live-link", href: "#/approvals" }, L("live.approval.more", { n: others.length })) : null),
       h("div", { class: "live-approval-actions" },
-        ui.button({ label: L("live.approval.review"), variant: "flat", href: "#/approvals" }),
-        ui.button({ label: L("live.approval.approve"), variant: "suggested", pending, disabled: pending, onClick: () => approve(first) })));
+        ui.button({ label: L("live.approval.review"), variant: "suggested", href: "#/approvals" })));
   }
 
   function work() {
