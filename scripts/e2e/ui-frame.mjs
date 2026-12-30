@@ -458,7 +458,7 @@ try {
         if (route === "#/roles") ok(await page.evaluate(() => !document.querySelector(".roles-page .banner") || Boolean(document.querySelector(".roles-page .boxed"))), `the roles notice shows without any role ${tag}`);
         if (route === "#/roles") ok(await page.evaluate(() => Boolean(document.querySelector(".roles-page .boxed, .roles-page a[href='#/connections']"))), `an empty role library points to a way to fill it ${tag}`);
         if (route === "#/veilleur") ok(!/\s:/.test(await page.locator(".vl-wake").first().innerText().catch(() => "")), `a space before the colon in English ${tag}`);
-        if (route === "#/onboarding/3") ok(await page.locator(".cfg-icons").first().evaluate((el) => ["grid", "flex"].includes(getComputedStyle(el).display)), `the icon picker is not laid out ${tag}`);
+        if (route === "#/onboarding/3") ok(await page.locator(".onb-create").evaluate((el) => getComputedStyle(el).display === "grid" && el.querySelector(".btn").getBoundingClientRect().right <= el.getBoundingClientRect().right + 1), `the way to get a folder is not laid out ${tag}`);
         if (route.endsWith("/todo")) {
           const hidden = await page.evaluate(() => {
             const view = document.querySelector(".todo-scroll").getBoundingClientRect();

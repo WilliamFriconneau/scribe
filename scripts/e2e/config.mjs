@@ -137,8 +137,10 @@ try {
     await page.getByRole("button", { name: "Continuer" }).click();
     await page.waitForURL(/#\/onboarding\/3/);
     ok(await page.getByRole("button", { name: "Passer" }).isVisible(), "Skip on step 3");
-    await page.locator(".onb-body input").waitFor();
-    ok(await page.evaluate(() => [...document.querySelectorAll(".onb-body input, .onb-body select")].every((el) => el.value === "")), "step 3 chooses no folder for the person");
+    await page.locator(".onb-body select").waitFor();
+    ok((await page.locator(".onb-body select").inputValue()) === "", "step 3 chooses no folder for the person");
+    ok((await page.locator(".onb-body input, .onb-body [role=radio]").count()) === 0, "step 3 asks for no folder name or icon: nothing here creates one");
+    ok((await page.locator(".onb-create").innerText()).includes("ne crée pas encore de dossier"), "step 3 says it cannot create a folder");
     await shoot(page, "onboarding-3-light");
     await page.getByRole("button", { name: "Passer" }).click();
     await page.waitForURL(/#\/onboarding\/4/);
@@ -151,6 +153,12 @@ try {
     ok(!page.url().includes("onboarding"), "the first-run screens do not come back once seen");
     ok(page.errors.length === 0, `onboarding errors ${page.errors.slice(0, 2).join(" | ")}`);
     await page.context().close();
+    const other = await newPage();
+    await other.goto(`${url}/#/onboarding/3`);
+    await other.getByRole("button", { name: "Quitter et connecter un assistant" }).click();
+    await other.locator(".dialog", { hasText: "Ajouter un client" }).waitFor();
+    ok(other.url().includes("#/connections"), "step 3 leads to the way that can create a folder");
+    await other.context().close();
   });
 
   // ---- data: an account, a setup bound to the root of the development branch ----------------------------
