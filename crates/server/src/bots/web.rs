@@ -21,6 +21,7 @@ use super::chat::{self, ChatHub};
 use super::provider_config::ProvidersRuntime;
 use super::provider_routes as providers;
 use super::ticket_routes as tickets;
+use super::todo_source_routes as todo_source;
 use super::auth::{authorize, Refusal, Runtime};
 use crate::App;
 
@@ -174,6 +175,7 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/transition", post(tickets::transition))
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/claim", post(tickets::claim))
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/release", post(tickets::release))
+        .route("/api/bots/v1/spaces/{id}/todo-source", get(todo_source::read).post(todo_source::write))
         .route("/api/bots/v1/spaces/{id}/laws", get(laws::read))
         .route("/api/bots/v1/spaces/{id}/laws/catalogue", get(laws::catalogue))
         .route("/api/bots/v1/spaces/{id}/laws/items", post(laws::create))
