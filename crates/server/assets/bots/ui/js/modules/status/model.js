@@ -3,6 +3,8 @@
 // workers, runs, budgets, approvals, goals); when a datum is missing the function returns null or
 // an empty list so the view hides the line. Nothing here touches the DOM. Unit tested.
 
+import { plainSummary } from "../../core/text.js";
+
 /** Result text written on a suggestion that the owner discards: such a ticket is not counted as work done. */
 export const DISCARD_RESULT = "Discarded by the owner from the live status panel.";
 
@@ -174,7 +176,7 @@ const rowKind = (ticket) => (ticket.state === "in_progress" ? "working" : ticket
  * Rows of "bots at work", in four groups: `working`, `waiting` (for someone), `todo` (not started) and `done` (the latest first).
  * `runs` are the live runs of `autonomy/status`, `workers` those of `autonomy/workers`; they give the elapsed time and,
  * when a worker has a wall-clock budget, the time left at most. Both may be absent.
- * `limit` caps the rows shown in total (working and waiting always come first); `hidden` counts the ones left out.
+ * `limit` caps the rows shown in total (working and waiting always come first); `hidden` counts the open ones left out.
  */
 export function workRows(tickets, { labels, runs = [], workers = [], nowSec, doneLimit = 3, todoLimit = 4, limit = 10 }) {
   const list = counted(tickets);
@@ -192,10 +194,10 @@ export function workRows(tickets, { labels, runs = [], workers = [], nowSec, don
       id: String(ticket.id),
       space: ticket.space,
       bot: labels.get(ticket.space) || ticket.space,
-      doing: ticket.title,
+      doing: plainSummary(ticket.title),
       kind,
       state: ticket.state,
-      question: ticket.state === "needs_you" ? ticket.question || null : null,
+      question: ticket.state === "needs_you" && ticket.question ? plainSummary(ticket.question) : null,
       elapsed,
       left,
       progress: elapsed !== null && wall && wall > 0 ? Math.min(1, elapsed / wall) : null,
@@ -211,7 +213,7 @@ export function workRows(tickets, { labels, runs = [], workers = [], nowSec, don
   const done = doneAll.slice(0, Math.min(doneLimit, Math.max(0, room - todo.length)));
   return {
     working, waiting, todo, done: done.reverse(),
-    hidden: todoAll.length - todo.length + doneAll.length - done.length,
+    hidden: todoAll.length - todo.length,
     doneAll: doneAll.length,
   };
 }
@@ -246,7 +248,7 @@ export function suggestions(tickets, { planSpaces, goals = [] }) {
       return author.startsWith("bot:") && planSpaces.has(author.slice(4));
     })
     .sort((a, b) => (b.created_at || 0) - (a.created_at || 0))
-    .map((ticket) => ({ id: ticket.id, space: ticket.space, title: ticket.title, version: ticket.version, by: ticket.author.slice(4) }));
+    .map((ticket) => ({ id: ticket.id, space: ticket.space, title: plainSummary(ticket.title), version: ticket.version, by: ticket.author.slice(4) }));
 }
 
 // ---- plan ----------------------------------------------------------------------------------------
@@ -281,7 +283,7 @@ export function roadmap(tickets, goals = [], skip = new Set()) {
     return ["needs_you", "needs_review", "waiting"].find((state) => pending.some((leaf) => leaf.state === state));
   };
   const node = (ticket) => ({
-    id: ticket.id, space: ticket.space, title: ticket.title, state: ticket.state, shown: shownState(ticket), version: ticket.version,
+    id: ticket.id, space: ticket.space, title: plainSummary(ticket.title), state: ticket.state, shown: shownState(ticket), version: ticket.version,
     children: [...(kids.get(ticket.id) || [])].sort(created).map(node),
   });
   let tops = list.filter((ticket) => !ticket.parent || !byId.has(ticket.parent)).sort(created);
@@ -311,6 +313,16 @@ export function roadmap(tickets, goals = [], skip = new Set()) {
 }
 
 /**
+ * The chip of a plan step, the same on the Plan tab and in the status panel: its state when there is one to say, "next" for
+ * the current step, else how far its sub-tasks are (`total` and `done` are only set on top steps).
+ */
+export function stepTag(item) {
+  if (item.shown) return { kind: "state", state: item.shown };
+  if (item.current) return { kind: "next" };
+  return item.total && item.children.length ? { kind: "count", done: item.done, total: item.total } : null;
+}
+
+/**
  * The plan of a manager: the native tickets that carry a priority (they are on the shared todo of the domain, so every bot of the
  * domain reads them in its instructions) as a tree. One object for the Plan tab, the compact view of the status panel and the prompt.
  * `PLAN_PRIORITY` is the priority given to an item made from the panel.
@@ -322,7 +334,7 @@ export const planOf = (tickets) => roadmap(counted(tickets).filter((ticket) => t
 export function finalGoal(goals, tickets, labels) {
   const ids = new Set(tickets.map((ticket) => ticket.id));
   const found = (Array.isArray(goals) ? goals : []).find((goal) => ["planning", "active"].includes(goal.status) && (ids.has(goal.plan_ticket?.id) || (goal.folders || []).some((folder) => labels.has(folder))));
-  return found ? String(found.text) : null;
+  return found ? plainSummary(found.text) : null;
 }
 
 // ---- formatting helpers -------------------------------------------------------------------------

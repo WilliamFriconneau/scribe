@@ -202,8 +202,45 @@ export function mountTodo(container, ctx) {
     const scroll = h("div", { class: "todo-scroll", tabindex: "0", role: "group", "aria-label": tr("todo.board") });
     if (!visible.length) scroll.append(emptyState());
     else scroll.append(st.view === "board" ? board(visible) : list(visible));
+    if (visible.length && st.view === "board") kids.push(columnPager(scroll));
     kids.push(scroll);
     return kids;
+  }
+
+  // Whole columns only show on a wide screen, so nothing else tells that there are more.
+  function columnPager(scroll) {
+    const where = h("span", { class: "caption num" });
+    const columns = () => [...scroll.querySelectorAll(".todo-col")];
+    let first = 0;
+    let count = 1;
+    const go = (to) => {
+      const all = columns();
+      const target = all[Math.max(0, Math.min(all.length - 1, to))];
+      if (target) scroll.scrollTo({ left: target.offsetLeft - all[0].offsetLeft, behavior: "smooth" });
+    };
+    const previous = iconButton({ icon: "chevL", label: tr("todo.pager.previous"), size: "sm", onClick: () => go(first - count) });
+    const next = iconButton({ icon: "chevR", label: tr("todo.pager.next"), size: "sm", onClick: () => go(first + count) });
+    const bar = h("div", { class: "todo-pager" }, where, previous, next);
+    bar.hidden = true;
+    const update = () => {
+      const view = scroll.getBoundingClientRect();
+      const all = columns();
+      const shown = all.flatMap((el, at) => {
+        const box = el.getBoundingClientRect();
+        return box.left >= view.left - 1 && box.right <= view.right + 1 ? [at] : [];
+      });
+      bar.hidden = !shown.length || shown.length === all.length;
+      if (bar.hidden) return;
+      first = shown[0];
+      count = shown.length;
+      const params = { from: first + 1, to: first + count, n: all.length };
+      where.textContent = tr(count === 1 ? "todo.pager.single" : "todo.pager.range", params);
+      previous.disabled = first === 0;
+      next.disabled = params.to === all.length;
+    };
+    scroll.addEventListener("scroll", update, { passive: true });
+    new ResizeObserver(update).observe(scroll);
+    return bar;
   }
 
   function emptyState() {
@@ -212,7 +249,8 @@ export function mountTodo(container, ctx) {
     if (isGit()) {
       return statusPage({ icon: "branch", title: tr("todo.empty.git.title"), text: tr("todo.empty.git.text", { repo: st.proxy?.repo || "" }), action: st.proxy?.repoUrl ? { label: tr("todo.empty.git.open"), href: st.proxy.repoUrl, variant: "default" } : undefined, compact: true });
     }
-    return statusPage({ icon: "todo", title: tr("todo.empty.title"), text: tr("todo.empty.text"), action: { label: tr("todo.new"), onClick: openNew }, compact: true });
+    // The toolbar already holds the button that adds a task.
+    return statusPage({ icon: "todo", title: tr("todo.empty.title"), text: tr("todo.empty.text"), compact: true });
   }
 
   function toolbar() {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Strings of the Plan tab. French is the default language; the tables have the same keys.
+import { stateWords } from "../shared/states.js";
 export default {
   fr: {
     "plan.loading": "Chargement du plan",
@@ -20,11 +21,8 @@ export default {
     "plan.check.aria": "Terminée : {title}",
     "plan.check.failed": "L’état n’a pas pu être changé.",
     "plan.check.blocked": "Terminez d’abord les sous-tâches ouvertes.",
-    "plan.state.in_progress": "En cours",
-    "plan.state.waiting": "En attente",
-    "plan.state.needs_you": "Vous attend",
-    "plan.state.needs_review": "À contrôler",
-    "plan.current": "Étape en cours",
+    ...stateWords("fr", "plan.state."),
+    "plan.next": "Prochaine",
     "plan.finished.one": "{n} étape terminée",
     "plan.finished.other": "{n} étapes terminées",
     "plan.sub.count": "{done} sur {total}",
@@ -50,11 +48,8 @@ export default {
     "plan.check.aria": "Done: {title}",
     "plan.check.failed": "The state could not be changed.",
     "plan.check.blocked": "Finish the open sub-tasks first.",
-    "plan.state.in_progress": "In progress",
-    "plan.state.waiting": "Waiting",
-    "plan.state.needs_you": "Waits for you",
-    "plan.state.needs_review": "To review",
-    "plan.current": "Current step",
+    ...stateWords("en", "plan.state."),
+    "plan.next": "Next",
     "plan.finished.one": "{n} step done",
     "plan.finished.other": "{n} steps done",
     "plan.sub.count": "{done} of {total}",

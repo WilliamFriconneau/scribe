@@ -9,7 +9,7 @@ import { statusPage, skeleton } from "../components/feedback.js";
 
 // State of a bot to the kind of dot that shows it (shape and colour both change, never colour alone).
 const BOT_STATES = { working: "busy", waiting: "warn", error: "danger", idle: "" };
-const PAGES = [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["approvals", "shield", "nav.approvals"], ["connections", "plug", "nav.connections"], ["roles", "briefcase", "nav.roles"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"]];
+const PAGES = [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["approvals", "shield", "nav.approvals"], ["connections", "plug", "nav.connections"], ["roles", "briefcase", "nav.roles"], ["files", "archive", "nav.files"], ["settings", "gear", "nav.settings"]];
 
 export function createSidebar({ services, store, openSearch, openMainMenu }) {
   const { i18n, router } = services;

@@ -150,7 +150,10 @@ export default {
         [...iconRow.children].find((b) => b.dataset.value === state.icon)?.focus();
       });
       paintIcons();
-      const existing = select(roots.map((r) => ({ value: r.id, label: r.label })), { value: state.folder?.id || roots[0]?.id });
+      // Nothing is chosen for the person: a name creates a folder, the list picks an existing one, never both.
+      const existing = select([{ value: "", label: tr("onb.3.existing.none") }, ...roots.map((r) => ({ value: r.id, label: r.label }))], { value: "" });
+      existing.addEventListener("change", () => { if (existing.value) name.value = ""; });
+      name.addEventListener("input", () => { existing.value = ""; });
       const note = h("div", { "aria-live": "polite" });
       const proceed = async () => {
         const label = name.value.trim();
@@ -169,7 +172,7 @@ export default {
             }
             state.folder = roots[0] ? { id: roots[0].id, label: roots[0].label } : null;
           }
-        } else state.folder = roots[0] ? { id: existing.value, label: roots.find((r) => r.id === existing.value)?.label } : null;
+        } else state.folder = existing.value ? { id: existing.value, label: roots.find((r) => r.id === existing.value)?.label } : null;
         go(4);
       };
       const parts = [field({ label: tr("onb.3.name"), control: name, hint: tr("onb.3.name.hint") }), h("div", { class: "field" }, h("span", { class: "label" }, tr("onb.3.icon")), iconRow)];

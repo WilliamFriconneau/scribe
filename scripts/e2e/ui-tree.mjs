@@ -166,6 +166,18 @@ try {
   await section("tree", async () => {
     const { context, page } = await open(browser, 1440, 900, "light", "#/");
     await page.locator(".tnode").first().waitFor();
+    await page.waitForTimeout(300);
+    const framing = await page.evaluate(() => {
+      const view = document.querySelector(".tv-canvas").parentElement.getBoundingClientRect();
+      const cards = [...document.querySelectorAll(".tnode")].map((el) => el.getBoundingClientRect());
+      const sel = document.querySelector(".tnode.sel").getBoundingClientRect();
+      const selected = sel.left >= view.left && sel.right <= view.right && sel.top >= view.top && sel.bottom <= view.bottom;
+      return { selected, left: Math.min(...cards.map((c) => c.left)) - view.left, top: Math.min(...cards.map((c) => c.top)) - view.top, edges: document.querySelector(".tv-edges path.in").getAttribute("d") || "" };
+    });
+    ok(framing.selected && framing.left <= 48 && framing.top <= 48, `the tree opens with the selected folder in view and no blank band: ${JSON.stringify([framing.selected, framing.left, framing.top])}`);
+    ok(!framing.edges.includes("-"), "no edge leads to a parent that is not drawn");
+    const counts = await page.locator(".tnode.sel .tn3").textContent();
+    ok(/tâches?/.test(counts) && /lois?/.test(counts) && !counts.includes("–"), `the counts of a card say what they count: ${counts}`);
     await page.locator('input[type=search]').fill("household");
     await page.locator('.tnode[data-id="house"]').waitFor();
     await page.locator('input[type=search]').fill("");
@@ -234,7 +246,9 @@ try {
     // zoom and fit
     await page.getByRole("button", { name: "Zoom arrière" }).click();
     await page.getByRole("button", { name: "Tout voir" }).click();
-    ok(await page.locator(".tv-mini").isVisible(), "the mini map is visible on desktop");
+    ok(await page.locator(".tv-mini").isHidden(), "the mini map covers no card until it is asked for");
+    await page.locator(".tv-minibtn").click();
+    ok(await page.locator(".tv-mini").isVisible(), "the mini map opens on desktop");
     // outline: same data and actions
     await page.getByRole("radio", { name: "Plan" }).click();
     await page.locator('.prow[data-id="house"]').waitFor();
@@ -341,6 +355,10 @@ try {
     const target = await page.locator(".prow .btn").first().boundingBox();
     ok(target.width >= 43 && target.height >= 43, `touch targets are 44 px: ${target.width}x${target.height}`);
     await shot(page, "390-light-tree-plan");
+    ok(await page.locator(".tv-pal").isHidden(), "the assistants are folded on a phone");
+    const bar = await page.locator(".tv-bar").boundingBox();
+    ok(bar.height <= 140, `the folded toolbar is compact: ${bar.height}px`);
+    await page.locator(".tv-optbtn").click();
     await page.locator('.pal[data-as="claude-main"]').click();
     await page.locator(".tv-pick").waitFor();
     await shot(page, "390-light-pick");
@@ -355,7 +373,10 @@ try {
     }
     const { context, page } = await open(browser, 1440, 900, "light", "#/veilleur");
     await page.locator(".vl-heart").waitFor();
-    ok((await page.locator(".vl-heart").textContent()).includes("en file"), "the heartbeat strip shows the queue");
+    ok((await page.locator(".vl-heart").textContent()).includes("en file"), "the status strip shows the queue");
+    // The autonomy loop is off on the test server: the screen must not claim to be active.
+    ok((await page.locator(".vl-heart").textContent()).includes("Pas démarré"), "an engine that never ran is not shown as active");
+    ok(await page.locator(".vl-banners .banner", { hasText: "jamais tourné" }).count() === 1, "and the screen says why nothing starts");
     ok(await page.locator(".vl-goal").count() >= 3, "goals are listed");
     // Live goals have no tasks yet: the row says so instead of a progress bar (the fixture had one).
     ok((await page.locator(".vl-goal", { hasText: "Pas encore de tâches" }).count()) >= 3, "goals without a plan say so");
@@ -363,7 +384,7 @@ try {
     await page.locator(".banner", { hasText: "Tout est en pause" }).waitFor();
     ok(true, "pausing shows the banner");
     await page.getByRole("button", { name: "Reprendre" }).click();
-    await page.waitForFunction(() => !document.querySelector(".vl-banners .banner.warn"));
+    await page.waitForFunction(() => !document.querySelector(".vl-banners").textContent.includes("Tout est en pause"));
     // hostile data: a very long sentence must wrap, never overflow
     await page.locator(".vl-add input").fill(`Hostile text: ${"and keep every promise made to the family ".repeat(10)}`.slice(0, 450));
     await page.getByRole("button", { name: "Ajouter" }).click();
@@ -376,6 +397,7 @@ try {
     await page.getByRole("tab", { name: "Rythme" }).click();
     await page.locator(".vl-limit").first().waitFor();
     ok(await page.locator(".vl-limit").count() === 2, "the pace tab shows the daily cap and the weekly quota");
+    ok((await page.locator(".vl-limit", { hasText: "€" }).count()) === 2 && (await page.locator(".vl-limit input[placeholder='Aucun']").count()) === 2, "both caps show their unit and that none is set");
     await shot(page, "1440-light-veilleur-pace");
     // the chat of the Veilleur talks to the general folder over the socket
     await page.getByRole("tab", { name: "Objectifs" }).click();
@@ -389,6 +411,7 @@ try {
     ok(await phone.page.getByRole("tab", { name: "Discussion" }).isVisible(), "narrow screens get a Chat tab");
     await phone.page.getByRole("tab", { name: "Discussion" }).click();
     await phone.page.locator(".vl-chat textarea").waitFor();
+    ok(await phone.page.locator(".vl-chat textarea").evaluate((el) => el.scrollHeight <= el.clientHeight + 1), "the input hint is whole on a phone");
     await shot(phone.page, "390-light-veilleur-chat");
     await phone.context.close();
   });

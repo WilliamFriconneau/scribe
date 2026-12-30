@@ -7,7 +7,7 @@ import { shortDate } from "../../core/text.js";
 import { debounce } from "../shared/http.js";
 
 const PAGE = 100;
-const ROW_PX = 76; // height of a note row at the default text size; it grows with it
+const ROW_PX = 96; // height of a note row at the default text size; it grows with it
 const SORTS = [
   ["updated", "desc", "memory.sort.recent"],
   ["updated", "asc", "memory.sort.oldest"],
@@ -192,7 +192,6 @@ export function mountMemory(container, ctx, tx) {
     const rowsList = children.map((child) => ui.row({
       icon: "folder",
       title: child.label,
-      clamp: 1,
       suffix: [h("span", { class: "num" }, ctx.i18n.number(subtreeCount(child, model.counts))), icon("chevR")],
       label: child.label,
       onActivate: () => ctx.router.go({ view: "folder", folder: child.id, tab: "memory" }),
@@ -208,17 +207,37 @@ export function mountMemory(container, ctx, tx) {
       el.dataset.pending = "1";
       return el;
     }
-    const tags = h("span", { class: "nm-tags" }, item.tags.slice(0, 2).map((tag) => h("span", { class: "chip" }, h("span", null, tag))), item.tags.length > 2 ? h("span", { class: "caption" }, `+${item.tags.length - 2}`) : null);
+    const tags = h("span", { class: "nm-tags", "data-total": item.tags.length }, item.tags.slice(0, 2).map((tag) => h("span", { class: "chip" }, h("span", null, tag))), h("span", { class: "caption nm-more", hidden: item.tags.length <= 2 }, `+${item.tags.length - 2}`));
     const where = item.space !== folder.id ? h("span", { class: "nm-where clamp-1", "data-tip": item.space_label }, item.space_label) : null;
     const button = h("button", { type: "button", class: "nrow-hit", tabindex: index === focusIndex ? "0" : "-1", "data-id": item.id, "data-tip": item.title.length > 70 ? item.title : undefined, onclick: () => {
       focusIndex = index;
       ctx.router.go({ view: "folder", folder: folder.id, tab: "memory", rest: [item.id] });
     } },
-    h("span", { class: "nt" }, item.pinned ? h("span", { class: "pin", role: "img", "aria-label": tx("memory.pinned.mark") }, icon("pin")) : null, h("span", { class: "clamp-1" }, item.title || tx("memory.untitled"))),
+    h("span", { class: "nt" }, item.pinned ? h("span", { class: "pin", role: "img", "aria-label": tx("memory.pinned.mark") }, icon("pin")) : null, h("span", { class: "clamp-2" }, item.title || tx("memory.untitled"))),
     item.excerpt ? h("span", { class: "ns clamp-1" }, item.excerpt) : null,
     h("span", { class: "nm" }, where, tags, h("span", { class: "nd num caption", title: undefined }, shortDate(item.updated_at, lang()))));
     el.append(button);
     return el;
+  }
+
+  // A tag is shown whole or counted in "+n": never cut.
+  function fitTags(row) {
+    const box = row.querySelector(".nm-tags");
+    if (!box) return;
+    const chips = [...box.querySelectorAll(".chip")];
+    const more = box.querySelector(".nm-more");
+    const total = Number(box.dataset.total);
+    let shown = chips.length;
+    const paintTags = () => {
+      chips.forEach((chip, at) => { chip.hidden = at >= shown; });
+      more.hidden = shown === total;
+      more.textContent = `+${total - shown}`;
+    };
+    paintTags();
+    while (shown > 0 && box.scrollWidth > box.clientWidth + 1) {
+      shown -= 1;
+      paintTags();
+    }
   }
 
   function paintRows() {
@@ -244,6 +263,7 @@ export function mountMemory(container, ctx, tx) {
       const el = rowFor(index);
       rows.set(index, el);
       list.append(el);
+      fitTags(el);
       const page = Math.floor(index / PAGE);
       if (!model.pages.has(page)) fetchPage(page, model.generation);
     }
@@ -448,6 +468,7 @@ export function mountMemory(container, ctx, tx) {
   // wide panel: list and reader side by side
   const observer = new ResizeObserver(([entry]) => {
     root.classList.toggle("split", entry.contentRect.width >= 820);
+    rows.forEach(fitTags);
     paintRows();
   });
   observer.observe(root);

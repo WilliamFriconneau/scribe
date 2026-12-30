@@ -101,9 +101,11 @@ export function mountLaws(kind, container, ctx) {
     wrap.append(h("p", { class: "law-def" }, kk("laws.def")));
     if (data.is_general) wrap.append(h("p", { class: "caption law-general-note" }, icon("globe"), kk("laws.general.here")));
     const size = budgetOf(effective.size, kind);
-    const text = tr("laws.size", { n: size.lines, lines: size.lines, tokens: size.tokens, budget: size.budget });
+    // The size counts what the bot receives, inherited lines included: say how many, the list below shows the own ones apart.
+    const inherited = [...arranged.groups, arranged.general].flatMap((group) => group?.items || []).filter((entry) => entry.included !== false).length;
+    const text = tr(inherited ? "laws.size.inherited" : "laws.size", { n: size.lines, lines: size.lines, inherited, percent: size.budget ? Math.round((size.tokens / size.budget) * 100) : 0 });
     wrap.append(h("div", { class: "law-size" },
-      h("div", { class: "law-size-line" }, h("span", { class: "num", "data-tip": tr("laws.size.estimate") }, text)),
+      h("div", { class: "law-size-line" }, h("span", { class: "num", "data-tip": tr("laws.size.estimate", { tokens: size.tokens, budget: size.budget }) }, text)),
       h("div", { class: `law-meter${size.over ? " over" : ""}`, role: "img", "aria-label": `${tr("laws.size.label")}: ${text}` }, h("span", { style: { width: `${Math.round(size.ratio * 100)}%` } })),
     ));
     if (arranged.omitted.length) wrap.append(omittedBanner(arranged.omitted));
@@ -112,7 +114,10 @@ export function mountLaws(kind, container, ctx) {
       const item = notice.item && [...effective.laws, ...effective.truths].find((entry) => entry.id === notice.item);
       if (item && item.kind !== kind) continue;
       const key = `laws.notice.${notice.code}`;
-      wrap.append(banner({ kind: "warn", inline: true, text: ctx.i18n.has(key) ? tr(key, { space: labelOf(notice.space) }) : notice.message }));
+      const action = notice.code === "multiple_todo"
+        ? { label: tr(`${key}.open`), onClick: () => { location.hash = ctx.router.href({ view: "folder", folder: notice.space, tab: "memory" }); } }
+        : undefined;
+      wrap.append(banner({ kind: "warn", inline: true, text: ctx.i18n.has(key) ? tr(key, { space: labelOf(notice.space) }) : notice.message, action }));
     }
     if (kind === "law" && arranged.own.length >= SOFT_LIMIT) wrap.append(h("p", { class: "caption law-soft" }, icon("info"), tr("laws.soft", { n: arranged.own.length })));
     return wrap;

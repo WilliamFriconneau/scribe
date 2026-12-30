@@ -21,3 +21,9 @@
 .plan-form .entry { flex: 1 1 10rem; min-width: 0; }
 .plan-add { border-top: 1px solid var(--line); padding-top: var(--g2); }
 .plan .live-finished summary { min-height: var(--hit); }
+/* Narrow pane or large text: the chip goes under the title, which keeps the width. */
+@container (max-width: 24em) {
+  .plan-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--g1); }
+  .plan-row .live-tag { grid-column: 2; grid-row: 2; justify-self: start; margin-top: 2px; }
+  .plan-row .btn.icon { grid-column: 3; grid-row: 1; }
+}

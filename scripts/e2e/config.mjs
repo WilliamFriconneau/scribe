@@ -129,6 +129,7 @@ try {
     ok(!(await page.locator("body").innerText()).match(/clé d'API\s*\n.*OPENCODE/), "no key detail on the first screen");
     ok(await page.locator("details.onb-advanced").count() === 1 && !(await page.locator("details.onb-advanced").evaluate((d) => d.open)), "engine and key details sit behind an advanced section");
     ok(await page.getByRole("button", { name: "Passer" }).isVisible(), "Skip on step 2");
+    ok(await page.locator(".onb-advanced > summary").evaluate((el) => getComputedStyle(el, "::before").borderRightStyle === "solid"), "the advanced section shows that it opens");
     await shoot(page, "onboarding-2-light");
     await page.getByRole("radio", { name: /Claude Code/ }).click();
     ok(await page.getByRole("button", { name: "Continuer" }).isDisabled(), "Continue waits until the chosen assistant is prepared");
@@ -136,6 +137,9 @@ try {
     await page.getByRole("button", { name: "Continuer" }).click();
     await page.waitForURL(/#\/onboarding\/3/);
     ok(await page.getByRole("button", { name: "Passer" }).isVisible(), "Skip on step 3");
+    await page.locator(".onb-body input").waitFor();
+    ok(await page.evaluate(() => [...document.querySelectorAll(".onb-body input, .onb-body select")].every((el) => el.value === "")), "step 3 chooses no folder for the person");
+    await shoot(page, "onboarding-3-light");
     await page.getByRole("button", { name: "Passer" }).click();
     await page.waitForURL(/#\/onboarding\/4/);
     await page.getByRole("button", { name: "Passer" }).click();
@@ -240,9 +244,10 @@ try {
     await page.waitForTimeout(500);
     todo = (await api("GET", "spaces/dev-lib/todo-source")).json;
     ok(todo.source === "none" && todo.repo === "example-owner/example-repo", "changing the source is written and keeps the repository");
-    const soonOn = async (title) => (await page.locator(".group", { has: page.locator(`h3:text-is("${title}")`) }).first().locator("header").innerText()).includes("Bientôt");
+    const soonOn = async (title) => (await page.locator(".group", { has: page.locator(`h3:text-is("${title}")`) }).first().locator("header").innerText()).includes("Ce navigateur seulement");
     ok(!(await soonOn("Tâches")) && !(await soonOn("Mode du bot")) && !(await soonOn("Rôles")), "task source, mode and roles are not Soon");
-    ok((await soonOn("Budget")) && (await soonOn("Dépôt de code")), "budget and the branch/write options are still Soon");
+    ok((await soonOn("Budget")) && (await soonOn("Dépôt de code")), "budget and the branch/write options are still kept in this browser");
+    ok(await page.evaluate(() => [...document.querySelectorAll(".cfg-root .row .rs")].every((el) => el.scrollHeight <= el.clientHeight + 1)), "no explanation of the config tab is cut");
     await page.getByRole("button", { name: /Délier|Retirer le lien|Dissocier/ }).first().click().catch(() => {});
     await page.waitForTimeout(500);
     todo = (await api("GET", "spaces/dev-lib/todo-source")).json;
@@ -280,6 +285,9 @@ try {
     ok((await page.locator(".conn-col.clients .conn-node").count()) >= 1, "the key is on the right");
     ok((await page.locator(".conn-node .status .dot").count()) === (await page.locator(".conn-node").count()), "every node has a status dot and a word");
     await shoot(page, "connections-1440-light");
+    const linked = await page.locator('.conn-node[data-status="connected"], .conn-node[data-status="idle"], .conn-node[data-status="error"]').count();
+    ok((await page.locator(".conn-edges .conn-edge").count()) === linked, "only what is in use has a line to Scribe");
+    ok((await page.getByRole("button", { name: "Ajouter une source" }).count()) === 1 && (await page.getByRole("button", { name: "Ajouter un client" }).count()) === 1, "each add flow has one button");
     await page.getByRole("button", { name: "Navigateur, Navigateur, Bientôt" }).click();
     ok(/bientôt/i.test(await page.locator("#conn-detail").innerText()), "the browser node is a Soon state");
 
@@ -404,10 +412,24 @@ try {
     ok((await page.locator(".page").innerText()).includes("Keyboard shortcuts"), "the language switch translates the page");
     await page.getByRole("radio", { name: "Français" }).click();
     await shoot(page, "settings-1440-light");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".set-shortcuts").waitFor({ state: "hidden" });
+    ok(true, "a phone lists no keyboard shortcuts");
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.goto(`${url}/#/settings/harnesses`);
     await page.locator(".set-subhead").waitFor();
     ok((await page.locator(".page").innerText()).match(/Claude Code/), "the harness screen lists the harnesses");
+    ok((await page.locator(".set-subhead > .btn").innerText()).trim() === "", "the way back does not repeat the page title");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".set-subhead").waitFor();
+    ok(await page.locator(".set-subhead > .btn").isHidden(), "one way back on a phone");
+    await page.locator(".back-btn").first().click();
+    await page.locator(".set-shortcuts").waitFor({ state: "attached" });
+    ok(page.url().endsWith("#/settings"), "the phone header goes back to Settings");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${url}/#/settings/harnesses`);
+    await page.locator(".set-subhead").waitFor();
     // install plan: fingerprints before the confirmation, nothing downloaded
     await page.getByRole("button", { name: /Installer Claude Code/ }).click();
     await page.locator(".set-hash").first().waitFor();

@@ -99,6 +99,7 @@ for (const text of ["Water in the evening.", "Compost goes in the green bin.", "
 await add("household-garden", "truth", "The soil is clay.");
 await add("household-bed", "law", "Cover the bed when frost is announced.");
 await add("deep1", "law", "Level one rule.");
+await add("deep1", "law", "Keep the drafts in Téléchargements.");
 await add("deep3", "truth", "Level three fact.");
 for (let at = 0; at < 190; at += 1) await add("big", at % 5 === 0 ? "truth" : "law", `Line ${at + 1}: ${words(12, "w")}`);
 // Legacy notes: pinned, tagged as old instructions.
@@ -109,6 +110,7 @@ const keep = async (space, text, tags) => {
 };
 await keep("household-garden", "Old garden instructions\nAlways water in the evening. Never use chemical products near the vegetables. Call the neighbour before cutting the hedge in spring.", ["consignes"]);
 await keep("household", "Old todo of the house\nBuy a new hose before 20 April. Check the gutters once.", ["todo"]);
+for (const text of ["First invented todo\nSweep the path.", "Second invented todo\nOil the hinge."]) await keep("deep1", text, ["todo"]);
 // Tickets of the folder "tasks": hostile titles and reasons.
 const longTitle = `${"A card title that never ends ".repeat(10)}`.slice(0, 240);
 const made = [];
@@ -215,6 +217,35 @@ try {
     }
   }
 
+  // ---- phone with large text --------------------------------------------------------------------
+  await section("large text", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Page.enable");
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 24 } });
+    await page.goto(`${url}/#token=${SECRET}`);
+    await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
+    await openTab(page, "#/f/deep1/laws");
+    const cut = await page.locator(".law-list .law-text").evaluateAll((els) => els.flatMap((el) => {
+      const node = [...el.childNodes].find((child) => child.nodeType === 3) || el.firstChild?.firstChild;
+      if (!node) return [];
+      return [...node.textContent.matchAll(/\S+/g)].filter((word) => {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        return range.getClientRects().length > 1;
+      }).map((word) => word[0]);
+    }));
+    ok(cut.length === 0, `words of a law are not cut in two: ${cut.join(" ")}`);
+    const notice = page.locator(".laws-root .banner", { hasText: "Level one" });
+    ok((await notice.count()) === 1, "the notice about pinned todo notes names the folder");
+    await notice.getByRole("button", { name: "Voir les notes" }).click();
+    await page.waitForFunction(() => location.hash.startsWith("#/f/deep1/memory"));
+    ok(true, "and leads to its notes");
+    await context.close();
+  });
+
   // ---- laws behaviour ---------------------------------------------------------------------------
   await section("laws", async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: "light", locale: "fr-FR" });
@@ -224,7 +255,7 @@ try {
     await openTab(page, "#/f/household-garden/laws");
     const text = await page.locator(".laws-root").innerText();
     ok(text.includes("Une loi est permanente"), "definition text of a law");
-    ok(/lignes?, ~\d+ jetons de 3000/.test(text), `size line: ${text.slice(0, 200)}`);
+    ok(/\d+ lignes, dont héritées : \d+, \d+ % de la place/.test(text), `size line says what is inherited: ${text.slice(0, 200)}`);
     ok(await page.locator(".law-list").first().locator("li.law-row[data-id]").count() === 4, "four own laws");
     ok((await page.locator(".law-collapse-head").count()) >= 2, "inherited and legacy sections");
     ok(!(await page.locator(".laws-root").innerText()).includes("Level three fact"), "a truth is not shown in the laws tab");
@@ -299,6 +330,12 @@ try {
     // truths tab: exception
     await openTab(page, "#/f/household-garden/truths");
     ok(!(await page.locator(".laws-root").innerText()).includes("Anciennes notes (à trier)") && (await page.locator(".law-pointer").count()) === 1, "legacy notes are not repeated in the truths tab");
+    const pointer = await page.locator(".law-pointer").evaluate((element) => {
+      const sentence = element.querySelector("span").getBoundingClientRect();
+      const link = element.querySelector("a").getBoundingClientRect();
+      return { text: element.querySelector("span").textContent, under: link.top >= sentence.bottom - 1 && Math.abs(link.left - sentence.left) <= 1 };
+    });
+    ok(!pointer.text.includes("onglet Lois") && pointer.under, "the pointer names the Laws tab once, with its link under the sentence");
     await page.getByRole("button", { name: "Ne vaut pas ici" }).first().click({ timeout: 5000 });
     await page.getByRole("button", { name: "Écarter" }).click();
     ok(await page.locator(".scrim .err").innerText().then((value) => value.includes("pourquoi")), "an exception needs a reason");
@@ -384,6 +421,7 @@ try {
     await shot(page, "todo-list-light");
     await axe(page, "todo list");
     // create
+    ok(await page.getByRole("button", { name: "Nouvelle tâche" }).count() === 1, "an empty todo offers one button to add a task");
     await page.getByRole("button", { name: "Nouvelle tâche" }).click();
     await page.locator(".scrim input").fill("A task made by the test");
     await page.getByRole("button", { name: "Créer" }).click();

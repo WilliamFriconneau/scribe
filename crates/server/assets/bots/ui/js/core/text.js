@@ -19,6 +19,21 @@ export function matchesAll(text, query) {
   return fold(query).split(/\s+/).filter(Boolean).every((word) => hay.includes(word));
 }
 
+/**
+ * A one-line summary without its Markdown markers (bold, italics, strikethrough, code, links, heading). Summaries are often cut
+ * short, so an unpaired bold marker goes too. Stars that are part of a path or a pattern (`*.js`, `**\/x`) stay.
+ */
+export function plainSummary(text) {
+  return String(text ?? "")
+    .replace(/^\s*#{1,6}\s+/, "")
+    .replace(/!?\[([^\]\n]+)\]\((?:[^()\s]|\([^()\s]*\))+\)/g, "$1")
+    .replace(/(^|[\s(«"'])\*\*(?=[^\s*/.])/g, "$1")
+    .replace(/(?<=[^\s*/])\*\*(?=$|[\s).,:;!?»"'…])/g, "")
+    .replace(/(^|[\s(«])\*(?=[^\s*/.])([^*\n]*[^\s*/])\*(?=$|[\s).,:;!?»…])/g, "$1$2")
+    .replace(/~~(?=\S)([^~\n]*\S)~~/g, "$1")
+    .replace(/`+/g, "");
+}
+
 /** "12 B", "3.4 KB", "5.1 MB" (decimal point or comma follows the language). */
 export function formatSize(bytes, lang = "en") {
   const units = ["B", "KB", "MB", "GB"];

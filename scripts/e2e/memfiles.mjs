@@ -252,6 +252,7 @@ try {
     ok((await page.locator(".fl-scope a").getAttribute("href")) === "#/files", "the scope line links to the global page");
     await shot("files-list-light");
     // enter a sub-folder
+    ok(await page.locator(".folder-row").evaluateAll((els) => els.length > 0 && els.every((el) => el.querySelector(".rs") !== null)), "every sub-folder says how many files it holds, none included");
     await page.locator(".folder-row .frow-hit").first().click();
     await page.locator(".fl-trail .c.last", { hasText: "Spring vegetable bed" }).waitFor();
     ok((await page.locator(".fl-trail .c").count()) === 2, "the breadcrumb grows inside the subtree");
@@ -375,6 +376,8 @@ try {
     ok((await page.locator(".all-files .banner").innerText()).includes("Chaque dossier ne voit que les siens"), "the page states its scope");
     ok((await page.locator(".all-files .group").count()) >= 5, "files are grouped by folder");
     ok((await page.locator(".ga-group a").first().getAttribute("href")).includes("/files"), "each group links to its folder");
+    ok((await page.locator("h1").count()) === 1, "the page is titled once");
+    ok((await page.locator(".all-files .frow .rt, .ga-group h3").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1).length)) === 0, "file and folder names are read whole");
     await page.locator(".all-files .search-entry input").fill("BUDGET");
     await page.locator(".all-files .frow", { hasText: "budget" }).waitFor();
     await page.waitForFunction(() => document.querySelectorAll(".all-files .frow").length === 1);
@@ -473,6 +476,7 @@ try {
     ok(!(await page.locator(".mem-list-pane").isVisible()), "the reader replaces the list on a phone");
     const rb = await page.locator(".reader").boundingBox();
     ok(rb.width >= 388, "the reader uses the full width");
+    ok(!(await page.locator(".inspector > .phone-head").isVisible()), "an open note has one header and one back button");
     await shot("memory-reader-phone-light");
     for (const button of await page.locator(".reader-bar .btn").all()) {
       const box = await button.boundingBox();
@@ -480,6 +484,23 @@ try {
     }
     await page.getByRole("button", { name: "Retour à la liste" }).click();
     await page.locator(".mem-list-pane").waitFor({ state: "visible" });
+    ok(await page.locator(".inspector > .phone-head").isVisible(), "the list has the folder header again");
+    // large text: a long first line is read whole on its page, and tags of the list are never cut
+    const line = "Invented note whose very first line is much longer than the eighty characters an automatic title keeps, on purpose";
+    const made = await api("spaces/household-garden/notes", { method: "POST", body: JSON.stringify({ text: `${line}\nSecond line.`, tags: ["invented-long-tag", "another-long-tag", "third"] }) });
+    ok(made.status === 201, `a long note is created (${made.status})`);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Page.enable");
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 24 } });
+    await page.reload();
+    await page.locator(".nrow-hit[data-id]", { hasText: "Invented note" }).waitFor();
+    ok((await page.locator(".nm-tags").evaluateAll((boxes) => boxes.filter((box) => box.scrollWidth > box.clientWidth + 1).length)) === 0, "a tag is shown whole or counted");
+    ok((await page.locator(".nrow-hit").evaluateAll((rows) => rows.filter((row) => row.scrollHeight > row.clientHeight + 1).length)) === 0, "two-line titles fit their row");
+    await page.locator(".nrow-hit[data-id]", { hasText: "Invented note" }).click();
+    await page.locator(".reader .note-title").waitFor();
+    ok((await page.locator(".reader .note-title").innerText()) === line, "the note page shows the whole first line");
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: 16, fixed: 16 } });
+    await page.reload();
     await go("#/f/household-garden/files");
     await page.locator(".frow-hit").first().waitFor();
     await shot("files-list-phone-light");

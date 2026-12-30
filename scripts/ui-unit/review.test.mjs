@@ -32,6 +32,7 @@ test("connections: an expired key is not an error, and old accesses go after the
   assert.ok(isStale(nodes.find((n) => n.id === "k1")) && isStale(nodes.find((n) => n.id === "k3")));
   assert.equal(nodes.find((n) => n.id === "k4").status, "error", "a failing connection stays an error");
   assert.equal(nodes.find((n) => n.id === "account-pi-go").status, "connected");
+  assert.equal(nodes.find((n) => n.id === "account-pi-go").kind, "setup", "a setup with no saved account is not called an account");
 });
 
 test("todo: done and closed cards are not counted", () => {

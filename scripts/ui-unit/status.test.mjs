@@ -3,8 +3,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DISCARD_RESULT, findBudget, periodView, budgetView, windowOf, level, approvalsIn, stats, segments, workRows,
-  suggestions, roadmap, planOf, PLAN_PRIORITY, finalGoal, layoutOf, subtreeLabels, hasChildren, clock, durationParts,
+  suggestions, roadmap, planOf, stepTag, PLAN_PRIORITY, finalGoal, layoutOf, subtreeLabels, hasChildren, clock, durationParts,
 } from "../../crates/server/assets/bots/ui/js/modules/status/model.js";
+import { plainSummary } from "../../crates/server/assets/bots/ui/js/core/text.js";
+import statusStrings from "../../crates/server/assets/bots/ui/js/modules/status/strings.js";
+import planStrings from "../../crates/server/assets/bots/ui/js/modules/plan/strings.js";
+import { strings as todoStrings } from "../../crates/server/assets/bots/ui/js/modules/todo/strings.js";
+import { STRINGS as chatStrings } from "../../crates/server/assets/bots/ui/locales/chat.js";
 
 const T = (id, over = {}) => ({ id, space: "a", title: `t${id}`, state: "open", version: 1, parent: null, claimed_by: null, author: null, result: null, created_at: Number(id), updated_at: Number(id), ...over });
 
@@ -124,6 +129,36 @@ test("roadmap: a step shows the same state as the Plan tab", () => {
   ];
   const map = roadmap(tickets);
   assert.deepEqual(map.phases.map((p) => p.shown), [null, "needs_review", "in_progress", "needs_you", null]);
+});
+
+test("a ticket state has one word on every screen", () => {
+  for (const lang of ["fr", "en"]) {
+    for (const state of ["open", "in_progress", "waiting", "needs_you", "needs_review", "done"]) {
+      const word = todoStrings[lang][`todo.state.${state}`];
+      assert.ok(word, `${lang} ${state}`);
+      assert.equal(statusStrings[lang][`live.state.${state}`], word, `status panel ${lang} ${state}`);
+      assert.equal(chatStrings[lang][`chat.w.state.${state}`], word, `chat card ${lang} ${state}`);
+      if (planStrings[lang][`plan.state.${state}`]) assert.equal(planStrings[lang][`plan.state.${state}`], word, `plan ${lang} ${state}`);
+    }
+  }
+});
+
+test("a step has one chip, for the Plan tab and the status panel: its state, else next, else its count", () => {
+  const map = roadmap([
+    T("1"), T("11", { parent: "1", state: "done" }), T("12", { parent: "1" }),
+    T("2"), T("21", { parent: "2" }),
+    T("3", { state: "needs_review" }), T("4"),
+  ]);
+  assert.deepEqual(map.phases.map(stepTag), [{ kind: "next" }, { kind: "count", done: 0, total: 1 }, { kind: "state", state: "needs_review" }, null]);
+  assert.equal(stepTag(map.phases[0].children[1]), null, "a sub-task with nothing to say has no chip");
+});
+
+test("summaries lose their Markdown markers and keep their identifiers and patterns", () => {
+  assert.equal(plainSummary("**Result**: the `build_all` step is ~~not~~ done, see [the note](https://example.org/a_(b))"), "Result: the build_all step is not done, see the note");
+  assert.equal(plainSummary("## Fix *every* page (**urgent**)."), "Fix every page (urgent).");
+  assert.equal(plainSummary("Check the **remaining"), "Check the remaining", "a bold marker left open by a shortened text goes too");
+  assert.equal(plainSummary("Rename **/*.js and *.css, 2 * 3 * 4, a_b_c"), "Rename **/*.js and *.css, 2 * 3 * 4, a_b_c");
+  assert.equal(plainSummary(null), "");
 });
 
 test("the final goal is the open goal whose plan ticket is among the tickets", () => {

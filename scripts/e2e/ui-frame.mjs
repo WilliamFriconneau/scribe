@@ -317,6 +317,8 @@ try {
     await page.locator(".tabbar button", { hasText: "Plus" }).click();
     await page.getByRole("dialog").waitFor();
     ok(await page.getByRole("dialog").getByText("Vérités").isVisible(), "More opens a sheet with the other tabs");
+    const sheetIcons = await page.getByRole("dialog").locator(".row svg").evaluateAll((icons) => icons.map((svg) => svg.innerHTML));
+    ok(sheetIcons.length > 5 && new Set(sheetIcons).size === sheetIcons.length, "every entry of the sheet has its own icon");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "detached" });
     await page.locator(".phone-head .btn").first().click();
@@ -420,20 +422,46 @@ try {
           const map = document.querySelector(".tv")?.getBoundingClientRect();
           const tools = [...document.querySelectorAll(".tv-pal > *, .tv-tools button")].filter(seen).filter((el) => el.getBoundingClientRect().right > innerWidth + 1).length;
           const sideways = [...document.querySelectorAll(".pane-body, .module-root")].filter((el) => seen(el) && getComputedStyle(el).overflowX !== "visible" && el.scrollWidth > el.clientWidth + 1).length;
-          return { sideways, stray, tabs, outer, rows, settings: location.hash === "#/settings" ? cut(".row .rt, .row .rs") : 0, legendOver: legend && map ? legend.height > 0 && map.height > 0 && legend.top < map.bottom - 1 : false, tools };
+          // Names a person needs to tell things apart are never cut. A phone keeps one line of chips.
+          const names = cut(innerWidth > 720 ? ".side-foot .nav-item > span, .conn-name, .composer-wrap .suggest .chip > span" : ".side-foot .nav-item > span, .conn-name");
+          const chosen = document.querySelector(".inspector .itabs [role=tab][aria-selected=true] .tl");
+          const unnamed = Boolean(chosen && seen(chosen) && chosen.getBoundingClientRect().width <= 1);
+          // The chip of a step goes under its title rather than squeezing it.
+          const squeezed = [...document.querySelectorAll(".plan-row")].filter((el) => seen(el) && el.querySelector(".plan-title").getBoundingClientRect().width < el.getBoundingClientRect().width * 0.6).length;
+          return { squeezed, names, unnamed, sideways, stray, tabs, outer, rows, settings: location.hash === "#/settings" ? cut(".row .rt, .row .rs") : 0, legendOver: legend && map ? legend.height > 0 && map.height > 0 && legend.top < map.bottom - 1 : false, tools };
         });
         ok(found.stray.length === 0, `stray value, raw key or untranslated word ${tag}: ${found.stray.slice(0, 3).join(", ")}`);
+        ok(found.names === 0, `${found.names} names or suggestions cut ${tag}`);
+        ok(!found.unnamed, `the selected panel tab has no name ${tag}`);
         ok(found.tabs === 0, `${found.tabs} panel tabs clipped ${tag}`);
         ok(found.sideways === 0, `the panel scrolls sideways ${tag}`);
         ok(found.outer === 0, `the plan sits in a second scroll area ${tag}`);
+        ok(found.squeezed === 0, `${found.squeezed} plan titles squeezed by their chip ${tag}`);
         ok(found.rows === 0, `${found.rows} note previews squeezed ${tag}`);
         ok(found.settings === 0, `${found.settings} settings labels cut ${tag}`);
         ok(!found.legendOver, `the tree legend covers the tree ${tag}`);
         ok(found.tools === 0, `${found.tools} tree tools cut off ${tag}`);
         const m = await measure(page);
         if (route !== "#/tree") ok(!m.scrollOverflow && !m.overflowing.length, `horizontal overflow ${tag} ${JSON.stringify(m.overflowing)}`);
+        // What can be changed on a role is only said once there is a role.
+        if (route === "#/roles") ok(await page.evaluate(() => !document.querySelector(".roles-page .banner") || Boolean(document.querySelector(".roles-page .boxed"))), `the roles notice shows without any role ${tag}`);
+        if (route === "#/veilleur") ok(!/\s:/.test(await page.locator(".vl-wake").first().innerText().catch(() => "")), `a space before the colon in English ${tag}`);
         if (route === "#/onboarding/3") ok(await page.locator(".cfg-icons").first().evaluate((el) => ["grid", "flex"].includes(getComputedStyle(el).display)), `the icon picker is not laid out ${tag}`);
         if (route.endsWith("/todo") && !phone) {
+          const hidden = await page.evaluate(() => {
+            const view = document.querySelector(".todo-scroll").getBoundingClientRect();
+            const columns = [...document.querySelectorAll(".todo-col")].filter((el) => el.getBoundingClientRect().right > view.right + 1).length;
+            return { columns, pager: (document.querySelector(".todo-pager")?.getClientRects().length || 0) > 0 };
+          });
+          ok(hidden.columns === 0 || hidden.pager, `nothing tells that ${hidden.columns} todo columns are out of view ${tag}`);
+          if (hidden.pager) {
+            const where = page.locator(".todo-pager .caption");
+            const before = await where.textContent();
+            await page.locator(".todo-pager button").last().click();
+            await page.waitForTimeout(600);
+            ok((await where.textContent()) !== before, `the todo pager does not move the board (${before}) ${tag}`);
+            await page.evaluate(() => { document.querySelector(".todo-scroll").scrollLeft = 0; });
+          }
           // Only whole columns, before and after scrolling sideways.
           for (const scroll of ["start", "step", "end"]) {
             const columns = await page.evaluate((where) => {

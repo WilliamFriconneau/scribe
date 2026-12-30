@@ -2,7 +2,7 @@
 // Strings of the Config tab. Keys are prefixed `config.`.
 export default {
   fr: {
-    "config.soon": "Bientôt",
+    "config.soon": "Ce navigateur seulement",
     "config.soon.text": "Cette partie n'est pas encore branchée au serveur : le réglage est gardé dans ce navigateur seulement.",
     "config.loading": "Chargement de la configuration",
     "config.error.title": "La configuration ne se charge pas",
@@ -135,7 +135,7 @@ export default {
 
     "config.budget.title": "Budget",
     "config.budget.name": "Budget par session",
-    "config.budget.hint": "Plafond de jetons d'une session. Vide : celui du dossier parent.",
+    "config.budget.hint": "Le maximum qu’une session peut consommer, en jetons (les morceaux de texte lus et écrits par le modèle). Vide : celui du dossier parent.",
     "config.budget.value": "{n} jetons",
     "config.budget.unset": "Pas de plafond",
     "config.budget.field": "Jetons par session",
@@ -153,7 +153,7 @@ export default {
     "config.danger.failed": "Le dossier n'a pas pu être retiré.",
   },
   en: {
-    "config.soon": "Soon",
+    "config.soon": "This browser only",
     "config.soon.text": "This part is not connected to the server yet: the setting is kept in this browser only.",
     "config.loading": "Loading the configuration",
     "config.error.title": "The configuration does not load",
@@ -286,7 +286,7 @@ export default {
 
     "config.budget.title": "Budget",
     "config.budget.name": "Budget per session",
-    "config.budget.hint": "Token cap of a session. Empty: the parent folder's.",
+    "config.budget.hint": "The most one session may use, in tokens (the pieces of text the model reads and writes). Empty: the parent folder's.",
     "config.budget.value": "{n} tokens",
     "config.budget.unset": "No cap",
     "config.budget.field": "Tokens per session",

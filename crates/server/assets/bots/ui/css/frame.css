@@ -51,7 +51,7 @@
 .itabs { display: flex; align-items: center; gap: 2px; padding: 0 var(--g1); min-height: var(--bar-h); background: var(--bar); border-bottom: 1px solid var(--line); flex: none; }
 .itabs .tabs { flex: 1; }
 /* Panel tabs. Wide enough for the six labels (38.99em and up): labels only. Narrower: icons and the label of the selected
-   tab. Narrowest, or with large text: icons only. em follows the text size, so larger text switches earlier. */
+   tab. The narrowest strip scrolls if it must. em follows the text size, so larger text switches earlier. */
 .itabs .tabs { overflow-x: auto; scrollbar-width: none; }
 .itabs .tabs::-webkit-scrollbar { display: none; }
 .itabs .tab { padding: 0 8px; flex: 0 0 auto; font-size: .875rem; }
@@ -61,8 +61,10 @@
   .itabs .tab:not([aria-selected="true"]) .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .itabs .tab { padding: 0 9px; }
 }
-@container insp (max-width: 379px), (max-width: 24em) {
-  .itabs .tab .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* Large text: tighter, so that the selected tab keeps its name and all eight still fit. */
+@container insp (max-width: 24em) {
+  .itabs .tabs { gap: 0; }
+  .itabs .tab { padding: 0 4px; font-size: .75rem; }
 }
 .tab-title { padding: var(--g2) var(--g2) 0; }
 
@@ -115,9 +117,10 @@
   .tabbar button[aria-current="true"] { color: var(--accent); }
   .tabbar .ic { width: 20px; height: 20px; }
   .tabbar .badge { position: absolute; top: 4px; left: calc(50% + 6px); height: 16px; line-height: 16px; min-width: 16px; font-size: .6875rem; padding: 0 4px; }
-  .side-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 2px; padding-bottom: calc(var(--g1) + var(--safe-bottom)); }
-  .side-foot .nav-item { flex-direction: column; justify-content: center; gap: 2px; font-size: .75rem; min-height: 56px; text-align: center; padding: 4px; }
-  .side-foot .nav-item > span { flex: none; max-width: 100%; }
+  /* Rows share the width, so a last row leaves no empty cell and labels get the room they need. */
+  .side-foot { display: flex; flex-wrap: wrap; gap: 2px; padding-bottom: calc(var(--g1) + var(--safe-bottom)); }
+  .side-foot .nav-item { flex: 1 1 4.75rem; flex-direction: column; justify-content: center; gap: 2px; font-size: .75rem; min-height: 56px; text-align: center; padding: 4px; }
+  .side-foot .nav-item > span { flex: none; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .app[data-keyboard="open"] .tabbar { display: none; }
   .page { padding: var(--g3) var(--g2) var(--g4); }
 }

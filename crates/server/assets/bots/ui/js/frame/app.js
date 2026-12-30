@@ -82,7 +82,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
       const where = entry.path.slice(0, -1).map((part) => part.label).join(" / ");
       if (!query || fold(`${entry.label} ${where}`).includes(query)) hits.push({ group: "search.group.folders", title: entry.label, subtitle: where, icon: "folder", hash: router.href({ view: "folder", folder: entry.id, tab: "chat" }) });
     }
-    for (const [page, iconName, key] of [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["connections", "plug", "nav.connections"], ["files", "files", "nav.files"], ["settings", "gear", "nav.settings"], ["approvals", "shield", "nav.approvals"]]) {
+    for (const [page, iconName, key] of [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["connections", "plug", "nav.connections"], ["files", "archive", "nav.files"], ["settings", "gear", "nav.settings"], ["approvals", "shield", "nav.approvals"]]) {
       if (!query || fold(t(key)).includes(query)) hits.push({ group: "search.group.pages", title: t(key), icon: iconName, hash: `#/${page}` });
     }
     return hits.sort((a, b) => (a.group === b.group ? 0 : a.group === "search.group.pages" ? 1 : -1)).slice(0, 30);
@@ -107,8 +107,8 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     content.replaceChildren(phoneHeader(""), banners, h("div", { class: "pane-body" }, node));
   }
 
-  function phoneHeader(title) {
-    const back = ui.iconButton({ icon: "arrowL", label: t("a.back"), onClick: () => router.go("#/") });
+  function phoneHeader(title, up = "#/") {
+    const back = ui.iconButton({ icon: "arrowL", label: t("a.back"), onClick: () => router.go(up) });
     back.classList.add("back-btn");
     return h("header", { class: "hb" }, back, title ? h("h1", { class: "title clamp-1" }, title) : h("h1", { class: "sr-only" }, t("app.title")));
   }
@@ -167,7 +167,8 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     disposeFolder();
     doc.title = `${t(def.titleKey)} · ${t("app.title")}`;
     const body = h("div", { class: "pane-body", tabindex: "0", "aria-label": t(def.titleKey), role: "region" });
-    content.replaceChildren(...(page === "onboarding" ? [] : [phoneHeader(t(def.titleKey))]), banners, body);
+    // A screen below a page (one role, the harness screen) goes back to that page, not to the start.
+    content.replaceChildren(...(page === "onboarding" ? [] : [phoneHeader(t(def.titleKey), route.rest?.length ? `#/${page}` : "#/")]), banners, body);
     await pageHost.show(def, body, () => buildCtx(services, { folder: null, route, setBadge: (count) => setPageBadge(page, count), loadStyle }));
   }
 

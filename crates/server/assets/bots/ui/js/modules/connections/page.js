@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Global page "Connections": Scribe in the centre, "Sources and tools" on the left, "Clients" on the
-// right, a plus on each side for the add flows, and a detail panel for the selected node. The map is
+// right, one add button on each side for the add flows, and a detail panel for the selected node. The map is
 // two real lists (so a screen reader and a phone get lists); a drawn layer only adds the edges.
 
 import harnessStrings from "../harness/strings.js";
@@ -12,6 +12,8 @@ import { renderPanel } from "./panel.js";
 import strings from "./strings.js";
 
 const CAP = 8;
+// A line to Scribe means "in use": nothing is drawn for what is not there yet or no longer works by choice.
+const LINKED = new Set(["connected", "idle", "error"]);
 
 export default {
   id: "connections",
@@ -30,7 +32,7 @@ export default {
 
 async function mountPage(container, ctx) {
   const { ui } = ctx;
-  const { h, icon, button, iconButton, status, skeleton, statusPage } = ui;
+  const { h, icon, button, status, skeleton, statusPage } = ui;
   ctx.i18n.add(harnessStrings);
   ctx.i18n.add(strings);
   ctx.useStyle(new URL("./connections.css", import.meta.url));
@@ -88,13 +90,13 @@ async function mountPage(container, ctx) {
     for (const node of shown) list.append(nodeButton(node));
     if (!all.length) list.append(h("li", { class: "conn-empty" }, tr(side === "sources" ? "conn.empty.sources" : "conn.empty.clients")));
     if (all.length > CAP) {
-      const label = open ? tr("conn.less") : current.length > CAP ? tr("conn.more", { n: folded }) : tr("conn.stale.show", { n: folded });
+      const label = open ? tr("conn.less") : current.length > CAP ? tr(`conn.more.${side}`, { n: folded }) : tr("conn.stale.show", { n: folded });
       list.append(h("li", null, button({ label, variant: "flat", size: "sm", ariaExpanded: open, onClick: () => { state.expanded[side] = !open; draw(); } })));
     }
     return h("section", { class: `conn-col ${side}`, "aria-labelledby": heading },
       h("header", null,
         h("div", null, h("h3", { id: heading }, tr(titleKey)), h("p", null, tr(textKey))),
-        iconButton({ icon: "plus", label: tr(addKey), onClick: onAdd })),
+        button({ label: tr(addKey), icon: "plus", size: "sm", onClick: onAdd })),
       list);
   }
 
@@ -107,6 +109,7 @@ async function mountPage(container, ctx) {
       svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
       for (const el of map.querySelectorAll(".conn-node")) {
         const r = el.getBoundingClientRect();
+        if (!LINKED.has(el.dataset.status)) continue;
         const left = el.dataset.side === "sources";
         const x1 = (left ? r.right : r.left) - box.left;
         const y1 = r.top + r.height / 2 - box.top;
@@ -144,8 +147,7 @@ async function mountPage(container, ctx) {
       column("sources", "conn.sources", "conn.sources.text", "conn.add.source", addSource),
       centre,
       column("clients", "conn.clients", "conn.clients.text", "conn.add.client", addClient));
-    const head = h("header", { class: "conn-head" }, h("p", null, tr("conn.intro")),
-      h("div", { class: "conn-head-actions" }, button({ label: tr("conn.add.source"), icon: "plus", onClick: addSource }), button({ label: tr("conn.add.client"), icon: "plus", onClick: addClient })));
+    const head = h("header", { class: "conn-head" }, h("p", null, tr("conn.intro")));
     page.replaceChildren(head, map, detail);
     const node = state.nodes.find((n) => n.id === state.selected);
     detail.hidden = !node;

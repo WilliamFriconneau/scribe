@@ -40,13 +40,18 @@ export function createReader({ ctx, tx, data, suggestions, onChanged, onClose, o
   }
 
   // ---- reading ---------------------------------------------------------------------------
-  function bodyText(current) {
+  // The server shortens a long first line into the title. On its own page a note shows the whole line;
+  // a very long one is a paragraph, which then stays in the text.
+  function heading(current) {
     const lines = current.body.split("\n");
     const first = lines.findIndex((line) => line.trim());
-    if (first < 0) return "";
+    const asStored = { title: current.title, text: current.body };
+    if (first < 0) return { title: current.title, text: "" };
     const head = lines[first].trim().replace(/^#+\s*/, "");
-    const title = current.title.replace(/…$/, "");
-    return head && (head === current.title || (current.title.endsWith("…") && head.startsWith(title))) ? lines.slice(first + 1).join("\n").replace(/^\n+/, "") : current.body;
+    const cut = current.title.endsWith("…");
+    if (!head || !(head === current.title || (cut && head.startsWith(current.title.slice(0, -1))))) return asStored;
+    if (head.length > 200) return asStored;
+    return { title: head, text: lines.slice(first + 1).join("\n").replace(/^\n+/, "") };
   }
 
   function draw() {
@@ -56,14 +61,14 @@ export function createReader({ ctx, tx, data, suggestions, onChanged, onClose, o
     const edit = ui.button({ label: tx("memory.edit"), icon: "edit", variant: "flat", onClick: () => startEdit(), disabled: retired });
     const more = ui.iconButton({ icon: "more", label: tx("memory.more"), ariaHasPopup: "menu", onClick: (event) => openMore(event.currentTarget) });
     const tags = h("div", { class: "note-tags" }, note.tags.map((tag) => ui.chip({ label: tag, icon: "tag" })), ui.button({ label: tx("memory.tags.edit"), icon: "edit", variant: "flat", size: "sm", onClick: () => editTags() }));
-    const text = bodyText(note);
+    const { title, text } = heading(note);
     const where = h("a", { class: "chip outline", href: ctx.router.href({ view: "folder", folder: note.space, tab: "memory" }), "data-tip": note.path.join(" / ") }, icon("folder"), h("span", null, note.space_label));
     const dates = h("p", { class: "caption note-dates" }, tx("memory.dates", { updated: longDate(note.updated_at, lang()), created: longDate(note.created_at, lang()) }), note.version > 1 ? ` · ${tx("memory.version", { n: note.version })}` : "");
     root.replaceChildren(
       bar(tx("memory.reader.title"), pin, edit, more),
       h("div", { class: "reader-body", tabindex: "0", role: "region", "aria-label": tx("memory.reader.label") },
         retired ? ui.banner({ kind: "warn", text: tx("memory.retired.banner"), action: { label: tx("memory.restore"), onClick: () => restore() } }) : null,
-        h("h3", { class: "note-title" }, note.title || tx("memory.untitled")),
+        h("h3", { class: "note-title" }, title || tx("memory.untitled")),
         h("div", { class: "note-meta" }, where, dates),
         tags,
         text.trim() ? h("div", { class: "note-text" }, text) : null,

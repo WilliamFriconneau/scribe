@@ -39,15 +39,15 @@ export function nodeElement(info, L, on, money) {
     on.menu(info.id, event.currentTarget);
   } }, icon("more"));
   const name = h("span", { class: "tname", "data-tip": info.label }, info.label);
-  const chipLink = info.dispatcher ? h("a", { class: "chip", href: "#/veilleur", "data-tip": L("tree.veilleur") }, icon("eye"), h("span", null, L("tree.veilleur"))) : null;
+  const chipLink = info.dispatcher ? h("a", { class: "chip", href: "#/veilleur", "aria-label": L("tree.veilleur"), "data-tip": L("tree.veilleur") }, icon("eye")) : null;
   const dot = h("span", { class: `dot ${STATE_DOT[info.state] || ""}`, "aria-hidden": "true" });
   const engine = h("span", { class: `eng ${info.engine ? (info.engine.explicit ? "solid" : "faded") : "none"}`, "data-tip": info.engineTip }, h("span", null, info.engineLabel));
   const mode = h("span", { class: `mode ${info.mode.explicit ? "solid" : "faded"}`, "data-tip": info.modeTip }, h("span", null, info.modeLabel));
   const roles = info.roles ? h("span", { class: `rolebadge ${info.roles.explicit ? "solid" : "faded"}`, "data-tip": info.rolesTip }, h("span", null, info.rolesLabel)) : null;
   const row3 = h("div", { class: "tn3" },
-    h("span", { "data-tip": L("tree.todo") }, icon("todo"), h("span", { class: "num" }, info.todo === null ? "–" : String(info.todo))),
-    h("span", { "data-tip": L("tree.laws") }, icon("law"), h("span", { class: "num" }, info.laws === null ? "–" : String(info.laws))),
-    h("span", { class: "cost", "data-tip": L("tree.cost") }, h("span", { class: "num" }, info.cost)),
+    h("span", { "data-tip": L("tree.todo") }, h("span", { class: "num" }, info.todo === null ? "–" : String(info.todo)), h("span", null, L("tree.todo.word", { n: info.todo ?? 0 }))),
+    h("span", { "data-tip": L("tree.laws") }, h("span", { class: "num" }, info.laws === null ? "–" : String(info.laws)), h("span", null, L("tree.laws.word", { n: info.laws ?? 0 }))),
+    info.cost ? h("span", { class: "cost", "data-tip": L("tree.cost") }, h("span", { class: "num" }, info.cost)) : null,
   );
   if (info.hasKids) {
     row3.append(h("button", { type: "button", class: "tog", "aria-label": L(info.collapsed ? "tree.expand" : "tree.collapse", { name: info.label }), "data-tip": L(info.collapsed ? "tree.expand" : "tree.collapse", { name: info.label }), onclick: (event) => {
@@ -108,11 +108,6 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
         inD += path.d;
         if (kind === "inherit") arrowD += path.arrow;
       }
-    }
-    if (lay.roots.length > 1) {
-      const ys = lay.roots.map((id) => lay.nodes.get(id).y + NODE_H / 2);
-      inD += `M-16 ${ys[0]}V${ys[ys.length - 1]}`;
-      for (const y of ys) inD += `M-16 ${y}H0`;
     }
     pathIn.setAttribute("d", inD);
     pathArrow.setAttribute("d", arrowD);
@@ -180,7 +175,10 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
     const s = clamp(raw, floor, 1);
     animate();
     const at = raw < s && selected ? lay.nodes.get(selected) : null;
-    view = at ? { s, tx: w / 2 - (at.x + NODE_W / 2) * s, ty: height / 2 - (at.y + NODE_H / 2) * s } : { s, tx: 24, ty: 24 };
+    // Centring on the selected folder must not leave a blank band on a side where the diagram has
+    // nothing more to show: the offset stays between the near edge and the far edge of the diagram.
+    const along = (wanted, span, room) => Math.max(Math.min(24, wanted), Math.min(24, room - span * s - 24));
+    view = at ? { s, tx: along(w / 2 - (at.x + NODE_W / 2) * s, lay.w, w), ty: along(height / 2 - (at.y + NODE_H / 2) * s, lay.h, height) } : { s, tx: 24, ty: 24 };
     render();
   }
 
@@ -303,6 +301,15 @@ export function createDiagram({ L, getLayout, info, edgeKind, on, isOverride, mo
   const miniView = svg("rect", { class: "mv" });
   miniSvg.append(miniRest, miniOwn, miniView);
   const miniBox = h("div", { class: "tv-mini" }, miniSvg);
+  // Closed until asked for: an open map covers the cards under it.
+  miniBox.hidden = true;
+  const miniToggle = button("grid", L("tree.mini"), () => {
+    miniBox.hidden = !miniBox.hidden;
+    miniToggle.setAttribute("aria-pressed", String(!miniBox.hidden));
+  });
+  miniToggle.classList.add("tv-minibtn");
+  miniToggle.setAttribute("aria-pressed", "false");
+  controls.append(miniToggle);
   const MW = 170;
   const MH = 110;
   let mscale = 1;

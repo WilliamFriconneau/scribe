@@ -43,18 +43,21 @@
 .nrow-hit:hover { background: var(--hover); }
 .nrow-hit:active { background: var(--press); }
 .nrow-hit:focus-visible { outline-offset: -2px; }
-.nt { display: flex; align-items: center; gap: 6px; font-weight: 550; min-width: 0; }
-.nt .pin { color: var(--accent); display: grid; flex: none; }
+.nt { display: flex; align-items: flex-start; gap: 6px; font-weight: 550; min-width: 0; }
+.nt .pin { color: var(--accent); display: grid; flex: none; margin-top: 3px; }
 .nt .pin .ic { width: 14px; height: 14px; }
 .ns { color: var(--ink-2); font-size: var(--t-caption); }
 .nm { display: flex; align-items: center; gap: var(--g1); min-width: 0; height: 1.5rem; }
-.nm-where { color: var(--ink-2); font-size: var(--t-caption); flex: 0 1 auto; max-width: 40%; }
+.nm-where { color: var(--ink-2); font-size: var(--t-caption); flex: 0 1 auto; min-width: 0; }
 .nm-where::after { content: "·"; margin-left: 6px; }
-.nm-tags { display: flex; gap: 4px; align-items: center; min-width: 0; overflow: hidden; flex: 0 1 auto; }
-.nm-tags .chip { height: 1.25rem; max-width: 7rem; }
+.nm-tags { display: flex; gap: 4px; align-items: center; min-width: 0; overflow: hidden; flex: 1 1 0; }
+.nm-tags .chip { height: 1.25rem; flex: none; }
 .nd { margin-left: auto; flex: none; }
 .skeleton-row { gap: 8px; }
 .menu-scroll { max-height: min(60dvh, 420px); overflow: auto; }
+
+/* A note open on a phone has its own header and back button: the folder header would double them. */
+@media (max-width: 720px) { .inspector:has(.mem-root[data-view="reader"]) > .phone-head { display: none; } }
 
 .mem-pad { display: grid; gap: var(--g2); padding: var(--g2); align-content: start; min-width: 0; }
 .mem-tables { flex: 1; min-height: 0; overflow: auto; }

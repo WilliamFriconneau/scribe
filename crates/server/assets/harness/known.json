@@ -7,7 +7,7 @@
    "id": "pi",
    "kind": "pi",
    "name": "pi coding agent",
-   "summary": "Terminal coding agent with many model providers, driven over its RPC mode.",
+   "summary": "Terminal coding agent with many model providers.",
    "package": "@earendil-works/pi-coding-agent",
    "license": "MIT",
    "repository": "https://github.com/earendil-works/pi",

@@ -38,6 +38,12 @@
 .law-row:not(:hover):not(:focus-within) .law-actions:not(.always) .act-edit { opacity: .55; }
 .law-actions.always { align-self: center; }
 @container insp (max-width: 439px) { .law-actions .act-edit { display: none; } }
+/* Very narrow for the text size: the buttons go under the line, so words are not cut. */
+@container insp (max-width: 20rem) {
+  .law-row { flex-wrap: wrap; }
+  .law-row .law-body { flex-basis: 0; }
+  .law-row .law-actions { flex-basis: 100%; justify-content: flex-end; }
+}
 @media (pointer: coarse) {
   .law-handle, .law-lock { width: 44px; height: 44px; }
   .law-body { padding-top: 10px; }
@@ -77,8 +83,9 @@
 .law-pick { display: grid; gap: 2px; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px var(--g1); border-radius: var(--r1); min-height: 44px; }
 .law-pick:hover { background: var(--hover); }
 .law-catalogue { max-height: 40dvh; overflow: auto; }
-.law-pointer { display: flex; align-items: center; gap: var(--g1); flex-wrap: wrap; padding: var(--g2); border: 1px solid var(--line); border-radius: var(--r1); color: var(--ink-2); }
-.law-pointer span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.law-pointer { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--g1); padding: var(--g2); border: 1px solid var(--line); border-radius: var(--r1); color: var(--ink-2); }
+.law-pointer span { overflow-wrap: anywhere; }
+.law-pointer a { grid-column: 2; justify-self: start; }
 .law-empty { display: grid; gap: var(--g2); }
 .law-empty .law-add { border: 1px solid var(--line); border-radius: var(--r2); padding: var(--g2); }
 
