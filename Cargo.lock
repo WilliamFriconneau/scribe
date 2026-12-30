@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "arcula-core"
-version = "2.0.2"
+version = "2.1.0"
 dependencies = [
  "im",
  "rusqlite",
@@ -147,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "arcula-server"
-version = "2.0.2"
+version = "2.1.0"
 dependencies = [
  "arcula-core",
  "argon2 0.5.3",
@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "bridge"
-version = "2.0.2"
+version = "2.1.0"
 dependencies = [
  "arcula-core",
  "arcula-server",
@@ -474,7 +474,7 @@ dependencies = [
 
 [[package]]
 name = "bridge-ffi"
-version = "2.0.2"
+version = "2.1.0"
 dependencies = [
  "bridge",
  "serde_json",
