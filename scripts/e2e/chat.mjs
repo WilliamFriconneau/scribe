@@ -506,6 +506,35 @@ try {
     await page.context().close();
   });
 
+  // ---- an approval shows everything that would be executed --------------------------------------------------
+  await section("approval arguments", async () => {
+    const NAME = "every_address_that_will_receive_a_blind_copy_of_this_message";
+    const args = {
+      body: `${"A sentence of an invented message. ".repeat(40)}END-OF-BODY`,
+      [NAME]: "copy@example.test",
+      ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`extra_${i + 1}`, `value ${i + 1}`])),
+      writes: [{ op: "send", text: "Short note", recipient: "other@example.test" }],
+    };
+    const item = { space: "approvals-a", label: "Approvals A", message_id: "1", at: 1735000000, widget: { id: "long", kind: "approval", props: { tool: "mail.send", summary: "Send a message", args } } };
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const page = await newPage(browser, { width, height });
+      await page.route("**/api/bots/v1/approvals", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ approvals: [item] }) }));
+      await page.goto(`${url}/#/approvals`);
+      const card = page.locator(".ap-card .w-approval");
+      await card.waitFor();
+      const text = await card.innerText();
+      for (const [what, needle] of [["the end of a long value", "END-OF-BODY"], ["a long argument name", NAME], ["the twenty-fourth extra argument", "value 24"], ["what a write holds beside its text", "other@example.test"], ["the arguments beside the writes", "copy@example.test"]]) {
+        ok(text.includes(needle), `an approval shows ${what} at ${width} wide`);
+      }
+      const cut = await card.locator(".diff .op, .diff .dt").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent.slice(0, 40)));
+      ok(cut.length === 0, `no argument name or value is cut at ${width} wide ${JSON.stringify(cut)}`);
+      const m = await measure(page);
+      ok(!m.scrollOverflow && !m.overflowing.length, `full arguments do not overflow at ${width} wide ${JSON.stringify(m.overflowing)}`);
+      await snap(page, `approval-arguments-${width}`);
+      await page.context().close();
+    }
+  });
+
   // ---- triage proposal opens on the approval ---------------------------------------------------------------
   await section("triage", async () => {
     const page = await newPage(browser);
