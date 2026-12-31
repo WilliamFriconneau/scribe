@@ -3,8 +3,9 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## Unreleased
+## Next
 
+- Health: an entry that was retired stays retired when a client sends it again with the same id.
 - New folder wizard in the tree: name and parent folder, starting template (blank, software project, object to build, game campaign), bot mode, role, job description and workflow, summary before creation; cancelling creates nothing.
 
 ## 2.1.0
