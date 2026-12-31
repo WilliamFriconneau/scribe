@@ -378,12 +378,16 @@ impl ScopedMemory {
     }
 
     /// The effective laws and truths of `space` (already checked against the perimeter), as text
-    /// plus the size report. Only the chain of the folder is read.
+    /// plus the size report: the chain of the folder and the roles its bot wears, resolved as
+    /// for its prompt.
     fn laws(&self, space: &str) -> Value {
         let Some(memory) = self.app.memory(&self.scope.account) else { return refusal("unavailable", "The memory is busy.") };
         let Ok(state) = memory.state() else { return refusal("unavailable", "The memory is busy.") };
         let tree = arcula_core::laws::Tree::new(super::api::visible(&state, &self.scope.account), Some(&self.scope.general));
-        let effective = arcula_core::laws::effective(&state, &self.scope.account, &tree, space, arcula_core::laws::Budget::default());
+        let Some(roles) = super::roles_of(&memory, &state, &self.scope.account, space, &self.scope.general) else {
+            return refusal("unavailable", "The memory is busy.");
+        };
+        let effective = arcula_core::laws::effective_with(&state, &self.scope.account, &tree, space, arcula_core::laws::Budget::default(), &roles.items);
         let body = json!({
             "space": space,
             "text": arcula_core::laws::render(&effective),
