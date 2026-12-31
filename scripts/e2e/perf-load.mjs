@@ -21,6 +21,8 @@ const down = Number(process.env.DOWN_KBPS || 4000);
 
 const instance = await startLargeInstance(binary, { port: Number(process.env.E2E_PORT || 18871) });
 const { url, token } = instance;
+// The fixture fills this folder; code that runs in the page receives it as an argument.
+const H = "home";
 console.log(
   `seeded in ${instance.seedMs} ms: ${instance.folders} folders, ${instance.notes} notes, ${instance.chat} messages, ${instance.todos} tasks, ${instance.laws} laws, ${instance.files} files, ${instance.approvals} approvals`,
 );
@@ -176,39 +178,39 @@ try {
     });
   }, { waitFor: ".mem-root" });
   await scenario("chat (long thread)", async () => {
-    await page.evaluate(() => {
-      location.hash = `#/f/${H}/chat`;
-    });
+    await page.evaluate((h) => {
+      location.hash = `#/f/${h}/chat`;
+    }, H);
   }, { waitFor: ".msg-wrap" });
   await scenario("memory (home, thousands of notes)", async () => {
-    await page.evaluate(() => {
-      location.hash = `#/f/${H}/memory`;
-    });
+    await page.evaluate((h) => {
+      location.hash = `#/f/${h}/memory`;
+    }, H);
   }, { waitFor: ".mem-root" });
   await scenario("files (home, many files)", async () => {
-    await page.evaluate(() => {
-      location.hash = `#/f/${H}/files`;
-    });
+    await page.evaluate((h) => {
+      location.hash = `#/f/${h}/files`;
+    }, H);
   }, { waitFor: ".files-root" });
   await scenario("todo (home, many cards)", async () => {
-    await page.evaluate(() => {
-      location.hash = `#/f/${H}/todo`;
-    });
+    await page.evaluate((h) => {
+      location.hash = `#/f/${h}/todo`;
+    }, H);
   }, { waitFor: ".todo-root" });
   await scenario("laws (home, many lines)", async () => {
-    await page.evaluate(() => {
-      location.hash = `#/f/${H}/laws`;
-    });
+    await page.evaluate((h) => {
+      location.hash = `#/f/${h}/laws`;
+    }, H);
   }, { waitFor: ".laws-root" });
   await scenario("config (home)", async () => {
-    await page.evaluate(() => {
-      location.hash = `#/f/${H}/config`;
-    });
+    await page.evaluate((h) => {
+      location.hash = `#/f/${h}/config`;
+    }, H);
   }, { waitFor: ".cfg-root" });
   await scenario("status (home)", async () => {
-    await page.evaluate(() => {
-      location.hash = `#/f/${H}/status`;
-    });
+    await page.evaluate((h) => {
+      location.hash = `#/f/${h}/status`;
+    }, H);
   }, { waitFor: ".module-root.live, .live-state" });
   await scenario("search (query 'invented')", async () => {
     await page.evaluate(() => {

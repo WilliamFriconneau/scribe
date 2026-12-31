@@ -20,6 +20,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 
 const instance = await startLargeInstance(binary, { port: Number(process.env.E2E_PORT || 18872) });
 const { url, token } = instance;
+const H = "home";
 console.log(
   `seeded in ${instance.seedMs} ms: ${instance.folders} folders, ${instance.notes} notes, ${instance.chat} messages, ${instance.todos} tasks, ${instance.laws} laws, ${instance.files} files, ${instance.approvals} approvals`,
 );
