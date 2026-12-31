@@ -5,6 +5,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
+- Bots: built-in instructions tell every bot its environment: temporary files in `$TMPDIR` and not `/tmp`, no graphical browser, only its working folder and folder memory, no project repository or deployment tool, and never claim code or a server exists without having read it.
 - Status roadmap on a parent folder: each step shows its project label, linked to the project folder, and progress is shown per project as well as overall when steps come from several projects; the label is hidden when there is only one project.
 
 ## 2.2.1

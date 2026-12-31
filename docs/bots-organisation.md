@@ -13,11 +13,12 @@ talk to each other. They keep the todo up to date.
 ## What a bot is told, in order
 
 1. **Organisation** (this page).
-2. **Roles** worn (`docs/bots-roles.md`), when it wears any.
-3. **Laws, truths, legacy notes, todo of the branch** (`docs/laws-and-truths.md`), the laws and
+2. **Environment**: the fixed limits of the sandbox its session runs in (below).
+3. **Roles** worn (`docs/bots-roles.md`), when it wears any.
+4. **Laws, truths, legacy notes, todo of the branch** (`docs/laws-and-truths.md`), the laws and
    truths in the order general, roles, ancestors, own.
-4. **Todo du domaine**: the shared todo (below).
-5. The text set on the bot itself.
+5. **Todo du domaine**: the shared todo (below).
+6. The text set on the bot itself.
 
 The same builder serves the chat and the preview: `GET /api/bots/v1/spaces/{id}/laws` answers
 `text` (the complete instructions of that folder's bot) and `prompt`:
@@ -25,6 +26,7 @@ The same builder serves the chat and the preview: `GET /api/bots/v1/spaces/{id}/
 ```json
 { "tokens": 1234,
   "sections": [{ "name": "organisation", "label": "Organisation", "tokens": 412, "budget": 700, "omitted": 0 },
+               { "name": "environment", "label": "Environnement" },
                { "name": "roles" }, { "name": "laws", "label": "Lois" }, { "name": "truths", "label": "Vérités" },
                { "name": "legacy" }, { "name": "branch_todo" },
                { "name": "domain_todo", "label": "Todo du domaine" }, { "name": "own" }],
@@ -74,6 +76,25 @@ cached per account and viewer (`OrgCache`). The key includes a fingerprint of ev
 depends on (parents, labels, explicit modes, roles, and for the supervisor the bindings), so a move, a
 rename, a retirement or a change of mode or roles is a miss and never a stale answer. `invalidate`
 drops an account at once.
+
+## Environment section
+
+Every bot receives, right after the organisation section and before roles and laws, a short fixed
+section (French wording in `prompt_text.rs`) that states what its sandbox actually allows:
+
+- temporary files go to `$TMPDIR`; `/tmp` is not writable;
+- there is no graphical browser and Chromium does not work in this environment;
+- for data the bot sees only its working directory and its folder memory (plus system programs and
+  tools in read-only mode); `/`, server data folders and other folders are refused;
+- no project repository is in the working directory and no Git credential is provided; without a
+  listed tool for it the bot does not access a repository, publish or deploy;
+- the bot never claims that code, a server or a repository exists, or names its language, unless it
+  read it in the folder notes or its working directory; otherwise it says it does not know and hands
+  over.
+
+The section is built in `prompt::assemble` with the other sections, so the chat and the Config
+preview show the same text. It states the existing policy and never widens the sandbox
+(`docs/bots-sandbox.md`).
 
 ## Todo du domaine
 
