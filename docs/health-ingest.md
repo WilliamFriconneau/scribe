@@ -25,6 +25,8 @@ For `status_period`, the source of the call is `app`, `agent` or `arcula`. The l
 
 A replay changes nothing; a changed record supersedes its row. Unknown keys go to the `extra` column. A decimal in a whole-number field is rounded and counted in `rounded`; text, a negative or a non-finite number is an error.
 
+A retired entry is final. When every row a source held for a workout, symptom or sign id has been retired, sending that id again writes nothing: the record is counted in `unchanged`, `duplicates` and `identical`. `base_add` on a retired journal answers `replayed` with the retired row. A day (`vitals_day`, `sleep_night`, `body`) is keyed by its date, not by an entry id, and is written again.
+
 ## Several sources
 
 Each source keeps its own rows. The priority is computed when a day is read (`health_day`): it chooses among the sources and never adds two of them. No copy is stored.

@@ -47,9 +47,10 @@
 .m .who { font-size: var(--t-caption); color: var(--ink-2); }
 .m .who .when { font-variant-numeric: tabular-nums; }
 .m .txt { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+/* The reset has no element weight, so the spacing rule below it wins. */
+.m .txt :where(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote) { margin: 0; }
 .m .txt > * + * { margin-top: var(--g1); }
-.m .txt p { margin: 0; }
-.m .txt h1, .m .txt h2, .m .txt h3, .m .txt h4, .m .txt h5, .m .txt h6 { margin: 0; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.m .txt h1, .m .txt h2, .m .txt h3, .m .txt h4, .m .txt h5, .m .txt h6 { font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 .m .txt h1 { font-size: var(--t-title2); }
 .m .txt h2 { font-size: var(--t-title3); }
 .m .txt h3 { font-size: var(--t-title4); }
@@ -57,10 +58,10 @@
 .m .txt h5, .m .txt h6 { font-size: var(--t-body); }
 .m .txt strong { font-weight: 650; }
 .m .txt em { font-style: italic; }
-.m .txt blockquote { margin: 0; padding: 2px 0 2px var(--g2); border-left: 3px solid var(--line); color: var(--ink-2); min-width: 0; }
+.m .txt blockquote { padding: 2px 0 2px var(--g2); border-left: 3px solid var(--line); color: var(--ink-2); min-width: 0; }
 .m .txt blockquote > * + * { margin-top: var(--g1); }
 .m .txt hr { border: 0; border-top: 1px solid var(--line); margin: var(--g1) 0; }
-.m .txt ul, .m .txt ol { padding-left: 20px; margin: 0; }
+.m .txt ul, .m .txt ol { padding-left: 20px; }
 .m .txt li + li { margin-top: 4px; }
 .m .txt li > ul, .m .txt li > ol { margin-top: 4px; }
 .m .txt li > p { margin: 0; }
