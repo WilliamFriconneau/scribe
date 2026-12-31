@@ -4,13 +4,16 @@
 
 import { explain, harnessApi, poll, slugId } from "../harness/data.js";
 
-export function openAddAccount(ctx, S, overview, { onDone, method = "key" }) {
+export function openAddAccount(ctx, S, overview, { onDone, method, kind: wanted }) {
   const { ui } = ctx;
   const { h, button, field, input, select, segmented, banner, openDialog } = ui;
   const tr = ctx.t;
   const api = harnessApi(ctx.api);
   const taken = (overview.accounts || []).map((a) => a.id);
-  const state = { method };
+  // Claude Code and Codex sign in with a subscription: start there when one of them waits for its account.
+  const signIn = (overview.harnesses || []).filter((entry) => ["claude", "codex"].includes(entry.kind) && entry.current && entry.current_ready);
+  const waiting = signIn.some((entry) => !(overview.accounts || []).some((a) => a.kind === entry.kind));
+  const state = { method: method || (waiting ? "login" : "key") };
   const content = h("div", { class: "conn-wizard-body" });
   const foot = h("div", { class: "conn-wizard-foot" });
   const dialog = openDialog({ title: tr("set.acc.title"), body: content, footer: foot });
@@ -79,16 +82,17 @@ export function openAddAccount(ctx, S, overview, { onDone, method = "key" }) {
   }
 
   function loginForm() {
-    const ready = (overview.harnesses || []).filter((entry) => ["claude", "codex"].includes(entry.kind) && entry.current && entry.current_ready);
+    const ready = signIn;
     if (!ready.length) {
       foot.replaceChildren(cancel());
       return [banner({ kind: "info", inline: true, text: tr("set.acc.login.none") })];
     }
-    const kind = select(ready.map((entry) => ({ value: entry.kind, label: entry.name })), { value: ready[0].kind });
-    const label = input("text", { value: ready[0].name, maxlength: "80", autocomplete: "off" });
-    const intro = h("p", { class: "conn-note" }, S(`login.intro.${ready[0].kind}`));
+    const first = ready.find((entry) => entry.kind === wanted) || ready[0];
+    const kind = select(ready.map((entry) => ({ value: entry.kind, label: entry.name })), { value: first.kind });
+    const label = input("text", { value: first.name, maxlength: "80", autocomplete: "off" });
+    const intro = h("p", { class: "conn-note" }, S(`login.intro.${first.kind}`));
     kind.addEventListener("change", () => { intro.textContent = S(`login.intro.${kind.value}`); label.value = ready.find((e) => e.kind === kind.value)?.name || ""; });
-    const go = button({ label: S("login.start", { name: ready[0].name }), variant: "suggested", onClick: async () => {
+    const go = button({ label: S("login.start", { name: first.name }), variant: "suggested", onClick: async () => {
       go.disabled = true;
       try {
         const data = await api.loginStart({ id: slugId(label.value, taken), label: label.value.trim(), kind: kind.value });

@@ -3,6 +3,12 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- Installing the pi bot program no longer fails with "An archive entry is outside the package folder".
+- An installed Claude Code or Codex has a "Connect an account" button, and "Add an account" opens on the sign-in when one of them has no account yet.
+- A very long name no longer overflows confirmation windows, and revoking the last administration key says why in your language.
+
 ## 2.2.3
 
 - Folder bots of a root folder or of a folder with sub-folders have their memory, todo and ticket tools again.
