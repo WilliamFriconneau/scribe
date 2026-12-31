@@ -735,32 +735,49 @@ async fn a_running_turn_can_be_cancelled_and_the_next_one_runs() {
     say(&mut socket, json!({ "type": "message", "text": "slow" })).await;
     let first = next(&mut socket).await;
     assert_eq!(first["type"], "delta");
-    // One reply at a time.
-    say(&mut socket, json!({ "type": "message", "text": "again" })).await;
-    let busy = loop {
-        let frame = next(&mut socket).await;
-        if frame["type"] == "error" {
-            break frame;
-        }
-    };
-    assert_eq!(busy["code"], "busy");
-    say(&mut socket, json!({ "type": "cancel" })).await;
+    // A message sent meanwhile waits for the current turn instead of failing.
+    say(&mut socket, json!({ "type": "message", "text": "show me a table" })).await;
+    let mut queued = false;
     let started = std::time::Instant::now();
-    let rest = loop {
+    say(&mut socket, json!({ "type": "cancel" })).await;
+    let mut cancelled = false;
+    let mut after_cancel = Vec::new();
+    while !cancelled {
         let frame = next(&mut socket).await;
-        // Frames of the cancelled turn end with its own `done`; the one for `busy` came first.
-        if frame["type"] == "done" && frame["stop"] == "cancelled" {
-            break frame;
+        if frame["type"] == "queue" && frame["items"].as_array().is_some_and(|items| items.len() == 1) {
+            queued = true;
         }
-    };
+        if frame["type"] == "done" && frame["stop"] == "cancelled" {
+            cancelled = true;
+        }
+        after_cancel.push(frame);
+    }
+    assert!(queued, "the queued message was shown while the reply ran");
     assert!(started.elapsed() < Duration::from_secs(3), "stopped quickly");
-    assert_eq!(rest["stop"], "cancelled");
-    let run = runs(&rig, "root");
-    assert_eq!(run[0].state, "cancelled");
+    assert_eq!(after_cancel.last().unwrap()["stop"], "cancelled");
+    let mut started_queued = false;
+    let mut finished = false;
+    while !finished {
+        let frame = next(&mut socket).await;
+        if frame["type"] == "queue" && frame["started"]["text"] == "show me a table" {
+            started_queued = true;
+        }
+        if frame["type"] == "done" {
+            assert_eq!(frame["stop"], "end_turn");
+            finished = true;
+        }
+    }
+    assert!(started_queued, "the queued message started after the cancelled turn");
+    let all_runs = runs(&rig, "root");
+    assert!(all_runs.iter().any(|run| run.state == "cancelled"));
+    assert!(all_runs.iter().any(|run| run.state == "succeeded"));
     assert!(has_audit(&rig, "root", "turn_cancelled"));
-    // The slot is free again.
-    let frames = ask(&mut socket, "show me a table").await;
-    assert_eq!(frames.last().unwrap()["stop"], "end_turn");
+    let texts: Vec<String> = messages(&rig, "root")
+        .into_iter()
+        .filter(|row| row.role == "user")
+        .map(|row| row.content)
+        .collect();
+    assert_eq!(texts, vec!["slow", "show me a table"]);
 }
 
 #[tokio::test]
@@ -847,4 +864,151 @@ async fn a_turn_survives_the_socket_and_resumes_on_the_next_one() {
     let rest = turn(&mut socket).await;
     assert_eq!(rest.last().unwrap()["stop"], "cancelled");
     assert_eq!(messages(&rig, "root").len(), 2, "one user message and one assistant message");
+}
+
+
+// ---- queue and attachments ---------------------------------------------------------------
+
+#[tokio::test]
+async fn messages_sent_during_a_reply_wait_in_order_and_can_be_edited_or_removed() {
+    let fixtures = json!([
+        { "name": "default", "steps": [{ "step": "text", "chunks": ["done"] }] },
+        { "name": "slow", "trigger": "slow", "steps": [
+            { "step": "text", "chunks": ["tick"], "delay_ms": 3000, "repeat": 2 }] }
+    ]);
+    let runtime = Runtime::session().with_chat_provider(provider_from(fixtures));
+    let rig = rig_with(runtime).await;
+    let mut socket = connect(&rig, "root").await;
+    say(&mut socket, json!({ "type": "message", "text": "slow" })).await;
+    let first = next(&mut socket).await;
+    assert_eq!(first["type"], "delta");
+
+    say(&mut socket, json!({ "type": "message", "text": "first", "client_id": "c1" })).await;
+    let q1 = next(&mut socket).await;
+    assert_eq!(q1["type"], "queue");
+    assert_eq!(q1["running"], true);
+    let items = q1["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["text"], "first");
+    assert_eq!(items[0]["client_id"], "c1");
+    let first_id = items[0]["id"].as_str().unwrap().to_string();
+
+    say(&mut socket, json!({ "type": "message", "text": "second", "client_id": "c2" })).await;
+    let q2 = next(&mut socket).await;
+    let items = q2["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[1]["text"], "second");
+    let second_id = items[1]["id"].as_str().unwrap().to_string();
+
+    say(&mut socket, json!({ "type": "message", "text": "third", "client_id": "c3" })).await;
+    let q3 = next(&mut socket).await;
+    let items = q3["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    let third_id = items[2]["id"].as_str().unwrap().to_string();
+
+    say(&mut socket, json!({ "type": "queue_remove", "id": third_id })).await;
+    let q4 = next(&mut socket).await;
+    assert_eq!(q4["items"].as_array().unwrap().len(), 2);
+
+    say(&mut socket, json!({ "type": "queue_edit", "id": second_id, "text": "second edited" })).await;
+    let q5 = next(&mut socket).await;
+    assert_eq!(q5["items"][1]["text"], "second edited");
+
+    // A second socket learns the same state, as after a page reload.
+    let mut reloaded = connect(&rig, "root").await;
+    say(&mut reloaded, json!({ "type": "state" })).await;
+    let state = next(&mut reloaded).await;
+    assert_eq!(state["type"], "state");
+    assert_eq!(state["running"], true);
+    assert_eq!(state["queue"][0]["id"], first_id);
+    assert_eq!(state["queue"][1]["text"], "second edited");
+    drop(reloaded);
+
+    say(&mut socket, json!({ "type": "cancel" })).await;
+    let mut cancelled = false;
+    while !cancelled {
+        let frame = next(&mut socket).await;
+        if frame["type"] == "done" && frame["stop"] == "cancelled" {
+            cancelled = true;
+        }
+    }
+    let mut started = Vec::new();
+    let mut done = 0;
+    while done < 2 {
+        let frame = next(&mut socket).await;
+        if frame["type"] == "queue" {
+            if let Some(item) = frame.get("started") {
+                started.push(item["text"].as_str().unwrap().to_string());
+            }
+        }
+        if frame["type"] == "done" {
+            assert_eq!(frame["stop"], "end_turn");
+            done += 1;
+        }
+    }
+    assert_eq!(started, vec!["first", "second edited"]);
+    let texts: Vec<String> = messages(&rig, "root")
+        .into_iter()
+        .filter(|row| row.role == "user")
+        .map(|row| row.content)
+        .collect();
+    assert_eq!(texts, vec!["slow", "first", "second edited"]);
+    assert_eq!(runs(&rig, "root").len(), 3);
+}
+
+fn put_file(rig: &Rig, account: &str, space: &str, name: &str, content: &str) -> String {
+    use base64::Engine;
+    let auth = arcula_core::KeyAuth::local(account);
+    let result = arcula_server::files::call(
+        &rig.app,
+        &auth,
+        "file_put",
+        &json!({
+            "space": space,
+            "name": name,
+            "mime": "text/plain",
+            "base64": base64::engine::general_purpose::STANDARD.encode(content.as_bytes()),
+        }),
+    )
+    .expect("file_put is a known tool")
+    .expect("the file is stored");
+    result["id"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn a_message_carries_attachment_metadata_and_the_prompt_sees_the_file() {
+    let rig = rig().await;
+    let id = put_file(&rig, "alice", "house", "notes.txt", "The codeword is marigold.");
+    let outside = put_file(&rig, "alice", "projects", "project.txt", "Elsewhere.");
+    let mut socket = connect(&rig, "house").await;
+
+    say(&mut socket, json!({ "type": "message", "text": "read this", "attachments": [id] })).await;
+    let frames = turn(&mut socket).await;
+    assert_eq!(frames.last().unwrap()["stop"], "end_turn");
+    let rows = messages(&rig, "house");
+    let user = rows.iter().find(|row| row.role == "user").unwrap();
+    assert_eq!(user.content, "read this");
+    let events: Value = serde_json::from_str(&user.events).unwrap();
+    assert_eq!(events[0]["type"], "attachment");
+    assert_eq!(events[0]["id"], id);
+    assert_eq!(events[0]["name"], "notes.txt");
+    assert_eq!(events[0]["mime"], "text/plain");
+    assert_eq!(events[0]["space"], "house");
+
+    // A file without text is a valid message on its own.
+    say(&mut socket, json!({ "type": "message", "text": "", "attachments": [id] })).await;
+    let frames = turn(&mut socket).await;
+    assert_eq!(frames.last().unwrap()["stop"], "end_turn");
+    assert_eq!(messages(&rig, "house").iter().filter(|row| row.role == "user").count(), 2);
+
+    // A file outside the folder is refused before any turn.
+    say(&mut socket, json!({ "type": "message", "text": "outside", "attachments": [outside] })).await;
+    let rejected = next(&mut socket).await;
+    assert_eq!(rejected["type"], "error");
+    assert_eq!(rejected["code"], "outside_scope");
+    let done = next(&mut socket).await;
+    assert_eq!(done["type"], "done");
+    assert_eq!(done["stop"], "error");
+    assert_eq!(messages(&rig, "house").iter().filter(|row| row.role == "user").count(), 2);
+    assert_eq!(runs(&rig, "house").len(), 2);
 }
