@@ -144,21 +144,12 @@ impl Event {
     }
 
     pub fn calculate_hash(&self) -> String {
-        let mut hasher = Sha256::new();
-        for part in [
-            self.id.as_str(),
-            self.account.as_str(),
-            self.space.as_str(),
-            self.kind.as_str(),
-            self.actor.as_str(),
-        ] {
-            hasher.update(part.as_bytes());
-            hasher.update(b"\x1f");
-        }
-        hasher.update(self.at.to_be_bytes());
-        hasher.update(self.payload.to_string().as_bytes());
-        hasher.update(self.prev_hash.as_bytes());
-        hex(&hasher.finalize())
+        chain_hash(
+            &[&self.id, &self.account, &self.space, self.kind.as_str(), &self.actor],
+            self.at,
+            &self.payload.to_string(),
+            &self.prev_hash,
+        )
     }
 }
 
@@ -168,4 +159,18 @@ pub fn hex(bytes: &[u8]) -> String {
         out.push_str(&format!("{byte:02x}"));
     }
     out
+}
+
+/// The link of one event in the chain. `names` are the id, account, space, kind and actor, and
+/// `payload` is the text exactly as it was written.
+pub(crate) fn chain_hash(names: &[&str; 5], at: i64, payload: &str, prev_hash: &str) -> String {
+    let mut hasher = Sha256::new();
+    for part in names {
+        hasher.update(part.as_bytes());
+        hasher.update(b"\x1f");
+    }
+    hasher.update(at.to_be_bytes());
+    hasher.update(payload.as_bytes());
+    hasher.update(prev_hash.as_bytes());
+    hex(&hasher.finalize())
 }
