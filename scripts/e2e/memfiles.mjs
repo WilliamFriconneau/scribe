@@ -502,11 +502,12 @@ try {
     await page.locator(".reader .note-title").waitFor();
     ok((await page.locator(".reader .note-title").innerText()) === line, "the note page shows the whole first line");
     await cdp.send("Page.setFontSizes", { fontSizes: { standard: 16, fixed: 16 } });
-    await page.reload();
     // Markdown: rows show plain words, and a first line too long for a title is read whole on the page
+    // Created before the reload: the list is not read again once it is on screen.
     const rich = `**Invented** plan for the \`shed\`: ${"paint the boards and sort the tools, ".repeat(7)}done`;
     const table = await api("spaces/household-garden/notes", { method: "POST", body: JSON.stringify({ text: `${rich}\n\n| Tool | Shelf |\n|---|---|\n| Rake | **top** |` }) });
     ok(table.status === 201, `a Markdown note is created (${table.status})`);
+    await page.reload();
     await go("#/f/household-garden/memory");
     const richRow = page.locator(".nrow-hit[data-id]", { hasText: "Invented plan" });
     await richRow.waitFor();
