@@ -5,6 +5,8 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
+- Phone: the todo board stacks its columns vertically instead of scrolling sideways, and its column pager stays hidden; filter chips, tree plan names, approval folder links, the all-files folder link, the files scope link and the chat laws chip now reach the 44 px touch target.
+- Tools: `scripts/e2e/perf-load.mjs` measures every API call (size, server time, sequential chains) at scale, and `scripts/e2e/perf-phone.mjs` walks the main screens at 390x844 touch with screenshots and touch checks.
 - Installing the pi bot program no longer fails with "An archive entry is outside the package folder".
 - An installed Claude Code or Codex has a "Connect an account" button, and "Add an account" opens on the sign-in when one of them has no account yet.
 - A very long name no longer overflows confirmation windows, and revoking the last administration key says why in your language.
