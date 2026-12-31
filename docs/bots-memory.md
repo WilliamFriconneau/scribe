@@ -117,3 +117,11 @@ Four layers, none relying on a prompt:
   need a declared state setting (for example a configuration directory variable
   pointing into `tmp`); the descriptor's `env` carries it.
 - Only tested on a 7.x kernel; kernels without Landlock fail closed.
+
+## Walled folders
+
+`ARCULA_BOTS_WALLED_ROOTS` (comma separated folder names, unset by default) walls folders off in
+the memory tools of bot sessions: what is in a walled folder or below it is read only by the bots
+inside it, even from a parent folder, and a `handoff` filed from inside goes to the walled folder
+instead of the general one. It applies to the memory process of the session, not to the web
+interface or to assistants connected with their own key.

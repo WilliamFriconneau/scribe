@@ -198,6 +198,8 @@ pub struct ScopedMemory {
     app: crate::App,
     auth: KeyAuth,
     tree: Tree,
+    /// The walled folder this bot lives in.
+    wall: Option<String>,
     scope: MemoryScope,
     allowed: BTreeSet<String>,
     limits: Limits,
@@ -238,6 +240,12 @@ fn named_spaces(value: &Value, found: &mut Vec<String>, depth: usize) {
 impl ScopedMemory {
     /// Open the memory of the account at `db_path` and bind it to `scope`.
     pub fn open(db_path: &Path, scope: MemoryScope, limits: Limits, journal: Box<dyn CallJournal>) -> Result<Self, ScopeError> {
+        Self::open_walled(db_path, scope, &[], limits, journal)
+    }
+
+    /// Like [`ScopedMemory::open`], with walled folders: what is in one is read only by the bots
+    /// inside it, and their `handoff` requests are filed there instead of the general folder.
+    pub fn open_walled(db_path: &Path, scope: MemoryScope, walled: &[String], limits: Limits, journal: Box<dyn CallJournal>) -> Result<Self, ScopeError> {
         let store = Store::open(db_path).map_err(|_| ScopeError::Memory)?;
         if !store.account_exists(&scope.account).map_err(|_| ScopeError::Memory)? {
             return Err(ScopeError::UnknownAccount);
@@ -247,10 +255,17 @@ impl ScopedMemory {
         let state = memory.state().map_err(|_| ScopeError::Memory)?;
         let spaces = super::api::visible(&state, &scope.account);
         drop(memory);
-        let tree = Tree::new(&spaces);
-        if !tree.contains(&scope.space) {
+        let mut spaces = spaces;
+        let all = Tree::new(&spaces);
+        if !all.contains(&scope.space) {
             return Err(ScopeError::UnknownSpace(scope.space.clone()));
         }
+        let chain = |name: &str| std::iter::once(name.to_string()).chain(all.ancestors(name)).collect::<Vec<_>>();
+        let own = chain(&scope.space);
+        // The outermost wall around this bot, if any.
+        let wall = own.iter().rev().find(|name| walled.contains(name)).cloned();
+        spaces.retain(|name, _| chain(name).iter().all(|a| !walled.contains(a) || own.contains(a)));
+        let tree = Tree::new(&spaces);
         let writable = scope.mode == Mode::ReadWrite;
         let mut grants: Vec<SpaceGrant> = tree
             .spaces()
@@ -289,7 +304,7 @@ impl ScopedMemory {
                 asked.clone()
             }
         };
-        Ok(ScopedMemory { app, auth, tree, scope, allowed, limits, journal, calls: 0 })
+        Ok(ScopedMemory { app, auth, tree, wall, scope, allowed, limits, journal, calls: 0 })
     }
 
     pub fn allowed_tools(&self) -> &BTreeSet<String> {
@@ -422,7 +437,11 @@ impl ScopedMemory {
         if text.len() > HANDOFF_TEXT_MAX {
             return refusal("invalid", "`text` is too long: summarise the request.");
         }
-        let general = if self.tree.contains(&self.scope.general) { &self.scope.general } else { &self.scope.space };
+        let general = match &self.wall {
+            Some(wall) => wall,
+            None if self.tree.contains(&self.scope.general) => &self.scope.general,
+            None => &self.scope.space,
+        };
         let Some(store) = self.app.memory(&self.scope.account) else { return refusal("unavailable", "The memory is busy.") };
         let Ok(state) = store.state() else { return refusal("unavailable", "The memory is busy.") };
         let label = |space: &str| super::api::label_of(&state, &self.scope.account, space);
@@ -599,7 +618,7 @@ fn flag(args: &[OsString], name: &str) -> Option<String> {
 }
 
 /// `--bots-memory-stdio --db P --account A --space S --mode ro|rw --session ID
-/// [--general NAME] [--tools a,b] [--journal PATH]`. Called by `main` before anything starts.
+/// [--general NAME] [--walled a,b] [--tools a,b] [--journal PATH]`. Called by `main` before anything starts.
 pub fn memory_stdio_main(args: Vec<OsString>) -> ExitCode {
     let parsed = (|| {
         let scope = MemoryScope {
@@ -620,7 +639,8 @@ pub fn memory_stdio_main(args: Vec<OsString>) -> ExitCode {
         Some(path) => Box::new(FileCallJournal::new(path)),
         None => Box::new(MemoryCallJournal::default()),
     };
-    let memory = match ScopedMemory::open(&db, scope, Limits::default(), journal) {
+    let walled: Vec<String> = flag(&args, "--walled").map(|w| w.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect()).unwrap_or_default();
+    let memory = match ScopedMemory::open_walled(&db, scope, &walled, Limits::default(), journal) {
         Ok(memory) => memory,
         Err(error) => {
             eprintln!("memory-stdio: {error}");
