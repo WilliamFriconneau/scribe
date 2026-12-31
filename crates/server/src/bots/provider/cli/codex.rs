@@ -218,6 +218,8 @@ pub struct AppServerParser {
     /// Token totals of the thread: now, and when the current turn started.
     total: (u64, u64, u64),
     before: (u64, u64, u64),
+    /// The message the last delta of this turn belongs to.
+    message: Option<String>,
 }
 
 /// A failed turn or request, in the words the callers can tell apart.
@@ -242,6 +244,7 @@ impl AppServerParser {
             prompt_id: None,
             total: (0, 0, 0),
             before: (0, 0, 0),
+            message: None,
         }
     }
 
@@ -367,6 +370,7 @@ impl StreamParser for AppServerParser {
     fn prompt_line(&mut self, _turn: u64, text: &str) -> Option<Vec<u8>> {
         let thread = self.thread.clone()?;
         self.turn = None;
+        self.message = None;
         self.before = self.total;
         self.prompt_id = Some(self.next_id);
         Some(self.request("turn/start", json!({"threadId": thread, "input": [{"type": "text", "text": text}]})))
@@ -384,7 +388,12 @@ impl StreamParser for AppServerParser {
             (Some(method), Some(id)) => Ok(vec![Self::answer(id, method)]),
             (Some("item/agentMessage/delta"), None) => {
                 let text = params.get("delta").and_then(Value::as_str).ok_or("codex sent a delta without text")?;
-                Ok(vec![Parsed::Event(Event::Delta { text: text.to_string() })])
+                // A turn can hold several messages (a note, then the answer): keep them apart.
+                let id = params.get("itemId").and_then(Value::as_str).unwrap_or("");
+                let next = self.message.as_deref().is_some_and(|last| last != id);
+                self.message = Some(id.to_string());
+                let text = if next { format!("\n\n{text}") } else { text.to_string() };
+                Ok(vec![Parsed::Event(Event::Delta { text })])
             }
             (Some("item/started"), None) => Ok(Self::item(&params["item"], false)),
             (Some("item/completed"), None) => Ok(Self::item(&params["item"], true)),
@@ -456,6 +465,22 @@ mod tests {
         assert_eq!(said, "ok");
         assert!(events.iter().any(|e| matches!(e, Parsed::Event(Event::Usage(u)) if u.input_tokens > 0 && u.output_tokens > 0)));
         assert_eq!(events.last(), Some(&Parsed::Event(Event::Done { stop: StopReason::EndTurn })));
+    }
+
+    #[test]
+    fn two_messages_of_a_turn_do_not_run_together() {
+        let mut p = started();
+        p.prompt_line(1, "x").unwrap();
+        let mut said = String::new();
+        for (item, delta) in [("m1", "Looking"), ("m1", " it up."), ("m2", "BLUE")] {
+            let raw = json!({"method":"item/agentMessage/delta","params":{"itemId":item,"delta":delta}}).to_string();
+            for event in p.feed(raw.as_bytes()).unwrap() {
+                if let Parsed::Event(Event::Delta { text }) = event {
+                    said.push_str(&text);
+                }
+            }
+        }
+        assert_eq!(said, "Looking it up.\n\nBLUE");
     }
 
     #[test]
