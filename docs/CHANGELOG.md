@@ -3,7 +3,7 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## Next
+## 2.2.7
 
 - The memory stays readable if a later version wrote kinds of entries this one does not know (needed to go back safely).
 - `verify` no longer reports a broken journal when the stored data is intact (it happened with some decimal numbers).
