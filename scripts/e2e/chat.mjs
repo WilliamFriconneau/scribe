@@ -358,6 +358,156 @@ try {
     await page.context().close();
   });
 
+  // ---- Markdown replies, safety, streaming fence, narrow screens ----------------------------------------
+  await section("markdown", async () => {
+    const page = await newPage(browser);
+    await page.evaluate(() => { window.__pwned = 0; });
+    const SAMPLE = [
+      "## 3. Title",
+      "",
+      "A sentence with **bold**, *italic*, `inline code`, snake_case_name and a [link](https://example.test).",
+      "",
+      "Steps right after a sentence:",
+      "1. First step",
+      "2. Second step",
+      "   - Nested item one",
+      "   - Nested item two",
+      "",
+      "- Bullet one",
+      "- Bullet two",
+      "",
+      "> Quoted line\n> Second quoted line",
+      "",
+      "---",
+      "",
+      "| Name | Value |\n| --- | --- |\n| Alpha | 12 |\n| Beta | 7 |",
+      "",
+      "```js",
+      "const x = **not bold**;",
+      "const y = <tag>;",
+      "```",
+      "",
+      "Raw safety text <img src=x onerror=\"window.__pwned=1\"> and ![image](https://example.test/x.png).",
+    ].join("\n");
+    const stored = [
+      { id: "1", role: "user", text: "Show a formatted reply", at: 1735000000 },
+      { id: "2", role: "assistant", text: SAMPLE, at: 1735000001, events: [{ type: "delta", text: SAMPLE }] },
+    ];
+    await page.route("**/api/bots/v1/spaces/quiet/messages**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ messages: stored, next_before: null }) }));
+    await openChat(page, "quiet");
+    await page.locator("[role=log]").waitFor();
+    await page.waitForTimeout(400);
+    const reply = page.locator(".m:not(.me) .txt").last();
+    ok((await reply.locator("h2").count()) === 1 && ((await reply.locator("h2").textContent()) || "").includes("3. Title"), "heading rendered");
+    ok((await reply.locator("strong").allTextContents()).includes("bold"), "bold rendered");
+    ok((await reply.locator("em").allTextContents()).includes("italic"), "italic rendered");
+    const inlineCode = await reply.locator("code").evaluateAll((els) => els.filter((el) => !el.closest("pre")).map((el) => el.textContent));
+    ok(inlineCode.includes("inline code"), "inline code rendered");
+    const ordered = reply.locator("ol").first();
+    const listAfter = (await ordered.count()) > 0 && await ordered.evaluate((el) => el.previousElementSibling?.tagName === "P" && /Steps right after/.test(el.previousElementSibling.textContent || ""));
+    ok(listAfter && (await reply.locator("ol > li").count()) >= 2, "ordered list follows a sentence without a blank line");
+    ok((await reply.locator("li ul li, li ol li").count()) >= 2, "nested list rendered");
+    ok((await reply.locator("blockquote").count()) === 1 && ((await reply.locator("blockquote").textContent()) || "").includes("Quoted line"), "block quote rendered");
+    ok((await reply.locator("hr").count()) === 1, "horizontal rule rendered");
+    ok((await reply.locator("table th").count()) === 2 && (await reply.locator("table td").count()) === 4, "simple table rendered");
+    ok((await reply.locator("pre.code code").count()) === 1 && ((await reply.locator("pre.code code").textContent()) || "").includes("const x = **not bold**;"), "fenced code keeps its raw text");
+    ok((await reply.locator("pre.code strong").count()) === 0, "markdown inside a fence is not parsed");
+    const text = (await reply.textContent()) || "";
+    for (const raw of ["## 3.", "**bold**", "*italic*", "`inline code`", "```"]) ok(!text.includes(raw), `raw Markdown not shown: ${raw}`);
+    ok(!(await reply.locator("em").allTextContents()).some((s) => s.includes("snake")), "underscores in snake_case are not emphasis");
+    ok((await reply.locator("a, img, script").count()) === 0, "no links, images or scripts built from Markdown or raw text");
+    ok((await page.evaluate(() => window.__pwned)) === 0, "raw HTML in a reply does not run");
+    const partial = await page.evaluate(async () => {
+      const { renderText } = await import("/ui/js/modules/chat/message.js");
+      const r1 = renderText("Here is code while it streams:\n\n```js\nconst a = 1;\nconst b = **2**;");
+      const r2 = renderText("```\nfirst line");
+      const r3 = renderText("Before\n\n```\n<tag>\n");
+      return {
+        fence: r1.querySelector("pre.code code")?.textContent || "",
+        strong: r1.querySelectorAll("pre.code strong").length,
+        rawFence: r1.textContent.includes("```"),
+        open: r2.querySelector("pre.code code")?.textContent || "",
+        tagInside: r3.querySelector("pre.code")?.children.length,
+        tagText: r3.querySelector("pre.code code")?.textContent || "",
+      };
+    });
+    ok(partial.fence.includes("const a = 1;") && partial.fence.includes("const b = **2**;") && partial.strong === 0 && !partial.rawFence, "unclosed fenced code renders while streaming");
+    ok(partial.open.includes("first line"), "open fence with no closing line renders");
+    ok(partial.tagInside === 1 && partial.tagText.includes("<tag>"), "code text stays a text node");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
+    const phone = await measure(page);
+    ok(!phone.scrollOverflow && !phone.overflowing.length, `formatted reply does not overflow on a phone ${JSON.stringify(phone.overflowing)}`);
+    ok(await reply.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "reply text stays inside its column on a phone");
+    ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
+    await page.context().close();
+  });
+
+  // ---- scrolling: reader intent wins, no snap-back while streaming ------------------------------------
+  await section("scroll", async () => {
+    const page = await newPage(browser, { width: 1000, height: 700 });
+    const block = (id) => Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1} of message ${id} with enough words to wrap over several lines on a narrow screen and make a measurable height.`).join("\n\n");
+    const stored = Array.from({ length: 80 }, (_, i) => {
+      const id = i + 1;
+      return id % 2 ? { id: String(id), role: "user", text: `Question ${id}`, at: 1735000000 + id } : { id: String(id), role: "assistant", text: block(id), at: 1735000000 + id, events: [{ type: "delta", text: block(id) }] };
+    });
+    await page.route("**/api/bots/v1/spaces/quiet/messages**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ messages: stored, next_before: null }) }));
+    await openChat(page, "quiet");
+    const log = page.locator("[role=log]");
+    await log.waitFor();
+    await page.waitForTimeout(700);
+    const metrics = () => log.evaluate((el) => ({ top: el.scrollTop, gap: el.scrollHeight - el.scrollTop - el.clientHeight }));
+    ok(await log.evaluate((el) => getComputedStyle(el).overflowAnchor === "none"), "native scroll anchoring is off on the thread");
+    ok((await metrics()).gap < 2, "the thread opens at the bottom");
+
+    await log.evaluate((el) => { el.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true, cancelable: true })); });
+    await page.waitForTimeout(100);
+    ok(await page.locator(".jump").isVisible(), "wheel up shows the jump button at once");
+    if (await page.locator(".jump").isVisible()) await page.locator(".jump").click();
+    else await log.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(150);
+    ok((await metrics()).gap < 2, "jump returns to the bottom");
+
+    await log.evaluate((el) => { el.scrollTop -= 40; });
+    await page.waitForTimeout(250);
+    const small = await metrics();
+    ok(small.gap > 20, `a 40 px scroll up stays put (gap ${small.gap})`);
+    ok(await page.locator(".jump").isVisible(), "a small scroll up shows the jump button");
+    await log.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(200);
+
+    await page.locator(BAR).fill("slow");
+    await page.locator(BAR).press("Enter");
+    await page.waitForFunction(() => /Writing/.test(document.querySelector(".chat-state")?.textContent || ""), null, { timeout: 8000 });
+    await page.waitForTimeout(500);
+    await log.evaluate((el) => { el.scrollTop -= 40; });
+    await page.waitForTimeout(350);
+    const streamingSmall = await metrics();
+    ok(streamingSmall.gap > 20, `a 40 px scroll up during a stream stays put (gap ${streamingSmall.gap})`);
+    ok(await page.locator(".jump").isVisible(), "a scroll up during a stream shows the jump button");
+    await log.evaluate((el) => { el.scrollTop -= 300; });
+    await page.waitForTimeout(350);
+    const streamingBig = await metrics();
+    ok(streamingBig.gap > 100, `scrolling up during a stream is not snapped back (gap ${streamingBig.gap})`);
+    const anchorBefore = await log.evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      const node = [...el.querySelectorAll(".msg-wrap")].find((e) => e.getBoundingClientRect().bottom > top + 20);
+      return { key: node?.dataset.key, y: node ? node.getBoundingClientRect().top - top : null, top: el.scrollTop };
+    });
+    await page.waitForTimeout(400);
+    const anchorAfter = await log.evaluate((el, a) => {
+      const top = el.getBoundingClientRect().top;
+      const node = [...el.querySelectorAll(".msg-wrap")].find((e) => e.dataset.key === a.key);
+      return { y: node ? node.getBoundingClientRect().top - top : null, top: el.scrollTop };
+    }, anchorBefore);
+    ok(anchorBefore.y !== null && anchorAfter.y !== null && Math.abs(anchorAfter.y - anchorBefore.y) < 2 && Math.abs(anchorAfter.top - anchorBefore.top) < 4, `reading position holds while a reply streams (${anchorBefore.y} -> ${anchorAfter.y}, ${anchorBefore.top} -> ${anchorAfter.top})`);
+    const stop = page.locator('button[aria-label="Stop the reply"]');
+    if (await stop.isVisible().catch(() => false)) await stop.click();
+    await idle(page);
+    ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
+    await page.context().close();
+  });
+
   // ---- long synthetic history: virtualised, older pages, jump to latest, hostile content ----------------
   await section("history", async () => {
     const page = await newPage(browser);

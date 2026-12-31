@@ -5,6 +5,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
+- Folder chat: replies render Markdown (headings, emphasis, inline and fenced code, lists, quotes, rules and simple tables), and scrolling stays under the reader's control while a reply streams.
 - Health: an entry that was retired stays retired when a client sends it again with the same id.
 - Chat: messages sent while the bot is replying wait in a queue shown above the composer and run in order; each can be edited or removed before it starts, Stop keeps the queue and a page reload keeps it.
 - Chat attachments: files chosen with the attach button, drag and drop or paste are stored in the folder up to 10 MB and five per message (allowed text, code, PDF and image types), shown as cards in the thread and readable by the bot.
