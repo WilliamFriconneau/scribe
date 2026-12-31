@@ -94,7 +94,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
   // ---- shell -------------------------------------------------------------------------------
   function buildShell() {
     mount.replaceChildren();
-    sidebar = createSidebar({ services, store, openSearch: search, openMainMenu: mainMenu });
+    sidebar = createSidebar({ services, store, openSearch: search, openMainMenu: mainMenu, onFolderCreated: async (id) => { await loadTree(); router.go({ view: "folder", folder: id, tab: "chat" }); } });
     content = h("main", { class: "content", id: "content", tabindex: "-1" });
     mount.append(sidebar.el, content);
     sidebar.setTree(tree.status === "ready" ? { status: tree.nodes.length ? "ready" : "empty" } : tree, tree.nodes);

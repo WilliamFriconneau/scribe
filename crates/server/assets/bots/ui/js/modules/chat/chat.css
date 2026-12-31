@@ -8,6 +8,9 @@
 .thread-slot > .skeleton-list { width: min(760px, 100%); margin: 0 auto; }
 
 /* header chips injected into the frame's header bar */
+/* The warning line swaps the header layout when the engine check answers; never animate that
+   swap, even under reduced motion where a tiny transition duration is set globally. */
+.chat-pane .hb, .chat-pane .hb * { transition-property: none; }
 .chat-pane .hb .end { min-width: 0; }
 .chat-pane .hb .end > * { flex: none; }
 .chat-state { margin-right: var(--g1); }

@@ -9,6 +9,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Feed views keep their grouping when a folder moves under a new parent: configured work and agent roots now match the folder itself and every ancestor, with work before agents before mine.
 - Chat: messages sent while the bot is replying wait in a queue shown above the composer and run in order; each can be edited or removed before it starts, Stop keeps the queue and a page reload keeps it.
 - Chat attachments: files chosen with the attach button, drag and drop or paste are stored in the folder up to 10 MB and five per message (allowed text, code, PDF and image types), shown as cards in the thread and readable by the bot.
+- New folder wizard in the tree: name and parent folder, starting template (blank, software project, object to build, game campaign), bot mode, role, job description and workflow, summary before creation; cancelling creates nothing.
 
 ## 2.1.1
 
