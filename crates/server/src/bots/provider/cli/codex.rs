@@ -40,13 +40,18 @@ const WRITE_TOOLS: &[&str] = &["Bash", "Edit", "Write"];
 
 pub struct CodexDialect;
 
-/// Settings every session gets; they keep native memory off (#266).
+/// Settings every session gets; they keep native memory off (#266). Bundled skills are off too:
+/// Codex writes them as files under its home, which the memory guard rightly refuses.
 const MEMORY_OFF: &str = r#"project_doc_max_bytes = 0
 [history]
 persistence = "none"
 [memories]
 use_memories = false
 generate_memories = false
+[skills]
+include_instructions = false
+[skills.bundled]
+enabled = false
 "#;
 
 const FEATURES_OFF: &[&str] = &[
@@ -489,5 +494,6 @@ mod tests {
         assert!(!writes(Some(&rules(&["Read"]))));
         assert!(writes(Some(&rules(&["Bash(git *)"]))));
         assert_eq!(toml_string("a\"\n\u{7f}"), "\"a\\\"\\n\\u007F\"");
+        assert!(MEMORY_OFF.contains("[skills.bundled]\nenabled = false"));
     }
 }
