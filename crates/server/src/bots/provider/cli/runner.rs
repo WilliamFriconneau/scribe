@@ -93,8 +93,8 @@ impl Default for CliLimits {
 
 /// The sandbox policy that suits an agent CLI: the node workspace with the
 /// write guard on (explicitly: it is not on by default), HTTPS and name
-/// resolution only, and limits that leave room for a JavaScript runtime
-/// (large address space reservations). No proxy variable is passed.
+/// resolution only, and limits that leave room for a JavaScript runtime and a
+/// headless browser (large address space reservations). No proxy variable is passed.
 pub fn recommended_policy(workspace: impl Into<PathBuf>) -> SandboxPolicy {
     let mut ports = std::collections::BTreeSet::new();
     ports.insert(443);
@@ -107,7 +107,10 @@ pub fn recommended_policy(workspace: impl Into<PathBuf>) -> SandboxPolicy {
         })
         .with_limits(ResourceLimits {
             cpu_seconds: 4 * 3600,
-            memory_bytes: 32 * 1024 * 1024 * 1024,
+            // RLIMIT_AS caps address space, not resident memory. The headless
+            // browser needs at least 128 GiB of address space (#370); keep a
+            // large margin without relaxing any other isolation.
+            memory_bytes: 256 * 1024 * 1024 * 1024,
             max_processes: 1024,
             max_file_bytes: 256 * 1024 * 1024,
             max_open_files: 4096,
@@ -660,8 +663,9 @@ impl Shared {
                     path: self.settings.workspace.clone(),
                     kind: RootKind::Workspace,
                 },
-                // The home directory of the agent stays empty: anything the
-                // program writes there is a native memory file.
+                // The home directory of the agent is watched for native
+                // memory files; package and toolchain caches are ignored by
+                // the scanner (#370).
                 WatchRoot {
                     path: staged.dirs.home.clone(),
                     kind: RootKind::Native,

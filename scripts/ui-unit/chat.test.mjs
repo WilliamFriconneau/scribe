@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { applyEvent, applyAction, findWidget, fromStored, newMessage, plainText, describeError, ERROR_CODES, safePath, retryTextFor, isSettling, usageSummary } from "../../crates/server/assets/bots/ui/js/modules/chat/events.js";
+import { applyEvent, applyAction, findWidget, fromStored, newMessage, plainText, noReplyKey, describeError, ERROR_CODES, safePath, retryTextFor, isSettling, usageSummary } from "../../crates/server/assets/bots/ui/js/modules/chat/events.js";
 import { createChatSocket, socketUrl, backoff, oneShot } from "../../crates/server/assets/bots/ui/js/modules/chat/socket.js";
 import { STRINGS } from "../../crates/server/assets/bots/ui/locales/chat.js";
 import { groupByFolder } from "../../crates/server/assets/bots/ui/js/modules/page-approvals.js";
@@ -93,6 +93,20 @@ test("usage increments add up and an error event is kept as an item", () => {
   assert.equal(usageSummary(null), null);
   assert.equal(applyEvent(m, { type: "error", code: "credential_missing", message: "no credential" }), "error");
   assert.equal(m.items[0].kind, "error");
+});
+
+test("a run with no reply text says why it ended, unless an error or widget echo covers it", () => {
+  const make = (events) => fromStored([{ id: "1", role: "assistant", text: "", at: 1, events }])[0];
+  assert.equal(noReplyKey(make([{ type: "done", stop: "end_turn" }])), "chat.noreply.finished");
+  assert.equal(noReplyKey(make([{ type: "done", stop: "cancelled" }])), "chat.noreply.cancelled");
+  assert.equal(noReplyKey(make([{ type: "tool_call", id: "t", name: "write_note", input: {} }, { type: "tool_result", id: "t", content: "refused", is_error: true }, { type: "done", stop: "end_turn" }])), "chat.noreply.tool_failed");
+  assert.equal(noReplyKey(make([{ type: "delta", text: "answer" }, { type: "done", stop: "end_turn" }])), null);
+  assert.equal(noReplyKey(make([{ type: "error", code: "provider", message: "failed", retryable: false }, { type: "done", stop: "error" }])), null);
+  assert.equal(noReplyKey(make([{ type: "widget_action", widget: "w", action: "choose", ok: true }, { type: "done", stop: "end_turn" }])), null);
+  const live = newMessage("assistant", { running: true });
+  assert.equal(noReplyKey(live), null);
+  live.running = false;
+  assert.equal(noReplyKey(live), "chat.noreply.finished");
 });
 
 test("stored messages replay their events and fall back to text", () => {

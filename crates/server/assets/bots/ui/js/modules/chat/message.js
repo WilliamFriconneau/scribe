@@ -7,7 +7,7 @@
 import { h } from "../../core/dom.js";
 import { icon } from "../../icons.js";
 import { renderWidget } from "./widgets.js";
-import { describeError, usageSummary } from "./events.js";
+import { describeError, noReplyKey, usageSummary } from "./events.js";
 
 const CLIP_TOOL = 300;
 const clip = (value, max) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
@@ -396,7 +396,13 @@ function toolTrace(group, env) {
   const names = [...new Set(group.calls.map((c) => c.name))];
   const running = group.calls.some((c) => !c.done);
   const failed = group.calls.some((c) => c.isError);
-  const summary = h("summary", null, icon("eye"), h("span", { class: "wrap" }, env.tr(running ? "chat.trace.running" : "chat.trace.done", { n: group.calls.length, names: names.slice(0, 3).join(", ") })), failed ? h("span", { class: "status" }, h("span", { class: "dot danger", "aria-hidden": "true" }), env.tr("chat.trace.failed")) : null);
+  const failedCalls = group.calls.filter((c) => c.isError);
+  const firstFailed = failedCalls[0];
+  const reason = firstFailed ? clip(show(firstFailed.content).replace(/\s+/g, " ").trim() || env.tr("chat.trace.failed"), 120) : "";
+  const label = firstFailed
+    ? env.tr("chat.trace.failed_call", { n: failedCalls.length, name: firstFailed.name, reason })
+    : env.tr(running ? "chat.trace.running" : "chat.trace.done", { n: group.calls.length, names: names.slice(0, 3).join(", ") });
+  const summary = h("summary", null, icon("eye"), h("span", { class: "wrap" }, label), failed ? h("span", { class: "status" }, h("span", { class: "dot danger", "aria-hidden": "true" }), env.tr("chat.trace.failed")) : null);
   const rows = group.calls.map((call) => h("li", null,
     h("div", { class: "mono tool-name" }, call.name),
     call.input !== null && call.input !== undefined ? h("div", { class: "tool-io" }, h("span", { class: "tool-k" }, env.tr("chat.trace.input")), " ", h("span", { class: "mono wrap" }, clip(show(call.input), CLIP_TOOL))) : null,
@@ -536,6 +542,8 @@ export function createMessageView(message, env) {
     }
     who.replaceChildren(env.tr("chat.bot", { name: env.folderLabel }), ...(message.at ? [h("time", { class: "when", datetime: new Date(message.at * 1000).toISOString() }, ` · ${env.time(message.at)}`)] : []));
     renderItems(items, message.items, env, cache);
+    const noReply = noReplyKey(message);
+    if (noReply) items.append(h("p", { class: "caption no-reply" }, env.tr(noReply)));
     const last = message.items[message.items.length - 1];
     const wantTyping = message.running && (!last || last.kind !== "text");
     if (wantTyping && !typing) typing = h("div", { class: "typing", role: "status", "aria-label": env.tr("chat.typing") }, h("i"), h("i"), h("i"));

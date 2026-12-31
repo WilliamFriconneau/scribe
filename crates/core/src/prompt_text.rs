@@ -7,8 +7,10 @@ use crate::org::Mode;
 
 pub const TITLE: &str = "Organisation";
 /// The rules of the organisation, one sentence each.
-pub const RULES: [&str; 6] = [
+pub const RULES: [&str; 7] = [
     "Chaque dossier a un bot responsable.",
+    "Si tu peux lancer des commandes : capture de page web avec `chromium \
+--screenshot=FILE URL` (https uniquement, aucun serveur local à écouter).",
     "Tu ne lis que ton dossier et ses sous-dossiers.",
     "Pour une information d'un autre dossier, demande au bot responsable (/ask <dossier> <question>).",
     "Les bots peuvent se parler.",

@@ -214,9 +214,11 @@ export function fromStored(rows, echoes = new Map()) {
         }));
     }
     if (message.role === "assistant" && Array.isArray(row.events) && row.events.length) {
+      let echoed = false;
       for (const event of row.events) {
         if (!event || typeof event !== "object") continue;
         if (event.type === "widget_action") {
+          echoed = true;
           const widget = registry.get(String(event.widget));
           if (widget) applyActionTo(widget, event);
           else {
@@ -234,6 +236,7 @@ export function fromStored(rows, echoes = new Map()) {
         }
       }
       message.running = false;
+      if (echoed) message.widgetEcho = true;
     } else if (typeof row.text === "string" && row.text) {
       message.items.push({ kind: "text", text: row.text });
     }
@@ -252,6 +255,24 @@ export function plainText(message) {
   };
   walk(message.items);
   return out.join("\n\n").trim();
+}
+
+function hasItem(items, test) {
+  for (const item of items) {
+    if (test(item)) return true;
+    if (item.kind === "agent" && hasItem(item.items, test)) return true;
+  }
+  return false;
+}
+
+/** Translation key for the note of an assistant message with no reply text and no error, or null. */
+export function noReplyKey(message) {
+  if (!message || message.role !== "assistant" || message.running || message.widgetEcho) return null;
+  if (plainText(message)) return null;
+  if (hasItem(message.items, (item) => item.kind === "error")) return null;
+  if (message.stop === "cancelled") return "chat.noreply.cancelled";
+  if (hasItem(message.items, (item) => item.kind === "tools" && item.calls.some((call) => call.isError))) return "chat.noreply.tool_failed";
+  return "chat.noreply.finished";
 }
 
 /** The user text a retry of this assistant message should send again, or null. */

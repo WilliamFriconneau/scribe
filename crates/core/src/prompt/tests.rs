@@ -83,6 +83,8 @@ fn snapshot_of_the_instructions_of_a_leaf_folder() {
     let expected = "\
 ## Organisation
 Chaque dossier a un bot responsable.
+Si tu peux lancer des commandes : capture de page web avec `chromium \
+--screenshot=FILE URL` (https uniquement, aucun serveur local à écouter).
 Tu ne lis que ton dossier et ses sous-dossiers.
 Pour une information d'un autre dossier, demande au bot responsable (/ask <dossier> <question>).
 Les bots peuvent se parler.

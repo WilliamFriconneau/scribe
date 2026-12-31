@@ -240,6 +240,7 @@ async fn every_bot_is_told_the_organisation_and_its_mode_sets_its_tools() {
     let reply = text_of(&ask(&mut jardin, "hello").await);
     assert!(reply.contains("--tools read,bash,write"), "{reply}");
     assert!(reply.contains("Chaque dossier a un bot responsable"), "{reply}");
+    assert!(reply.contains("chromium --screenshot=FILE URL"), "{reply}");
 
     // A folder with sub-folders plans: read-only tools, whatever the row grants.
     let mut maison = connect(&rig, "maison").await;

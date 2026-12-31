@@ -67,6 +67,28 @@ only shrink (fewer ports, no datagrams, or none), every limit is the smaller of
 the two, and forbidden paths are the union. What was cut is reported in
 `Merged::clamped`. Tests cover each field and a sweep of combinations.
 
+## Running a headless browser
+
+Desktop Chromium cannot start in the sandbox: user namespaces stay refused and
+its process singleton needs a local Unix socket, which the seccomp filter also
+refuses. A headless shell works without changing either restriction.
+
+The server provides a wrapper at `/usr/local/lib/scribe-tools/bin/chromium`,
+also linked as `headless-browser`. It runs `chrome-headless-shell` with
+`--no-sandbox --no-zygote --single-process --disable-gpu
+--disable-dev-shm-usage`. Only the browser's own renderer sandbox is off; the
+bot sandbox and the service restrictions stay unchanged.
+
+A bot takes a screenshot with `chromium --screenshot=FILE URL`. Use HTTPS URLs
+only: the policy allows TCP port 443 and nothing else. A bot cannot listen on a
+local port, so a page served inside the sandbox is not reachable through
+localhost.
+
+The headless shell reserves more than 128 GiB of address space. `RLIMIT_AS`
+caps address space, not resident memory, so the recommended policy sets
+`memory_bytes` to 256 GiB (large margin; issue #370). No other limit or grant
+changes.
+
 ## Override
 
 `ARCULA_BOTS_ALLOW_UNCONFINED=1` lets an external provider start without a

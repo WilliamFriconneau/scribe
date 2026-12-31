@@ -269,6 +269,11 @@ try {
     await idle(page);
     ok(await page.getByText("Stopped").first().isVisible(), "a stopped run is marked");
     ok(await page.locator('button[aria-label="Send"]').isVisible(), "Send comes back after Stop");
+    await page.reload();
+    await page.locator("[role=log]").waitFor();
+    await page.waitForTimeout(400);
+    ok(await page.getByText("Stopped").first().isVisible(), "a reloaded stopped run keeps its stop reason");
+    await openChat(page, "household");
 
     await say(page, "delegate to garden");
     const agent = page.locator(".agent").first();
@@ -280,10 +285,56 @@ try {
 
     await say(page, "tools");
     ok((await page.locator(".trace").count()) >= 1, "tool calls appear as a trace line");
-    await page.locator(".trace summary").first().click();
+    const trace = page.locator(".trace summary").first();
+    const traceText = (await trace.textContent()) || "";
+    ok(traceText.includes("write_note") && traceText.includes("refused: outside the perimeter"), `a failed tool names itself and its reason while folded: ${traceText}`);
+    ok(await page.locator(".trace .tool-list").first().isHidden(), "the trace stays folded");
+    await trace.click();
     ok(await page.locator(".trace .tool-list").first().isVisible(), "the trace opens");
+    await snap(page, "chat-failed-tool-light");
     ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
     await page.context().close();
+  });
+
+  // ---- a run with no reply text says why it ended -------------------------------------------
+  await section("failures", async () => {
+    const page = await newPage(browser);
+    const stored = [
+      { id: "1", role: "user", text: "stopped", at: 1735000000 },
+      { id: "2", role: "assistant", text: "", at: 1735000001, events: [{ type: "done", stop: "cancelled" }] },
+      { id: "3", role: "user", text: "tool only", at: 1735000002 },
+      { id: "4", role: "assistant", text: "", at: 1735000003, events: [
+        { type: "tool_call", id: "t", name: "write_note", input: {} },
+        { type: "tool_result", id: "t", content: "refused: outside the perimeter", is_error: true },
+        { type: "done", stop: "end_turn" },
+      ] },
+      { id: "5", role: "user", text: "empty", at: 1735000004 },
+      { id: "6", role: "assistant", text: "", at: 1735000005, events: [{ type: "done", stop: "end_turn" }] },
+    ];
+    await page.route("**/api/bots/v1/spaces/quiet/messages**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ messages: stored, next_before: null }) }));
+    await openChat(page, "quiet");
+    await page.locator(".no-reply").first().waitFor();
+    const notes = (await page.locator(".no-reply").allTextContents()).join(" | ");
+    ok(notes.includes("stopped before writing a reply") && notes.includes("after a tool call failed") && notes.includes("finished without writing a reply"), `empty runs say why they ended: ${notes}`);
+    const folded = (await page.locator(".trace summary").first().textContent()) || "";
+    ok(folded.includes("write_note") && folded.includes("refused: outside the perimeter"), `a folded failed tool shows its name and reason: ${folded}`);
+    await snap(page, "chat-no-reply-light");
+    ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
+    await page.context().close();
+    if (shots) {
+      const variants = [[1440, 900, "light", false], [1440, 900, "dark", false], [1440, 900, "light", true], [390, 844, "light", false], [390, 844, "dark", false], [390, 844, "light", true]];
+      for (const [width, height, scheme, large] of variants) {
+        const view = await newPage(browser, { width, height, scheme });
+        await view.route("**/api/bots/v1/spaces/quiet/messages**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ messages: stored, next_before: null }) }));
+        await openChat(view, "quiet");
+        if (large) await view.addStyleTag({ content: "html { font-size: 125% !important; }" });
+        await view.locator(".no-reply").first().waitFor();
+        const geometry = await measure(view);
+        ok(!geometry.scrollOverflow && !geometry.overflowing.length, `failures at ${width} ${scheme}${large ? " large" : ""}: ${JSON.stringify(geometry.overflowing)}`);
+        await snap(view, `chat-failures-${width}-${scheme}${large ? "-large" : ""}`);
+        await view.context().close();
+      }
+    }
   });
 
   // ---- rules from the chat ------------------------------------------------------------------------

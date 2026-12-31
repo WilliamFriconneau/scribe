@@ -105,6 +105,7 @@
 .tool-name { font-weight: 600; overflow-wrap: anywhere; }
 .tool-io { color: var(--ink-2); overflow-wrap: anywhere; }
 .tool-io.bad { color: var(--danger); }
+.no-reply { margin-top: var(--g1); color: var(--ink-2); }
 .tool-k { font-weight: 600; }
 .wrap { overflow-wrap: anywhere; min-width: 0; }
 

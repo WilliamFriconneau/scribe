@@ -5,6 +5,8 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
+- Folder bots: a build can take a page screenshot with the headless browser (`chromium --screenshot=FILE URL`, HTTPS only), and package or toolchain caches downloaded in the session home no longer stop a run as memory kept outside Scribe.
+- Chat: a failed tool call shows its name and short reason while the trace stays folded, and an assistant message with no reply text says whether it was stopped, failed a tool, or finished empty.
 - Status roadmap on a parent folder: each step shows its project label, linked to the project folder, and progress is shown per project as well as overall when steps come from several projects; the label is hidden when there is only one project.
 
 ## 2.2.1

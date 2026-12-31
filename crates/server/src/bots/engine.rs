@@ -178,7 +178,7 @@ impl Recorder {
             }
         }
         let size = value.to_string().len();
-        let small = matches!(kind, "agent_end" | "error" | "widget_action");
+        let small = matches!(kind, "agent_end" | "error" | "widget_action" | "done");
         if self.bytes + size > MAX_STORED_EVENT_BYTES && !small {
             self.mark_truncated();
             return;
@@ -599,6 +599,8 @@ impl Engine {
         if let Some((code, message)) = &outcome.failed {
             self.rec.record(&json!({ "type": "error", "code": code, "message": message }));
         }
+        // Keep the stop reason so a reload can tell a finished reply from a stopped or empty run.
+        self.rec.record(&json!({ "type": "done", "stop": stop }));
         self.persist(space);
         if let Some(store) = self.store() {
             let _ = store.bot_run_finish(&self.account, run, end, outcome.input_tokens, outcome.output_tokens, error.as_deref(), arcula_core::now());
