@@ -6,9 +6,14 @@
 //! change only; the client then reads `GET /tree`, which applies its own permissions.
 //! A reconnecting client asks for `?after=<seq>`; when the buffer cannot replay what
 //! it missed, it receives `{"type":"resync"}` and reloads the tree.
+//!
+//! The same socket says when notes changed (#406): `{"type":"notes"}`, with no number and
+//! nothing else. Notes are also written by other processes (a bot's memory session, the
+//! command line), so each socket watches the journal instead of relying on a write hook.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
@@ -16,7 +21,7 @@ use axum::extract::{Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Extension;
-use arcula_core::EventKind;
+use arcula_core::{EventKind, Store};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::broadcast;
@@ -27,6 +32,8 @@ use super::web::{error, BotsState};
 
 const SUBPROTOCOL: &str = "scribe.v1";
 const MAX_CLIENT_FRAME: usize = 32 * 1024;
+/// How often a socket looks for new note writes.
+const NOTE_POLL: Duration = Duration::from_secs(2);
 
 /// Broadcast channels keyed by account.
 pub struct TreeHub {
@@ -95,20 +102,30 @@ pub async fn events(
     if store.state().is_err() {
         return super::api::unavailable();
     }
-    drop(store);
+    let seen = store.last_note_seq().unwrap_or(0);
     let channel = state.app.tree_events.channel(&account);
     upgrade
         .protocols([SUBPROTOCOL])
         .max_message_size(MAX_CLIENT_FRAME)
         .max_frame_size(MAX_CLIENT_FRAME)
-        .on_upgrade(move |socket| serve(socket, channel, after))
+        .on_upgrade(move |socket| serve(socket, channel, after, store, seen))
 }
 
 async fn send(socket: &mut WebSocket, text: String) -> bool {
     socket.send(Message::Text(text.into())).await.is_ok()
 }
 
-async fn serve(mut socket: WebSocket, channel: Arc<Channel>, after: Option<u64>) {
+/// Read the latest note write on a blocking thread; the handle comes back for the next look.
+async fn note_seq(store: Store) -> Option<(Store, Option<i64>)> {
+    tokio::task::spawn_blocking(move || {
+        let seq = store.last_note_seq().ok();
+        (store, seq)
+    })
+    .await
+    .ok()
+}
+
+async fn serve(mut socket: WebSocket, channel: Arc<Channel>, after: Option<u64>, store: Store, mut seen: i64) {
     let Attach { mut rx, backlog, resync, .. } = channel.attach(after);
     if resync && !send(&mut socket, json!({ "type": "resync", "seq": channel.last_seq() }).to_string()).await {
         return;
@@ -121,8 +138,22 @@ async fn serve(mut socket: WebSocket, channel: Arc<Channel>, after: Option<u64>)
             return;
         }
     }
+    let mut store = Some(store);
+    let mut poll = tokio::time::interval(NOTE_POLL);
+    poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
+            _ = poll.tick(), if store.is_some() => {
+                let Some(handle) = store.take() else { continue };
+                let Some((handle, latest)) = note_seq(handle).await else { continue };
+                store = Some(handle);
+                if let Some(latest) = latest.filter(|latest| *latest != seen) {
+                    seen = latest;
+                    if !send(&mut socket, json!({ "type": "notes" }).to_string()).await {
+                        return;
+                    }
+                }
+            }
             frame = rx.recv() => match frame {
                 Ok(frame) => {
                     if frame.seq > last {

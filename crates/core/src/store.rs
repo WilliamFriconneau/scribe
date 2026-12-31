@@ -830,6 +830,25 @@ impl Store {
         self.space_hook = Some(Arc::new(hook));
     }
 
+    /// Position of the latest note write in the journal (0 when there is none), whatever
+    /// process committed it. A live view compares two of these to know it must read again.
+    pub fn last_note_seq(&self) -> Result<i64> {
+        let seq = self
+            .conn
+            .query_row(
+                "SELECT seq FROM events WHERE kind IN (?1, ?2, ?3, ?4) ORDER BY seq DESC LIMIT 1",
+                params![
+                    EventKind::NoteCreated.as_str(),
+                    EventKind::NoteUpdated.as_str(),
+                    EventKind::NoteRetracted.as_str(),
+                    EventKind::NoteConfirmed.as_str(),
+                ],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(seq.unwrap_or(0))
+    }
+
     fn open_file(path: &Path, passphrase: Option<&str>) -> Result<Self> {
         let store = Self::retry_open(|timeout| Self::try_open_file(path, passphrase, timeout))?;
         store.conn.busy_timeout(BUSY_TIMEOUT)?;

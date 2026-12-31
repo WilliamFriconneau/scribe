@@ -503,7 +503,6 @@ try {
     ok((await page.locator(".reader .note-title").innerText()) === line, "the note page shows the whole first line");
     await cdp.send("Page.setFontSizes", { fontSizes: { standard: 16, fixed: 16 } });
     // Markdown: rows show plain words, and a first line too long for a title is read whole on the page
-    // Created before the reload: the list is not read again once it is on screen.
     const rich = `**Invented** plan for the \`shed\`: ${"paint the boards and sort the tools, ".repeat(7)}done`;
     const table = await api("spaces/household-garden/notes", { method: "POST", body: JSON.stringify({ text: `${rich}\n\n| Tool | Shelf |\n|---|---|\n| Rake | **top** |` }) });
     ok(table.status === 201, `a Markdown note is created (${table.status})`);
@@ -511,6 +510,11 @@ try {
     await go("#/f/household-garden/memory");
     const richRow = page.locator(".nrow-hit[data-id]", { hasText: "Invented plan" });
     await richRow.waitFor();
+    // written elsewhere while the list is on screen: it shows up without a reload
+    const late = await api("spaces/household-garden/notes", { method: "POST", body: JSON.stringify({ text: "Invented late arrival" }) });
+    ok(late.status === 201, `a note is written elsewhere (${late.status})`);
+    await page.locator(".nrow-hit[data-id]", { hasText: "Invented late arrival" }).waitFor({ timeout: 10_000 });
+    ok(await richRow.isVisible(), "the rows already on screen stay");
     const rowText = await richRow.innerText();
     ok(!/[*`|]/.test(rowText) && rowText.includes("Tool · Shelf · Rake · top"), "a row shows no Markdown marks");
     await richRow.click();
