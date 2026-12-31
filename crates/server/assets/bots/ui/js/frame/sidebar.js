@@ -6,16 +6,18 @@ import { icon } from "../icons.js";
 import { createTree } from "../components/tree.js";
 import { iconButton } from "../components/button.js";
 import { statusPage, skeleton } from "../components/feedback.js";
+import { openNewFolder } from "./new-folder.js";
 
 // State of a bot to the kind of dot that shows it (shape and colour both change, never colour alone).
 const BOT_STATES = { working: "busy", waiting: "warn", error: "danger", idle: "" };
 const PAGES = [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["approvals", "shield", "nav.approvals"], ["connections", "plug", "nav.connections"], ["roles", "briefcase", "nav.roles"], ["files", "archive", "nav.files"], ["settings", "gear", "nav.settings"]];
 
-export function createSidebar({ services, store, openSearch, openMainMenu }) {
+export function createSidebar({ services, store, openSearch, openMainMenu, onFolderCreated }) {
   const { i18n, router } = services;
   const t = i18n.t;
   const el = h("aside", { class: "sidebar", id: "sidebar", "aria-label": t("nav.folders") });
   let treeState = { status: "loading" };
+  let treeNodes = [];
   let route = router.current;
 
   const tree = createTree({
@@ -35,6 +37,19 @@ export function createSidebar({ services, store, openSearch, openMainMenu }) {
   const menuButton = iconButton({ icon: "menu", label: t("a.menu"), ariaHasPopup: "menu", onClick: (event) => openMainMenu(event.currentTarget) });
   menuButton.id = "main-menu-btn";
   const searchButton = h("button", { type: "button", onclick: () => openSearch() }, icon("search"), h("span", null, t("a.search")), h("kbd", { class: "only-pointer" }, "Ctrl K"));
+  const findNode = (list, id) => {
+    for (const node of list || []) {
+      if (node.id === id) return node;
+      const found = findNode(node.children, id);
+      if (found) return found;
+    }
+    return null;
+  };
+  const newFolderButton = h("button", { type: "button", class: "side-new", onclick: () => {
+    const current = router.current;
+    const parentId = current.view === "folder" && findNode(treeNodes, current.folder) ? current.folder : "";
+    openNewFolder({ services, store, parentId, onCreated: onFolderCreated });
+  } }, icon("plus"), h("span", null, t("newfolder.action")));
   const foot = h("nav", { class: "side-foot", "aria-label": t("nav.bottom") });
   for (const [page, iconName, key] of PAGES) {
     foot.append(h("a", { class: "nav-item", href: `#/${page}`, "data-page": page }, icon(iconName), h("span", null, t(key)), h("span", { class: "badge accent num", hidden: true, "data-badge": page })));
@@ -42,6 +57,7 @@ export function createSidebar({ services, store, openSearch, openMainMenu }) {
   el.append(
     h("header", { class: "hb" }, h("div", { class: "brand" }, icon("quill", "brand-mark"), h("span", null, t("app.title"))), menuButton),
     h("div", { class: "side-search" }, searchButton),
+    h("div", { class: "side-new-wrap" }, newFolderButton),
     h("div", { class: "side-label" }, h("span", null, t("nav.folders"))),
     treeSlot,
     foot,
@@ -69,6 +85,7 @@ export function createSidebar({ services, store, openSearch, openMainMenu }) {
     tree,
     setTree(state, nodes) {
       treeState = state;
+      treeNodes = nodes || [];
       if (state.status === "ready") {
         tree.setExpanded(store.getJson("expanded", nodes.map((node) => node.id)));
         tree.setNodes(nodes);

@@ -43,6 +43,7 @@ pub mod provider_config;
 mod provider_routes;
 mod roles_routes;
 pub mod sandbox;
+mod space_routes;
 pub mod stdio_memory;
 mod ticket_routes;
 mod todo_source_routes;

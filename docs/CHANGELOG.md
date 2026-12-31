@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Unreleased
+
+- New folder wizard in the tree: name and parent folder, starting template (blank, software project, object to build, game campaign), bot mode, role, job description and workflow, summary before creation; cancelling creates nothing.
+
 ## 2.1.0
 
 - New interface: a frame with a folder tree on the side and six tabs per folder (memory, files, todo, laws, truths, config), one layout for desktop, tablet and phone. The previous interface stays available at `/legacy`.

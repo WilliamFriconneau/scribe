@@ -24,6 +24,7 @@ use super::harness::HarnessRuntime;
 use super::provider_config::ProvidersRuntime;
 use super::provider_routes as providers;
 use super::roles_routes as roles;
+use super::space_routes as spaces;
 use super::ticket_routes as tickets;
 use super::todo_source_routes as todo_source;
 use super::auth::{authorize, Refusal, Runtime};
@@ -197,6 +198,7 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
     let api = Router::new()
         .route("/api/bots/v1/session", get(api::session))
         .route("/api/bots/v1/tree", get(api::tree))
+        .route("/api/bots/v1/spaces", post(spaces::create))
         .route("/api/bots/v1/spaces/{id}/messages", get(api::messages))
         .route("/api/bots/v1/spaces/{id}/config", get(api::config))
         .route("/api/bots/v1/spaces/{id}/terminal", post(api::terminal))
