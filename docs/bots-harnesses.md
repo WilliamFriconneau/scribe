@@ -140,6 +140,16 @@ hooks (`StreamParser::startup_next`, `prompt_line`, `cancel_line`, and `Parsed::
 answer to a request of the agent); the other dialects do not use them. Permission requests are
 always declined.
 
+## The Codex dialect (#393)
+
+`provider/cli/codex.rs` drives `codex app-server` (JSON-RPC, one JSON message per line): one
+process and one ephemeral thread per session. The session's `CODEX_HOME/config.toml` carries
+the model, the effort, the instructions, the MCP servers, and turns off native memory,
+instruction files, web search, connectors and sub-agents. A session reads only (no shell, edits
+refused) unless the tool list of the branch names `Bash`, `Edit` or `Write`; then the sandbox of the
+server is the only confinement. Approval requests are declined. Without a shell Codex cannot read
+workspace files: a read-only bot works from its memory tools. The recorded turn comes from 0.180.0.
+
 ## What is not verified
 
 - No model was called. No real install was run on the host; the real packages were only
@@ -150,8 +160,9 @@ always declined.
   `auth.json` is imported during the database migration), and the shape of the usage fields are
   unchecked. The first real turn will show a `protocol` error rather than a wrong answer.
 - Claude Code's and Codex's sign-in output was not observed: the address and code finders are
-  generic. Codex has an installer, a sign-in and a model entry, but no runner dialect yet, so it
-  cannot be bound to a folder.
+  generic.
+- Codex runs through its dialect (below); no turn has been run through Scribe's sandbox with a
+  signed-in account yet, and 0.177.4 was not started.
 - Pinned binaries were not started here; `--version` and the probe were run on fake programs.
 - The sandbox does not wrap the version probe, the model listing or the login child.
 - A pi package needs Node.js; the manager checks the version on the server user's `PATH` only.

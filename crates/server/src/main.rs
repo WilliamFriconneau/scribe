@@ -364,7 +364,7 @@ enum ProviderCmd {
         account: String,
         #[arg(long)]
         id: String,
-        /// `pi`, `claude` or `demo`.
+        /// `pi`, `claude`, `opencode`, `codex` or `demo`.
         #[arg(long)]
         kind: String,
         #[arg(long)]

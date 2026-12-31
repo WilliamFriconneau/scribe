@@ -124,7 +124,7 @@ async fn a_provider_is_created_read_updated_and_deleted() {
     assert_eq!(listed["providers"].as_array().unwrap().len(), 1);
     assert_eq!(listed["configured"], false);
     let kinds: Vec<&str> = listed["kinds"].as_array().unwrap().iter().map(|k| k["kind"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["pi", "claude", "opencode", "demo"]);
+    assert_eq!(kinds, ["pi", "claude", "opencode", "codex", "demo"]);
     assert_eq!(listed["kinds"][1]["tested_version"], "2.1.322");
 
     let patch = json!({"enabled": false, "effort": null, "budget_usd": 4});
