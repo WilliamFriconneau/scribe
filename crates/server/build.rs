@@ -3,6 +3,8 @@
 //! a front-end agent adds a file and it is served, with no Rust edit and no merge conflict.
 //! Writes `$OUT_DIR/ui_assets.rs`, a table of (path relative to `assets/bots/`, content type, bytes).
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -41,6 +43,12 @@ fn main() {
     let mut files = Vec::new();
     collect(&ui, &mut files);
     files.sort();
+    // One value per set of interface files: they are served under it and cached for good.
+    let mut hasher = DefaultHasher::new();
+    for file in &files {
+        file.strip_prefix(&base).unwrap().to_string_lossy().replace('\\', "/").hash(&mut hasher);
+        std::fs::read(file).unwrap().hash(&mut hasher);
+    }
     let mut code = String::from("pub const UI_FILES: &[(&str, &str, &[u8])] = &[\n");
     for file in &files {
         let relative = file
@@ -57,6 +65,7 @@ fn main() {
         .unwrap();
     }
     code.push_str("];\n");
+    writeln!(code, "pub const UI_VERSION: &str = \"v-{:016x}\";", hasher.finish()).unwrap();
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("ui_assets.rs");
     std::fs::write(out, code).unwrap();
 }
