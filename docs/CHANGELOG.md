@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- `verify` no longer reports a broken journal when the stored data is intact (it happened with some decimal numbers).
+
 ## 2.2.6
 
 - The Memory list now shows a note written elsewhere (another device, a bot, a connected assistant) while it is open, without reloading the page.
