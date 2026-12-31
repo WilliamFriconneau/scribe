@@ -18,3 +18,4 @@ claude-2.1.322-*.jsonl
 
 When a CLI is upgraded, record a real transcript with a throwaway key, replace
 the hand-written file, and add the new version to the file name.
+codex-0.180.0-text.jsonl: recorded on 2026-12-31 from `codex app-server` 0.180.0 (one turn, prompt "Reply with exactly: ok"); only turn, item and token usage notifications are kept.

@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::provider::cli::claude::{self, ClaudeDialect};
+use super::provider::cli::codex::{self, CodexDialect};
 use super::provider::cli::opencode::{self, OpenCodeDialect};
 use super::provider::cli::pi::{self, PiDialect};
 use super::provider::cli::stage::{resolve_reference, CredentialSource};
@@ -34,7 +35,7 @@ pub const ENV_SERVER_EXE: &str = "ARCULA_BOTS_SERVER_EXE";
 /// Environment variable naming where harnesses are installed (the harness manager).
 pub const ENV_HARNESS_HOME: &str = "ARCULA_BOTS_HARNESS_HOME";
 
-pub const KINDS: &[&str] = &["pi", "claude", "opencode", "demo"];
+pub const KINDS: &[&str] = &["pi", "claude", "opencode", "codex", "demo"];
 pub const VERSION_POLICIES: &[&str] = &["warn", "refuse_newer", "pin"];
 
 const SECRET_PREFIXES: &[&str] = &[
@@ -255,6 +256,7 @@ pub fn validate(row: &ProviderRow) -> Result<(), Invalid> {
         let allowed: &[&str] = match row.kind.as_str() {
             "pi" => pi::THINKING_LEVELS,
             "claude" => claude::EFFORTS,
+            "codex" => codex::EFFORTS,
             _ => &[],
         };
         // OpenCode's efforts are the variants of the chosen model: a plain word.
@@ -444,6 +446,7 @@ pub fn dialect_for(kind: &str) -> Option<Arc<dyn Dialect>> {
         "pi" => Some(Arc::new(PiDialect)),
         "claude" => Some(Arc::new(ClaudeDialect)),
         "opencode" => Some(Arc::new(OpenCodeDialect)),
+        "codex" => Some(Arc::new(CodexDialect)),
         _ => None,
     }
 }
