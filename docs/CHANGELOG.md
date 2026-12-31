@@ -3,6 +3,11 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- Phone: the todo board stacks its columns vertically instead of scrolling sideways, and its column pager stays hidden; filter chips, tree plan names, approval folder links, the all-files folder link, the files scope link and the chat laws chip now reach the 44 px touch target.
+- Tools: `scripts/e2e/perf-load.mjs` measures every API call (size, server time, sequential chains) at scale, and `scripts/e2e/perf-phone.mjs` walks the main screens at 390x844 touch with screenshots and touch checks.
+
 ## 2.2.3
 
 - Folder bots of a root folder or of a folder with sub-folders have their memory, todo and ticket tools again.

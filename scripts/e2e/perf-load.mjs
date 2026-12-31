@@ -1,98 +1,244 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Loading figures of the interface on a phone-sized window and a slow link, with invented data:
-// requests, bytes on the wire and time until the network is quiet, for a first visit, a reload and
-// a change of folder. It prints figures and asserts nothing.
+// Loading and API figures of the Scribe 2 interface at phone size on a slow link, with invented
+// data at scale (hundreds of folders, thousands of notes, a long chat, many todo cards).
 //
-//   node perf-load.mjs ../../target/release/scribe
-//   E2E_PORT, PLAYWRIGHT_PATH as in the other scripts; RTT_MS (150) and DOWN_KBPS (4000) set the link
+//   PLAYWRIGHT_PATH=/path/to/playwright node perf-load.mjs ../../target/debug/scribe
+//   E2E_PORT, RTT_MS (150), DOWN_KBPS (4000), SCRIBE_UI_DIR, PROJECTS, NOTES, CHAT_MESSAGES,
+//   TODO_ITEMS, LAWS, FILES, APPROVALS.
+// Prints figures and asserts nothing. Every API call of each scenario is listed with its decoded
+// size, server time (direct replay), client time and offset; calls above 300 ms or 100 KiB and
+// sequential calls (a request that starts after another one finished) are flagged.
 import { skipOnboarding } from "./skip-onboarding.mjs";
-import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { startLargeInstance } from "./perf-fixture.mjs";
 import { createRequire } from "node:module";
-import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const binary = resolve(process.argv[2] || "../../target/debug/scribe");
-const port = Number(process.env.E2E_PORT || 18871);
-const url = `http://127.0.0.1:${port}`;
 const rtt = Number(process.env.RTT_MS || 150);
 const down = Number(process.env.DOWN_KBPS || 4000);
-const SECRET = randomBytes(18).toString("hex");
-const dir = mkdtempSync(join(tmpdir(), "scribe-perf-"));
-const env = { ...process.env, ARCULA_DB: join(dir, "arcula.db"), ARCULA_DATA_DIR: dir, ARCULA_BOTS: "1", ARCULA_BOTS_AUTH: "local", ARCULA_BOTS_LOCAL_TOKEN: SECRET, ARCULA_BOTS_LOCAL_ACCOUNT: "essai", ARCULA_BOTS_GENERAL_SPACE: "assistants" };
-const cli = (...args) => execFileSync(binary, args, { env, encoding: "utf8" });
-cli("init");
-cli("account", "create", "essai");
-const key = cli("key", "create", "essai", "--label", "perf").match(/\b[A-Za-z0-9_-]{32,}\b/)[0];
-const server = spawn(binary, ["serve", "--bind", `127.0.0.1:${port}`], { env, stdio: ["ignore", "ignore", "ignore"] });
-await new Promise((r) => setTimeout(r, 2000));
 
-async function tool(name, args) {
-  for (;;) {
-    const response = await fetch(`${url}/mcp`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
-    if (response.status === 429) { await new Promise((r) => setTimeout(r, 1000)); continue; }
-    const { result } = await response.json();
-    if (result.isError) throw new Error(`${name}: ${result.content[0].text}`);
+const instance = await startLargeInstance(binary, { port: Number(process.env.E2E_PORT || 18871) });
+const { url, token } = instance;
+console.log(
+  `seeded in ${instance.seedMs} ms: ${instance.folders} folders, ${instance.notes} notes, ${instance.chat} messages, ${instance.todos} tasks, ${instance.laws} laws, ${instance.files} files, ${instance.approvals} approvals`,
+);
+console.log(`link ${down} kbit/s, round trip ${rtt} ms, window 390x844 touch`);
+
+// Direct replay of a GET call, without the slow link: server time and decoded body size.
+const replayCache = new Map();
+async function replay(path) {
+  if (replayCache.has(path)) return replayCache.get(path);
+  const started = performance.now();
+  let response;
+  try {
+    response = await fetch(`${url}${path}`, { headers: { authorization: `Bearer ${instance.secret}` } });
+  } catch (error) {
+    const result = { status: 0, ms: 0, bytes: 0, error: String(error) };
+    replayCache.set(path, result);
     return result;
   }
-}
-
-// 3 roots, 15 projects each, 8 folders in each project: 408 folders, and notes in the first one.
-await tool("space_create", { name: "assistants", label: "Assistants" });
-const roots = ["home", "work", "club"];
-let folders = 1;
-for (const root of roots) {
-  await tool("space_create", { name: root, label: `Invented ${root}` });
-  folders += 1;
-  for (let p = 0; p < Number(process.env.PROJECTS || 8); p += 1) {
-    await tool("space_create", { name: `${root}-p${p}`, label: `Project ${p}`, parent: root });
-    folders += 1;
-    for (let s = 0; s < 5; s += 1) {
-      await tool("space_create", { name: `${root}-p${p}-s${s}`, label: `Part ${s}`, parent: `${root}-p${p}` });
-      folders += 1;
-    }
-  }
-}
-for (let n = 0; n < Number(process.env.NOTES || 150); n += 1) {
-  await tool("remember", { space: n % 3 === 0 ? "home" : `home-p${n % 8}`, text: `Invented note ${n}: ${randomBytes(24).toString("hex")} about the garden shed.` });
+  const body = await response.arrayBuffer();
+  const result = { status: response.status, ms: Math.round((performance.now() - started) * 10) / 10, bytes: body.byteLength };
+  replayCache.set(path, result);
+  return result;
 }
 
 const browser = skipOnboarding(await chromium.launch());
+let totalFlags = 0;
+let totalWaterfalls = 0;
 try {
-  // A first visit: a fresh window, empty cache, on the slow link from the start.
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", reducedMotion: "reduce", isMobile: true, hasTouch: true });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    locale: "fr-FR",
+    reducedMotion: "reduce",
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "light",
+  });
   const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
-  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: rtt, downloadThroughput: (down * 1000) / 8, uploadThroughput: 125000 });
-  const seen = new Map();
-  cdp.on("Network.requestWillBeSent", (e) => seen.set(e.requestId, { url: e.request.url.replace(url, ""), start: e.timestamp, bytes: 0, cached: false }));
-  cdp.on("Network.requestServedFromCache", (e) => { const r = seen.get(e.requestId); if (r) r.cached = true; });
-  cdp.on("Network.loadingFinished", (e) => { const r = seen.get(e.requestId); if (r) { r.bytes = e.encodedDataLength; r.ms = Math.round((e.timestamp - r.start) * 1000); } });
-  const measure = async (name, action) => {
-    seen.clear();
-    const start = Date.now();
-    await action();
-    await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(800);
-    const quiet = Date.now() - start - 800;
-    const done = [...seen.values()];
-    const sent = done.filter((r) => !r.cached);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    console.log(`${name}: ${sent.length} requests sent (${done.length - sent.length} from cache), ${Math.round(sent.reduce((a, r) => a + r.bytes, 0) / 1024)} KiB, quiet after ${quiet} ms, side overflow ${overflow} px`);
-    for (const r of done.filter((r) => r.url.startsWith("/api/")).sort((a, b) => (b.ms || 0) - (a.ms || 0)).slice(0, 5)) console.log(`    ${r.url.slice(0, 80)}  ${Math.round(r.bytes / 1024)} KiB  ${r.ms} ms`);
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: rtt,
+    downloadThroughput: (down * 1000) / 8,
+    uploadThroughput: 125000,
+  });
+
+  // All requests (for the visit/reload figures) and API calls of the current scenario.
+  let current = null;
+  const allSeen = new Map();
+  cdp.on("Network.requestWillBeSent", (event) => {
+    const urlText = event.request.url.replace(url, "");
+    const row = { url: urlText, start: performance.now(), bytes: 0, cached: false, method: event.request.method, api: urlText.startsWith("/api/bots/v1/") };
+    allSeen.set(event.requestId, row);
+    if (row.api && current) current.calls.set(event.requestId, row);
+  });
+  cdp.on("Network.requestServedFromCache", (event) => {
+    const row = allSeen.get(event.requestId);
+    if (row) row.cached = true;
+  });
+  cdp.on("Network.responseReceived", (event) => {
+    const row = allSeen.get(event.requestId);
+    if (row) {
+      row.status = event.response.status;
+      row.mime = event.response.mimeType;
+    }
+  });
+  cdp.on("Network.loadingFinished", (event) => {
+    const row = allSeen.get(event.requestId);
+    if (row) {
+      row.bytes = event.encodedDataLength;
+      row.end = performance.now();
+    }
+  });
+  cdp.on("Network.loadingFailed", (event) => {
+    const row = allSeen.get(event.requestId);
+    if (row) {
+      row.failed = event.errorText;
+      row.end = performance.now();
+    }
+  });
+
+  const settle = async (ms = 450) => {
+    await page.waitForLoadState("networkidle").catch(() => {});
+    await page.waitForTimeout(ms);
   };
-  console.log(`${folders} folders, link ${down} kbit/s, round trip ${rtt} ms`);
-  await measure("first visit", () => page.goto(`${url}/#token=${SECRET}`, { waitUntil: "load" }));
-  await measure("reload", () => page.reload({ waitUntil: "load" }));
-  await measure("change of folder", () => page.evaluate((hash) => { location.hash = hash; }, process.env.FOLDER_HASH || "#/f/home-p1/memory"));
-  console.log("    address", await page.evaluate(() => location.hash), "|", (await page.locator("main").first().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
+
+  async function scenario(name, action, { waitFor = null, settleMs = 450 } = {}) {
+    allSeen.clear();
+    const started = performance.now();
+    current = { name, started, calls: new Map() };
+    await action();
+    if (waitFor) await page.locator(waitFor).first().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+    await settle(settleMs);
+    const quiet = Math.round(performance.now() - started - settleMs);
+    const all = [...allSeen.values()];
+    const sent = all.filter((r) => !r.cached && !r.url.startsWith("data:"));
+    const calls = [...current.calls.values()].filter((r) => r.start >= started - 5).sort((a, b) => a.start - b.start);
+    current = null;
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    console.log(
+      `\n== ${name}: ${sent.length} requests sent (${all.length - sent.length} cached), ${Math.round(sent.reduce((a, r) => a + r.bytes, 0) / 1024)} KiB on the wire, quiet after ${quiet} ms, side overflow ${overflow} px, ${calls.length} API calls`,
+    );
+    const rows = [];
+    for (const call of calls) {
+      const path = call.url;
+      const isGet = call.method === "GET";
+      const direct = isGet ? await replay(path) : { status: call.status || 0, ms: null, bytes: null };
+      const clientMs = call.end ? Math.round(call.end - call.start) : null;
+      const offset = Math.round(call.start - started);
+      const size = direct.bytes ?? call.bytes ?? 0;
+      const flags = [];
+      if (direct.ms !== null && direct.ms > 300) flags.push("SLOW");
+      if (size > 100 * 1024) flags.push("BIG");
+      if (flags.length) totalFlags += 1;
+      rows.push({ path, method: call.method, status: direct.status || call.status, size, serverMs: direct.ms, clientMs, offset, flags });
+    }
+    // Print reads first by start order, every call.
+    for (const row of rows) {
+      const sizeText = row.size > 1024 * 1024 ? `${(row.size / 1024 / 1024).toFixed(1)} MiB` : `${(row.size / 1024).toFixed(1)} KiB`;
+      const server = row.serverMs === null ? "   -" : String(Math.round(row.serverMs)).padStart(4);
+      const client = row.clientMs === null ? "    -" : String(row.clientMs).padStart(5);
+      console.log(`  +${String(row.offset).padStart(5)} ms  ${sizeText.padStart(8)}  server ${server} ms  client ${client} ms  ${row.status}  ${row.method} ${row.path}${row.flags.length ? `  [${row.flags.join(",")}]` : ""}`);
+    }
+    // Request waterfalls: an API request that starts right after another one finished.
+    const water = [];
+    for (let at = 1; at < calls.length; at += 1) {
+      const prev = calls[at - 1];
+      const next = calls[at];
+      if (!prev.end || !next.start) continue;
+      const gap = next.start - prev.end;
+      if (gap >= -5 && gap <= 250) water.push({ from: prev.url, to: next.url, gap: Math.round(gap) });
+    }
+    if (water.length) {
+      totalWaterfalls += water.length;
+      console.log(`  waterfall (${water.length}):`);
+      for (const item of water) console.log(`    ${item.from.slice(0, 90)}  ->  ${item.to.slice(0, 90)}  (+${item.gap} ms after previous end)`);
+    }
+    const flagged = rows.filter((row) => row.flags.length);
+    if (flagged.length) {
+      console.log(`  flagged above 300 ms or 100 KiB (${flagged.length}):`);
+      for (const row of flagged) console.log(`    [${row.flags.join(",")}] ${row.method} ${row.path} (${(row.size / 1024).toFixed(1)} KiB, server ${row.serverMs} ms)`);
+    }
+    return rows;
+  }
+
+  await scenario("first visit", () => page.goto(token, { waitUntil: "load" }), { waitFor: "#app .sidebar" });
+  await scenario("reload", () => page.reload({ waitUntil: "load" }), { waitFor: "#app .sidebar" });
+  await scenario("folder change (home-p0 memory)", async () => {
+    await page.evaluate(() => {
+      location.hash = "#/f/home-p0/memory";
+    });
+  }, { waitFor: ".mem-root" });
+  await scenario("chat (long thread)", async () => {
+    await page.evaluate(() => {
+      location.hash = `#/f/${H}/chat`;
+    });
+  }, { waitFor: ".msg-wrap" });
+  await scenario("memory (home, thousands of notes)", async () => {
+    await page.evaluate(() => {
+      location.hash = `#/f/${H}/memory`;
+    });
+  }, { waitFor: ".mem-root" });
+  await scenario("files (home, many files)", async () => {
+    await page.evaluate(() => {
+      location.hash = `#/f/${H}/files`;
+    });
+  }, { waitFor: ".files-root" });
+  await scenario("todo (home, many cards)", async () => {
+    await page.evaluate(() => {
+      location.hash = `#/f/${H}/todo`;
+    });
+  }, { waitFor: ".todo-root" });
+  await scenario("laws (home, many lines)", async () => {
+    await page.evaluate(() => {
+      location.hash = `#/f/${H}/laws`;
+    });
+  }, { waitFor: ".laws-root" });
+  await scenario("config (home)", async () => {
+    await page.evaluate(() => {
+      location.hash = `#/f/${H}/config`;
+    });
+  }, { waitFor: ".cfg-root" });
+  await scenario("status (home)", async () => {
+    await page.evaluate(() => {
+      location.hash = `#/f/${H}/status`;
+    });
+  }, { waitFor: ".module-root.live, .live-state" });
+  await scenario("search (query 'invented')", async () => {
+    await page.evaluate(() => {
+      location.hash = "#/";
+    });
+    await page.locator(".side-search button, .tv-search input").first().click();
+    await page.locator(".palette .entry").waitFor({ state: "visible" });
+    current = { name: "search", started: performance.now(), calls: new Map() };
+    await page.locator(".palette .entry").fill("invented");
+    await page.waitForTimeout(700);
+  }, { waitFor: ".palette-list .cp-item" });
+  await scenario("approvals", async () => {
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      location.hash = "#/approvals";
+    });
+  }, { waitFor: ".approvals, .ap-card, .page" });
+  await scenario("all files page", async () => {
+    await page.evaluate(() => {
+      location.hash = "#/files";
+    });
+  }, { waitFor: ".all-files, .page" });
+  await scenario("settings", async () => {
+    await page.evaluate(() => {
+      location.hash = "#/settings";
+    });
+  }, { waitFor: ".set-page" });
+  console.log(`\npage errors: ${errors.length}${errors.length ? ` (${errors.slice(0, 3).join(" | ")})` : ""}`);
+  console.log(`flagged API calls above 300 ms or 100 KiB: ${totalFlags}; sequential API chains: ${totalWaterfalls}`);
 } finally {
   await browser.close();
-  server.kill();
-  rmSync(dir, { recursive: true, force: true });
+  await instance.stop();
 }
