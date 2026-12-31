@@ -294,7 +294,10 @@ async fn a_queue_of_five_tickets_drains_unattended_and_survives_a_restart() {
     let loop_task = tokio::spawn(first.clone().run_loop());
     wait_for("the first two tickets", 20, || first_two.iter().all(|id| rig.ticket(id).state == TicketState::Done)).await;
     // The process dies: the loop stops, and what a dead process leaves is left in the database.
+    // `abort` does not stop a pass that is under way: wait for the loop to be gone, or it can take
+    // one of the tickets made below, and the second life then treats that live run as orphaned.
     loop_task.abort();
+    let _ = loop_task.await;
     assert!(first.wait_idle(Duration::from_secs(10)).await, "the runs of the first life end");
 
     let rest = [rig.make("dev", "ticket 3", 3), rig.make("dev", "ticket 2", 2), rig.make("dev", "ticket 1", 1)];
