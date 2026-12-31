@@ -16,6 +16,7 @@
 //! interface is in `provider`. The other parts are added by later tickets listed
 //! in #236.
 
+pub mod ask;
 pub mod admin;
 mod api;
 mod attachments;
@@ -61,7 +62,7 @@ pub use web::{asset_paths, router, BotsState, Shell, API_BASE, SHELL_CSP};
 
 /// The permanent roles of a folder, resolved from the live memory (docs/bots-roles.md). `None`
 /// when the settings cannot be read.
-pub fn roles_of(store: &arcula_core::Store, state: &arcula_core::State, account: &str, space: &str) -> Option<arcula_core::roles::Roles> {
+pub fn roles_of(store: &arcula_core::Store, state: &arcula_core::State, account: &str, space: &str, general: &str) -> Option<arcula_core::roles::Roles> {
     let settings = store.bot_settings_of(account).ok()?;
     let instructions = store
         .bots_of(account)
@@ -70,6 +71,6 @@ pub fn roles_of(store: &arcula_core::Store, state: &arcula_core::State, account:
         .filter(|(_, bot)| bot.retired_at.is_none())
         .map(|(name, bot)| (name, bot.instructions))
         .collect();
-    let tree = arcula_core::laws::Tree::new(api::visible(state, account), Some(config::BotsConfig::from_env().general_space.as_str()).filter(|g| !g.is_empty()));
+    let tree = arcula_core::laws::Tree::new(api::visible(state, account), Some(general).filter(|g| !g.is_empty()));
     Some(arcula_core::roles::resolve(state, account, &tree, &settings, &instructions, space))
 }

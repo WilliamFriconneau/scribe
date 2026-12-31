@@ -93,6 +93,7 @@ fn scope(mode: Mode, tools: Option<&[&str]>) -> MemoryScope {
         mode,
         tools: tools.map(|t| t.iter().map(|s| s.to_string()).collect()),
         session: "sess-1".into(),
+        general: "root".into(),
     }
 }
 
@@ -372,6 +373,7 @@ fn session_spec(rig: &Rig, id: &str, mode: Mode) -> MemorySessionSpec {
         space: "house".into(),
         mode,
         tools: None,
+        general: "root".into(),
         session: id.into(),
         channel_parent: channel,
         journal: rig.root.path().join("data").join("memory-calls.jsonl"),
@@ -614,4 +616,31 @@ fn laws_and_truths_are_read_through_the_resolver_inside_the_perimeter() {
     let below = text(&ask(&mut ro, call_json("laws_and_truths", json!({ "space": "garden" }))));
     assert!(below.contains("law of the root") && below.contains("truth of the garden"), "{below}");
     refused_with(&ask(&mut ro, call_json("laws_and_truths", json!({ "space": "projects" }))), "outside_perimeter");
+}
+
+#[test]
+fn a_request_beyond_the_folder_is_filed_in_the_general_folder_without_reading_it() {
+    let rig = rig();
+    let (mut memory, _) = open(&rig, scope(Mode::ReadWrite, None), Limits::default());
+    assert!(tool_names(&mut memory).iter().any(|n| n == "handoff"));
+    let reply = ask(&mut memory, call_json("handoff", json!({ "title": "new project", "text": "please start it", "for_whom": "manager" })));
+    assert_ne!(reply["result"]["isError"], json!(true), "{reply}");
+    let filed: Value = serde_json::from_str(&text(&reply)).unwrap();
+    assert_eq!(filed["filed"]["folder"], "root");
+    let ticket = filed["filed"]["ticket"].as_str().unwrap();
+    // The bot of `house` has `root` as direct parent; a grandchild of the general folder reads nothing of it.
+    let mut below = scope(Mode::ReadWrite, None);
+    below.space = "garden".into();
+    below.session = "sess-2".into();
+    let (mut garden, _) = open(&rig, below, Limits::default());
+    let reply = ask(&mut garden, call_json("handoff", json!({ "title": "another", "text": "x" })));
+    assert_ne!(reply["result"]["isError"], json!(true), "{reply}");
+    let reply = ask(&mut garden, call_json("ticket_get", json!({ "ticket": ticket })));
+    assert_eq!(reply["result"]["isError"], json!(true), "{reply}");
+    // Read only sessions cannot file, and an empty request is refused.
+    let mut ro = scope(Mode::ReadOnly, None);
+    ro.session = "sess-3".into();
+    let (mut reader, _) = open(&rig, ro, Limits::default());
+    refused_with(&ask(&mut reader, call_json("handoff", json!({ "title": "a", "text": "b" }))), "tool_not_allowed");
+    refused_with(&ask(&mut memory, call_json("handoff", json!({ "title": "  ", "text": "b" }))), "invalid");
 }

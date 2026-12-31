@@ -579,7 +579,9 @@ impl Engine {
             Input::Nothing => Outcome::default(),
             Input::Text(text) => self.drive(space, &text, &scope).await,
             Input::Message { text, prompt } => {
-                if provider_name == DEMO {
+                // A folder without a model on a real instance files the request: with its
+                // attachments named, as a model would have received it.
+                if provider_name == DEMO && !self.has_assistants() {
                     self.drive(space, &text, &scope).await
                 } else {
                     self.drive(space, &prompt, &scope).await
@@ -666,7 +668,12 @@ impl Engine {
             if self.cancel.is_cancelled() {
                 return Outcome { cancelled: true, ..Outcome::default() };
             }
-            let plan = if self.provider_name(actor) == DEMO {
+            let demo = self.provider_name(actor) == DEMO;
+            let plan = if demo && self.has_assistants() {
+                // A real instance never answers with demo content: what a folder without a
+                // model is asked is filed in its todo.
+                ask_plan(text, actor, &self.tree, &self.labels).unwrap_or_else(|| Plan::File(text.to_string()))
+            } else if demo {
                 let labels = self.labels.clone();
                 demo_script::plan(text, actor, &self.tree, &move |space| {
                     labels.get(space).cloned().unwrap_or_else(|| space.to_string())
@@ -677,10 +684,51 @@ impl Engine {
             match plan {
                 Plan::Prompts(list) => self.prompts(actor, list, scope).await,
                 Plan::Delegate { target, question } => self.delegate(actor, &target, &question, scope).await,
+                Plan::File(request) => self.file_request(actor, &request, scope),
                 Plan::Mcp { server, tool, args } => self.mcp_call(actor, scope, &server, &tool, args).await,
                 Plan::McpHelp => self.mcp_help(actor, scope),
             }
         })
+    }
+
+    /// Whether the account has a real model to talk to.
+    fn has_assistants(&self) -> bool {
+        self.store()
+            .and_then(|store| store.providers_of(&self.account).ok())
+            .is_some_and(|rows| rows.iter().any(|row| row.enabled && row.kind != DEMO))
+    }
+
+    /// The folder has no model: the request becomes a ticket of its todo, and the answer says so.
+    fn file_request(&mut self, actor: &str, text: &str, scope: &Scope) -> Outcome {
+        let fail = |message: &str| Outcome { failed: Some(("unavailable".into(), message.to_string())), ..Outcome::default() };
+        let Some(store) = self.store() else { return fail("The memory is busy or locked.") };
+        let ctx = Ctx {
+            store: &store,
+            tree: &self.tree,
+            account: &self.account,
+            root: actor,
+            actor: Actor::Person(self.account.clone()),
+            run: Some(scope.run),
+            parent: self.tree.parent_of(actor),
+        };
+        let first = text.lines().find(|line| !line.trim().is_empty()).unwrap_or("-").trim();
+        let title = super::stdio_memory::clip_bytes(first, arcula_core::tickets::TITLE_MAX);
+        // The chat of the folder keeps the whole message when a ticket cannot hold it.
+        let mut body = super::stdio_memory::clip_bytes(text, arcula_core::tickets::BODY_MAX - 8);
+        if body.len() < text.len() {
+            body.push_str(" […]");
+        }
+        let created = ctx.create_with(Some(actor), &title, &body, None, super::stdio_memory::HANDOFF_PRIORITY);
+        drop(store);
+        let ticket = match created {
+            Ok(ticket) => ticket,
+            Err(failure) => return fail(&failure.message),
+        };
+        let answer = arcula_core::prompt_text::filed_without_model(&self.label(actor), &ticket.id);
+        self.say(scope, &answer);
+        let mut outcome = Outcome::default();
+        outcome.push_text(&answer);
+        outcome
     }
 
     async fn prompts(&mut self, actor: &str, list: Vec<String>, scope: &Scope) -> Outcome {
@@ -814,6 +862,7 @@ impl Engine {
                 space: actor.to_string(),
                 mode: Mode::ReadWrite,
                 tools: None,
+                general: self.hub.general_space().to_string(),
                 journal: journal_dir.join(format!("{}.jsonl", self.account)),
             },
             Err(_) => return fail("unavailable", "The server cannot find its own program.".into()),

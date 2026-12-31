@@ -128,6 +128,8 @@ pub struct MemoryBinding {
     pub space: String,
     pub mode: Mode,
     pub tools: Option<BTreeSet<String>>,
+    /// The general folder of the instance, where a bot files what is beyond it.
+    pub general: String,
     /// Journal file of the memory calls, outside the workspace.
     pub journal: PathBuf,
 }
@@ -628,6 +630,7 @@ impl Shared {
                     space: binding.space.clone(),
                     mode: binding.mode,
                     tools: binding.tools.clone(),
+                    general: binding.general.clone(),
                     session: uuid.clone(),
                     channel_parent: self.settings.workspace.join("tmp"),
                     journal: binding.journal.clone(),

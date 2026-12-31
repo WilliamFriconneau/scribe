@@ -55,11 +55,19 @@ pub const SKILL_TOOL: &str = "skill_read";
 /// Tool answered by this process itself: the effective laws and truths of a folder of the
 /// perimeter, read through the resolver (docs/laws-and-truths.md). Read only.
 pub const LAWS_TOOL: &str = "laws_and_truths";
+/// Tool answered by this process itself: files a request that is beyond the bot in the general
+/// folder, so that it is never lost. It creates one ticket there and reads nothing.
+pub const HANDOFF_TOOL: &str = "handoff";
+/// Longest request text `handoff` accepts, in bytes: the body of a ticket holds it with room
+/// for the two header lines.
+const HANDOFF_TEXT_MAX: usize = arcula_core::tickets::BODY_MAX - 400;
+/// Priority of a filed request: above 0, so that it is on the shared todo.
+pub const HANDOFF_PRIORITY: i64 = 5;
 /// Tools that write. Offered in read and write mode only.
 pub const WRITE_TOOLS: &[&str] = &[
     "remember", "remember_many", "supersede", "retire", "pin", "tags_set", "confirm", "daily_append",
     "card_add", "card_comment", "card_move", "card_claim", "card_release", "card_renew", "card_block",
-    "card_unblock", "card_assign", "card_retire", "base_add", "base_update",
+    "card_unblock", "card_assign", "card_retire", "base_add", "base_update", HANDOFF_TOOL,
 ];
 
 /// Access mode of a session.
@@ -112,6 +120,8 @@ pub struct MemoryScope {
     /// Tool names to keep out of the default set (only narrows). `None` keeps all.
     pub tools: Option<BTreeSet<String>>,
     pub session: String,
+    /// The general folder, where `handoff` files requests and whose laws apply everywhere.
+    pub general: String,
 }
 
 /// Why a scope could not be opened.
@@ -335,6 +345,20 @@ impl ScopedMemory {
                             "inputSchema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] },
                         }));
                     }
+                    if self.allowed.contains(HANDOFF_TOOL) {
+                        tools.push(json!({
+                            "name": HANDOFF_TOOL,
+                            "description": "File a request that is beyond your folder or your tools (another folder, a new project, the server, a message to someone) so that it is followed up and never lost. It creates a ticket in the general folder. Then tell the user the folder and the ticket number.",
+                            "inputSchema": {
+                                "type": "object", "additionalProperties": false, "required": ["title", "text"],
+                                "properties": {
+                                    "title": { "type": "string", "description": "One short line." },
+                                    "text": { "type": "string", "description": "The request, with everything needed to act on it, in the user's words." },
+                                    "for_whom": { "type": "string", "description": "Who or which folder it is for, if known." },
+                                },
+                            },
+                        }));
+                    }
                     for (name, description) in super::tickets::TOOL_HELP {
                         if self.allowed.contains(*name) {
                             tools.push(json!({
@@ -358,8 +382,7 @@ impl ScopedMemory {
     fn laws(&self, space: &str) -> Value {
         let Some(memory) = self.app.memory(&self.scope.account) else { return refusal("unavailable", "The memory is busy.") };
         let Ok(state) = memory.state() else { return refusal("unavailable", "The memory is busy.") };
-        let general = super::config::BotsConfig::from_env().general_space;
-        let tree = arcula_core::laws::Tree::new(super::api::visible(&state, &self.scope.account), Some(&general));
+        let tree = arcula_core::laws::Tree::new(super::api::visible(&state, &self.scope.account), Some(&self.scope.general));
         let effective = arcula_core::laws::effective(&state, &self.scope.account, &tree, space, arcula_core::laws::Budget::default());
         let body = json!({
             "space": space,
@@ -375,7 +398,7 @@ impl ScopedMemory {
     fn skill(&self, name: &str) -> Value {
         let Some(store) = self.app.memory(&self.scope.account) else { return refusal("unavailable", "The memory is busy.") };
         let Ok(state) = store.state() else { return refusal("unavailable", "The memory is busy.") };
-        let Some(roles) = super::roles_of(&store, &state, &self.scope.account, &self.scope.space) else {
+        let Some(roles) = super::roles_of(&store, &state, &self.scope.account, &self.scope.space, &self.scope.general) else {
             return refusal("unavailable", "The memory is busy.");
         };
         match roles.skill(name) {
@@ -385,6 +408,43 @@ impl ScopedMemory {
                 json!({ "content": [{ "type": "text", "text": body.to_string() }] })
             }
             None => refusal("unknown_skill", "No skill of that name in the roles you wear."),
+        }
+    }
+
+    /// Files a request in the general folder (the bot's own folder when there is none). The
+    /// only thing a bot can do outside its perimeter, and it is write only.
+    fn handoff(&self, input: &Value) -> Value {
+        let field = |name: &str| input.get(name).and_then(Value::as_str).map(str::trim).unwrap_or("");
+        let (title, text, for_whom) = (field("title"), field("text"), field("for_whom"));
+        if title.is_empty() || text.is_empty() {
+            return refusal("invalid", "`title` and `text` are needed.");
+        }
+        if text.len() > HANDOFF_TEXT_MAX {
+            return refusal("invalid", "`text` is too long: summarise the request.");
+        }
+        let general = if self.tree.contains(&self.scope.general) { &self.scope.general } else { &self.scope.space };
+        let Some(store) = self.app.memory(&self.scope.account) else { return refusal("unavailable", "The memory is busy.") };
+        let Ok(state) = store.state() else { return refusal("unavailable", "The memory is busy.") };
+        let label = |space: &str| super::api::label_of(&state, &self.scope.account, space);
+        let title = clip_bytes(&format!("[{}] {title}", label(&self.scope.space)), arcula_core::tickets::TITLE_MAX);
+        let mut body = format!("from: {}\n", self.scope.space);
+        if !for_whom.is_empty() {
+            let for_whom: String = for_whom.chars().take(80).collect();
+            body.push_str(&format!("for: {for_whom}\n"));
+        }
+        body.push('\n');
+        body.push_str(text);
+        let actor = arcula_core::tickets::Actor::Bot(self.scope.space.clone());
+        let scope = [general.clone()];
+        match store.ticket_create_with(&self.scope.account, &scope, general, &title, &body, None, HANDOFF_PRIORITY, &actor, arcula_core::now()) {
+            Ok(ticket) => {
+                let filed = json!({ "filed": { "ticket": ticket.id, "folder": general, "folder_label": label(general), "title": ticket.title } });
+                json!({ "content": [{ "type": "text", "text": filed.to_string() }] })
+            }
+            Err(error) => {
+                let failure = super::tickets::Failure::from(error);
+                refusal(failure.code, &failure.message)
+            }
         }
     }
 
@@ -438,6 +498,8 @@ impl ScopedMemory {
             self.skill(params["arguments"]["name"].as_str().unwrap_or(""))
         } else if super::tickets::is_ticket_tool(&tool) {
             self.ticket(&tool, &params["arguments"])
+        } else if tool == HANDOFF_TOOL {
+            self.handoff(&params["arguments"])
         } else {
             match crate::mcp::dispatch(&self.app, &self.auth, request) {
                 Some(response) => response["result"].clone(),
@@ -458,6 +520,15 @@ impl ScopedMemory {
             .and_then(|v| v["error"]["code"].as_str().map(str::to_string));
         reply(self, result, if failed { "error" } else { "ok" }, code)
     }
+}
+
+/// The start of `text` that holds in `max` bytes, cut between two characters.
+pub(crate) fn clip_bytes(text: &str, max: usize) -> String {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_string()
 }
 
 enum Line {
@@ -528,7 +599,7 @@ fn flag(args: &[OsString], name: &str) -> Option<String> {
 }
 
 /// `--bots-memory-stdio --db P --account A --space S --mode ro|rw --session ID
-/// [--tools a,b] [--journal PATH]`. Called by `main` before anything starts.
+/// [--general NAME] [--tools a,b] [--journal PATH]`. Called by `main` before anything starts.
 pub fn memory_stdio_main(args: Vec<OsString>) -> ExitCode {
     let parsed = (|| {
         let scope = MemoryScope {
@@ -537,6 +608,7 @@ pub fn memory_stdio_main(args: Vec<OsString>) -> ExitCode {
             mode: Mode::parse(&flag(&args, "--mode")?)?,
             tools: flag(&args, "--tools").map(|t| t.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect()),
             session: flag(&args, "--session")?,
+            general: flag(&args, "--general").unwrap_or_else(|| super::config::DEFAULT_GENERAL_SPACE.to_string()),
         };
         Some((PathBuf::from(flag(&args, "--db")?), scope, flag(&args, "--journal").map(PathBuf::from)))
     })();

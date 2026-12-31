@@ -73,6 +73,8 @@ pub enum Plan {
     Mcp { server: String, tool: String, args: Result<serde_json::Value, String> },
     /// List the MCP tools granted to the branch (`mcp`).
     McpHelp,
+    /// File the request in the todo of the folder: a folder without a model on a real instance.
+    File(String),
 }
 
 /// `mcp`, `mcp <server> <tool>` and `mcp <server> <tool> {json}`: the first word decides.
