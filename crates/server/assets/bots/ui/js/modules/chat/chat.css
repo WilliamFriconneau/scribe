@@ -236,6 +236,7 @@ pre.code code { display: block; min-width: max-content; }
 .attach-chip .attach-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(42vw, 260px); }
 .attach-chip .btn { width: 32px; min-height: 32px; padding: 0; flex: none; }
 .suggest-bar { display: flex; align-items: center; gap: 2px; max-width: 760px; width: 100%; margin: 0 auto; min-width: 0; }
+.suggest-bar[hidden] { display: none; }
 .suggest-wrap { flex: 1; min-width: 0; position: relative; }
 .suggest-wrap.folded { display: none; }
 .suggest-fold { flex: none; margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r1); background: transparent; color: var(--ink-2); padding: 0; }

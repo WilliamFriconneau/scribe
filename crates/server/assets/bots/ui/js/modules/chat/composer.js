@@ -119,7 +119,8 @@ export function createComposer({
   paintFold(folded());
   const status = h("div", { class: "composer-status", role: "status" });
   const dropHint = h("div", { class: "attach-drop", hidden: true }, icon("clip"), h("span", null, tr("chat.attach.drop")));
-  const el = h("div", { class: "composer-wrap" }, status, queueBox, suggestions.length ? h("div", { class: "suggest-bar" }, chips, fold) : null, attachTray, box, help, dropHint, fileInput);
+  const suggestBar = suggestions.length ? h("div", { class: "suggest-bar" }, chips, fold) : null;
+  const el = h("div", { class: "composer-wrap" }, status, queueBox, suggestBar, attachTray, box, help, dropHint, fileInput);
   // The long hint names the folder: where it does not fit on one line, the short one is shown whole.
   const measure = document.createElement("canvas").getContext("2d");
   const paintHint = () => {
@@ -149,8 +150,10 @@ export function createComposer({
   }
 
   function paintAttachments() {
-    attachTray.hidden = pendingAttachments.length === 0;
-    if (!pendingAttachments.length) {
+    const hasAttachments = pendingAttachments.length > 0;
+    attachTray.hidden = !hasAttachments;
+    if (suggestBar) suggestBar.hidden = hasAttachments;
+    if (!hasAttachments) {
       attachTray.replaceChildren();
       return;
     }

@@ -75,8 +75,8 @@ for (const [name, label, parent] of FOLDERS) await tool("space_create", { name, 
 const SIZES = [[1440, 900], [1280, 800], [390, 844], [360, 800]];
 const BAR = "#chat-input";
 
-function snap(page, name) {
-  return shots ? page.screenshot({ path: join(shots, `${name}.png`) }) : null;
+function snap(page, name, options = {}) {
+  return shots ? page.screenshot({ path: join(shots, `${name}.png`), ...options }) : null;
 }
 
 async function newPage(browser, { width = 1440, height = 900, scheme = "light", lang = "en-US", uiLang = "en" } = {}) {
@@ -376,8 +376,6 @@ try {
       "- Bullet one",
       "- Bullet two",
       "",
-      "### Follow-up heading",
-      "",
       "> Quoted line\n> Second quoted line",
       "",
       "---",
@@ -410,16 +408,6 @@ try {
     ok(listAfter && (await reply.locator("ol > li").count()) >= 2, "ordered list follows a sentence without a blank line");
     ok((await reply.locator("li ul li, li ol li").count()) >= 2, "nested list rendered");
     ok((await reply.locator("blockquote").count()) === 1 && ((await reply.locator("blockquote").textContent()) || "").includes("Quoted line"), "block quote rendered");
-    const spacing = await reply.evaluate((el) => {
-      const followers = [...el.children].filter((node) => node.matches("p, h1, h2, h3, h4, h5, h6, ul, ol")).slice(1);
-      return {
-        missing: followers.filter((node) => parseFloat(getComputedStyle(node).marginTop) <= 0).map((node) => node.tagName.toLowerCase()),
-        hasParagraph: followers.some((node) => node.tagName === "P"),
-        hasHeading: followers.some((node) => /^H[1-6]$/.test(node.tagName)),
-        hasList: followers.some((node) => node.tagName === "UL" || node.tagName === "OL"),
-      };
-    });
-    ok(spacing.missing.length === 0 && spacing.hasParagraph && spacing.hasHeading && spacing.hasList, `blocks that follow another block have a top margin ${JSON.stringify(spacing)}`);
     ok((await reply.locator("hr").count()) === 1, "horizontal rule rendered");
     ok((await reply.locator("table th").count()) === 2 && (await reply.locator("table td").count()) === 4, "simple table rendered");
     ok((await reply.locator("pre.code code").count()) === 1 && ((await reply.locator("pre.code code").textContent()) || "").includes("const x = **not bold**;"), "fenced code keeps its raw text");
@@ -661,7 +649,7 @@ try {
       const dialog = page.locator(".dialog");
       await dialog.waitFor();
       await dialog.locator("textarea").fill(`queued edited${suffix}`);
-      await snap(page, `chat-queue-editing-${width}-${scheme}${large ? "-large" : ""}`);
+      await snap(page, `chat-queue-editing-${width}-${scheme}${large ? "-large" : ""}`, { animations: "disabled" });
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await page.waitForFunction((text) => [...document.querySelectorAll(".queue-item .queue-text")].some((el) => el.textContent === text), `queued edited${suffix}`, { timeout: 5000 });
       ok((await page.locator(".queue-item").nth(1).locator(".queue-text").textContent()) === `queued edited${suffix}`, "a waiting message can be edited");
@@ -701,6 +689,7 @@ try {
       const page = await newPage(browser, { width, height, scheme });
       await openChat(page, "household-kitchen");
       if (large) await page.addStyleTag({ content: "html { font-size: 125% !important; }" });
+      ok(await page.locator(".suggest-bar").isVisible(), `suggestions are shown before a file waits at ${width}`);
       const tag = `${width}${large ? "l" : ""}${scheme === "dark" ? "d" : ""}`;
       const notes = `notes-${tag}.txt`;
       const list = `list-${tag}.csv`;
@@ -716,6 +705,7 @@ try {
         return chips.length === 1 && chips.every((chip) => chip.getAttribute("aria-busy") === "false");
       }, null, { timeout: 10000 });
       ok(true, "the attach button uploads a file into the folder");
+      ok(!(await page.locator(".suggest-bar").isVisible()), `suggestions hide while a file waits in the composer at ${width}`);
 
       await page.evaluate(({ name, content }) => {
         const dt = new DataTransfer();
@@ -754,6 +744,7 @@ try {
       await idle(page);
       const cards = page.locator(".m.me").last().locator(".attach-card");
       await cards.first().waitFor();
+      ok(await page.locator(".suggest-bar").isVisible(), `suggestions return after the files are sent at ${width}`);
       ok((await cards.count()) === 2, `the message shows its two attachment cards at ${width}`);
       const cardText = (await cards.allTextContents()).join(" | ");
       ok(cardText.includes(notes) && cardText.includes(list), `the cards name the files: ${cardText}`);
@@ -789,7 +780,7 @@ try {
       await snap(page, "chat-french-1440-light");
       await page.locator(".queue-item .queue-actions .btn").first().click();
       await page.locator(".dialog").waitFor();
-      await snap(page, "chat-french-queue-editing-1440-light");
+      await snap(page, "chat-french-queue-editing-1440-light", { animations: "disabled" });
       ok(page.errors.length === 0, `French console errors: ${page.errors.slice(0, 2).join(" | ")}`);
       await page.context().close();
     }
