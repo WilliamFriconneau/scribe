@@ -361,14 +361,14 @@ pub(crate) fn route_add(
         let mapped = symptom_from_legacy(&values, &id, author, which.kind())
             .map_err(|message| invalid(format!("Row {}: {message}", index + 1)))?;
         let (key, source) = (text_of(&mapped["id_entree"]), text_of(&mapped["source"]));
-        let change = table.upsert(
-            |row| {
-                row.get("id_entree").and_then(Value::as_str) == Some(key.as_str())
-                    && row.get("source").and_then(Value::as_str) == Some(source.as_str())
-            },
-            |_| mapped.clone(),
-        );
-        let outcome = if matches!(change, super::table::Change::Unchanged) { "replayed" } else { "created" };
+        let same = |row: &Map<String, Value>| {
+            row.get("id_entree").and_then(Value::as_str) == Some(key.as_str())
+                && row.get("source").and_then(Value::as_str) == Some(source.as_str())
+        };
+        // A retired entry is final: nothing is added, the answer shows the retired row.
+        let replayed = table.retired(same).is_some()
+            || matches!(table.upsert(same, |_| mapped.clone()), super::table::Change::Unchanged);
+        let outcome = if replayed { "replayed" } else { "created" };
         lookups.push((key, source, outcome));
     }
     let space = base.space.clone();

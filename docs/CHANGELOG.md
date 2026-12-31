@@ -3,9 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## Unreleased
+## Next
 
 - State tab: shows the folder's state note (one note tagged `state`, kept up to date by its bot) first, rendered as a chat reply with headings, lists, tables and its update date; computed items stay below it.
+- Health: an entry that was retired stays retired when a client sends it again with the same id.
 
 ## 2.1.0
 

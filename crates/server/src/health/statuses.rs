@@ -301,6 +301,22 @@ pub(super) fn write(ctx: &mut Context<'_>, entries: &[Entry]) -> Result<Vec<(Out
     let mut table = ingest::ensure_table(ctx, STATUSES, STATUS_COLUMNS)?;
     let mut out = Vec::new();
     for entry in entries {
+        // A row retired from the base is final. The state says cancelled, so that a sender
+        // that aligns on it drops its own copy.
+        if let Some(row) = table.retired(is_id(&entry.id)) {
+            let mut state = state_of(&row);
+            state["retire"] = true.into();
+            let outcome = Outcome::Ignored;
+            let answer = json!({
+                "id": entry.id,
+                "outcome": outcome.as_str(),
+                "applied": outcome.applied(),
+                "state": state,
+                "reason": "retired",
+            });
+            out.push((outcome, answer));
+            continue;
+        }
         let stored = table.rows().find(is_id(&entry.id));
         let outcome = decide(stored.as_ref(), &entry.at);
         let kept = if outcome.applied() {
