@@ -500,6 +500,12 @@ pub fn unpack(tarball: &Path, target: &Path, budget: u64) -> Result<u64, Refusal
             }
             let mode = entry.header().mode().unwrap_or(0o644);
             let mode = if mode & 0o111 != 0 { 0o755 } else { 0o644 };
+            // Some registry archives list a file twice (`package/dist/a.js` and
+            // `package/./dist/a.js`): the last entry wins, as with npm.
+            match std::fs::remove_file(&destination) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
+                _ => {}
+            }
             let mut out = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&destination).map_err(io)?;
             let copied = std::io::copy(&mut (&mut entry).take(size), &mut out).map_err(io)?;
             total += copied;
@@ -557,6 +563,16 @@ mod tests {
         let mixed = dir.path().join("mixed.tgz");
         std::fs::write(&mixed, tarball(&[("package/a", b"x", 0o644), ("other/b", b"x", 0o644)])).unwrap();
         assert_eq!(unpack(&mixed, &dir.path().join("mixed"), 1 << 20).unwrap_err().code, "bad_archive");
+    }
+
+    #[test]
+    fn a_file_listed_twice_keeps_the_last_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("p.tgz");
+        std::fs::write(&archive, tarball(&[("package/dist/a.js", b"old", 0o644), ("package/./dist/a.js", b"new", 0o644)])).unwrap();
+        let out = dir.path().join("out");
+        unpack(&archive, &out, 1024).unwrap();
+        assert_eq!(std::fs::read(out.join("dist/a.js")).unwrap(), b"new");
     }
 
     #[test]
