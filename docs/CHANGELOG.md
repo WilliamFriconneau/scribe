@@ -5,6 +5,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
+- The memory stays readable if a later version wrote kinds of entries this one does not know (needed to go back safely).
 - `verify` no longer reports a broken journal when the stored data is intact (it happened with some decimal numbers).
 
 ## 2.2.6
