@@ -17,6 +17,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - New folder wizard in the tree: name and parent folder, starting template (blank, software project, object to build, game campaign), bot mode, role, job description and workflow, summary before creation; cancelling creates nothing.
 - Folder bots read and write notes, todo and tables in their own folder and their direct parent folder; siblings, grandparents and unrelated folders are refused, and a refusal is shown as a short translated line.
 - State tab: shows the folder's state note (one note tagged `state`, kept up to date by its bot) first, rendered as a chat reply with headings, lists, tables and its update date; computed items stay below it.
+- Chat: a reply is no longer cut short when the connection drops right after a message is sent.
 
 ## 2.1.1
 
