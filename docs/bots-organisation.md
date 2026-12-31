@@ -41,13 +41,14 @@ four). The Config tab shows "what the bot sees" from `text` and these sizes.
 A compact tree of the folders of the domain of the bot (the root folder it belongs to): name,
 label, mode of the bot, the roles it wears, and a marker on the folder of the viewer
 (`← tu es ici`). The bot of the general folder (the supervisor) also sees the harness and model of
-each bot. The five rules come first, one sentence each (French, in `prompt_text.rs`):
+each bot. The six rules come first, one sentence each (French, in `prompt_text.rs`):
 
 > Every folder has a responsible bot. You only read your folder and its sub-folders. For information
 > from another folder, ask the responsible bot (`/ask <folder> <question>`). Bots can talk to each
-> other. Keep the todo up to date.
+> other. Keep the todo up to date. Keep your folder's state note up to date: one note tagged `state`,
+> created once then replaced with `supersede`.
 
-(the French sentences are in `prompt_text.rs`; the words above are their translation), then its mode in one sentence. **Other domains are never expanded**: one line each with the number of
+(the French sentences are in `prompt_text.rs`; the words above are their translation). The state note (one per folder, tagged `state`) is shown first in the State tab, rendered as a chat reply with its update date; the computed items stay below it. Then its mode in one sentence. **Other domains are never expanded**: one line each with the number of
 folders (a bot cannot reach them anyway: a delegation needs a common ancestor).
 
 **Budget**: about 700 tokens for 55 folders, the whole section included. **Truncation order**, by tier,

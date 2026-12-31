@@ -11,6 +11,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Chat attachments: files chosen with the attach button, drag and drop or paste are stored in the folder up to 10 MB and five per message (allowed text, code, PDF and image types), shown as cards in the thread and readable by the bot.
 - New folder wizard in the tree: name and parent folder, starting template (blank, software project, object to build, game campaign), bot mode, role, job description and workflow, summary before creation; cancelling creates nothing.
 - Folder bots read and write notes, todo and tables in their own folder and their direct parent folder; siblings, grandparents and unrelated folders are refused, and a refusal is shown as a short translated line.
+- State tab: shows the folder's state note (one note tagged `state`, kept up to date by its bot) first, rendered as a chat reply with headings, lists, tables and its update date; computed items stay below it.
 
 ## 2.1.1
 

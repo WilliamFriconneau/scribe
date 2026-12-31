@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   DISCARD_RESULT, findBudget, periodView, budgetView, windowOf, level, approvalsIn, stats, segments, workRows,
   suggestions, roadmap, planOf, stepTag, PLAN_PRIORITY, finalGoal, layoutOf, subtreeLabels, hasChildren, clock, durationParts,
+  stateNoteOf, notePage,
 } from "../../crates/server/assets/bots/ui/js/modules/status/model.js";
 import { plainSummary, modelName } from "../../crates/server/assets/bots/ui/js/core/text.js";
 import statusStrings from "../../crates/server/assets/bots/ui/js/modules/status/strings.js";
@@ -169,6 +170,33 @@ test("summaries lose their Markdown markers and keep their identifiers and patte
   assert.equal(plainSummary("Garden — - [ ] water - feed"), "Garden — water · feed");
   assert.equal(plainSummary("Garden — · water · feed"), "Garden — water · feed");
   assert.equal(plainSummary("Garden — water · feed"), "Garden — water · feed");
+});
+
+test("the state note of a folder is the newest live note tagged state in that folder itself", () => {
+  const answer = { items: [
+    { id: "child", space: "a-kid", tags: ["state"], updated_at: 99, status: "active" },
+    { id: "other-tag", space: "a", tags: ["todo"], updated_at: 98, status: "active" },
+    { id: "old", space: "a", tags: ["state"], updated_at: 10, status: "active" },
+    { id: "new", space: "a", tags: ["state", "followed"], updated_at: 20, status: "active" },
+    { id: "retired", space: "a", tags: ["state"], updated_at: 30, status: "retired" },
+  ] };
+  assert.equal(stateNoteOf(answer, "a").id, "new");
+  assert.equal(stateNoteOf(answer, "a-kid").id, "child");
+  assert.equal(stateNoteOf(answer, "elsewhere"), null);
+  assert.equal(stateNoteOf(null, "a"), null);
+});
+
+test("a state note page takes its title from the first line and keeps the Markdown body", () => {
+  const page = notePage({ title: "Studio state", body: "# Studio state\n\n## Current\n\n- Build\n" });
+  assert.equal(page.title, "Studio state");
+  assert.equal(page.text, "## Current\n\n- Build\n");
+  const cut = notePage({ title: "A very long…", body: "# A very long first line of the state note\nBody" });
+  assert.equal(cut.title, "A very long first line of the state note");
+  assert.equal(cut.text, "Body");
+  const other = notePage({ title: "Server title", body: "# Another title\nBody" });
+  assert.equal(other.title, "Server title");
+  assert.equal(other.text, "# Another title\nBody");
+  assert.deepEqual(notePage({ title: "Empty", body: "" }), { title: "Empty", text: "" });
 });
 
 test("model identifiers are shown as names", () => {

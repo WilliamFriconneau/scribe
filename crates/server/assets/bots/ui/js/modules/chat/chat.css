@@ -170,6 +170,7 @@ table.tbl { border-collapse: collapse; width: 100%; font-size: .8125rem; }
 .tbl th { font-weight: 600; color: var(--ink-2); background: var(--well); }
 .tbl tr:last-child td { border-bottom: 0; }
 .tbl td.r, .tbl th.r { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl td.c, .tbl th.c { text-align: center; }
 
 .barchart { display: grid; gap: 6px; min-width: 0; }
 .bar { display: grid; grid-template-columns: minmax(48px, 30%) minmax(0, 1fr) auto; gap: var(--g1); align-items: center; font-size: .75rem; }

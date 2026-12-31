@@ -26,7 +26,7 @@ function show(value) {
  * clickable links, no images. Headings, emphasis with asterisks only, inline code, lists (also
  * after a sentence and nested), quotes, rules, simple tables and fenced code (also while
  * streaming). */
-export function renderText(text) {
+export function renderText(text, { headingOffset = 0 } = {}) {
   const root = h("div", { class: "txt" });
   const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n");
 
@@ -304,7 +304,7 @@ export function renderText(text) {
       const heading = HEADING.exec(line);
       if (heading) {
         const content = (heading[2] || "").replace(/[ \t]+#+[ \t]*$/, "");
-        const el = h(`h${heading[1].length}`);
+        const el = h(`h${Math.min(6, Math.max(1, heading[1].length + headingOffset))}`);
         appendInline(el, content);
         out.push(el);
         i += 1;
