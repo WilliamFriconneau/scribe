@@ -133,6 +133,23 @@ answers `No API key found for opencode-go`. Put the literal key in the file, own
 mode 0600 (the file is only checked for existence by `provider list`; its content is never read or
 shown by Scribe).
 
+## Blocking check before delivery
+
+`scripts/check-bot-writes.py` runs on a throwaway instance (temporary database, workspace and
+provider home, loopback port in 18800-18899); it never reads or writes the running service data.
+
+- Real mode (one short model turn, provider `pi-go`, no credential content read):
+  `sudo -n -u arcula python3 scripts/check-bot-writes.py [--binary /path/to/scribe]`.
+- Fake engine mode (no credential, no model call, suited to continuous integration):
+  `python3 scripts/check-bot-writes.py --fake-engine --binary target/debug/scribe`.
+- Part 1 creates a leaf folder, sends one chat turn asking for a note with a unique marker, then
+  reads the note back and fails if it is absent, its body differs or its version did not increase.
+- Part 2 reads only bindings and folder settings, then probes every bound folder (direct,
+  inherited and plan mode) with a scripted pi engine. It fails if the harness tool declaration
+  hides the memory write tools (`remember`, `supersede`) or if the memory process opens read-only.
+- Exit status is 1 on any failure, error or timeout. It is meant to run before every delivery and
+  after every change of bot provider or folder settings.
+
 ## Delegation by the bot itself (design, not built)
 
 `/ask` is explicit. For a bot that judges by itself that a child folder should answer, the plan is a

@@ -5,6 +5,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
+- Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 - Status roadmap on a parent folder: each step shows its project label, linked to the project folder, and progress is shown per project as well as overall when steps come from several projects; the label is hidden when there is only one project.
 
 ## 2.2.1
