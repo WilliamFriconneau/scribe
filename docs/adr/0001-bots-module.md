@@ -73,14 +73,14 @@ hosted identity provider.
 
 ### 9. Satellites use the public API
 
-Meeting capture and any other satellite application live in their own
-repositories. They talk to the server only through its public HTTP API and
-MCP, with memory adapters. They are out of scope for the module.
+A satellite application (audio capture, for example) lives in its own
+repository. It talks to the server only through its public HTTP API and
+MCP, with memory adapters. It is out of scope for the module.
 
 ## Out of scope
 
 - A native application for bots.
-- Meeting capture (a satellite, see decision 9).
+- Audio capture applications (satellites, see decision 9).
 - External terminal multiplexers.
 
 ## Consequences
