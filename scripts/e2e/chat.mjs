@@ -376,6 +376,8 @@ try {
       "- Bullet one",
       "- Bullet two",
       "",
+      "### Follow-up heading",
+      "",
       "> Quoted line\n> Second quoted line",
       "",
       "---",
@@ -408,6 +410,16 @@ try {
     ok(listAfter && (await reply.locator("ol > li").count()) >= 2, "ordered list follows a sentence without a blank line");
     ok((await reply.locator("li ul li, li ol li").count()) >= 2, "nested list rendered");
     ok((await reply.locator("blockquote").count()) === 1 && ((await reply.locator("blockquote").textContent()) || "").includes("Quoted line"), "block quote rendered");
+    const spacing = await reply.evaluate((el) => {
+      const followers = [...el.children].filter((node) => node.matches("p, h1, h2, h3, h4, h5, h6, ul, ol")).slice(1);
+      return {
+        missing: followers.filter((node) => parseFloat(getComputedStyle(node).marginTop) <= 0).map((node) => node.tagName.toLowerCase()),
+        hasParagraph: followers.some((node) => node.tagName === "P"),
+        hasHeading: followers.some((node) => /^H[1-6]$/.test(node.tagName)),
+        hasList: followers.some((node) => node.tagName === "UL" || node.tagName === "OL"),
+      };
+    });
+    ok(spacing.missing.length === 0 && spacing.hasParagraph && spacing.hasHeading && spacing.hasList, `blocks that follow another block have a top margin ${JSON.stringify(spacing)}`);
     ok((await reply.locator("hr").count()) === 1, "horizontal rule rendered");
     ok((await reply.locator("table th").count()) === 2 && (await reply.locator("table td").count()) === 4, "simple table rendered");
     ok((await reply.locator("pre.code code").count()) === 1 && ((await reply.locator("pre.code code").textContent()) || "").includes("const x = **not bold**;"), "fenced code keeps its raw text");
