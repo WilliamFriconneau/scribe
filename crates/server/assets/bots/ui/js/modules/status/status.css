@@ -85,12 +85,14 @@
 .live-phase.done .live-mark { background: var(--ok); box-shadow: none; }
 .live-phase.current .live-mark { box-shadow: inset 0 0 0 3px var(--accent); }
 /* The tag goes under the title rather than squeezing it. */
-.live-phase-title { flex: 1 1 min(11em, calc(100% - 24px)); min-width: 0; }
+.live-phase-body { flex: 1 1 min(11em, calc(100% - 24px)); min-width: 0; display: grid; justify-items: start; }
+.live-phase-title { min-width: 0; }
 .live-phase.current .live-phase-title { font-weight: 650; }
 .live-phase.done .live-phase-title { color: var(--ink-2); }
-.live-phase-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--g1); margin-left: auto; min-width: 0; max-width: 100%; }
-.live-phase-meta .live-tag { margin-left: 0; }
 .live-phase-project { display: inline-flex; align-items: center; min-width: var(--hit); min-height: var(--hit); max-width: 100%; overflow-wrap: anywhere; font-size: var(--t-caption); font-weight: 600; }
+/* The step project label matches the task list label, with its touch target kept out of the flow. */
+.live-phase-body .live-phase-project { align-self: start; justify-self: start; margin-block: calc((var(--hit) - 1.4em) / -2); color: var(--ink-2); font-weight: 400; line-height: 1.4; text-decoration: none; }
+.live-phase-body .live-phase-project:hover, .live-phase-body .live-phase-project:focus-visible { text-decoration: underline; }
 .live-road-projects { display: grid; gap: var(--g1); }
 .live-road-project-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g1); }
 .live-road-project { display: grid; gap: 2px; min-width: 0; }

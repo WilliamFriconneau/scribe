@@ -178,6 +178,17 @@ async function measure(page) {
     return { scrollOverflow: document.documentElement.scrollWidth > vw, overflowing: overflowing.slice(0, 3) };
   });
 }
+const labelLayout = (road) => road.evaluate((sec) => [...sec.querySelectorAll(".live-phase")].map((phase) => {
+  const label = phase.querySelector(".live-phase-project");
+  const title = phase.querySelector(".live-phase-title");
+  if (!label || !title) return null;
+  const range = document.createRange();
+  range.selectNodeContents(label);
+  const l = range.getBoundingClientRect();
+  const t = title.getBoundingClientRect();
+  const box = label.getBoundingClientRect();
+  return { title: title.textContent, left: l.left - t.left, gap: l.top - t.bottom, width: box.width, height: box.height };
+}).filter(Boolean));
 const shot = async (page, name) => shots && page.screenshot({ path: join(shots, `${name}.png`) });
 async function open(browser, width, height, scheme, hash, extra = {}) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: "fr-FR", reducedMotion: "reduce", ...extra });
@@ -391,6 +402,26 @@ try {
     ok(await stepB.locator(".live-phase-project").isVisible(), "a finished step shows its project label when unfolded");
     ok((await stepB.locator(".live-phase-project").innerText()).trim() === "Fabrication", "a step of another project shows its own label");
     ok((await stepB.locator(".live-phase-project").getAttribute("href")) === "#/f/jardin-build", "a finished step links to its project folder");
+    const taskStyle = await page.evaluate(() => {
+      const task = document.querySelector(".live-work .live-step-bot");
+      if (!task) return null;
+      const title = task.closest(".live-line-row")?.querySelector(".live-step-title");
+      if (!title) return null;
+      const range = document.createRange();
+      range.selectNodeContents(task);
+      const t = range.getBoundingClientRect();
+      const cs = getComputedStyle(task);
+      return { color: cs.color, fontSize: cs.fontSize, fontWeight: cs.fontWeight, fontFamily: cs.fontFamily, textDecorationLine: cs.textDecorationLine, top: t.top };
+    });
+    const labelStyle = await stepA.locator(".live-phase-project").evaluate((label) => {
+      const cs = getComputedStyle(label);
+      const box = label.getBoundingClientRect();
+      return { color: cs.color, fontSize: cs.fontSize, fontWeight: cs.fontWeight, fontFamily: cs.fontFamily, textDecorationLine: cs.textDecorationLine, width: box.width, height: box.height };
+    });
+    ok(taskStyle && ["color", "fontSize", "fontWeight", "fontFamily", "textDecorationLine"].every((key) => labelStyle[key] === taskStyle[key]), `step label matches the task list label style: ${JSON.stringify({ labelStyle, taskStyle })}`);
+    const layout = await labelLayout(road);
+    ok(layout.length === 2 && layout.every((item) => Math.abs(item.left) < 1.5 && item.gap >= -1 && item.gap <= 3), `project labels sit under their step titles, left aligned: ${JSON.stringify(layout)}`);
+    ok(layout.length === 2 && layout.every((item) => item.height >= 33.5 && item.width >= 33.5), `project labels keep a usable desktop target: ${JSON.stringify(layout)}`);
     await stepA.locator(".live-phase-project").click();
     await page.locator(".crumbs .c.last", { hasText: "Conception" }).waitFor();
     ok(page.url().endsWith("#/f/jardin-design"), "the project label opens the project folder");
@@ -476,6 +507,9 @@ try {
     ok(await road.locator(".live-phase-project").count() >= 2, `${width}: project labels show on the phone`);
     ok((await road.locator(".live-phase", { hasText: "Croquis et matières" }).locator(".live-phase-project").innerText()).trim() === "Conception", `${width}: the right project label is on each step`);
     ok(await road.locator(".live-road-project").count() === 2, `${width}: progress per project on the phone`);
+    await road.locator(".live-finished summary").click();
+    const layout = await labelLayout(road);
+    ok(layout.length === 2 && layout.every((item) => Math.abs(item.left) < 1.5 && item.gap >= -1 && item.gap <= 3), `${width}: project labels sit under their step titles, left aligned: ${JSON.stringify(layout)}`);
     const m = await measure(page);
     ok(!m.scrollOverflow && !m.overflowing.length, `${width}: roadmap no horizontal overflow ${JSON.stringify(m.overflowing)}`);
     const small = await page.evaluate(() => [...document.querySelectorAll(".live .btn, .live a, .live summary")].filter((el) => {
@@ -484,7 +518,6 @@ try {
     }).map((el) => `${el.className} ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`));
     ok(small.length === 0, `${width}: roadmap touch targets under 44 px: ${small.slice(0, 4).join(", ")}`);
     if (width === 390) {
-      await road.locator(".live-finished summary").click();
       await road.evaluate((el) => el.scrollIntoView({ block: "start" }));
       await shot(page, "390-light-roadmap-projects");
     }
@@ -538,6 +571,8 @@ try {
     await road.waitFor();
     ok(await road.locator(".live-phase-project").count() >= 2 && await road.locator(".live-road-project").count() === 2, "dark theme keeps labels and progress per project");
     await road.locator(".live-finished summary").click();
+    const layout = await labelLayout(road);
+    ok(layout.length === 2 && layout.every((item) => Math.abs(item.left) < 1.5 && item.gap >= -1 && item.gap <= 3), `dark theme: project labels sit under their step titles: ${JSON.stringify(layout)}`);
     await road.evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(page, "1440-dark-roadmap-projects");
     await context.close();
@@ -557,6 +592,8 @@ try {
     const m = await measure(page);
     ok(!m.scrollOverflow && !m.overflowing.length, `large text desktop roadmap: no horizontal overflow ${JSON.stringify(m.overflowing)}`);
     await road.locator(".live-finished summary").click();
+    const layout = await labelLayout(road);
+    ok(layout.length === 2 && layout.every((item) => Math.abs(item.left) < 1.5 && item.gap >= -1 && item.gap <= 3), `large text desktop: project labels sit under their step titles: ${JSON.stringify(layout)}`);
     await road.evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(page, "1440-large-roadmap-projects");
     await context.close();
@@ -596,6 +633,8 @@ try {
     const m = await measure(page);
     ok(!m.scrollOverflow && !m.overflowing.length, `large text phone roadmap: no horizontal overflow ${JSON.stringify(m.overflowing)}`);
     await road.locator(".live-finished summary").click();
+    const layout = await labelLayout(road);
+    ok(layout.length === 2 && layout.every((item) => Math.abs(item.left) < 1.5 && item.gap >= -1 && item.gap <= 3), `large text phone: project labels sit under their step titles: ${JSON.stringify(layout)}`);
     await road.evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(page, "390-large-roadmap-projects");
     await context.close();

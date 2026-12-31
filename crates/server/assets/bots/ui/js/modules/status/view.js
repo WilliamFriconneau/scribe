@@ -251,11 +251,12 @@ export async function mountStatus(container, ctx) {
       const tag = chip?.kind === "state" ? h("span", { class: `live-tag ${chip.state === "in_progress" ? "cur" : "wait"}` }, L(`live.state.${chip.state}`))
         : chip?.kind === "next" ? h("span", { class: "live-tag cur" }, L("live.road.next"))
           : chip ? h("span", { class: "live-tag num" }, L("live.road.of", chip)) : null;
-      const meta = multiProject || tag ? h("div", { class: "live-phase-meta" }, multiProject ? projectLink(phase.space) : null, tag) : null;
       return h("li", { class: `live-phase${phase.current ? " current" : ""}${phase.finished ? " done" : ""}`, ...(phase.current ? { "aria-current": "step" } : {}) },
         h("span", { class: "live-mark", "aria-hidden": "true" }, ""),
-        h("span", { class: "live-phase-title wrap" }, phase.title),
-        meta);
+        h("div", { class: "live-phase-body" },
+          h("span", { class: "live-phase-title wrap" }, phase.title),
+          multiProject ? projectLink(phase.space) : null),
+        tag);
     };
     const perProject = multiProject ? h("div", { class: "live-road-projects" },
       h("span", { class: "live-dim live-small" }, L("live.road.projects")),
