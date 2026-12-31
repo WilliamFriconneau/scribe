@@ -207,10 +207,10 @@ async fn a_bound_folder_and_its_children_answer_through_the_provider() {
     assert!(reply.contains("rhymes"), "the text set on the bot is in the system prompt: {reply}");
     assert!(!reply.contains("auth.json"), "{reply}");
 
-    // A folder outside the branch has no binding: the demo answers.
+    // A folder outside the branch has no binding: no model answers, the message is filed.
     let mut island = connect(&rig, "island").await;
     let frames = ask(&mut island, "hello").await;
-    assert!(text_of(&frames).contains("demo bot"), "{frames:?}");
+    assert!(text_of(&frames).contains("ticket") && !text_of(&frames).contains("demo bot"), "{frames:?}");
     assert_eq!(runs(&rig, "island")[0].provider, "demo");
 }
 
@@ -361,4 +361,30 @@ async fn the_command_line_manages_providers_and_bindings_like_the_api() {
     let (ok, _, error) = scribe(&rig, &["provider", "remove", "pi-go", "--account", "alice"]);
     assert!(ok, "{error}");
     assert!(rig.store().provider_get("alice", "pi-go").unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_folder_without_a_model_files_the_request_instead_of_answering_with_the_demo() {
+    let rig = rig().await;
+    rig.add_provider("pi-test");
+    admin::bind(&rig.store(), "alice", "house", "pi-test", None, None, 2).unwrap();
+    let mut island = connect(&rig, "island").await;
+    let frames = ask(&mut island, "order a whiteboard").await;
+    let reply = text_of(&frames);
+    assert!(reply.contains("Island") && reply.contains("ticket"), "{frames:?}");
+    assert!(!reply.contains("demo"), "{reply}");
+    assert_eq!(frames.last().unwrap()["stop"], "end_turn");
+    let filed: Vec<String> = rig
+        .store()
+        .tickets_in("alice", &["island".to_string()], Some("island"), false, 10, arcula_core::now())
+        .unwrap()
+        .into_iter()
+        .map(|t| t.title)
+        .collect();
+    assert_eq!(filed, ["order a whiteboard"]);
+    // A message longer than a ticket holds is still filed.
+    let long = "é".repeat(3900);
+    let frames = ask(&mut island, &long).await;
+    assert_eq!(frames.last().unwrap()["stop"], "end_turn", "{frames:?}");
+    assert!(text_of(&frames).contains("ticket"), "{frames:?}");
 }

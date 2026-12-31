@@ -388,7 +388,7 @@ pub const TOOL_NAMES: [&str; 8] = [
 /// One line per tool, for the tool list of the memory process.
 pub const TOOL_HELP: &[(&str, &str)] = &[
     ("ticket_list", "List the tickets of your folder and the folders below it. Arguments: space?, include_done?."),
-    ("ticket_create", "Create a ticket in your folder or one below it. Arguments: title, body?, space?, parent?, priority? (0-9; above 0 it is on the shared todo of the domain), depends_on? (ticket ids). You are recorded as its author. For another folder, ask its bot with /ask."),
+    ("ticket_create", "Create a ticket in your folder or one below it. Arguments: title, body?, space?, parent?, priority? (0-9; above 0 it is on the shared todo of the domain), depends_on? (ticket ids). You are recorded as its author. For another folder, file the request with handoff."),
     ("ticket_update", "Change the title, body or priority of a ticket. Arguments: ticket, title?, body?, priority?, expected_version?."),
     ("ticket_get", "Read one ticket with its comments. Arguments: ticket."),
     ("ticket_comment", "Comment on a ticket. Arguments: ticket, text, expected_version?."),

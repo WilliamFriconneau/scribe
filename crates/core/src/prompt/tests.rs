@@ -84,7 +84,7 @@ fn snapshot_of_the_instructions_of_a_leaf_folder() {
 ## Organisation
 Chaque dossier a un bot responsable.
 Tu ne lis que ton dossier et ses sous-dossiers.
-Pour une information d'un autre dossier, demande au bot responsable (/ask <dossier> <question>).
+Demande hors de ton dossier ou de tes outils : enregistre-la avec l'outil handoff, puis dis le dossier et le numéro. Jamais de demande perdue.
 Les bots peuvent se parler.
 Tiens la todo à jour.
 Tiens la note d'état de ton dossier à jour : une seule note étiquetée state, créée une fois puis remplacée avec supersede.

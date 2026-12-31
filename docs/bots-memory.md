@@ -35,6 +35,16 @@ the server, never by the agent, and it enforces the perimeter itself:
 The perimeter tree is read when the process starts: a space created later is
 reached by the next session.
 
+## Requests beyond the folder
+
+In `rw`, the process also offers `handoff` (`title`, `text`, `for_whom?`): the one thing a bot
+can do outside its perimeter. It creates a ticket with priority 5 in the general folder
+(`--general`, the bot's own folder when that folder does not exist), signed by the bot, and
+returns its folder and number; it reads nothing. The instructions of a bot tell it to file such
+a request and to say where it went. On an instance with at least one real model, a folder with
+no model does not answer with the demo: the message becomes a ticket of its own todo and the
+answer says so.
+
 ## Starting it for a session (interface for provider plugins)
 
 `MemorySession::start(MemorySessionSpec)` starts the process outside the
