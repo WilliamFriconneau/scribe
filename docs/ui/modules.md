@@ -37,7 +37,7 @@ A module is a plain object, the default export of its file.
 
 ```js
 export default {
-  id: "memory",            // tab ids are fixed: status, memory, files, todo, laws, truths, config
+  id: "memory",            // tab ids are fixed: status, plan, memory, files, todo, laws, config
   kind: "tab",             // "tab" | "chat" (id "chat") | "page" (connections, files, settings)
   icon: "notes",           // a name from js/icons.js
   titleKey: "tab.memory",  // i18n key of the visible label

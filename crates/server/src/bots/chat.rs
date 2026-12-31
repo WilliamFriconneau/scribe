@@ -294,7 +294,7 @@ pub struct ChatHub {
 }
 
 impl ChatHub {
-    /// Name of the general folder, whose laws and truths every bot receives.
+    /// Name of the general folder, whose laws every bot receives.
     pub fn with_general(mut self, name: &str) -> Self {
         self.general_space = name.to_string();
         self

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Laws and truths of the bots API, under `/api/bots/v1/spaces/{space}/laws` (docs/laws-and-truths.md).
+//! Laws of the bots API, under `/api/bots/v1/spaces/{space}/laws` (docs/laws-and-truths.md).
 //!
 //! The data is memory data (`arcula_core::laws`), not bot configuration: a bot only reads the
 //! effective list through the same resolver. These routes run behind the guard of [`super::web`]
@@ -72,7 +72,7 @@ pub(super) fn parse<T: for<'de> Deserialize<'de>>(bytes: &Bytes) -> Result<T, Re
 
 fn kind_of(text: &str) -> Result<ItemKind, Response> {
     ItemKind::parse(text).ok_or_else(|| {
-        let body = json!({ "error": { "code": "invalid", "message": "kind must be `law` or `truth`.", "field": "kind" } });
+        let body = json!({ "error": { "code": "invalid", "message": "kind must be `law` (the former `truth` is accepted and mapped to law).", "field": "kind" } });
         (StatusCode::BAD_REQUEST, Json(body)).into_response()
     })
 }
@@ -103,13 +103,12 @@ fn view(open: &Open, account: &str, space: &str) -> Value {
     for excepted in &effective.excepted {
         labels.entry(excepted.entry.owner.clone()).or_insert_with(|| label_of(&open.state, account, &excepted.entry.owner));
     }
-    for entry in effective.laws.iter().chain(&effective.truths) {
+    for entry in &effective.laws {
         labels.entry(entry.owner.clone()).or_insert_with(|| label_of(&open.state, account, &entry.owner));
     }
     let sources: BTreeMap<String, Value> = effective
         .laws
         .iter()
-        .chain(&effective.truths)
         .chain(effective.excepted.iter().map(|e| &e.entry))
         .filter_map(|entry| entry.source.as_ref())
         .filter_map(|source| {
@@ -358,7 +357,7 @@ pub async fn except(State(state): State<BotsState>, Extension(identity): Extensi
             let now = arcula_core::now();
             let _ = open.store.bot_ensure(&identity.account, &space, now);
             let _ = open.store.bot_audit(
-                &identity.account, &space, None, "truth_excepted", &input.target_item,
+                &identity.account, &space, None, "law_excepted", &input.target_item,
                 &json!({ "owner": input.target_space, "reason": exception.reason }), now,
             );
             (StatusCode::CREATED, Json(json!({ "exception": exception }))).into_response()
@@ -436,7 +435,7 @@ struct Promote {
     title: Option<String>,
 }
 
-/// `POST spaces/{space}/laws/promote`: a passage of a legacy note becomes a law or a truth.
+/// `POST spaces/{space}/laws/promote`: a passage of a legacy note becomes a law.
 pub async fn promote(State(state): State<BotsState>, Extension(identity): Extension<Identity>, Path(space): Path<String>, bytes: Bytes) -> Response {
     let mut open = match open(&state, &identity, &space) {
         Ok(found) => found,

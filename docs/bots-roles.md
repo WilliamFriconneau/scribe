@@ -16,7 +16,7 @@ A role is a folder under the `roles` folder of the general (Assistants) root:
 
 | What | Where |
 |---|---|
-| laws and truths | the usual items of the folder (laws routes of the role folder) |
+| laws | the usual law items of the folder (laws routes of the role folder) |
 | skills | rows of kind `skill` in the same base: `title` is the name, `text` is the one-line description, a blank line, then the procedure. Readers that do not know the kind ignore them |
 | working method | the text set on the bot of the role folder |
 | default harness, model, effort, mode | the settings row of the role folder (`bots bind <role> --provider ... --mode ...`) |
@@ -40,8 +40,8 @@ CLI: `scribe bots bind <folder> --account A --roles developer,reviewer`, `--role
 
 Effective instructions, in this order, each item carrying its source folder:
 
-1. the general laws and truths (top level of the general folder);
-2. the laws and truths of each role worn, in the order of the setting (`[Role developer] ...`);
+1. the general laws (top level of the general folder);
+2. the laws of each role worn, in the order of the setting (`[Role developer] ...`);
 3. the inherited chain of the folder (ancestors, root to leaf);
 4. the folder's own items.
 
@@ -61,12 +61,12 @@ role (a law, a skill, the method) changes both at their next turn.
 Reported as `role_conflict` notices (in `effective.notices` and in the Rôles section):
 
 - two roles with different texts under the same title: a **law** keeps both (the folder obeys
-  both, so the stricter wins); for a **truth** the first role in the setting wins;
+  both, so the stricter wins);
 - roles that disagree on the mode: the strictest applies (plan, then exec, then hybrid);
 - the same skill name in two roles: the first role's skill is used;
 - tool ceilings: the intersection applies.
 
-Truths of a role cannot be excepted by a folder (an exception targets the chain only).
+Role laws cannot be excepted by a folder (an exception targets the ancestor chain only).
 
 ## Tool ceiling
 
@@ -83,7 +83,7 @@ use the common `{ "error": { "code", "message", "field"? } }`.
 
 | Route | Purpose |
 |---|---|
-| `GET /roles` | the library: `{ roles_folder, general, roles: [{ name, label, method, mode, harness, model, effort, tool_ceiling, laws, truths, skills: [{ id, name, description }], worn_by: [folder] }] }` |
+| `GET /roles` | the library: `{ roles_folder, general, roles: [{ name, label, method, mode, harness, model, effort, tool_ceiling, laws, skills: [{ id, name, description }], worn_by: [folder] }] }` |
 | `GET /roles/{role}` | one role, skills with their `procedure`; `404 not_found` when it is not a role |
 | `POST /roles/{role}/skills` | `{ name, description, procedure? }` → `201 { skill }`; name unique in the role (`409 refused`) |
 | `GET /spaces/{id}/roles` | `{ own, from, roles: [{ name, label }], tool_ceiling, mode, notices, available }`: `own` is the folder's own setting (`null` inherits), `from` the folder that set what applies, `available` the names to pick from |
@@ -91,7 +91,7 @@ use the common `{ "error": { "code", "message", "field"? } }`.
 | `PUT /spaces/{id}/mode` | `{ mode: "plan" \| "exec" \| "hybrid" \| null }` (`null` = default of the place in the tree) |
 | `PUT /spaces/{id}/tool-ceiling` | `{ tools: [name] \| null }`, only on a role folder (`409 refused` otherwise) |
 
-Laws and truths of a role are edited with the laws routes of its folder
+Laws of a role are edited with the laws routes of its folder
 (`/spaces/{role}/laws/...`). The preview of what a bot sees is the `prompt` member of
 `GET /spaces/{id}/laws` (see `docs/bots-organisation.md`), which includes the roles.
 

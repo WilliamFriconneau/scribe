@@ -4,7 +4,7 @@
 
 import { contract } from "./contract.js";
 
-export const ICON_CHOICES = ["folder", "notes", "chat", "todo", "law", "truth", "home", "database", "key", "mail", "calendar", "terminal", "branch", "globe", "bot", "tree", "plug", "files", "clock", "book", "briefcase", "heart", "star", "leaf", "camera", "bolt", "wallet", "pin"];
+export const ICON_CHOICES = ["folder", "notes", "chat", "todo", "law", "home", "database", "key", "mail", "calendar", "terminal", "branch", "globe", "bot", "tree", "plug", "files", "clock", "book", "briefcase", "heart", "star", "leaf", "camera", "bolt", "wallet", "pin"];
 export const COLOR_CHOICES = ["accent", "ink", "muted", "ok", "warn", "danger"];
 const COLOR_VAR = { accent: "var(--accent)", ink: "var(--ink)", muted: "var(--ink-2)", ok: "var(--ok)", warn: "var(--warn)", danger: "var(--danger)" };
 

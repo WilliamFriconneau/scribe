@@ -12,7 +12,7 @@ import { Transcript } from "./transcript.js";
 import { Tree } from "./tree.js";
 
 const memUrl = document.querySelector('meta[name="scribe-mem-url"]')?.content || "/mem";
-const TABS = [["chat", "Chat"], ["memory", "Memory"], ["files", "Files"], ["tickets", "Tickets"], ["laws", "Laws"], ["truths", "Truths"], ["config", "Config"], ["connections", "Connections"], ["terminal", "Terminal"]];
+const TABS = [["chat", "Chat"], ["memory", "Memory"], ["files", "Files"], ["tickets", "Tickets"], ["laws", "Laws"], ["config", "Config"], ["connections", "Connections"], ["terminal", "Terminal"]];
 // Pages of the memory interface shown in the right pane (same site, `?embed=1` leaves out their own navigation).
 const EMBEDS = {
   memory: { path: (space) => `/app/space/${encodeURIComponent(space)}`, title: "Memory of this space", full: "Open the memory full page", perSpace: true },
@@ -44,7 +44,6 @@ const composer = h("form", { class: "composer" }, input, stopBtn, sendBtn);
 const chatPane = h("section", { class: "pane pane-chat", id: "pane-chat", role: "tabpanel", "aria-labelledby": "tab-chat" }, log, composer);
 
 const lawsRoot = h("div", {});
-const truthsRoot = h("div", {});
 const configRoot = h("div", {});
 const termRoot = h("div", { class: "term-root" });
 const frames = {};
@@ -63,7 +62,6 @@ const paneOf = {
   connections: embedPane("connections"),
   tickets: embedPane("tickets"),
   laws: h("section", { class: "pane pane-side", id: "pane-laws", role: "tabpanel", "aria-labelledby": "tab-laws" }, lawsRoot),
-  truths: h("section", { class: "pane pane-side", id: "pane-truths", role: "tabpanel", "aria-labelledby": "tab-truths" }, truthsRoot),
   config: h("section", { class: "pane pane-side", id: "pane-config", role: "tabpanel", "aria-labelledby": "tab-config" }, configRoot),
   terminal: h("section", { class: "pane pane-side", id: "pane-terminal", role: "tabpanel", "aria-labelledby": "tab-terminal" }, termRoot),
 };
@@ -140,8 +138,7 @@ async function refreshTickets() {
   } catch { /* the badge keeps its last value */ }
 }
 const goTo = (id) => { location.hash = hashFor(id, effectiveTab()); };
-const lawsPanel = new LawsPanel(lawsRoot, "law", goTo);
-const truthsPanel = new LawsPanel(truthsRoot, "truth", goTo);
+const lawsPanel = new LawsPanel(lawsRoot, goTo);
 const config = new ConfigPanel(configRoot);
 const terminal = new TerminalPane(termRoot);
 const tree = new Tree(treeEl, (id) => { location.hash = hashFor(id, effectiveTab()); closeDrawer(); });
@@ -186,7 +183,6 @@ function paintTabs() {
     if (eff === "terminal") terminal.start(state.space); // connects only if the server says so
     else terminal.stop();
     if (eff === "laws" && lawsPanel.space !== state.space) lawsPanel.load(state.space);
-    if (eff === "truths" && truthsPanel.space !== state.space) truthsPanel.load(state.space);
     if (eff === "config" && config.space !== state.space) { config.space = state.space; config.load(state.space); }
   }
 }
@@ -267,7 +263,6 @@ function openSpace(id) {
   transcript.empty("Loading conversation…");
   config.space = null;
   lawsPanel.space = null;
-  truthsPanel.space = null;
   for (const [key, spec] of Object.entries(EMBEDS)) if (spec.perSpace) frames[key].key = "";
   refreshTickets();
   paintTabs();

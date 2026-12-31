@@ -3,7 +3,7 @@
 // (`#/roles/<id>`, the id is the folder name of the role): default engine and mode, tool ceiling,
 // skills, and the folders that wear it. Everything shown and saved here goes through the server
 // (see store.js); creating, renaming, duplicating and deleting a role, the working method and the
-// text of laws and truths are not served yet and say so.
+// text of laws is not served yet and says so.
 
 import harnessStrings from "../harness/strings.js";
 import configStrings from "../config/strings.js";
@@ -61,7 +61,7 @@ export default {
     function list() {
       const rows = roles.map((role) => {
         const n = role.worn_by.length;
-        const sub = [tr("roles.row.sub", { laws: role.counts.laws, truths: role.counts.truths, skills: role.counts.skills }), n ? tr("roles.row.worn", { n }) : tr("roles.row.worn.none")].join(" · ");
+        const sub = [tr("roles.row.sub", { laws: role.counts.laws, skills: role.counts.skills }), n ? tr("roles.row.worn", { n }) : tr("roles.row.worn.none")].join(" · ");
         return row({ icon: "briefcase", title: role.name, subtitle: sub, onActivate: () => ctx.router.go(`#/roles/${encodeURIComponent(role.id)}`), suffix: [chip({ label: tr(`config.mode.${role.mode || "hybrid"}`), outline: true })], label: role.name });
       });
       root.replaceChildren(
@@ -83,7 +83,7 @@ export default {
       const identity = group({ title: tr("roles.e.identity"), content: h("div", { class: "roles-card" },
         h("p", null, h("strong", null, role.name)),
         role.method ? h("p", { class: "cfg-reach" }, role.method) : h("p", { class: "conn-note" }, tr("roles.e.method.none")),
-        h("p", { class: "conn-note" }, tr("roles.e.counts", { laws: role.counts.laws, truths: role.counts.truths })),
+        h("p", { class: "conn-note" }, tr("roles.e.counts", { laws: role.counts.laws })),
         button({ label: tr("roles.e.laws.open"), variant: "flat", size: "sm", href: `#/f/${encodeURIComponent(role.id)}/laws` })) });
 
       const mode = select(MODES.map((m) => ({ value: m, label: tr(`config.mode.${m}`) })), { value: draft.mode || "hybrid" });

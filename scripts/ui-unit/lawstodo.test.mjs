@@ -38,8 +38,8 @@ test("arrange puts the general folder first and splits own, linked and inherited
 });
 
 test("budget, legacy dedupe, ordering", () => {
-  const b = budgetOf({ laws: { budget: 3000, tokens: 300, full_tokens: 400, entries: 10, omitted: 2 } }, "law");
-  assert.deepEqual([b.lines, b.tokens, b.budget, b.over], [8, 300, 3000, true]);
+  const b = budgetOf({ laws: { budget: 6000, tokens: 300, full_tokens: 400, entries: 10, omitted: 2 } });
+  assert.deepEqual([b.lines, b.tokens, b.budget, b.over], [8, 300, 6000, true]);
   assert.equal(legacyNotes({ legacy: [{ note_id: "a" }], todo: [{ note_id: "a" }, { note_id: "b" }] }).length, 2);
   assert.deepEqual(moved(["a", "b", "c"], "c", -1), ["a", "c", "b"]);
   assert.deepEqual(moved(["a", "b"], "a", -1), ["a", "b"]);

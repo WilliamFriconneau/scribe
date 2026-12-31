@@ -27,7 +27,7 @@ Served and used for real (no browser copy, no "Soon"; adapters in `modules/confi
 | Roles page | `GET roles`, `GET roles/<name>`, `POST roles/<name>/skills`, `PUT spaces/<role>/mode`, `PUT spaces/<role>/tool-ceiling`, `POST spaces/<role>/binding[/clear]`. A role is identified by its folder name |
 | Config, task source and repository link | `GET/POST spaces/<id>/todo-source` (`{ source, repo }`; `repo: ""` unlinks). One choice per folder, not inherited, and "not chosen" cannot be restored |
 
-Not served (the screens say so): create, rename, duplicate and delete a role, its working method, editing existing skills, the text of laws and truths from the Roles page (edited in the role folder).
+Not served (the screens say so): create, rename, duplicate and delete a role, its working method, editing existing skills, the text of laws from the Roles page (edited in the role folder).
 
 The remaining contracts have no route. The screens are written against them: while the route is absent the value is kept in this
 browser (`localStorage`, key `scribe.fixture.*`), the group shows a "Soon" chip, and the route is not called (`served: false` in

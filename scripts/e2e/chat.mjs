@@ -347,7 +347,7 @@ try {
     await reply.hover();
     await reply.locator(".msg-act").click();
     const items = await page.locator("[role=menuitem]").allTextContents();
-    ok(["Copy", "Add as a law", "Add as a truth", "Add as a task", "Retry"].every((label) => items.some((i) => i.includes(label))), `message menu lists its actions: ${items.join("|")}`);
+    ok(["Copy", "Add as a law", "Add as a task", "Retry"].every((label) => items.some((i) => i.includes(label))) && !items.some((i) => i.includes("truth")), `message menu lists its actions: ${items.join("|")}`);
     await page.getByRole("menuitem", { name: "Copy" }).click();
     ok(((await page.evaluate(() => navigator.clipboard.readText())) || "").length > 0, "copy puts the message on the clipboard");
 
@@ -366,13 +366,6 @@ try {
     await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await page.waitForFunction((n) => Number(document.querySelector(".chip.rules .num")?.textContent) === n, before);
     ok(true, "Undo retires the law again");
-
-    await reply.hover();
-    await reply.locator(".msg-act").click();
-    await page.getByRole("menuitem", { name: "Add as a truth" }).click();
-    await page.locator(".dialog textarea").fill("The garden has a small pond.");
-    await page.locator(".dialog").getByRole("button", { name: "Add the truth" }).click();
-    await page.locator(".toast").getByText("Truth added").waitFor();
 
     await reply.hover();
     await reply.locator(".msg-act").click();

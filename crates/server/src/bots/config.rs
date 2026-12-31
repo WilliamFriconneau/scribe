@@ -6,7 +6,7 @@ pub const ENV_ENABLED: &str = "ARCULA_BOTS";
 
 /// Provider given to the bot of a space that has no setting of its own.
 pub const ENV_DEFAULT_PROVIDER: &str = "ARCULA_BOTS_DEFAULT_PROVIDER";
-/// Folder whose own laws and truths apply to every folder (the general folder).
+/// Folder whose own laws apply to every folder (the general folder).
 pub const ENV_GENERAL_SPACE: &str = "ARCULA_BOTS_GENERAL_SPACE";
 pub const DEFAULT_PROVIDER: &str = "demo";
 pub const DEFAULT_GENERAL_SPACE: &str = "assistants";

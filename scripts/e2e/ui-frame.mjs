@@ -72,7 +72,7 @@ const FOLDERS = [
 ];
 for (const [name, label, parent] of FOLDERS) await tool("space_create", { name, label, ...(parent ? { parent } : {}) });
 
-const TABS = ["memory", "files", "todo", "laws", "truths", "config"];
+const TABS = ["memory", "files", "todo", "laws", "config"];
 const SIZES = [[1440, 900], [1280, 800], [390, 844], [360, 800]];
 const ROUTES = ["#/", "#/f/household", "#/f/household/status", "#/f/household/plan", ...TABS.map((tab) => `#/f/household-garden/${tab}`), "#/f/work-alpha-doc-api/laws", "#/f/personal/memory", "#/connections", "#/files", "#/settings", "#/f/missing", "#/nowhere"];
 
@@ -151,7 +151,7 @@ try {
         ok(m.rows <= 1, `tab strip wraps ${tag}`);
         ok(m.bigRadius === 0, `large radius around several lines ${tag}`);
         ok(m.tall === 0, `chip, badge or tab taller than one line ${tag}`);
-        if (width >= 981 && /household-garden\/(memory|files|todo|laws|truths|config)$/.test(route)) widths[route] = m.panelWidth;
+        if (width >= 981 && /household-garden\/(memory|files|todo|laws|config)$/.test(route)) widths[route] = m.panelWidth;
         if (shots && scheme === "light" && ["#/", "#/f/household-garden/memory", "#/f/household-garden/todo", "#/settings"].includes(route)) await page.screenshot({ path: join(shots, `${width}-${scheme}-${route.replace(/[^a-z0-9]+/gi, "_")}.png`) });
         if (shots && scheme === "dark" && ["#/f/household-garden/memory"].includes(route)) await page.screenshot({ path: join(shots, `${width}-${scheme}-${route.replace(/[^a-z0-9]+/gi, "_")}.png`) });
       }
@@ -202,9 +202,9 @@ try {
     await hashIs(page, "#/f/household/config");
     await page.keyboard.press("Home");
     await hashIs(page, "#/f/household/status");
-    ok((await page.locator(".itabs [role=tab]:visible").count()) === 8, "eight tabs");
+    ok((await page.locator(".itabs [role=tab]:visible").count()) === 7, "seven tabs");
     const names = await page.locator(".itabs [role=tab]").evaluateAll((els) => els.map((el) => el.textContent.trim().replace(/\s+/g, " ")));
-    ok(names.join("|") === "État|Plan|Mémoire|Fichiers|Todo|Lois|Vérités|Config", `tab names in French: ${names.join("|")}`);
+    ok(names.join("|") === "État|Plan|Mémoire|Fichiers|Todo|Lois|Config", `tab names in French: ${names.join("|")}`);
 
     // one panel width: keyboard resize on the splitter, kept on every tab and after a reload
     const splitter = page.locator('[role=separator]');
@@ -274,7 +274,7 @@ try {
     await page.locator('.itabs [data-tab="memory"]').waitFor();
     ok((await page.evaluate(() => document.documentElement.lang)) === "en", "the page language follows the switch");
     const english = await page.locator(".itabs [role=tab]").evaluateAll((els) => els.map((el) => el.textContent.trim().replace(/\s+/g, " ")));
-    ok(english.join("|") === "Status|Plan|Memory|Files|Todo|Laws|Truths|Config", `English tab names: ${english.join("|")}`);
+    ok(english.join("|") === "Status|Plan|Memory|Files|Todo|Laws|Config", `English tab names: ${english.join("|")}`);
     await page.reload();
     ok((await page.locator(".side-label").textContent()).trim() === "Folders", "the language is kept after a reload");
     await page.goto(`${url}/#/settings`);
@@ -319,7 +319,7 @@ try {
     ok(await page.locator(".inspector").isVisible() && !(await page.locator(".chat-pane").isVisible()), "a tab is a page on a phone");
     await page.locator(".tabbar button", { hasText: "Plus" }).click();
     await page.getByRole("dialog").waitFor();
-    ok(await page.getByRole("dialog").getByText("Vérités").isVisible(), "More opens a sheet with the other tabs");
+    ok(await page.getByRole("dialog").getByText("Config").isVisible(), "More opens a sheet with the other tabs");
     const sheetIcons = await page.getByRole("dialog").locator(".row svg").evaluateAll((icons) => icons.map((svg) => svg.innerHTML));
     ok(sheetIcons.length > 5 && new Set(sheetIcons).size === sheetIcons.length, "every entry of the sheet has its own icon");
     await page.keyboard.press("Escape");
@@ -386,7 +386,7 @@ try {
     await api(`spaces/${space}/laws/items`, { kind: "law", text: "Check the greenhouse temperature before opening the windows, and write it down." });
     for (let at = 1; at <= 4; at += 1) await tool("remember", { space, text: `Watering schedule of the greenhouse ${at}\nThe seedlings are watered every evening in the warm months.`, tags: ["watering", "greenhouse", "season"] });
 
-    const PAGES = [...["status", "plan", "memory", "todo", "laws", "truths", "config"].map((tab) => `#/f/${space}/${tab}`), "#/tree", "#/settings", "#/connections", "#/roles", "#/veilleur", "#/onboarding/3"];
+    const PAGES = [...["status", "plan", "memory", "todo", "laws", "config"].map((tab) => `#/f/${space}/${tab}`), "#/tree", "#/settings", "#/connections", "#/roles", "#/veilleur", "#/onboarding/3"];
     for (const [width, height, size] of [[1440, 900, 16], [1440, 900, 24], [390, 844, 24]]) {
       const phone = width < 700;
       const context = await browser.newContext({ viewport: { width, height }, locale: "en-US", ...(phone ? { hasTouch: true, isMobile: true } : {}) });

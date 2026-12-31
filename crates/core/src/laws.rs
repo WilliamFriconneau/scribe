@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Laws and truths: the standing instructions of the memory (docs/laws-and-truths.md).
+//! Laws: the standing instructions of the memory (docs/laws-and-truths.md).
 //!
 //! They are memory data, not bot configuration. Each folder (space) has a list of atomic
 //! items kept as rows of a native base named [`BASE_NAME`], so they get the history, the
 //! supersede and the listing of every base for free. A bot, the web workspace and any
 //! other reader only READ the effective list through [`effective`].
 //!
-//! - A **law** is a rule that must be followed (an obligation or a prohibition).
-//! - A **truth** is a fact that holds for the folder.
+//! A **law** is a rule or a durable fact that holds for the folder. Older rows and API
+//! clients still say `truth`: they are read as laws, and a migration turns every truth row
+//! into a law row keeping its text, source and order.
 //!
 //! Inheritance runs from the top: the items at the top level of the general folder (the
 //! Assistants root, named by the configuration) apply to every folder of every root, then each
-//! folder of the branch adds its own. A folder can never remove or weaken an
-//! inherited law. It can only mark an inherited truth as "does not hold here", with a
-//! reason (an exception row, journaled like every row). An item can also be linked from
-//! another folder: the link is a row that points at the item, so editing the item in one
-//! place updates every folder that links it.
+//! folder of the branch adds its own. A child folder can mark an inherited law as "does not
+//! apply here", with a reason (an exception row, journaled like every row). An item can also
+//! be linked from another folder: the link is a row that points at the item, so editing the
+//! item in one place updates every folder that links it.
 //!
 //! The pinned notes written before this model (instructions, rules, todo) are never
 //! rewritten or split here: they appear in the chain as legacy notes, with their source id.
 //! Only the normal chain brings them: the legacy notes of the general folder do not reach the
-//! other roots (only its laws and truths do).
+//! other roots (only its laws do).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -64,14 +64,14 @@ pub const IMPORT_MAX: usize = 50;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Budget {
     pub laws: usize,
-    pub truths: usize,
     pub legacy: usize,
     pub todo: usize,
 }
 
 impl Default for Budget {
     fn default() -> Self {
-        Budget { laws: 3000, truths: 3000, legacy: 3000, todo: 1500 }
+        // One list replaced the two former lists: the same total room as before.
+        Budget { laws: 6000, legacy: 3000, todo: 1500 }
     }
 }
 
@@ -84,20 +84,18 @@ pub fn tokens(text: &str) -> usize {
 #[serde(rename_all = "snake_case")]
 pub enum ItemKind {
     Law,
-    Truth,
 }
 
 impl ItemKind {
     pub fn as_str(self) -> &'static str {
         match self {
             ItemKind::Law => "law",
-            ItemKind::Truth => "truth",
         }
     }
+    /// `truth` is accepted during the transition and maps to `law`.
     pub fn parse(value: &str) -> Option<Self> {
         match value {
-            "law" => Some(ItemKind::Law),
-            "truth" => Some(ItemKind::Truth),
+            "law" | "truth" => Some(ItemKind::Law),
             _ => None,
         }
     }
@@ -133,7 +131,7 @@ pub struct Link {
     pub created_at: i64,
 }
 
-/// "This inherited truth does not hold here", with the reason.
+/// "This inherited law does not apply here", with the reason.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Exception {
     pub id: String,
@@ -358,7 +356,7 @@ pub struct Entry {
     pub included: bool,
 }
 
-/// An inherited truth that an exception removed from the list.
+/// An inherited law that an exception removed from the list.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Excepted {
     pub entry: Entry,
@@ -380,7 +378,6 @@ pub struct Notice {
 pub struct ChainLink {
     pub space: String,
     pub laws: usize,
-    pub truths: usize,
     pub links: usize,
     pub legacy: usize,
     pub todo: usize,
@@ -398,7 +395,6 @@ pub struct Section {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Size {
     pub laws: Section,
-    pub truths: Section,
     pub legacy: Section,
     pub todo: Section,
     pub total_tokens: usize,
@@ -412,7 +408,6 @@ pub struct Effective {
     pub space: String,
     pub chain: Vec<ChainLink>,
     pub laws: Vec<Entry>,
-    pub truths: Vec<Entry>,
     pub excepted: Vec<Excepted>,
     pub legacy: Vec<LegacyNote>,
     pub todo: Vec<LegacyNote>,
@@ -424,7 +419,7 @@ pub struct Effective {
     pub general: Option<String>,
     /// Items, links and legacy notes of the asked folder itself.
     pub own_count: usize,
-    /// The role folders whose laws and truths are in the list, in the order they were applied.
+    /// The role folders whose laws are in the list, in the order they were applied.
     pub roles: Vec<String>,
 }
 
@@ -482,7 +477,7 @@ fn entry_of(item: &Item, shown_in: &str, target: &str, link: Option<&Link>) -> E
     }
 }
 
-/// The effective laws, truths and legacy notes of a folder, with the size report.
+/// The effective laws and legacy notes of a folder, with the size report.
 ///
 /// Pure with respect to the state: the same state gives the same answer. It reads only the
 /// folders of the chain (and the items they link), never a sibling.
@@ -496,7 +491,7 @@ pub fn effective(
     effective_with(state, account, tree, space, budget, &[])
 }
 
-/// The laws and truths of one permanent role, to put in the list of a folder that wears it.
+/// The laws of one permanent role, to put in the list of a folder that wears it.
 #[derive(Clone, Debug)]
 pub struct RoleItems {
     /// The role folder (its name is the name of the role).
@@ -507,8 +502,7 @@ pub struct RoleItems {
 /// Same as [`effective`] with the permanent roles worn by the folder. The order is: the general
 /// folder, then each role (in the order given), then the chain of the folder (ancestors, then
 /// the folder). Two roles that say different things under the same title are reported in a
-/// `role_conflict` notice; every law stays (a law only adds a constraint, so the stricter
-/// wins), and for a truth the first role wins.
+/// `role_conflict` notice; every law stays (both apply, the stricter wins).
 pub fn effective_with(
     state: &State,
     account: &str,
@@ -518,8 +512,8 @@ pub fn effective_with(
     roles: &[RoleItems],
 ) -> Effective {
     let (chain, looped) = chain_of(tree, space);
-    // The general folder reaches every root with its laws and truths only. Its pinned legacy
-    // notes were never validated as neutral, so they follow the normal chain and nothing else.
+    // The general folder reaches every root with its laws only. Its pinned legacy notes were
+    // never validated as neutral, so they follow the normal chain and nothing else.
     let natural = chain_of(&Tree { parents: tree.parents.clone(), general: None }, space).0;
     let mut notices = Vec::new();
     if looped {
@@ -531,7 +525,6 @@ pub fn effective_with(
         });
     }
     let mut laws: Vec<Entry> = Vec::new();
-    let mut truths: Vec<Entry> = Vec::new();
     let mut legacy: Vec<LegacyNote> = Vec::new();
     let mut todo: Vec<LegacyNote> = Vec::new();
     let mut links_seen = Vec::new();
@@ -542,13 +535,13 @@ pub fn effective_with(
     let roles_after_general = tree.general.as_deref().is_some_and(|general| chain.first().map(String::as_str) == Some(general));
     let mut role_pending = !roles.is_empty();
     let mut role_names = Vec::new();
-    let mut by_title: BTreeMap<(ItemKind, String), (String, String)> = BTreeMap::new();
-    let mut push_roles = |laws: &mut Vec<Entry>, truths: &mut Vec<Entry>, notices: &mut Vec<Notice>, seen: &mut BTreeSet<(String, String)>| {
+    let mut by_title: BTreeMap<String, (String, String)> = BTreeMap::new();
+    let mut push_roles = |laws: &mut Vec<Entry>, notices: &mut Vec<Notice>, seen: &mut BTreeSet<(String, String)>| {
         for role in roles {
             role_names.push(role.role.clone());
             for item in &role.items {
                 if !item.title.is_empty() {
-                    let key = (item.kind, item.title.to_lowercase());
+                    let key = item.title.to_lowercase();
                     match by_title.get(&key) {
                         Some((other, text)) if *text != item.text => {
                             notices.push(Notice {
@@ -556,15 +549,10 @@ pub fn effective_with(
                                 space: role.role.clone(),
                                 item: Some(item.id.clone()),
                                 message: format!(
-                                    "The roles {other} and {} say different things under the title `{}`: {}.",
-                                    role.role,
-                                    item.title,
-                                    if item.kind == ItemKind::Law { "both laws apply, the stricter wins" } else { "the first role's truth is kept" }
+                                    "The roles {other} and {} say different things under the title `{}`: both laws apply, the stricter wins.",
+                                    role.role, item.title
                                 ),
                             });
-                            if item.kind == ItemKind::Truth {
-                                continue;
-                            }
                         }
                         Some(_) => {}
                         None => {
@@ -575,16 +563,13 @@ pub fn effective_with(
                 if seen.insert((item.space.clone(), item.id.clone())) {
                     let mut entry = entry_of(item, &role.role, space, None);
                     entry.via = Via::Role;
-                    match entry.kind {
-                        ItemKind::Law => laws.push(entry),
-                        ItemKind::Truth => truths.push(entry),
-                    }
+                    laws.push(entry);
                 }
             }
         }
     };
     if role_pending && !roles_after_general {
-        push_roles(&mut laws, &mut truths, &mut notices, &mut seen);
+        push_roles(&mut laws, &mut notices, &mut seen);
         role_pending = false;
     }
 
@@ -621,13 +606,10 @@ pub fn effective_with(
         }
         entries.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         for (_, entry) in entries {
-            match entry.kind {
-                ItemKind::Law => laws.push(entry),
-                ItemKind::Truth => truths.push(entry),
-            }
+            laws.push(entry);
         }
         if role_pending {
-            push_roles(&mut laws, &mut truths, &mut notices, &mut seen);
+            push_roles(&mut laws, &mut notices, &mut seen);
             role_pending = false;
         }
         for exception in held.exceptions.iter().cloned() {
@@ -672,7 +654,6 @@ pub fn effective_with(
         links_of_chain.push(ChainLink {
             space: folder.clone(),
             laws: held.items.iter().filter(|item| item.kind == ItemKind::Law).count(),
-            truths: held.items.iter().filter(|item| item.kind == ItemKind::Truth).count(),
             links: held.links.len(),
             legacy: notes,
             todo: todos,
@@ -680,17 +661,18 @@ pub fn effective_with(
         links_seen.push(held.exceptions.len());
     }
 
-    // Exceptions: they remove inherited truths at their folder and below, never a law.
+    // Exceptions: they remove an inherited law at their folder and below, never its own item.
     let mut excepted = Vec::new();
     for (index, exception) in declared {
-        let position = truths.iter().position(|entry| {
+        let position = laws.iter().position(|entry| {
             entry.owner == exception.target_space
                 && entry.id == exception.target_item
+                && entry.shown_in != exception.space
                 && chain.iter().position(|folder| *folder == entry.shown_in).is_some_and(|shown| shown <= index)
         });
         match position {
             Some(position) => {
-                let entry = truths.remove(position);
+                let entry = laws.remove(position);
                 excepted.push(Excepted {
                     entry,
                     declared_in: exception.space.clone(),
@@ -699,43 +681,37 @@ pub fn effective_with(
                 });
             }
             None => {
-                let is_law = laws.iter().any(|entry| entry.owner == exception.target_space && entry.id == exception.target_item);
                 notices.push(Notice {
-                    code: if is_law { "law_exception_ignored" } else { "exception_unused" },
+                    code: "exception_unused",
                     space: exception.space.clone(),
                     item: Some(exception.target_item.clone()),
-                    message: if is_law {
-                        "A law cannot be excepted: the exception has no effect.".into()
-                    } else {
-                        "An exception points at no inherited truth of this branch.".into()
-                    },
+                    message: "An exception points at no inherited law of this branch.".into(),
                 });
             }
         }
     }
 
-    // Budgets. Laws and truths are atomic: when one does not fit, it and the later ones are left
-    // out. Legacy notes may be cut. The todo of the nearest folder comes first.
+    // Budgets. Laws are atomic: when one does not fit, it and the later ones are left out.
+    // Legacy notes may be cut. The todo of the nearest folder comes first.
     let mut size = Size { estimate: true, ..Size::default() };
     size.laws = fit_entries(&mut laws, budget.laws, &mut notices, "laws");
-    size.truths = fit_entries(&mut truths, budget.truths, &mut notices, "truths");
     size.legacy = fit_notes(&mut legacy, budget.legacy, &mut notices, "legacy");
     todo.reverse();
     size.todo = fit_notes(&mut todo, budget.todo, &mut notices, "todo");
-    size.total_budget = budget.laws + budget.truths + budget.legacy + budget.todo;
-    size.total_tokens = size.laws.tokens + size.truths.tokens + size.legacy.tokens + size.todo.tokens;
+    size.total_budget = budget.laws + budget.legacy + budget.todo;
+    size.total_tokens = size.laws.tokens + size.legacy.tokens + size.todo.tokens;
 
     let own_count = links_of_chain
         .iter()
         .find(|link| link.space == space)
-        .map_or(0, |link| link.laws + link.truths + link.links + link.legacy + link.todo);
+        .map_or(0, |link| link.laws + link.links + link.legacy + link.todo);
     let inherits_from = links_of_chain
         .iter()
         .rev()
         .filter(|link| link.space != space)
-        .find(|link| link.laws + link.truths + link.links + link.legacy + link.todo > 0)
+        .find(|link| link.laws + link.links + link.legacy + link.todo > 0)
         .map(|link| link.space.clone());
-    Effective { space: space.to_string(), chain: links_of_chain, laws, truths, excepted, legacy, todo, size, notices, inherits_from, general: tree.general.clone(), own_count, roles: role_names }
+    Effective { space: space.to_string(), chain: links_of_chain, laws, excepted, legacy, todo, size, notices, inherits_from, general: tree.general.clone(), own_count, roles: role_names }
 }
 
 fn fit_entries(entries: &mut [Entry], budget: usize, notices: &mut Vec<Notice>, name: &str) -> Section {
@@ -807,7 +783,7 @@ fn fit_notes(notes: &mut [LegacyNote], budget: usize, notices: &mut Vec<Notice>,
     section
 }
 
-/// The text a bot receives: laws first, then truths, then legacy notes, then the todo.
+/// The text a bot receives: laws first, then legacy notes, then the todo.
 pub fn render(effective: &Effective) -> String {
     let mut out = String::new();
     let label = |space: &str| {
@@ -832,7 +808,6 @@ pub fn render(effective: &Effective) -> String {
         out.push('\n');
     };
     push_entries("Laws (must be followed)", &effective.laws);
-    push_entries("Truths (hold for this folder)", &effective.truths);
     let mut push_notes = |title: &str, notes: &[LegacyNote]| {
         let included: Vec<&LegacyNote> = notes.iter().filter(|note| note.included).collect();
         if included.is_empty() {
@@ -843,7 +818,7 @@ pub fn render(effective: &Effective) -> String {
             out.push_str(&format!("### {} [{}, note {}]\n{}\n\n", note.title, label(&note.space), note.note_id, note.text.trim()));
         }
     };
-    push_notes("Legacy notes (not yet split into laws and truths)", &effective.legacy);
+    push_notes("Legacy notes (not yet split into laws)", &effective.legacy);
     push_notes("Todo of the branch", &effective.todo);
     out.trim_end().to_string()
 }
@@ -996,7 +971,7 @@ fn check_scope(space: &str, tree: &Tree) -> Written<()> {
 }
 
 fn prepare_item(new: &NewItem) -> Written<(ItemKind, String, String, Option<String>)> {
-    let Some(kind) = new.kind else { return invalid("kind", "kind must be `law` or `truth`") };
+    let Some(kind) = new.kind else { return invalid("kind", "kind must be `law`") };
     let title = clean(&new.title, "title", TITLE_MAX, false)?;
     let text = clean(&new.text, "text", TEXT_MAX, true)?;
     let source = match new.source.as_deref() {
@@ -1197,7 +1172,7 @@ pub fn remove_link(store: &mut Store, state: &State, account: &str, space: &str,
     batch.commit(store)
 }
 
-/// Declare that an inherited truth does not hold in this folder and below.
+/// Declare that an inherited law does not apply in this folder and below.
 #[allow(clippy::too_many_arguments)]
 pub fn add_exception(
     store: &mut Store,
@@ -1214,15 +1189,12 @@ pub fn add_exception(
     check_scope(space, tree)?;
     let reason = clean(reason, "reason", REASON_MAX, true)?;
     if reason.chars().count() < REASON_MIN {
-        return invalid("reason", "give the reason this truth does not hold here");
+        return invalid("reason", "give the reason this law does not apply here");
     }
     // The target must be listed in this folder's effective list above its own items.
     let above = effective(state, account, tree, space, Budget::default());
-    if above.laws.iter().any(|entry| entry.owner == target_space && entry.id == target_item) {
-        return Err(WriteError::Refused("a law cannot be excepted: a folder can only add stricter laws".into()));
-    }
     let inherited = above
-        .truths
+        .laws
         .iter()
         .any(|entry| entry.owner == target_space && entry.id == target_item && entry.shown_in != space);
     if !inherited {
@@ -1230,7 +1202,7 @@ pub fn add_exception(
     }
     let held = own(state, account, space);
     if held.exceptions.iter().any(|held| held.target_space == target_space && held.target_item == target_item) {
-        return invalid("target_item", "this truth already has an exception here");
+        return invalid("target_item", "this law already has an exception here");
     }
     let id = new_id();
     let mut map = Map::new();
@@ -1244,7 +1216,7 @@ pub fn add_exception(
     Ok(Exception { id, space: space.to_string(), target_space: target_space.to_string(), target_item: target_item.to_string(), reason, created_at: now })
 }
 
-/// Take an exception back: the truth holds again here.
+/// Take an exception back: the law applies again here.
 pub fn remove_exception(store: &mut Store, state: &State, account: &str, space: &str, id: &str, actor: &str, now: i64) -> Written<()> {
     let row = base_of(state, account, space)
         .into_iter()
@@ -1279,7 +1251,7 @@ pub fn source_of(note_id: &str, version: u32) -> String {
     format!("note:{note_id}@v{version}")
 }
 
-/// Promote a passage of a legacy note to a law or a truth of the folder, keeping the source.
+/// Promote a passage of a legacy note to a law of the folder, keeping the source.
 /// The passage must be in the note: nothing is invented.
 #[allow(clippy::too_many_arguments)]
 pub fn promote(
@@ -1313,6 +1285,50 @@ pub fn resolve_source(state: &State, account: &str, source: &str) -> Option<(Str
         .values()
         .find(|note| note.account == account && note.id == id)
         .map(|note| (note.id.clone(), note.space.clone(), note.version))
+}
+
+/// Move every active `truth` row of the laws base to a `law` row, keeping text, title, order,
+/// source and the history of the row. One `RowSuperseded` event per row: the journal stays
+/// append-only and an older binary can still replay it. Idempotent: a database without active
+/// truth rows gets no event. Called when a store is opened.
+pub fn migrate_truths(store: &mut Store) -> Result<usize, Error> {
+    let state = store.state()?;
+    let now = crate::now();
+    let actor = "laws-migration";
+    let mut events = Vec::new();
+    for base in state.bases.values() {
+        if base.name != BASE_NAME || base.is_dropped() {
+            continue;
+        }
+        for row in base.active_rows() {
+            if row.status != RowStatus::Active || text_of(row, "kind") != "truth" {
+                continue;
+            }
+            let mut new_values = row.values.clone();
+            new_values.insert("kind".into(), json!("law"));
+            let item = identity(row);
+            let id = new_id();
+            let payload = json!({
+                "base": base.id,
+                "row": row.id,
+                "reason": "truth merged into law",
+                "new": {
+                    "id": id,
+                    "values": new_values,
+                    "at": now,
+                    "author": actor,
+                    "source": "laws-migration",
+                    "origin": [APP, item],
+                },
+            });
+            events.push(event(&base.account, &base.space, EventKind::RowSuperseded, payload, now, actor));
+        }
+    }
+    let count = events.len();
+    if !events.is_empty() {
+        store.append_batch(events)?;
+    }
+    Ok(count)
 }
 
 /// Every own item of every folder of the account, for the "link an item" choice.

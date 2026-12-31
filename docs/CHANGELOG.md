@@ -5,6 +5,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
+- Laws and truths are one concept, `law`, with one Laws list per folder: own laws first, then inherited laws collapsed and grouped by source folder, with a count of own and inherited laws. A child folder inherits the laws of its parent folders, and a parent folder also shows the laws of its subfolders. Existing truth rows migrate additively and once to laws with the same text, source, order and history; `truth` written through the API is accepted and mapped to `law`. A child folder can mark an inherited law as not applying, with a reason. Items at the top level of the Assistants root apply everywhere. (#276)
 - Next memory core: a `todo-tasks` command can turn old todo notes into tasks, keeping each note and its history, and can be undone. Nothing changes in the app until that command is run.
 - Next memory core: chat messages, decisions and run results can be recorded in the same journal, which holds no message text. Nothing changes in the app until the `reconcile` command is run.
 - Next memory core: tasks can be kept in the same journal as the rest, with a `reconcile` command that imports existing cards and compares. Nothing changes in the app until that command is run.

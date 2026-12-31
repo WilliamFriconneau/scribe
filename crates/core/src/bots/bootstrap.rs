@@ -7,7 +7,7 @@
 //! (`scribe bots bootstrap [--dry-run]`) and the lazy path of the server.
 //!
 //! The report also measures what the migration leaves alone: the legacy pinned notes seen as
-//! laws, truths and todo through the resolver, and the cards seen as tickets.
+//! laws and todo through the resolver, and the cards seen as tickets.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,7 +57,6 @@ pub struct LawsReport {
     pub general: Option<String>,
     pub spaces_with_own_items: usize,
     pub laws: usize,
-    pub truths: usize,
     pub links: usize,
     pub exceptions: usize,
     pub legacy_instructions: usize,
@@ -254,7 +253,6 @@ fn laws_report(state: &State, account: &str, spaces: &BTreeMap<String, Option<St
             report.spaces_with_own_items += 1;
         }
         report.laws += held.items.iter().filter(|item| item.kind == laws::ItemKind::Law).count();
-        report.truths += held.items.iter().filter(|item| item.kind == laws::ItemKind::Truth).count();
         report.links += held.links.len();
         report.exceptions += held.exceptions.len();
         let effective = laws::effective(state, account, &tree, space, Budget::default());
@@ -268,13 +266,12 @@ fn laws_report(state: &State, account: &str, spaces: &BTreeMap<String, Option<St
             report.largest_legacy_tokens = report.largest_legacy_tokens.max(note.full_tokens);
         }
         let nothing = effective.laws.is_empty()
-            && effective.truths.is_empty()
             && effective.legacy.is_empty()
             && effective.todo.is_empty()
             && effective.excepted.is_empty();
         if nothing {
             report.spaces_with_empty_chain += 1;
-        } else if effective.laws.is_empty() && effective.truths.is_empty() {
+        } else if effective.laws.is_empty() {
             report.spaces_legacy_only += 1;
         }
         if effective.notices.iter().any(|notice| notice.code == "multiple_todo" && notice.space == *space) {

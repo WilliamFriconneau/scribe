@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Laws and Truths tabs: one view, two kinds. The effective list of the folder grouped by source
-// folder (general first), inherited lines read only, own lines editable in place, legacy notes to sort.
-// Backend: /api/bots/v1/spaces/{space}/laws (docs/laws-and-truths.md).
+// The Laws tab: the effective list of laws of the folder. Own lines come first and are editable in
+// place; inherited lines are collapsed, grouped by source folder and read only except for a reasoned
+// exception. Legacy notes are kept for sorting. Backend: /api/bots/v1/spaces/{space}/laws.
 import { strings } from "./strings.js";
 import { plainSummary } from "../../core/text.js";
 import { WORD_LIMIT, SOFT_LIMIT, countWords, looksDated, lineOf, shortTitle, arrange, budgetOf, legacyNotes, moved, placed, selectedPassage } from "./text.js";
@@ -9,22 +9,21 @@ import { WORD_LIMIT, SOFT_LIMIT, countWords, looksDated, lineOf, shortTitle, arr
 const enc = encodeURIComponent;
 const UNDO_MS = 6000;
 
-export function mountLaws(kind, container, ctx) {
+export function mountLaws(container, ctx) {
   ctx.i18n.add(strings);
   ctx.useStyle(new URL("./laws.css", import.meta.url));
   const { h, icon, button, iconButton, chip, banner, statusPage, skeleton, toast, openDialog, openMenu, field, textarea, input, keepFocusOnPress } = ctx.ui;
   // `tr` is `t` under another name: the module strings are added at runtime, not in the frame table.
   const tr = (key, params) => ctx.t(key, params);
-  const kk = (base) => tr(`${base}.${kind}`);
+  const kk = (base) => tr(`${base}.law`);
   const space = ctx.folder.id;
   const base = `spaces/${enc(space)}/laws`;
-  const tabName = kind === "law" ? "laws" : "truths";
-  const root = h("div", { class: "module-root laws-root", "data-kind": kind });
+  const root = h("div", { class: "module-root laws-root", "data-kind": "law" });
   container.append(root);
 
   let data = null;
   let loadError = null;
-  const open = { inherited: true, general: false, legacy: false };
+  const open = { inherited: false, legacy: false };
   const pending = new Map();
   let editing = null;
   let grabbed = null;
@@ -36,7 +35,7 @@ export function mountLaws(kind, container, ctx) {
   const handleHint = h("span", { class: "sr-only", id: "law-handle-hint" }, tr("laws.handle.hint"));
 
   const labelOf = (id) => (data?.labels && data.labels[id]) || id;
-  const folderHref = (id) => ctx.router.href({ view: "folder", folder: id, tab: tabName });
+  const folderHref = (id) => ctx.router.href({ view: "folder", folder: id, tab: "laws" });
   const messageOf = (error) => (error?.offline ? tr("laws.error.offline") : tr("laws.error.write", { message: error?.message || "" }));
 
   async function load({ silent = false } = {}) {
@@ -62,7 +61,7 @@ export function mountLaws(kind, container, ctx) {
     }
   }
 
-  const entriesOf = () => (kind === "law" ? data.effective.laws : data.effective.truths).filter((entry) => !pending.has(entry.id));
+  const entriesOf = () => (data.effective.laws || []).filter((entry) => !pending.has(entry.id));
 
   // ---- render -------------------------------------------------------------------------------
   function render() {
@@ -77,16 +76,19 @@ export function mountLaws(kind, container, ctx) {
     const kids = [];
     kids.push(headBlock(arranged, effective));
     const nothing = !arranged.own.length && !arranged.linked.length && !arranged.groups.length && !arranged.general;
-    if (nothing && (kind === "truth" || !notes.length) && !hasExcepted()) {
+    if (nothing && !notes.length && !hasExcepted()) {
       kids.push(emptyState());
     } else {
       kids.push(ownGroup(arranged));
       if (arranged.linked.length) kids.push(linkedGroup(arranged.linked));
-      if (arranged.groups.length) kids.push(collapsible("inherited", tr("laws.inherited"), arranged.groups.reduce((n, g) => n + g.items.length, 0), h("div", { class: "law-stack" }, arranged.groups.map((g) => inheritedGroup(g)))));
-      if (arranged.general && !data.is_general) kids.push(collapsible("general", tr("laws.general"), arranged.general.items.length, h("div", { class: "law-stack" }, inheritedGroup(arranged.general, true))));
-      if (kind === "truth" && hasExcepted()) kids.push(exceptedGroup());
+      const inherited = [...(arranged.general ? [arranged.general] : []), ...arranged.groups];
+      if (inherited.length) {
+        const count = inherited.reduce((n, g) => n + g.items.length, 0);
+        kids.push(collapsible("inherited", tr("laws.inherited"), count, h("div", { class: "law-stack" }, inherited.map((g) => inheritedGroup(g, g.general)))));
+      }
+      if (hasExcepted()) kids.push(exceptedGroup());
     }
-    if (notes.length) kids.push(kind === "law" ? legacyGroup(notes) : legacyPointer(notes.length));
+    if (notes.length) kids.push(legacyGroup(notes));
     kids.push(live, handleHint);
     root.replaceChildren(...kids);
     if (focusAfter) {
@@ -95,32 +97,34 @@ export function mountLaws(kind, container, ctx) {
     }
   }
 
-  const hasExcepted = () => kind === "truth" && (data.effective.excepted || []).some((item) => item.entry.kind === "truth");
+  const hasExcepted = () => (data.effective.excepted || []).length > 0;
 
   function headBlock(arranged, effective) {
     const wrap = h("div", { class: "law-head" });
     wrap.append(h("p", { class: "law-def" }, kk("laws.def")));
     if (data.is_general) wrap.append(h("p", { class: "caption law-general-note" }, icon("globe"), kk("laws.general.here")));
-    const size = budgetOf(effective.size, kind);
-    // The size counts what the bot receives, inherited lines included: say how many, the list below shows the own ones apart.
-    const inherited = [...arranged.groups, arranged.general].flatMap((group) => group?.items || []).filter((entry) => entry.included !== false).length;
-    const text = tr(inherited ? "laws.size.inherited" : "laws.size", { n: size.lines, lines: size.lines, inherited, percent: size.budget ? Math.round((size.tokens / size.budget) * 100) : 0 });
+    const size = budgetOf(effective.size);
+    const here = arranged.own.length + arranged.linked.length;
+    const inherited = [...arranged.groups, arranged.general].flatMap((group) => group?.items || []).length;
+    const counter = tr("laws.count", { n: inherited, here, inherited });
+    const text = tr("laws.size", { n: size.lines, lines: size.lines, percent: size.budget ? Math.round((size.tokens / size.budget) * 100) : 0 });
     wrap.append(h("div", { class: "law-size" },
+      h("p", { class: "num law-counter", "data-role": "counter" }, counter),
       h("div", { class: "law-size-line" }, h("span", { class: "num", "data-tip": tr("laws.size.estimate", { tokens: size.tokens, budget: size.budget }) }, text)),
       h("div", { class: `law-meter${size.over ? " over" : ""}`, role: "img", "aria-label": `${tr("laws.size.label")}: ${text}` }, h("span", { style: { width: `${Math.round(size.ratio * 100)}%` } })),
     ));
     if (arranged.omitted.length) wrap.append(omittedBanner(arranged.omitted));
     for (const notice of effective.notices || []) {
       if (notice.code === "over_budget" || notice.code === "note_truncated") continue;
-      const item = notice.item && [...effective.laws, ...effective.truths].find((entry) => entry.id === notice.item);
-      if (item && item.kind !== kind) continue;
+      const item = notice.item && effective.laws.find((entry) => entry.id === notice.item);
+      if (item && item.kind !== "law") continue;
       const key = `laws.notice.${notice.code}`;
       const action = notice.code === "multiple_todo"
         ? { label: tr(`${key}.open`), onClick: () => { location.hash = ctx.router.href({ view: "folder", folder: notice.space, tab: "memory" }); } }
         : undefined;
       wrap.append(banner({ kind: "warn", inline: true, text: ctx.i18n.has(key) ? tr(key, { space: labelOf(notice.space) }) : notice.message, action }));
     }
-    if (kind === "law" && arranged.own.length >= SOFT_LIMIT) wrap.append(h("p", { class: "caption law-soft" }, icon("info"), tr("laws.soft", { n: arranged.own.length })));
+    if (arranged.own.length >= SOFT_LIMIT) wrap.append(h("p", { class: "caption law-soft" }, icon("info"), tr("laws.soft", { n: arranged.own.length })));
     return wrap;
   }
 
@@ -134,12 +138,12 @@ export function mountLaws(kind, container, ctx) {
   function emptyState() {
     const parent = data.parent_label || data.parent;
     const text = kk("laws.empty.text") + (parent && !data.is_general ? ` ${tr("laws.own.follows", { parent })}` : "");
-    return h("div", { class: "law-empty" }, statusPage({ icon: kind === "law" ? "law" : "truth", title: kk("laws.empty.title"), text, action: { label: kk("laws.empty.action"), onClick: () => addField.input.focus() }, compact: true }), addBlock());
+    return h("div", { class: "law-empty" }, statusPage({ icon: "law", title: kk("laws.empty.title"), text, action: { label: kk("laws.empty.action"), onClick: () => addField.input.focus() }, compact: true }), addBlock());
   }
 
   // ---- own lines ------------------------------------------------------------------------------
   function ownGroup(arranged) {
-    const list = h("ul", { class: "boxed law-list", "aria-label": tr(`laws.here.${kind}`, { name: data.label || labelOf(space) }) });
+    const list = h("ul", { class: "boxed law-list", "aria-label": tr("laws.here.law", { name: data.label || labelOf(space) }) });
     const ids = arranged.own.map((entry) => entry.id);
     const shown = grabbed ? grabbed.ids.map((id) => arranged.own.find((entry) => entry.id === id)).filter(Boolean) : arranged.own;
     if (!shown.length) {
@@ -161,7 +165,7 @@ export function mountLaws(kind, container, ctx) {
       endDrag();
       if (target) reorder(placed(ids, id, target.index));
     });
-    const title = tr(`laws.here.${kind}`, { name: data.label || labelOf(space) });
+    const title = tr("laws.here.law", { name: data.label || labelOf(space) });
     return h("section", { class: "group law-group" },
       h("header", null, h("div", null, h("h3", null, title))),
       list,
@@ -188,7 +192,7 @@ export function mountLaws(kind, container, ctx) {
     const body = h("div", { class: "law-body" }, h("span", { class: "law-text wrap" }, plainSummary(lineOf(entry))));
     const notes = [];
     if (entry.included === false) notes.push(h("span", { class: "law-flag", "data-tip": tr("laws.notsent.tip") }, icon("warn"), tr("laws.notsent")));
-    if (kind === "law" && entry.via === "own" && looksDated(lineOf(entry))) notes.push(h("span", { class: "law-flag dated" }, icon("clock"), tr("laws.dated.row")));
+    if (entry.via === "own" && looksDated(lineOf(entry))) notes.push(h("span", { class: "law-flag dated" }, icon("clock"), tr("laws.dated.row")));
     if (notes.length) body.append(h("span", { class: "law-flags" }, notes));
     return body;
   }
@@ -227,7 +231,7 @@ export function mountLaws(kind, container, ctx) {
     function check() {
       const words = countWords(box.value);
       const long = words > WORD_LIMIT;
-      const dated = kind === "law" && words > 0 && looksDated(box.value);
+      const dated = words > 0 && looksDated(box.value);
       counter.textContent = tr("laws.words", { n: words, max: WORD_LIMIT });
       counter.classList.toggle("over", long);
       message.textContent = long ? tr("laws.long") : dated ? tr("laws.dated") : "";
@@ -242,7 +246,7 @@ export function mountLaws(kind, container, ctx) {
       const text = box.value.trim();
       if (!text || countWords(text) > WORD_LIMIT) return;
       add.disabled = true;
-      const result = await write("/items", { kind, text });
+      const result = await write("/items", { kind: "law", text });
       if (result) {
         box.value = "";
         check();
@@ -345,7 +349,7 @@ export function mountLaws(kind, container, ctx) {
           return;
         }
         // Already committed (the toast was held open): write the line again at the end of the list.
-        const again = await write("/items", { kind, title: entry.title || undefined, text: entry.text, source: entry.source || undefined });
+        const again = await write("/items", { kind: "law", title: entry.title || undefined, text: entry.text, source: entry.source || undefined });
         if (again) {
           toast({ message: tr("laws.restored") });
           load({ silent: true });
@@ -357,7 +361,7 @@ export function mountLaws(kind, container, ctx) {
 
   // ---- reorder --------------------------------------------------------------------------------
   async function reorder(ids, focusId) {
-    const result = await write("/order", { kind, ids });
+    const result = await write("/order", { kind: "law", ids });
     if (!result) {
       toast({ message: tr("laws.reorder.failed") });
     }
@@ -456,7 +460,7 @@ export function mountLaws(kind, container, ctx) {
 
   async function convertToTodo(entry) {
     const text = lineOf(entry);
-    const body = `${text}\n\n${tr("laws.to.todo.body", { kind: tr(`laws.kind.${entry.kind}`), name: data.label || labelOf(space), id: entry.id })}`;
+    const body = `${text}\n\n${tr("laws.to.todo.body", { kind: tr("laws.kind.law"), name: data.label || labelOf(space), id: entry.id })}`;
     const made = await postTicket(text, body);
     if (!made) return;
     try {
@@ -484,7 +488,7 @@ export function mountLaws(kind, container, ctx) {
   function readOnlyRow(entry, { general = false } = {}) {
     const row = h("li", { class: "law-row locked", "data-id": entry.id }, h("span", { class: "law-lock", "data-tip": tr("laws.locked") }, icon("lock")), lineBody(entry));
     const actions = h("div", { class: "law-actions" }, iconButton({ icon: "info", label: tr("laws.why"), size: "sm", ariaHasPopup: "dialog", onClick: (event) => showWhy(entry, event.currentTarget) }));
-    if (kind === "truth" && entry.via === "inherited") actions.append(button({ label: tr("laws.except"), variant: "flat", size: "sm", onClick: () => openExceptionDialog(entry) }));
+    if (entry.via === "inherited") actions.append(button({ label: tr("laws.except"), variant: "flat", size: "sm", onClick: () => openExceptionDialog(entry) }));
     row.append(actions);
     return row;
   }
@@ -492,7 +496,7 @@ export function mountLaws(kind, container, ctx) {
   function inheritedGroup(group, general = false) {
     const name = labelOf(group.owner);
     const head = h("header", { class: "law-subhead" },
-      h("h4", { class: "wrap" }, general ? tr("laws.general.from", { name }) : tr(`laws.from${kind === "truth" ? ".truth" : ""}`, { name })),
+      h("h4", { class: "wrap" }, general ? tr("laws.general.from", { name }) : tr("laws.from", { name })),
       h("a", { class: "caption", href: folderHref(group.owner), "aria-label": tr("laws.modify.label", { name }) }, tr("laws.modify")));
     return h("div", { class: "law-source" }, head, h("ul", { class: "boxed law-list" }, group.items.map((entry) => readOnlyRow(entry))));
   }
@@ -513,7 +517,7 @@ export function mountLaws(kind, container, ctx) {
   }
 
   function exceptedGroup() {
-    const items = data.effective.excepted.filter((item) => item.entry.kind === "truth");
+    const items = (data.effective.excepted || []).filter((item) => item.entry.kind === "law");
     const list = h("ul", { class: "boxed law-list" }, items.map((item) => {
       const mine = item.declared_in === space;
       const body = h("div", { class: "law-body" }, h("span", { class: "law-text wrap law-struck" }, plainSummary(lineOf(item.entry))), h("span", { class: "caption wrap" }, tr("laws.excepted.reason", { reason: item.reason })));
@@ -560,7 +564,7 @@ export function mountLaws(kind, container, ctx) {
   async function openLinkDialog() {
     let items;
     try {
-      items = (await ctx.api.get(`${base}/catalogue`, { signal: ctx.signal })).items.filter((item) => item.kind === kind);
+      items = (await ctx.api.get(`${base}/catalogue`, { signal: ctx.signal })).items.filter((item) => item.kind === "law");
     } catch (error) {
       toast({ message: messageOf(error) });
       return;
@@ -627,10 +631,6 @@ export function mountLaws(kind, container, ctx) {
   }
 
   // ---- legacy notes ---------------------------------------------------------------------------
-  function legacyPointer(count) {
-    return h("div", { class: "law-pointer" }, icon("notes"), h("span", null, tr("laws.legacy.pointer", { n: count })), h("a", { href: ctx.router.href({ view: "folder", folder: space, tab: "laws" }) }, tr("laws.legacy.pointer.action")));
-  }
-
   function legacyGroup(notes) {
     const list = h("ul", { class: "boxed law-list" }, notes.map((note) => {
       const preview = String(note.text || "").trim();
@@ -651,7 +651,6 @@ export function mountLaws(kind, container, ctx) {
     const hint = h("p", { class: "caption law-msg" }, tr("laws.promote.select"));
     const mk = (kindName, label) => button({ label, variant: kindName === "law" ? "suggested" : "default", disabled: true, onClick: () => promote(kindName) });
     const toLaw = mk("law", tr("laws.promote.law"));
-    const toTruth = mk("truth", tr("laws.promote.truth"));
     const toTodo = mk("todo", tr("laws.promote.todo"));
     let current = "";
     const update = () => {
@@ -662,7 +661,7 @@ export function mountLaws(kind, container, ctx) {
       const long = words > WORD_LIMIT;
       hint.textContent = !current ? tr("laws.promote.select") : long ? tr("laws.promote.long") : tr("laws.words", { n: words, max: WORD_LIMIT });
       hint.classList.toggle("bad", long);
-      toLaw.disabled = toTruth.disabled = !current || long;
+      toLaw.disabled = !current || long;
       toTodo.disabled = !current;
     };
     async function promote(to) {
@@ -673,9 +672,9 @@ export function mountLaws(kind, container, ctx) {
         if (made) toast({ message: tr("laws.promote.done.todo") });
         return;
       }
-      const result = await write("/promote", { note_id: note.note_id, kind: to, passage: passageText });
+      const result = await write("/promote", { note_id: note.note_id, kind: "law", passage: passageText });
       if (result) {
-        toast({ message: tr(`laws.promote.done.${to}`) });
+        toast({ message: tr("laws.promote.done.law") });
         getSelection()?.removeAllRanges();
         update();
         load({ silent: true });
@@ -686,7 +685,7 @@ export function mountLaws(kind, container, ctx) {
       title: note.title || note.note_id,
       wide: true,
       body: [text, passage, hint],
-      footer: [toTodo, toTruth, toLaw],
+      footer: [toTodo, toLaw],
       onClose: () => document.removeEventListener("selectionchange", update),
     });
     passage.hidden = true;

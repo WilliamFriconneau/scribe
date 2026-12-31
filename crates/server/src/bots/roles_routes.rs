@@ -2,8 +2,8 @@
 //! Permanent roles of the bots API (docs/bots-roles.md): the library of roles, the roles a
 //! folder wears, its mode and the tool ceiling of a role.
 //!
-//! A role is a folder under the `roles` folder of the general folder; its laws and truths are
-//! edited with the laws routes of that folder, its skills here. Everything runs behind the guard
+//! A role is a folder under the `roles` folder of the general folder; its laws are edited with
+//! the laws routes of that folder, its skills here. Everything runs behind the guard
 //! of [`super::web`] and acts for the person of the account.
 
 use std::collections::BTreeMap;
@@ -76,7 +76,6 @@ fn role_view(open: &Open, account: &str, name: &str, full: bool) -> Option<Value
         "effort": def.effort,
         "tool_ceiling": def.tool_ceiling,
         "laws": def.laws,
-        "truths": def.truths,
         "skills": def.skills.iter().map(|s| if full {
             json!({ "id": s.id, "name": s.name, "description": s.description, "procedure": s.procedure })
         } else {

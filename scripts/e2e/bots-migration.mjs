@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// End to end for the bots migration (#226, #227, #228) and for laws and truths
+// End to end for the bots migration (#226, #227, #228) and for laws
 // (docs/laws-and-truths.md), in a real browser, on a throwaway instance seeded with a
 // SYNTHETIC memory: nested folders, legacy pinned notes, cards in several states.
 //
 // Phase 1 seeds the memory through the memory API (no bots yet). Then the bootstrap command runs
 // (dry run first, then twice for real). Phase 2 starts the server in local single-user mode and
-// drives the workspace: tree, laws and truths tabs, legacy notes, tickets, chat, delegation,
+// drives the workspace: tree, laws tab, legacy notes, tickets, chat, delegation,
 // perimeter, reload, two widths, two themes.
 //
 //   node bots-migration.mjs ../../target/debug/scribe     (binary built with --features bots)
@@ -212,7 +212,7 @@ try {
   await goSpace(page, "deep");
   await tab(page, "laws");
   same("deep, Laws: general first, then each folder root to leaf", await sources(page, "laws"), ["assistants", "dev", "app"]);
-  same("deep, Laws: the texts in that order", await texts(page, "laws"), ["Never invent a source.", "Dev law: keep changes small.", "App law: label every field."]);
+  same("deep, Laws: the texts in that order", await texts(page, "laws"), ["Never invent a source.", "Dev law: keep changes small.", "Dev truth: releases are monthly.", "App law: label every field."]);
   same("deep, Laws: the general group says it applies everywhere", await page.$$eval('#pane-laws [data-source="assistants"] h3 .tag', (e) => e.map((x) => x.textContent)), ["inherited", "applies everywhere"]);
   same("deep, Laws: inherited items are read-only", await page.$$eval('#pane-laws .law-item[data-via="inherited"] [data-action="edit"], #pane-laws .law-item[data-via="inherited"] [data-action="retire"]', (e) => e.length), 0);
   check("deep, Laws: a link leads to the folder of an inherited item", (await page.$$eval("#pane-laws .folder-link", (e) => e.length)) === 3);
@@ -224,7 +224,8 @@ try {
   // A child cannot remove or weaken a parent law, through the API either.
   same("retire a general law from a child: refused", (await api("POST", `spaces/deep/laws/items/${generalLaw}/retire`, {})).status, 404);
   same("edit a general law from a child: refused", (await api("POST", `spaces/deep/laws/items/${generalLaw}`, { text: "weaker" })).status, 404);
-  same("except a law: refused", (await api("POST", "spaces/deep/laws/exceptions", { target_space: "assistants", target_item: generalLaw, reason: "not here" })).status, 409);
+  same("except an own law: refused", (await api("POST", "spaces/assistants/laws/exceptions", { target_space: "assistants", target_item: generalLaw, reason: "not here" })).status, 404);
+  same("a general law can be excepted in a child with a reason", (await api("POST", "spaces/deep/laws/exceptions", { target_space: "assistants", target_item: generalLaw, reason: "not in this branch" })).status, 201);
   same("a general law reaches another root", (await api("GET", "spaces/house/laws")).data.effective.laws.map((e) => e.text), ["Never invent a source."]);
   same("harness keeps its own law local", (await api("GET", "spaces/harness/laws")).data.effective.laws.map((e) => e.text), ["Never invent a source.", "Harness local law."]);
 
@@ -234,21 +235,18 @@ try {
   await page.waitForSelector('#pane-laws .law-item[data-via="own"]');
   same("a law added in the form is own and editable", await page.$$eval('#pane-laws .law-item[data-via="own"] [data-action="edit"]', (e) => e.length), 1);
 
-  // Truths: empty state, exception with a reason, restore.
-  await tab(page, "truths");
-  check("deep, Truths: shows the dev truth with its source folder", (await sources(page, "truths")).join() === "dev");
-  await page.click('#pane-truths [data-action="except"]');
-  await page.fill('#pane-truths .law-item form input', "This level works differently.");
-  await page.click('#pane-truths .law-item form button[type="submit"]');
-  await page.waitForSelector('#pane-truths [data-role="excepted-item"]');
-  same("an excepted truth leaves the list and shows its reason", [await page.$$eval("#pane-truths .law-group[data-source]", (e) => e.length), (await page.textContent('#pane-truths [data-role="excepted-item"]')).includes("This level works differently.")], [0, true]);
-  check("deep, Truths: empty state names the parent", (await page.textContent('#pane-truths [data-role="empty"]')).includes("follows those of App"));
-  same("the exception is scoped: dev still holds the truth", (await api("GET", "spaces/dev/laws")).data.effective.truths.length, 1);
-  same("the exception is scoped: the sibling still holds it", (await api("GET", "spaces/side/laws")).data.effective.truths.length, 1);
-  await page.click('#pane-truths [data-action="restore"]');
-  await page.waitForSelector('#pane-truths .law-item[data-via="inherited"]');
-  same("restored: the truth holds again", await page.$$eval('#pane-truths .law-item[data-via="inherited"]', (e) => e.length), 1);
-  await shot(page, "deep-truths");
+  // Inherited law: exception with a reason, scoped to the child, restore.
+  await page.click(`#pane-laws .law-item[data-id="${devTruth}"] [data-action="except"]`);
+  await page.fill(`#pane-laws .law-item[data-id="${devTruth}"] form input`, "This level works differently.");
+  await page.click(`#pane-laws .law-item[data-id="${devTruth}"] form button[type="submit"]`);
+  await page.waitForSelector(`#pane-laws [data-role="excepted-item"][data-id="${devTruth}"]`);
+  same("an excepted inherited law leaves the list and shows its reason", [await page.$$eval(`#pane-laws .law-item[data-via="inherited"][data-id="${devTruth}"]`, (e) => e.length), (await page.textContent(`#pane-laws [data-role="excepted-item"][data-id="${devTruth}"]`)).includes("This level works differently.")], [0, true]);
+  same("the exception is scoped: dev still holds the law", (await api("GET", "spaces/dev/laws")).data.effective.laws.some((e) => e.id === devTruth), true);
+  same("the exception is scoped: the sibling still holds it", (await api("GET", "spaces/side/laws")).data.effective.laws.some((e) => e.id === devTruth), true);
+  await page.click(`#pane-laws [data-role="excepted-item"][data-id="${devTruth}"] [data-action="restore"]`);
+  await page.waitForSelector(`#pane-laws .law-item[data-via="inherited"][data-id="${devTruth}"]`);
+  same("restored: the law applies again", await page.$$eval(`#pane-laws .law-item[data-via="inherited"][data-id="${devTruth}"]`, (e) => e.length), 1);
+  await shot(page, "deep-laws-exception");
 
   // Linked item: edited in one place, updated in the other.
   await tab(page, "laws");
@@ -303,13 +301,13 @@ try {
 
   // Import: with a source reference, idempotent.
   const imported = await api("POST", "spaces/app/laws/import", { items: [{ kind: "truth", text: "Imported fact from a triage.", source_note: legacy.appRules }] });
-  same("import creates the item with its source", [imported.status, imported.data.created.length, imported.data.created[0].source.startsWith("note:")], [201, 1, true]);
+  same("import creates the item with its source and maps truth to law", [imported.status, imported.data.created.length, imported.data.created[0].kind, imported.data.created[0].source.startsWith("note:")], [201, 1, "law", true]);
   same("import is idempotent", (await api("POST", "spaces/app/laws/import", { items: [{ kind: "truth", text: "Imported fact from a triage." }] })).data.skipped, 1);
 
-  // An empty folder with nothing in its chain says what to do.
+  // A folder with no own law sees only the general law inherited from Assistants.
   await goSpace(page, "solo");
-  await tab(page, "truths");
-  check("a folder with no truth shows an empty state", (await page.textContent('#pane-truths [data-role="empty"]')).includes("No truths here yet"));
+  await tab(page, "laws");
+  check("a folder with no own law lists the general law as inherited", (await page.$$eval('#pane-laws .law-item[data-via="own"]', (e) => e.length)) === 0 && (await texts(page, "laws")).includes("Never invent a source."));
 
   // Tickets: the migrated cards, with their states (the pane is the memory board in a frame; the API is the same list).
   await goSpace(page, "dev");
@@ -379,8 +377,6 @@ try {
     await p.click("#pane-laws .legacy-note summary");
     check(`${label}: no sideways scroll (legacy note open)`, await noSideways(p));
     await shot(p, `${label}-laws`);
-    await tab(p, "truths");
-    check(`${label}: no sideways scroll (truths)`, await noSideways(p));
     await p.click("#tab-tickets");
     check(`${label}: no sideways scroll (tickets)`, await noSideways(p));
     const tooWide = await p.evaluate(() => [...document.querySelectorAll("#pane-laws .law-item, .legacy-note")].filter((e) => e.scrollWidth > e.clientWidth + 1).length);

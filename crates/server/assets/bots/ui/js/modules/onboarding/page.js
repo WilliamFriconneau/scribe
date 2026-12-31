@@ -54,9 +54,9 @@ export default {
 
     // ---- 1: welcome ----
     if (n === 1) {
-      const example = (kind) => h("div", { class: "onb-example" }, h("span", { class: "prefix" }, icon(kind === "law" ? "law" : "truth")),
-        h("div", { class: "body" }, h("span", { class: "rs" }, tr(`onb.1.${kind}`)), h("p", { class: "onb-quote", "aria-label": tr(`onb.1.${kind}.name`) }, tr(`onb.1.${kind}.example`))));
-      root.append(shell(tr("onb.1.title"), tr("onb.1.text"), h("div", { class: "onb-examples" }, example("law"), example("truth")), [next()]));
+      const example = h("div", { class: "onb-example" }, h("span", { class: "prefix" }, icon("law")),
+        h("div", { class: "body" }, h("span", { class: "rs" }, tr("onb.1.law")), h("p", { class: "onb-quote", "aria-label": tr("onb.1.law.name") }, tr("onb.1.law.example"))));
+      root.append(shell(tr("onb.1.title"), tr("onb.1.text"), h("div", { class: "onb-examples" }, example), [next()]));
     }
 
     // ---- 2: choose an assistant ----

@@ -57,7 +57,7 @@ pub fn plan_may_call(name: &str) -> bool {
     let base = name.rsplit("__").next().unwrap_or(name);
     let bare = base.strip_prefix("cli_").unwrap_or(base);
     super::tickets::is_ticket_tool(bare)
-        || matches!(bare, "skill_read" | "law_propose" | "laws_and_truths")
+        || matches!(bare, "skill_read" | "law_propose" | "laws" | "laws_and_truths")
         || name.starts_with("mcp__scribe__") && (super::stdio_memory::READ_TOOLS.contains(&bare) || super::stdio_memory::WRITE_TOOLS.contains(&bare))
         || ["read", "grep", "find", "ls", "Read", "Glob", "Grep"].contains(&name)
 }

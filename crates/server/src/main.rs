@@ -269,7 +269,7 @@ enum BotsCmd {
         account: String,
     },
     /// Give every existing folder its bot (default provider and settings) and print a report:
-    /// bots created, laws and truths seen through the resolver, cards seen as tickets. Safe to
+    /// bots created, laws seen through the resolver, cards seen as tickets. Safe to
     /// re-run; it never touches a note, a card or the journal.
     Bootstrap {
         #[arg(long)]

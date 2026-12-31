@@ -74,39 +74,39 @@ fn general_then_root_to_leaf_with_sources() {
 #[test]
 fn empty_folder_inherits_and_says_from_where() {
     let mut fx = tree_fixture();
-    add(&mut fx, Some("assistants"), "dev", ItemKind::Truth, "dev truth");
+    add(&mut fx, Some("assistants"), "dev", ItemKind::Law, "dev law");
     let (state, tree) = load(&fx, Some("assistants"));
     let deep = effective(&state, ACCOUNT, &tree, "deep", Budget::default());
     assert_eq!(deep.own_count, 0);
     assert_eq!(deep.inherits_from.as_deref(), Some("dev"));
-    assert_eq!(texts(&deep.truths), ["dev truth"]);
+    assert_eq!(texts(&deep.laws), ["dev law"]);
 }
 
 #[test]
-fn truth_exception_is_scoped_and_a_law_cannot_be_excepted() {
+fn law_exception_is_scoped_and_can_be_restored() {
     let mut fx = tree_fixture();
-    let truth = add(&mut fx, Some("assistants"), "dev", ItemKind::Truth, "holds in dev");
+    let inherited = add(&mut fx, Some("assistants"), "dev", ItemKind::Law, "holds in dev");
     let law = add(&mut fx, Some("assistants"), "dev", ItemKind::Law, "dev law");
     let (state, tree) = load(&fx, Some("assistants"));
-    let refused = add_exception(&mut fx.store, &state, &tree, ACCOUNT, "app", "dev", &law.id, "not here", "t", 200);
-    assert!(matches!(refused, Err(WriteError::Refused(_))));
-    let short = add_exception(&mut fx.store, &state, &tree, ACCOUNT, "app", "dev", &truth.id, "", "t", 200);
+    let short = add_exception(&mut fx.store, &state, &tree, ACCOUNT, "app", "dev", &inherited.id, "", "t", 200);
     assert!(matches!(short, Err(WriteError::Invalid { field: "reason", .. })));
-    add_exception(&mut fx.store, &state, &tree, ACCOUNT, "app", "dev", &truth.id, "different here", "t", 200).unwrap();
+    let own = add_exception(&mut fx.store, &state, &tree, ACCOUNT, "dev", "dev", &law.id, "not here", "t", 200);
+    assert!(matches!(own, Err(WriteError::NotFound)), "only an inherited law can be excepted");
+    add_exception(&mut fx.store, &state, &tree, ACCOUNT, "app", "dev", &inherited.id, "different here", "t", 200).unwrap();
     let (state, tree) = load(&fx, Some("assistants"));
     let deep = effective(&state, ACCOUNT, &tree, "deep", Budget::default());
-    assert!(deep.truths.is_empty());
+    assert_eq!(texts(&deep.laws), ["dev law"]);
     assert_eq!(deep.excepted.len(), 1);
     assert_eq!(deep.excepted[0].reason, "different here");
-    assert_eq!(texts(&deep.laws), ["dev law"]);
+    assert_eq!(deep.excepted[0].entry.text, "holds in dev");
     // The sibling branch and the parent still hold it.
-    assert_eq!(effective(&state, ACCOUNT, &tree, "side", Budget::default()).truths.len(), 1);
-    assert_eq!(effective(&state, ACCOUNT, &tree, "dev", Budget::default()).truths.len(), 1);
-    // Taking the exception back restores the truth.
+    assert_eq!(effective(&state, ACCOUNT, &tree, "side", Budget::default()).laws.len(), 2);
+    assert_eq!(effective(&state, ACCOUNT, &tree, "dev", Budget::default()).laws.len(), 2);
+    // Taking the exception back restores the law.
     let id = deep.excepted[0].exception.clone();
     remove_exception(&mut fx.store, &state, ACCOUNT, "app", &id, "t", 300).unwrap();
     let (state, tree) = load(&fx, Some("assistants"));
-    assert_eq!(effective(&state, ACCOUNT, &tree, "deep", Budget::default()).truths.len(), 1);
+    assert_eq!(effective(&state, ACCOUNT, &tree, "deep", Budget::default()).laws.len(), 2);
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn legacy_notes_of_the_general_folder_do_not_cross_roots() {
     let ids = |space: &str| effective(&state, ACCOUNT, &tree, space, Budget::default()).legacy.into_iter().map(|n| n.note_id).collect::<Vec<_>>();
     assert_eq!(ids("harness"), [general.clone()], "inside the general folder, the normal chain applies");
     assert_eq!(ids("assistants"), [general]);
-    assert!(ids("deep").is_empty(), "other roots only receive the laws and truths");
+    assert!(ids("deep").is_empty(), "other roots only receive the laws");
 }
 
 #[test]
@@ -194,7 +194,7 @@ fn import_is_all_or_nothing_and_idempotent() {
     let mut fx = tree_fixture();
     let items = vec![
         NewItem { kind: Some(ItemKind::Law), text: "first".into(), ..NewItem::default() },
-        NewItem { kind: Some(ItemKind::Truth), text: "second".into(), source: Some("note:abc@v1".into()), ..NewItem::default() },
+        NewItem { kind: Some(ItemKind::Law), text: "second".into(), source: Some("note:abc@v1".into()), ..NewItem::default() },
     ];
     let (state, tree) = load(&fx, Some("assistants"));
     let (created, skipped) = import_items(&mut fx.store, &state, &tree, ACCOUNT, "dev", &items, "t", 100).unwrap();
@@ -256,4 +256,77 @@ fn legacy_tags_are_classified_in_a_fixed_order() {
     assert_eq!(legacy_kind(&tags(&["todo-old"])), None);
     assert_eq!(legacy_kind(&tags(&["consignes/ton"])), Some(LegacyKind::Instructions));
     assert_eq!(legacy_kind(&tags(&["profil-x"])), None);
+}
+
+#[test]
+fn truth_rows_migrate_to_laws_keeping_content_order_source_and_history() {
+    let mut fx = tree_fixture();
+    let base = "old-laws-base";
+    fx.store
+        .append_batch(vec![NewEvent {
+            account: ACCOUNT.into(), space: "dev".into(), kind: EventKind::BaseCreated,
+            at: 40, actor: "old".into(),
+            payload: json!({
+                "id": base, "name": BASE_NAME, "created_at": 40,
+                "columns": [
+                    { "name": "kind", "kind": "text", "required": true },
+                    { "name": "title", "kind": "text", "required": false },
+                    { "name": "text", "kind": "text", "required": false },
+                    { "name": "order", "kind": "number", "required": false },
+                    { "name": "source", "kind": "text", "required": false },
+                    { "name": "ref_space", "kind": "text", "required": false },
+                    { "name": "ref_item", "kind": "text", "required": false }
+                ]
+            }),
+        }])
+        .unwrap();
+    fx.store
+        .append_batch(vec![NewEvent {
+            account: ACCOUNT.into(), space: "dev".into(), kind: EventKind::RowsAdded,
+            at: 50, actor: "old".into(),
+            payload: json!({
+                "base": base,
+                "rows": [{
+                    "id": "old-row", "at": 50, "author": "old", "source": "bots-ui",
+                    "origin": [APP, "old-item"],
+                    "values": {
+                        "kind": "truth", "title": "Old title", "text": "old fact",
+                        "order": 3.0, "source": "note:n1@v2"
+                    }
+                }]
+            }),
+        }])
+        .unwrap();
+    let before = fx.store.events().unwrap();
+    let path = fx._dir.path().join("arcula.db");
+    drop(fx.store);
+    // A database left before the merge migration ran, as before the release.
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute("DELETE FROM laws_migration", []).unwrap();
+    drop(conn);
+    // Opening the store runs the additive migration once.
+    let store = Store::open(&path).unwrap();
+    let after = store.events().unwrap();
+    assert_eq!(after.len(), before.len() + 1, "one RowSuperseded event, no journal rewrite");
+    assert_eq!(after.last().unwrap().kind, EventKind::RowSuperseded);
+    let state = store.state().unwrap();
+    let owned = own(&state, ACCOUNT, "dev");
+    assert_eq!(owned.items.len(), 1);
+    let item = &owned.items[0];
+    assert_eq!(item.id, "old-item");
+    assert_eq!(item.kind, ItemKind::Law);
+    assert_eq!(item.title, "Old title");
+    assert_eq!(item.text, "old fact");
+    assert_eq!(item.order, 3.0);
+    assert_eq!(item.source.as_deref(), Some("note:n1@v2"));
+    assert_eq!((item.created_at, item.version), (50, 2));
+    assert_ne!(item.row, "old-row", "a new law row, the old row stays in the history");
+    let base = base_of(&state, ACCOUNT, "dev").unwrap();
+    assert_eq!(base.active_rows().count(), 1);
+    assert!(base.row_by_id("old-row").is_some(), "the truth row is kept in the log");
+    drop(store);
+    // A second open changes nothing.
+    let again = Store::open(&path).unwrap();
+    assert_eq!(again.events().unwrap().len(), after.len());
+    assert_eq!(own(&again.state().unwrap(), ACCOUNT, "dev").items[0].kind, ItemKind::Law);
 }

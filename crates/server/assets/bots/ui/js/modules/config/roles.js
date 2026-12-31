@@ -27,7 +27,7 @@ export function rolesGroup(ctx, folderId, labelOf) {
       draw();
     };
     const preview = (role) => h("li", { class: "roles-preview" }, h("strong", null, role.name),
-      h("span", null, tr("roles.row.adds", { laws: role.counts.laws, truths: role.counts.truths, skills: role.counts.skills })),
+      h("span", null, tr("roles.row.adds", { laws: role.counts.laws, skills: role.counts.skills })),
       h("span", null, tr("roles.row.mode", { mode: tr(`config.mode.${role.mode || "hybrid"}`) })));
     const picks = roles.length ? roles.map((role) => h("label", { class: "cfg-inline" },
       toggleSwitch({ label: tr("roles.row.switch", { name: role.name }), checked: effective.includes(role.id), onChange: (on) => save(on ? [...effective, role.id] : effective.filter((id) => id !== role.id)) }),

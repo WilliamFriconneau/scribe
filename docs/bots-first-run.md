@@ -16,7 +16,7 @@ the existing chat. No screen is needed: the harnesses are managed from the comma
    every folder means "not bound": it never hides the binding of an ancestor.)
 2. The provider is built from its registry row and started in the sandbox with:
    - the system prompt: the organisation of the folders and the mode of the bot, its roles, the
-     effective laws and truths of the folder (the general folder first), the pinned notes of the
+     effective laws of the folder (the general folder first), the pinned notes of the
      branch and its todo, the shared todo of the domain, within their budgets, then the text set
      on the bot (`docs/bots-organisation.md`, `docs/laws-and-truths.md`);
    - the tools of the harness: those of the provider row, narrowed by the mode of the bot (a planning

@@ -104,12 +104,10 @@ impl Language {
 
 pub(crate) struct Label(&'static str, &'static str);
 
-/// Labels of the laws and truths tabs of the bots workspace (docs/laws-and-truths.md). The
+/// Labels of the laws tab of the bots workspace (docs/laws-and-truths.md). The
 /// workspace is served in English; these are the French wording for its translated build.
 #[allow(dead_code)]
 pub(crate) const LAWS: Label = Label("Lois", "Laws");
-#[allow(dead_code)]
-pub(crate) const TRUTHS: Label = Label("Vérités", "Truths");
 #[allow(dead_code)]
 pub(crate) const GENERAL_FOLDER: Label = Label("Générales", "General");
 pub(crate) const MEMORY: Label = Label("Mémoire", "Memory");

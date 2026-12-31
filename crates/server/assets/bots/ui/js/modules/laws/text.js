@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Pure helpers of the Laws and Truths tabs (no DOM): word counting, the date heuristic, grouping
-// of the effective list by source folder, the budget summary. Unit tested in scripts/ui-unit.
+// Pure helpers of the Laws tab (no DOM): word counting, the date heuristic, grouping of the
+// effective list by source folder, the budget summary. Unit tested in scripts/ui-unit.
 
 export const WORD_LIMIT = 20;
 /** Soft hint: a folder with this many own laws gets a gentle note. Not a limit. */
 export const SOFT_LIMIT = 25;
-export const KINDS = ["law", "truth"];
+export const KINDS = ["law"];
 
 /** Words of a line: runs of non-blank characters. */
 export function countWords(text) {
@@ -83,9 +83,9 @@ export function arrange(entries, { chain = [], general = null, space } = {}) {
   };
 }
 
-/** The numbers of the size line for one kind: `{ lines, tokens, budget, omitted, over }`. */
-export function budgetOf(size, kind) {
-  const section = (size && size[kind === "law" ? "laws" : "truths"]) || {};
+/** The numbers of the size line: `{ lines, tokens, budget, omitted, over }`. */
+export function budgetOf(size) {
+  const section = (size && size.laws) || {};
   const budget = Number(section.budget) || 0;
   const tokens = Number(section.tokens) || 0;
   const entries = Number(section.entries) || 0;

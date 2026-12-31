@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Rules from the chat: the message menu (copy, add as a law, as a truth, as a todo, retry), the
+// Rules from the chat: the message menu (copy, add as a law, as a todo, retry), the
 // law dialog (passage, counter, where it applies, date) and the calls it makes. A law is created
 // with the message as its source; the toast offers Undo, which retires the new item again.
 
@@ -44,28 +44,27 @@ export function createRules(ctx, { folderId, folderLabel, folderHref, onLawsChan
   };
 
   /** Dialog: edit the passage, see where it will apply, save it. */
-  function openLawDialog({ kind, text, source }) {
-    const isLaw = kind === "law";
-    const area = ui.textarea({ rows: "5", maxlength: String(LAW_MAX + 400), "aria-label": tr(isLaw ? "chat.law.field" : "chat.truth.field") });
+  function openLawDialog({ text, source }) {
+    const area = ui.textarea({ rows: "5", maxlength: String(LAW_MAX + 400), "aria-label": tr("chat.law.field") });
     area.value = text.slice(0, LAW_MAX);
     const count = h("span", { class: "caption num", "aria-live": "polite" });
     const error = h("p", { class: "err", role: "alert" });
-    const where = h("p", { class: "caption" }, tr(isLaw ? "chat.law.where" : "chat.truth.where", { name: folderLabel }), " ", tr("chat.law.dated", { date: fmt.day(new Date()) }));
+    const where = h("p", { class: "caption" }, tr("chat.law.where", { name: folderLabel }), " ", tr("chat.law.dated", { date: fmt.day(new Date()) }));
     const paint = () => {
       count.textContent = tr("chat.count", { n: area.value.length, max: LAW_MAX });
       count.classList.toggle("over", area.value.length > LAW_MAX);
       save.disabled = !area.value.trim() || area.value.length > LAW_MAX;
     };
     const cancel = ui.button({ label: tr("a.cancel"), variant: "flat", onClick: () => dialog.close() });
-    const save = ui.button({ label: tr(isLaw ? "chat.law.save" : "chat.truth.save"), variant: "suggested", onClick: async () => {
+    const save = ui.button({ label: tr("chat.law.save"), variant: "suggested", onClick: async () => {
       error.textContent = "";
       save.classList.add("pending");
       try {
-        const answer = await ctx.api.post(`spaces/${encodeURIComponent(folderId)}/laws/items`, { kind, text: area.value.trim(), ...(source ? { source } : {}) });
+        const answer = await ctx.api.post(`spaces/${encodeURIComponent(folderId)}/laws/items`, { kind: "law", text: area.value.trim(), ...(source ? { source } : {}) });
         dialog.close();
         const item = answer?.item;
         ui.toast({
-          message: tr(isLaw ? "chat.law.added" : "chat.truth.added"),
+          message: tr("chat.law.added"),
           undo: item?.id ? async () => {
             try {
               await ctx.api.post(`spaces/${encodeURIComponent(folderId)}/laws/items/${encodeURIComponent(item.id)}/retire`, { reason: "undone from the chat" });
@@ -84,8 +83,8 @@ export function createRules(ctx, { folderId, folderLabel, folderHref, onLawsChan
       }
     } });
     const dialog = ui.openDialog({
-      title: tr(isLaw ? "chat.law.title" : "chat.truth.title"),
-      body: [h("p", { class: "caption" }, tr(isLaw ? "chat.law.hint" : "chat.truth.hint")), area, h("div", { class: "row-between" }, count), where, error],
+      title: tr("chat.law.title"),
+      body: [h("p", { class: "caption" }, tr("chat.law.hint")), area, h("div", { class: "row-between" }, count), where, error],
       footer: [cancel, save],
       initialFocus: "textarea",
     });
@@ -120,8 +119,7 @@ export function createRules(ctx, { folderId, folderLabel, folderHref, onLawsChan
       const items = [
         { label: tr("chat.msg.copy"), icon: "copy", onSelect: () => copy(text), disabled: !has },
         "-",
-        { label: tr("chat.msg.law"), icon: "law", onSelect: () => openLawDialog({ kind: "law", text, source: message.id ? `message:${message.id}` : null }), disabled: !has },
-        { label: tr("chat.msg.truth"), icon: "truth", onSelect: () => openLawDialog({ kind: "truth", text, source: message.id ? `message:${message.id}` : null }), disabled: !has },
+        { label: tr("chat.msg.law"), icon: "law", onSelect: () => openLawDialog({ text, source: message.id ? `message:${message.id}` : null }), disabled: !has },
         { label: tr("chat.msg.todo"), icon: "todo", onSelect: () => addTodo(text), disabled: !has },
       ];
       if (retry) items.push("-", { label: tr("chat.msg.retry"), icon: "refresh", onSelect: retry });

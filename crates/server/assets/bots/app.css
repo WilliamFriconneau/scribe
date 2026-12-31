@@ -128,7 +128,7 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--ac
 .badge[data-state="done"] { background: var(--ok-soft); }
 .badge[data-state="in_progress"] { background: var(--accent-soft); }
 
-/* ---- laws and truths ---- */
+/* ---- laws ---- */
 .laws h3 { margin: 1rem 0 0.375rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .law-group { margin: 0.75rem 0; }
 .law-list { list-style: none; margin: 0; padding: 0; }
