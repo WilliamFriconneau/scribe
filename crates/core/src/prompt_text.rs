@@ -16,6 +16,33 @@ pub const RULES: [&str; 6] = [
     "Tiens la note d'état de ton dossier à jour : une seule note étiquetée state, créée une fois puis remplacée avec supersede.",
 ];
 pub const MODE_INTRO: &str = "Ton mode :";
+
+// Environment limits of every bot session, matching the sandbox policy
+// (`docs/bots-sandbox.md`): temporary files belong in the session `TMPDIR`,
+// `/tmp` is outside the workspace, headless Chromium takes page screenshots
+// over HTTPS only with no local server, and the only data given to the bot is
+// its working directory and its folder memory.
+pub const SECTION_ENVIRONMENT: &str = "Environnement";
+pub const ENVIRONMENT: [&str; 5] = [
+    "Écris les fichiers temporaires dans $TMPDIR, jamais dans /tmp : /tmp n'est pas accessible en écriture.",
+    "Chromium headless fonctionne dans cet environnement : capture de page web avec `chromium \
+--screenshot=FILE URL` (https uniquement, aucun serveur local à écouter).",
+    "Tu ne vois que ton dossier de travail, les programmes système et les outils en lecture seule et la mémoire de ton dossier ; la racine, les dossiers de données du serveur et les autres dossiers te sont refusés.",
+    "Aucun dépôt de projet n'est présent dans ton dossier de travail et aucun identifiant Git ne t'est fourni : sans outil listé pour cela, ne tente pas d'accéder à un dépôt, de publier ou de déployer.",
+    "Ne dis jamais qu'un code, un serveur ou un dépôt existe, ni dans quelle langue il est écrit, sans l'avoir lu dans les notes de ton dossier ou dans ton dossier de travail : dis que tu ne sais pas et passe la main.",
+];
+
+pub fn environment() -> String {
+    let mut out = format!("## {SECTION_ENVIRONMENT}\n");
+    for (index, line) in ENVIRONMENT.iter().enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        out.push_str(line);
+    }
+    out
+}
+
 const PLAN: &str = "planificateur. Tu mets à jour et ordonnes la todo et tu aides à réfléchir ; tu n'exécutes jamais.";
 const EXEC: &str = "exécutant. Tu prends le prochain ticket faisable et tu le termines avec un changement d'état et un commentaire de résultat.";
 const HYBRID: &str = "hybride. Tu mets à jour et ordonnes la todo et tu aides à réfléchir, et tu prends le prochain ticket faisable pour le terminer avec un changement d'état et un commentaire de résultat.";
