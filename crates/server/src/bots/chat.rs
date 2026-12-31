@@ -120,7 +120,7 @@ pub struct Attach {
 }
 
 impl Channel {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let (tx, _) = broadcast::channel(BROADCAST_CAPACITY);
         Channel { state: Mutex::new(ChannelState { seq: 0, buffer: VecDeque::new(), running: None, next_run: 0, queue: VecDeque::new() }), tx }
     }
@@ -352,7 +352,7 @@ impl ChatHub {
 }
 
 #[derive(Deserialize)]
-pub struct ChatQuery {
+pub(crate) struct ChatQuery {
     after: Option<String>,
 }
 

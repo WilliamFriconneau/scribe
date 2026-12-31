@@ -106,7 +106,7 @@ test("suggestions: open, unclaimed, written by a plan bot, not planned under a g
 test("roadmap: phases are tickets with children, percent from leaves, plan ticket expanded", () => {
   const flat = roadmap([T("1"), T("2")]);
   assert.deepEqual([flat.phases.length, flat.percent], [2, 0], "a step without sub-tasks is a step");
-  assert.deepEqual(roadmap([]), { phases: [], finished: 0, percent: null });
+  assert.deepEqual(roadmap([]), { phases: [], finished: 0, percent: null, projects: [] });
   const tickets = [
     T("1", { title: "P1", state: "done" }), T("11", { parent: "1", state: "done" }), T("12", { parent: "1", state: "done" }),
     T("2", { title: "P2" }), T("21", { parent: "2", state: "in_progress" }), T("22", { parent: "2" }),
@@ -118,6 +118,19 @@ test("roadmap: phases are tickets with children, percent from leaves, plan ticke
   assert.equal(map.percent, Math.round((2 / 5) * 100));
   const planned = [T("0", { title: "plan" }), T("1", { parent: "0" }), T("11", { parent: "1" }), T("2", { parent: "0" }), T("21", { parent: "2" })];
   assert.deepEqual(roadmap(planned, [{ plan_ticket: { id: "0" } }]).phases.map((p) => p.id), ["1", "2"]);
+});
+
+test("roadmap: progress is also counted per project", () => {
+  const tickets = [
+    T("1", { space: "design" }), T("11", { space: "design", parent: "1", state: "done" }), T("12", { space: "design", parent: "1" }),
+    T("2", { space: "build", state: "done" }), T("21", { space: "build", parent: "2", state: "done" }),
+  ];
+  const map = roadmap(tickets);
+  assert.deepEqual(map.projects, [
+    { space: "design", steps: 1, finished: 0, total: 2, done: 1, percent: 50 },
+    { space: "build", steps: 1, finished: 1, total: 1, done: 1, percent: 100 },
+  ]);
+  assert.equal(map.percent, 67);
 });
 
 test("roadmap: a step shows the same state as the Plan tab", () => {
