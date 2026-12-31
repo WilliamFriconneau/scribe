@@ -2401,6 +2401,8 @@ impl Store {
             ],
         )?;
         event.seq = tx.last_insert_rowid();
+        #[cfg(feature = "bots")]
+        crate::bots::lifecycle::follow_space(&tx, account, space, kind, event.seq, event.at)?;
         tx.commit()?;
         Ok(event)
     }
@@ -2464,6 +2466,8 @@ impl Store {
                     event.hash,
                 ],
             )?;
+            #[cfg(feature = "bots")]
+            crate::bots::lifecycle::follow_space(&tx, &item.account, &item.space, item.kind, tx.last_insert_rowid(), now())?;
             previous = event.hash;
             inserted += 1;
         }

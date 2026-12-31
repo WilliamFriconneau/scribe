@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- Retiring a folder now retires its bot, keeping the bot's history; declaring the folder again brings the same bot back.
+
 ## 2.1.1
 
 - Folder chat: replies render Markdown (headings, emphasis, inline and fenced code, lists, quotes, rules and simple tables), and scrolling stays under the reader's control while a reply streams.

@@ -39,6 +39,7 @@ The schema is versioned on its own, idempotent and reversible.
 Every space has exactly one bot (1:1). The bot is created with the space and
 retired with it. A space without a bot is an error state to repair, not a
 supported configuration.
+Declaring a retired space again brings the same bot back, with its history.
 
 ### 4. Inheritance along the branch
 
