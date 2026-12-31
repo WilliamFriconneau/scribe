@@ -6,6 +6,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 ## Next
 
 - Folder tree: creating, moving, renaming or retiring a folder through any client updates open trees without reload, keeping expanded folders, selection and scroll; an open folder that is retired says so and offers its former parent.
+- Bots in the folder tree and folder header: each bot shows whether it is working (with elapsed time and the task title), waiting (for a person, another bot or a build, with the reason), idle (with the time of its last activity) or stopped on an error; a collapsed folder says a child is active; shape and words set the states apart, and they update live without reload while a working timer ticks.
 - Status roadmap on a parent folder: each step shows its project label, linked to the project folder, and progress is shown per project as well as overall when steps come from several projects; the label is hidden when there is only one project.
 
 ## 2.2.1

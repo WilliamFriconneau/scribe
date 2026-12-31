@@ -15,7 +15,7 @@ const MIN_ZOOM = 0.3;
 export const READABLE_ZOOM = 1;
 const MAX_ZOOM = 1.6;
 const MARGIN = 320;
-const STATE_DOT = { idle: "", running: "busy", waiting: "warn", stuck: "danger", paused: "info" };
+const STATE_DOT = { idle: "", working: "busy", error: "danger", running: "busy", waiting: "warn", stuck: "danger", paused: "info" };
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 

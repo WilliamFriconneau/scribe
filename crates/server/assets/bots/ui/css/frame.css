@@ -121,7 +121,7 @@
   .tabbar .badge { position: absolute; top: 4px; left: calc(50% + 6px); height: 16px; line-height: 16px; min-width: 16px; font-size: .6875rem; padding: 0 4px; }
   /* Rows share the width, so a last row leaves no empty cell and labels get the room they need. */
   .side-foot { display: flex; flex-wrap: wrap; gap: 2px; padding-bottom: calc(var(--g1) + var(--safe-bottom)); }
-  .side-foot .nav-item { flex: 1 1 4.75rem; flex-direction: column; justify-content: center; gap: 2px; font-size: .75rem; min-height: 56px; text-align: center; padding: 4px; }
+  .side-foot .nav-item { flex: 1 1 min(4.75rem, 78px); flex-direction: column; justify-content: center; gap: 2px; font-size: min(.75rem, 14px); min-height: 56px; text-align: center; padding: 4px; }
   .side-foot .nav-item > span { flex: none; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .app[data-keyboard="open"] .tabbar { display: none; }
   .page { padding: var(--g3) var(--g2) var(--g4); }

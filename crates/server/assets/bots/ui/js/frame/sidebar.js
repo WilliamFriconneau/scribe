@@ -7,9 +7,8 @@ import { createTree } from "../components/tree.js";
 import { iconButton } from "../components/button.js";
 import { statusPage, skeleton } from "../components/feedback.js";
 import { openNewFolder } from "./new-folder.js";
+import { botStateText, botStateOf, childStateText } from "./bot-state.js";
 
-// State of a bot to the kind of dot that shows it (shape and colour both change, never colour alone).
-const BOT_STATES = { working: "busy", waiting: "warn", error: "danger", idle: "" };
 const PAGES = [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["approvals", "shield", "nav.approvals"], ["connections", "plug", "nav.connections"], ["roles", "briefcase", "nav.roles"], ["files", "archive", "nav.files"], ["settings", "gear", "nav.settings"]];
 
 export function createSidebar({ services, store, openSearch, openMainMenu, onFolderCreated }) {
@@ -18,21 +17,29 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
   const el = h("aside", { class: "sidebar", id: "sidebar", "aria-label": t("nav.folders") });
   let treeState = { status: "loading" };
   let treeNodes = [];
+  let nodeIndex = new Map();
   let expandedApplied = false;
   let selectedId = null;
   let route = router.current;
 
+  const stateLine = (info, child = false) => h("span", { class: "bot-line", "data-bot-state": child ? "child" : info.state },
+    h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: `dot ${info.shape}` })),
+    h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, info.label), info.detail ? h("span", { class: "bot-detail" }, info.detail) : null));
+  // One state line per bot: shape and words (elapsed time and task, wait reason, last activity, error).
+  // A folded parent adds the strongest state of its children: error, then waiting, then working.
+  const stateBlock = (node) => {
+    const child = childStateText(node, t);
+    if (!node.hasBot && !child) return null;
+    const block = h("div", { class: "state-block", "data-id": node.id, "data-bot-state": node.hasBot ? botStateOf(node) : (child?.state || "child") });
+    if (node.hasBot) block.append(stateLine(botStateText(node, t, i18n.lang, Date.now() / 1000)));
+    if (child) block.append(stateLine(child, true));
+    return block;
+  };
   const tree = createTree({
     label: t("tree.label"),
     onSelect: (id) => router.go({ view: "folder", folder: id, tab: "chat" }),
     onExpandedChange: (set) => store.setJson("expanded", [...set]),
-    // One dot per bot, from its real state: working, waiting for an approval, idle, in error.
-    renderMeta: (node) => {
-      if (!node.hasBot) return null;
-      const state = BOT_STATES[node.botState] ? node.botState : "idle";
-      const label = `${t("tree.bot")} : ${t(`tree.state.${state}`)}`;
-      return h("span", { class: "bot-state", role: "img", "aria-label": label, "data-tip": label, "data-state": state }, h("span", { class: `dot ${BOT_STATES[state]}`, "aria-hidden": "true" }));
-    },
+    renderSub: stateBlock,
   });
   const treeSlot = h("div", { class: "tree-slot", style: { flex: "1", minHeight: "0", display: "flex", flexDirection: "column" } });
 
@@ -99,6 +106,9 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
       const scroll = treeState.status === "ready" && tree.el.parentNode === treeSlot ? tree.el.scrollTop : null;
       treeState = state;
       treeNodes = nodes || [];
+      nodeIndex = new Map();
+      const indexAll = (list) => { for (const node of list || []) { nodeIndex.set(node.id, node); indexAll(node.children); } };
+      indexAll(treeNodes);
       if (state.status === "ready") {
         if (!expandedApplied) {
           tree.setExpanded(store.getJson("expanded", treeNodes.map((node) => node.id)));
@@ -109,6 +119,16 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
       paintTree();
       paintCurrent();
       if (scroll !== null && tree.el.parentNode === treeSlot) tree.el.scrollTop = scroll;
+    },
+    /** Refresh elapsed times in place without rebuilding the tree (keeps focus and scroll). */
+    tick() {
+      if (treeState.status !== "ready" || !tree.el.isConnected) return;
+      for (const block of tree.el.querySelectorAll('.state-block[data-bot-state="working"]')) {
+        const node = nodeIndex.get(block.dataset.id);
+        if (!node) continue;
+        const fresh = stateBlock(node);
+        if (fresh) block.replaceWith(fresh);
+      }
     },
     /** Count next to a global entry (0 or null hides it). The link gets the count in its accessible name. */
     setBadge(page, count) {

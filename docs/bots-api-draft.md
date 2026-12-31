@@ -119,13 +119,25 @@ tags) is `null` until templates (#219) exist; the front-end treats `null` as
 "base". `tickets_open` is the number of unfinished tickets of the space and of
 the spaces below it.
 
+Each node also carries the state of its bot (#337): `state` is `working`,
+`waiting`, `error` or `idle`; `state_since` is the Unix time the current state
+began (`null` when idle); `task_title` is the beginning of the turn's request
+while working; `waiting_for` is `person`, `bot` or `build` with its detail in
+`waiting_detail`; `last_activity_at` is the time of the last message, run or
+acted approval; `child_state` is the strongest state of the folders below the
+node (`error`, then `waiting`, then `working`, or `null`) and `child_active` is
+true when one of them is active. The tree handler first marks stale runs as
+failed, so after a server restart no bot stays `working`.
+
 ### `GET tree/events` (implemented, #336)
 
 `GET /api/bots/v1/tree/events` upgrades to a WebSocket (`ws:` or `wss:` following
 the page) with the `scribe.v1` subprotocol, one stream per account. Every
 committed folder write (create, move, rename, retire), whatever its entry point,
 emits one frame: `{ "type": "folders", "change": "space_created" | "space_labeled" | "space_retired", "seq": 12 }`.
-The frame names no folder and carries no content; the client reloads `GET tree`.
+A bot state change (run start, finish or failure, approval settled or unsettled,
+ticket transition) emits `{ "type": "bots", "change": "state", "seq": 13 }`.
+Neither frame names a folder or carries content; the client reloads `GET tree`.
 Reconnection follows the same `?after=<seq>` buffer and `resync` rules as the
 chat WebSocket. Only the account's own events are sent.
 

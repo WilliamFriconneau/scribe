@@ -13,6 +13,7 @@ import { iconButton, button } from "../components/button.js";
 import { openMenu, openDialog } from "../components/overlay.js";
 import { statusPage } from "../components/feedback.js";
 import { row, boxedList } from "../components/list.js";
+import { botStateText, childStateText } from "./bot-state.js";
 
 export const PANEL_MIN = 340;
 export const PANEL_MAX = 720;
@@ -37,7 +38,8 @@ export function createFolderView({ services, registry, store, getMode, openSearc
   const drawerButton = iconButton({ icon: "panel", label: t("panel.open"), onClick: () => toggleDrawer() });
   drawerButton.classList.add("only-narrow");
   const chatHost = h("div", { class: "pane-body", id: uid("chat") });
-  const chatPane = h("section", { class: "chat-pane", "aria-label": t("chat.title") }, h("header", { class: "hb" }, backButton, crumbs, h("div", { class: "end" }, drawerButton)), title, chatHost);
+  const folderState = h("div", { class: "folder-state", hidden: true });
+  const chatPane = h("section", { class: "chat-pane", "aria-label": t("chat.title") }, h("header", { class: "hb" }, backButton, crumbs, h("div", { class: "end" }, drawerButton), folderState), title, chatHost);
 
   // ---- panel ---------------------------------------------------------------------------
   const panelBody = h("div", { class: "pane-body", id: panelId, role: "tabpanel", tabindex: "0" });
@@ -55,9 +57,10 @@ export function createFolderView({ services, registry, store, getMode, openSearc
   closeDrawerButton.classList.add("only-narrow");
   const phoneTitle = h("span", { class: "title wrap" });
   const phoneFolder = h("small", { class: "wrap" });
+  const phoneState = h("div", { class: "phone-state", hidden: true });
   const phoneBack = iconButton({ icon: "arrowL", label: t("a.back"), onClick: () => router.go({ view: "folder", folder: current.folderId, tab: "chat" }) });
   const inspector = h("aside", { class: "inspector", "aria-label": t("panel.label") },
-    h("header", { class: "hb phone-head" }, phoneBack, h("div", { class: "title" }, phoneTitle, phoneFolder)),
+    h("header", { class: "hb phone-head" }, phoneBack, h("div", { class: "title" }, phoneTitle, phoneFolder, phoneState)),
     h("div", { class: "itabs" }, strip.el, expandButton, closeDrawerButton),
     panelBody);
 
@@ -118,7 +121,39 @@ export function createFolderView({ services, registry, store, getMode, openSearc
   // ---- state ---------------------------------------------------------------------------
   const chatHostRunner = createHost({ onError: drawError });
   const panelHostRunner = createHost({ onError: drawError });
-  const current = { folderId: null, panelKey: "", pathKey: "" };
+  const current = { folderId: null, panelKey: "", pathKey: "", node: null };
+
+  const stateLine = (info, child = false) => h("span", { class: "bot-line", "data-bot-state": child ? "child" : info.state },
+    h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: `dot ${info.shape}` })),
+    h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, info.label), info.detail ? h("span", { class: "bot-detail" }, info.detail) : null));
+
+  function stateLines(node) {
+    const child = childStateText({ childState: node?.child_state, childActive: Boolean(node?.child_active) }, t);
+    if (!node || (!node.has_bot && !child)) return [];
+    const parts = [];
+    if (node.has_bot) {
+      const mapped = {
+        botState: node.state || "idle",
+        stateSince: node.state_since,
+        taskTitle: node.task_title,
+        waitingFor: node.waiting_for,
+        waitingDetail: node.waiting_detail,
+        lastActivityAt: node.last_activity_at,
+      };
+      parts.push(stateLine(botStateText(mapped, t, i18n.lang, Date.now() / 1000)));
+    }
+    if (child) parts.push(stateLine(child, true));
+    return parts;
+  }
+
+  function paintState(node) {
+    current.node = node;
+    for (const slot of [folderState, phoneState]) {
+      const parts = stateLines(node);
+      slot.hidden = parts.length === 0;
+      slot.replaceChildren(...parts);
+    }
+  }
 
   function drawError(container, error, retry) {
     container.append(statusPage({ icon: "warn", title: t("module.error.title"), text: t("module.error.text"), action: { label: t("a.retry"), onClick: retry } }));
@@ -215,6 +250,7 @@ export function createFolderView({ services, registry, store, getMode, openSearc
       renderCrumbs(info);
       title.textContent = info.label;
     }
+    paintState(info.node);
     strip.select(tabId);
     panelBody.setAttribute("aria-labelledby", strip.tabId(tabId));
     const def = registry.get("tab", tabId);
@@ -247,7 +283,9 @@ export function createFolderView({ services, registry, store, getMode, openSearc
   }
 
   reclamp();
-  return { el: folder, bar, show, destroy, strip, get tabIds() {
+  return { el: folder, bar, show, destroy, strip, tick() {
+    if (current.node?.state === "working") paintState(current.node);
+  }, get tabIds() {
     return TABS;
   } };
 }

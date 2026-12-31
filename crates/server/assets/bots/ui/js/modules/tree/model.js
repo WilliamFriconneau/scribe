@@ -48,6 +48,14 @@ export function buildModel(apiNodes, overview = {}) {
         ticketsOwn: Number.isFinite(info.tickets_open) ? info.tickets_open : null,
         ticketsTotal: node.tickets_open ?? 0,
         hasBot: Boolean(node.has_bot),
+        botState: ["working", "waiting", "error", "idle"].includes(node.state) ? node.state : null,
+        stateSince: node.state_since ?? null,
+        taskTitle: node.task_title || "",
+        waitingFor: node.waiting_for || "",
+        waitingDetail: node.waiting_detail || "",
+        lastActivityAt: node.last_activity_at ?? null,
+        childActive: Boolean(node.child_active),
+        childState: ["working", "waiting", "error"].includes(node.child_state) ? node.child_state : null,
       };
       byId.set(node.id, entry);
       entry.children = walk(node.children || [], node.id, depth + 1);

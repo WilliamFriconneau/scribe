@@ -186,6 +186,7 @@ impl Store {
              VALUES (?1, ?2, ?3, 'running', ?4, ?5, ?6, ?6)",
             params![account, space, parent, provider, model, now],
         )?;
+        self.bots_changed();
         Ok(self.conn.last_insert_rowid())
     }
 
@@ -215,6 +216,7 @@ impl Store {
                 account
             ],
         )?;
+        self.bots_changed();
         Ok(())
     }
 
@@ -233,11 +235,15 @@ impl Store {
     /// Runs that were left `running` by a process that no longer exists are
     /// marked failed. Called once at start-up of the chat.
     pub fn bot_runs_fail_stale(&self, account: &str, now: i64) -> Result<usize> {
-        Ok(self.conn.execute(
+        let changed = self.conn.execute(
             "UPDATE bot_runs SET state = 'failed', error = 'interrupted', finished_at = max(?2, started_at)
              WHERE account = ?1 AND state IN ('queued', 'running')",
             params![account, now],
-        )?)
+        )?;
+        if changed > 0 {
+            self.bots_changed();
+        }
+        Ok(changed)
     }
 
     /// Append an audit row. `detail` must be a JSON document; it is bounded.
@@ -280,16 +286,22 @@ impl Store {
              VALUES (?1, ?2, 'widget_settled', ?3, ?4, ?5)",
             params![account, space, clip(widget, 200), clip(&detail.to_string(), MAX_AUDIT_DETAIL_BYTES), now],
         )?;
+        if changed == 1 {
+            self.bots_changed();
+        }
         Ok(changed == 1)
     }
 
     /// Undo [`Store::bot_widget_settle`] when the action failed after the
     /// claim (the widget stays usable).
     pub fn bot_widget_unsettle(&self, account: &str, space: &str, widget: &str) -> Result<()> {
-        self.conn.execute(
+        let changed = self.conn.execute(
             "DELETE FROM bot_audit WHERE account = ?1 AND space = ?2 AND kind = 'widget_settled' AND subject = ?3",
             params![account, space, widget],
         )?;
+        if changed > 0 {
+            self.bots_changed();
+        }
         Ok(())
     }
 

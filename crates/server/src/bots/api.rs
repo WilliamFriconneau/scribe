@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use arcula_core::bots::read::{BotRow, SettingsRow};
+use arcula_core::bots::state::{BotActivity, WaitingTicket};
 use arcula_core::State as Memory;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
@@ -99,6 +100,8 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
         Err(response) => return response,
     };
     let account = identity.account.as_str();
+    // A process that restarted cannot still be running a turn left open in the database (#337).
+    state.chat.sweep(&state.app, account);
     // Lazy bootstrap: a folder created since the last call gets its bot now (#226).
     match store.bots_ensure_missing(&replayed, account, &state.runtime.config.default_provider, arcula_core::now()) {
         Ok(created) if created > 0 => tracing::info!(created, "bots: created the missing bots"),
@@ -111,7 +114,10 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
     let spaces = visible(&replayed, account);
     // Unfinished tickets per space; a space shows its own and those of the spaces below it.
     let open = store.ticket_open_counts(account).unwrap_or_default();
-    let states = bot_states(&store, account);
+    let mut states = bot_states(&store, account);
+    for name in spaces.keys() {
+        states.entry(name.clone()).or_insert_with(|| TreeState::idle(None));
+    }
     let mut children: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
     for (name, parent) in &spaces {
         // A parent that is retired or unknown does not hide its children: they become roots.
@@ -165,28 +171,155 @@ pub async fn former(
     Json(json!({ "retired": true, "label": label, "parent": parent })).into_response()
 }
 
-/// The state of each bot for the tree: `working` (a run is queued or running), `waiting` (an
-/// approval waits for the owner), `error` (its latest run failed), otherwise absent (idle).
-fn bot_states(store: &arcula_core::Store, account: &str) -> BTreeMap<String, &'static str> {
-    let mut states = BTreeMap::new();
-    for (space, run) in store.bot_last_run_states(account).unwrap_or_default() {
-        match run.as_str() {
-            "queued" | "running" => states.insert(space, "working"),
-            "failed" => states.insert(space, "error"),
-            _ => None,
-        };
+/// What the folder tree shows for one bot: the state, the start of that state, the task title
+/// of a running turn, the reason of a wait and the time of the last activity.
+#[derive(Clone, Debug)]
+struct TreeState {
+    state: &'static str,
+    since: Option<i64>,
+    task_title: Option<String>,
+    waiting_for: Option<&'static str>,
+    waiting_detail: Option<String>,
+    last_activity_at: Option<i64>,
+}
+
+impl TreeState {
+    fn idle(last_activity_at: Option<i64>) -> Self {
+        TreeState { state: "idle", since: None, task_title: None, waiting_for: None, waiting_detail: None, last_activity_at }
     }
+}
+
+/// One line of text, whitespace collapsed, cut to `max` characters.
+fn clean_text(text: &str, max: usize) -> Option<String> {
+    let one = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one.is_empty() {
+        return None;
+    }
+    let mut out: String = one.chars().take(max).collect();
+    if one.chars().count() > max {
+        out = out.trim_end().to_string();
+    }
+    Some(out)
+}
+
+/// Whether a waiting ticket names a build or a check rather than another bot.
+fn looks_like_build(title: &str) -> bool {
+    let lower = title.to_lowercase();
+    ["build", "compile", "compilation", "ci", "test", "check", "lint", "deploy", "pipeline", "release", "version"]
+        .iter()
+        .any(|word| lower.split(|c: char| !c.is_alphanumeric()).any(|part| part == *word || (word.len() > 4 && part.starts_with(word))))
+}
+
+/// The state of each bot for the tree: working (a run is running or queued), waiting for the
+/// owner or for another bot or build, stopped on an error, otherwise idle.
+fn bot_states(store: &arcula_core::Store, account: &str) -> BTreeMap<String, TreeState> {
     let now = arcula_core::now();
+    let BotActivity { runs, last_activity, waiting_tickets } = store.bot_activity(account).unwrap_or_default();
+    let mut states: BTreeMap<String, TreeState> = BTreeMap::new();
+    for (space, run) in runs {
+        let last = last_activity.get(&space).copied().or(run.finished_at);
+        let state = match run.state.as_str() {
+            "queued" | "running" => TreeState {
+                state: "working",
+                since: Some(run.started_at),
+                task_title: run.task_title.as_deref().and_then(|title| clean_text(title, 160)),
+                waiting_for: None,
+                waiting_detail: None,
+                last_activity_at: last,
+            },
+            "failed" => TreeState {
+                state: "error",
+                since: run.finished_at.or(Some(run.started_at)),
+                task_title: None,
+                waiting_for: None,
+                waiting_detail: None,
+                last_activity_at: last,
+            },
+            _ => TreeState::idle(last),
+        };
+        states.insert(space, state);
+    }
+    for (space, at) in &last_activity {
+        states.entry(space.clone()).or_insert_with(|| TreeState::idle(Some(*at)));
+    }
     for row in store.bot_pending_approvals(account, 500).unwrap_or_default() {
-        let expired = serde_json::from_str::<Value>(&row.widget)
-            .ok()
+        let widget = serde_json::from_str::<Value>(&row.widget).ok();
+        let expired = widget
+            .as_ref()
             .and_then(|widget| widget.get("expires").and_then(Value::as_i64))
             .is_some_and(|expires| expires < now);
-        if !expired && states.get(&row.space) != Some(&"working") {
-            states.insert(row.space, "waiting");
+        if expired || states.get(&row.space).is_some_and(|state| state.state == "working") {
+            continue;
         }
+        if states.get(&row.space).is_some_and(|state| state.state == "waiting") {
+            continue;
+        }
+        let props = widget.as_ref().and_then(|widget| widget.get("props"));
+        let detail = props
+            .and_then(|props| props.get("summary").or_else(|| props.get("tool")))
+            .and_then(Value::as_str)
+            .and_then(|text| clean_text(text, 120));
+        let last = states.get(&row.space).and_then(|state| state.last_activity_at).or(Some(row.at));
+        states.insert(
+            row.space.clone(),
+            TreeState {
+                state: "waiting",
+                since: Some(row.at),
+                task_title: None,
+                waiting_for: Some("person"),
+                waiting_detail: detail,
+                last_activity_at: last,
+            },
+        );
+    }
+    for ticket in waiting_tickets {
+        let info = waiting_ticket_state(&ticket);
+        let Some(info) = info else { continue };
+        let entry = states.entry(ticket.space.clone()).or_insert_with(|| TreeState::idle(Some(ticket.updated_at)));
+        if matches!(entry.state, "working" | "waiting" | "error") {
+            continue;
+        }
+        let last = entry.last_activity_at.or(Some(ticket.updated_at));
+        *entry = TreeState { last_activity_at: last, ..info };
     }
     states
+}
+
+fn waiting_ticket_state(ticket: &WaitingTicket) -> Option<TreeState> {
+    let joined = ticket.waited_titles.join(" · ");
+    let reason = ticket.blocked_reason.as_deref().map(|text| {
+        text.strip_prefix("Waiting on:").or_else(|| text.strip_prefix("En attente de :")).unwrap_or(text).trim()
+    });
+    let (waiting_for, detail) = match (ticket.card_state.as_str(), ticket.hold.as_deref()) {
+        ("a_controler", _) => ("person", ticket.title.clone()),
+        (_, Some("needs_you")) => ("person", ticket.question.clone().unwrap_or_else(|| ticket.title.clone())),
+        _ if !ticket.waited_titles.is_empty() => {
+            let kind = if ticket.waited_titles.iter().any(|title| looks_like_build(title)) { "build" } else { "bot" };
+            (kind, joined)
+        }
+        _ => {
+            let text = reason.filter(|text| !text.is_empty()).unwrap_or(&ticket.title).to_string();
+            if looks_like_build(&text) { ("build", text) } else { ("person", text) }
+        }
+    };
+    let since = Some(ticket.updated_at);
+    Some(TreeState {
+        state: "waiting",
+        since,
+        task_title: None,
+        waiting_for: Some(waiting_for),
+        waiting_detail: clean_text(&detail, 120),
+        last_activity_at: since,
+    })
+}
+
+fn child_state_rank(state: &str) -> u8 {
+    match state {
+        "error" => 3,
+        "waiting" => 2,
+        "working" => 1,
+        _ => 0,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -198,7 +331,7 @@ fn node(
     bots: &BTreeMap<String, BotRow>,
     settings: &BTreeMap<String, SettingsRow>,
     open: &BTreeMap<String, usize>,
-    states: &BTreeMap<String, &'static str>,
+    states: &BTreeMap<String, TreeState>,
     seen: &mut BTreeSet<String>,
 ) -> Option<Value> {
     // A loop in the parent links would otherwise never end.
@@ -215,6 +348,19 @@ fn node(
         .collect();
     let tickets_open: u64 = open.get(name).copied().unwrap_or(0) as u64
         + kids.iter().filter_map(|kid| kid["tickets_open"].as_u64()).sum::<u64>();
+    let state = states.get(name).cloned().unwrap_or_else(|| TreeState::idle(None));
+    // A parent says that a child is active (working, waiting or stopped) even when folded,
+    // with the strongest state of its subtree: error, then waiting, then working.
+    let mut child_state: Option<&str> = None;
+    for kid in &kids {
+        for candidate in [kid["state"].as_str(), kid["child_state"].as_str()].into_iter().flatten() {
+            let rank = child_state_rank(candidate);
+            if rank > child_state.map(child_state_rank).unwrap_or(0) {
+                child_state = Some(candidate);
+            }
+        }
+    }
+    let child_active = child_state.is_some();
     Some(json!({
         "id": name,
         "label": label_of(memory, account, name),
@@ -224,8 +370,15 @@ fn node(
         // Not stored yet: templates (#219) come later.
         "template": Value::Null,
         "tickets_open": tickets_open,
-        // working | waiting | error | idle, for the dot of the tree row.
-        "state": states.get(name).copied().unwrap_or("idle"),
+        // working | waiting | error | idle, for the row and the folder header.
+        "state": state.state,
+        "state_since": state.since,
+        "task_title": state.task_title,
+        "waiting_for": state.waiting_for,
+        "waiting_detail": state.waiting_detail,
+        "last_activity_at": state.last_activity_at,
+        "child_state": child_state,
+        "child_active": child_active,
         "children": kids,
     }))
 }

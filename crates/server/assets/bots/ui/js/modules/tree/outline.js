@@ -55,7 +55,7 @@ export function createOutline({ L, getLayout, info, on, money }) {
       } }, icon(data.collapsed ? "chevR" : "chevD"))
       : h("span", { class: "pfold leaf", "aria-hidden": "true" });
     const meta = [
-      h("span", { class: "status" }, h("span", { class: `dot ${{ idle: "", running: "busy", waiting: "warn", stuck: "danger", paused: "info" }[data.state] || ""}`, "aria-hidden": "true" }), data.stateLabel),
+      h("span", { class: "status" }, h("span", { class: `dot ${{ idle: "", working: "busy", error: "danger", running: "busy", waiting: "warn", stuck: "danger", paused: "info" }[data.state] || ""}`, "aria-hidden": "true" }), data.stateLabel),
       h("span", { class: `mode ${data.mode.explicit ? "solid" : "faded"}`, "data-tip": data.modeTip }, h("span", null, data.modeLabel)),
       data.roles ? h("span", { class: `rolebadge ${data.roles.explicit ? "solid" : "faded"}`, "data-tip": data.rolesTip }, h("span", null, data.rolesLabel)) : null,
       h("span", { class: `eng ${data.engine ? (data.engine.explicit ? "solid" : "faded") : "none"}`, "data-tip": data.engineTip }, h("span", null, data.engineLabel)),
