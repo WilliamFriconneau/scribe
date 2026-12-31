@@ -107,6 +107,7 @@ export function createApi({ base, fetchImpl = (...args) => fetch(...args), beare
     },
     /** `{ tree: [node], general }` with node `{ id, label, has_bot, provider, model, tickets_open, children }`. */
     tree: (options) => request("GET", "tree", undefined, options),
+    former: (id, options) => request("GET", `${folderPath(id)}/former`, undefined, options),
     config: (id, options) => request("GET", `${folderPath(id)}/config`, undefined, options),
     messages: (id, before, options) =>
       request("GET", `${folderPath(id)}/messages${before ? `?before=${enc(before)}` : ""}`, undefined, options),

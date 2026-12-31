@@ -8,6 +8,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Folder bots of a root folder or of a folder with sub-folders have their memory, todo and ticket tools again.
 - A request beyond a bot's folder is filed as a ticket in the general folder, and the bot says where.
 - A folder with no model no longer answers with the demo text: the message is filed in its todo and the answer says so.
+- Folder tree: creating, moving, renaming or retiring a folder through any client updates open trees without reload, keeping expanded folders, selection and scroll; an open folder that is retired says so and offers its former parent.
 - Status roadmap on a parent folder: each step shows its project label, linked to the project folder, and progress is shown per project as well as overall when steps come from several projects; the label is hidden when there is only one project.
 
 ## 2.2.1

@@ -50,6 +50,7 @@ pub mod stdio_memory;
 mod ticket_routes;
 mod todo_source_routes;
 mod tickets;
+pub mod tree_events;
 mod web;
 mod widget;
 

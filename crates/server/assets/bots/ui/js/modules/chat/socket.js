@@ -26,12 +26,14 @@ export function socketUrl(location, folder, after = null) {
   return url;
 }
 
-/**
- * handlers: `event(frame)`, `status("connecting" | "open" | "reconnecting" | "unauthorized" | "closed")`,
- * `resync()` (the server cannot replay: reload the stored messages).
- * Options: `bearer` (the secret of a local install), `WebSocketImpl`, `location`, `timers` ({ setTimeout, clearTimeout }) for tests.
- */
-export function createChatSocket(folder, handlers, { bearer = null, WebSocketImpl = globalThis.WebSocket, location = globalThis.location, timers = globalThis } = {}) {
+export function treeSocketUrl(location, after = 0) {
+  const url = new URL("/api/bots/v1/tree/events", location.href || location);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  if (after > 0) url.searchParams.set("after", String(after));
+  return url;
+}
+
+function createChannelSocket(pathFor, handlers, { bearer = null, WebSocketImpl = globalThis.WebSocket, timers = globalThis } = {}) {
   let socket = null;
   // null until the server said where this client stands: a first frame, or the `state` reply.
   let seq = null;
@@ -44,7 +46,7 @@ export function createChatSocket(folder, handlers, { bearer = null, WebSocketImp
     handlers.status?.(attempt ? "reconnecting" : "connecting");
     let current;
     try {
-      current = new WebSocketImpl(socketUrl(location, folder, seq), bearer ? [SUBPROTOCOL, `bearer.${bearer}`] : [SUBPROTOCOL]);
+      current = new WebSocketImpl(pathFor(seq), bearer ? [SUBPROTOCOL, `bearer.${bearer}`] : [SUBPROTOCOL]);
     } catch {
       retry();
       return;
@@ -123,6 +125,22 @@ export function createChatSocket(folder, handlers, { bearer = null, WebSocketImp
       current?.close(1000);
     },
   };
+}
+
+/**
+ * handlers: `event(frame)`, `status("connecting" | "open" | "reconnecting" | "unauthorized" | "closed")`,
+ * `resync()` (the server cannot replay: reload the stored messages).
+ * Options: `bearer` (the secret of a local install), `WebSocketImpl`, `location`, `timers` ({ setTimeout, clearTimeout }) for tests.
+ */
+export function createChatSocket(folder, handlers, options = {}) {
+  const location = options.location ?? globalThis.location;
+  return createChannelSocket((seq) => socketUrl(location, folder, seq), handlers, options);
+}
+
+/** Live folder-tree changes for the signed-in account, same protocol as a chat socket. */
+export function createTreeSocket(handlers, options = {}) {
+  const location = options.location ?? globalThis.location;
+  return createChannelSocket((seq) => treeSocketUrl(location, seq), handlers, options);
 }
 
 /**
