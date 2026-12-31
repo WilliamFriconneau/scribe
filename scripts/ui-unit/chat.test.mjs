@@ -75,6 +75,16 @@ test("a widget action settles choices, approvals and forms; a refused one leaves
   assert.ok(isSettling("approval", "allow") && !isSettling("ticket", "claim"));
 });
 
+test("an error inside a nested agent stays inside that agent", () => {
+  const m = newMessage("assistant");
+  applyEvent(m, { type: "agent_start", id: "a1", label: "Garden", space: "garden" });
+  applyEvent(m, { type: "error", agent: "a1", code: "refused", message: "outside the perimeter", retryable: false });
+  const agent = m.items.find((item) => item.kind === "agent");
+  assert.equal(agent.items.length, 1);
+  assert.deepEqual(agent.items[0], { kind: "error", code: "refused", message: "outside the perimeter", retryable: false });
+  assert.equal(m.items.filter((item) => item.kind === "error").length, 0);
+});
+
 test("usage increments add up and an error event is kept as an item", () => {
   const m = newMessage("assistant");
   applyEvent(m, { type: "usage", input_tokens: 10, output_tokens: 5 });
@@ -105,7 +115,7 @@ test("every error code has a plain-language entry with a next step, unknown code
     assert.ok(STRINGS.fr[info.key] && STRINGS.fr[info.next], code);
     assert.ok(["connections", "config", "retry", "wait"].includes(info.to));
   }
-  for (const code of ["credential_missing", "unauthenticated", "over_budget", "sandbox_unavailable"]) assert.ok(ERROR_CODES.includes(code));
+  for (const code of ["credential_missing", "unauthenticated", "over_budget", "sandbox_unavailable", "refused"]) assert.ok(ERROR_CODES.includes(code));
   assert.equal(describeError("zzz").key, "chat.err.generic");
 });
 

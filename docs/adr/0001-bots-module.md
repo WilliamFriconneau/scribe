@@ -45,7 +45,11 @@ Declaring a retired space again brings the same bot back, with its history.
 
 A bot inherits instructions, rules, todo and settings from its ancestors.
 Resolution walks the parent chain of the space. A descendant can narrow what
-it inherits (tools, skills, perimeter) and cannot widen it.
+it inherits (tools, skills, perimeter) and cannot widen it. Amendment (#341):
+memory reads and writes are allowed in the bot's own folder, its subtree and
+its direct parent folder; siblings, grandparents and unrelated folders stay
+refused. This is a fixed server rule, not a permission a child can widen
+further.
 
 ### 5. Provider plugins are external processes
 

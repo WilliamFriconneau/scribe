@@ -103,7 +103,6 @@ fn open(rig: &Rig, scope: MemoryScope, limits: Limits) -> (ScopedMemory, Arc<Mem
             self.0.record(record)
         }
     }
-    use arcula_server::bots::stdio_memory::CallJournal;
     let journal = Arc::new(MemoryCallJournal::default());
     let memory = ScopedMemory::open(&rig.db, scope, limits, Box::new(Shared(journal.clone()))).unwrap();
     (memory, journal)
@@ -149,20 +148,28 @@ fn only_memory_tools_are_offered() {
 }
 
 #[test]
-fn the_bot_works_inside_its_subtree_and_is_refused_outside() {
+fn the_bot_works_in_its_folder_and_direct_parent_and_is_refused_outside() {
     let rig = rig();
     let (mut memory, journal) = open(&rig, scope(Mode::ReadWrite, None), Limits::default());
-    // Inside: own space and a child.
-    for space in ["house", "garden"] {
+    // Inside: own space, a child, and the direct parent.
+    for space in ["house", "garden", "root"] {
         let reply = ask(&mut memory, call_json("recall", json!({ "query": "marker", "space": space })));
         assert_ne!(reply["result"]["isError"], json!(true), "{reply}");
         assert!(text(&reply).contains(&format!("marker-{space}")), "{reply}");
     }
     let written = ask(&mut memory, call_json("remember", json!({ "space": "garden", "text": "shed key\nkept in the shed" })));
     assert_ne!(written["result"]["isError"], json!(true), "{written}");
-    // Outside: parent, sibling, a space that does not exist, in every form.
-    for space in ["root", "projects", "nowhere"] {
+    // Outside: a sibling and a space that does not exist.
+    for space in ["projects", "nowhere"] {
         refused_with(&ask(&mut memory, call_json("recall", json!({ "query": "marker", "space": space }))), "");
+    }
+    // The parent is readable and writable, the sibling and an unknown space are not.
+    let parent_read = ask(&mut memory, call_json("read", json!({ "id": rig.ids["root"] })));
+    assert_ne!(parent_read["result"]["isError"], json!(true), "{parent_read}");
+    assert!(text(&parent_read).contains("fact about family"), "{parent_read}");
+    let parent = ask(&mut memory, call_json("remember", json!({ "space": "root", "text": "parent correction\nfiled from the house" })));
+    assert_ne!(parent["result"]["isError"], json!(true), "{parent}");
+    for space in ["projects", "nowhere"] {
         refused_with(&ask(&mut memory, call_json("remember", json!({ "space": space, "text": "x\ny" }))), "");
         refused_with(&ask(&mut memory, call_json("read", json!({ "id": "x" }))), "");
     }
@@ -175,14 +182,136 @@ fn the_bot_works_inside_its_subtree_and_is_refused_outside() {
     // A space hidden in a nested argument is refused too.
     let nested = ask(&mut memory, call_json("remember_many", json!({ "notes": [{ "space": "projects", "text": "a\nb" }] })));
     refused_with(&nested, "outside_perimeter");
-    // Without a space, a search never reaches the other spaces.
+    // Without a space, a search reaches the folder, its subtree and its direct parent, never a sibling.
     let wide = ask(&mut memory, call_json("recall", json!({ "query": "marker" })));
     let body = text(&wide);
-    assert!(!body.contains("marker-projects") && !body.contains("marker-root"), "{body}");
+    assert!(body.contains("marker-root") && body.contains("marker-house") && !body.contains("marker-projects"), "{body}");
     let records = journal.records();
     assert!(records.iter().all(|r| r.bot == "house" && r.session == "sess-1" && !r.spaces.is_empty()));
     assert!(records.iter().any(|r| r.outcome == "refused" && r.spaces == vec!["projects".to_string()]));
     assert!(records.iter().any(|r| r.outcome == "ok" && r.tool == "remember" && r.spaces == vec!["garden".to_string()]));
+    assert!(records.iter().any(|r| r.outcome == "ok" && r.tool == "remember" && r.spaces == vec!["root".to_string()]));
+}
+
+#[test]
+fn a_folder_bot_reads_and_writes_notes_todo_and_tables_in_its_own_folder_and_its_direct_parent_only() {
+    let rig = rig();
+    // Tables already exist in the folder, its parent and a sibling; the bot adds rows.
+    let app = arcula_server::app_at(Store::open(&rig.db).unwrap(), false, rig.db.clone());
+    let admin = KeyAuth::local("alice");
+    let table = |space: &str, name: &str| {
+        let reply = arcula_server::mcp::dispatch(
+            &app,
+            &admin,
+            &call_json("base_create", json!({ "space": space, "name": name, "columns": [{ "name": "Item", "kind": "text", "required": true }] })),
+        )
+        .unwrap();
+        assert_ne!(reply["result"]["isError"], json!(true), "{reply}");
+        let body: Value = serde_json::from_str(&text(&reply)).unwrap();
+        body["id"].as_str().unwrap().to_string()
+    };
+    let own_base = table("house", "Boiler log");
+    let parent_base = table("root", "Tiles");
+    let sibling_base = table("projects", "Launch plan");
+    drop(app);
+    let (mut memory, journal) = open(&rig, scope(Mode::ReadWrite, None), Limits::default());
+    // Own folder: read and write notes, todo and tables.
+    let own_note = ask(&mut memory, call_json("recall", json!({ "query": "marker", "space": "house" })));
+    assert!(text(&own_note).contains("marker-house"), "{own_note}");
+    let own_row = ask(&mut memory, call_json("base_add", json!({ "base": own_base, "rows": [{ "values": { "Item": "filter" } }] })));
+    assert_ne!(own_row["result"]["isError"], json!(true), "{own_row}");
+    let own_rows = ask(&mut memory, call_json("base_rows", json!({ "base": own_base })));
+    assert!(text(&own_rows).contains("filter"), "{own_rows}");
+    assert_ne!(ask(&mut memory, call_json("remember", json!({ "space": "house", "text": "boiler note\nsecond line" })))["result"]["isError"], json!(true));
+    assert_ne!(ask(&mut memory, call_json("card_add", json!({ "space": "house", "title": "fix boiler" })))["result"]["isError"], json!(true));
+    // Direct parent: read notes, and read and write notes, todo and tables.
+    let parent_recall = ask(&mut memory, call_json("recall", json!({ "query": "marker", "space": "root" })));
+    assert!(text(&parent_recall).contains("marker-root"), "{parent_recall}");
+    let parent_read = ask(&mut memory, call_json("read", json!({ "id": rig.ids["root"] })));
+    assert!(text(&parent_read).contains("fact about family"), "{parent_read}");
+    let parent_list = ask(&mut memory, call_json("list", json!({ "space": "root" })));
+    assert!(text(&parent_list).contains(&rig.ids["root"]), "{parent_list}");
+    let parent_note = ask(&mut memory, call_json("remember", json!({ "space": "root", "text": "parent correction\nfiled from the house" })));
+    assert_ne!(parent_note["result"]["isError"], json!(true), "{parent_note}");
+    let parent_card = ask(&mut memory, call_json("card_add", json!({ "space": "root", "title": "call the roofer" })));
+    assert_ne!(parent_card["result"]["isError"], json!(true), "{parent_card}");
+    let parent_cards = ask(&mut memory, call_json("card_list", json!({ "space": "root" })));
+    assert!(text(&parent_cards).contains("call the roofer"), "{parent_cards}");
+    let parent_ticket = ask(&mut memory, call_json("ticket_create", json!({ "space": "root", "title": "order the tiles", "priority": 1 })));
+    assert_ne!(parent_ticket["result"]["isError"], json!(true), "{parent_ticket}");
+    let created: Value = serde_json::from_str(&text(&parent_ticket)).unwrap();
+    let ticket_id = created["ticket"]["id"].as_str().unwrap().to_string();
+    assert_eq!((created["ticket"]["space"].as_str(), created["ticket"]["author"].as_str()), (Some("root"), Some("bot:house")), "{created}");
+    let parent_ticket_read = ask(&mut memory, call_json("ticket_get", json!({ "ticket": ticket_id })));
+    assert!(text(&parent_ticket_read).contains("order the tiles"), "{parent_ticket_read}");
+    let parent_tickets = ask(&mut memory, call_json("ticket_list", json!({ "space": "root" })));
+    assert!(text(&parent_tickets).contains(&ticket_id), "{parent_tickets}");
+    let parent_comment = ask(&mut memory, call_json("ticket_comment", json!({ "ticket": ticket_id, "text": "tiles chosen" })));
+    assert_ne!(parent_comment["result"]["isError"], json!(true), "{parent_comment}");
+    let parent_row = ask(&mut memory, call_json("base_add", json!({ "base": parent_base, "rows": [{ "values": { "Item": "terracotta" } }] })));
+    assert_ne!(parent_row["result"]["isError"], json!(true), "{parent_row}");
+    let parent_bases = ask(&mut memory, call_json("base_list", json!({ "space": "root" })));
+    assert!(text(&parent_bases).contains("Tiles"), "{parent_bases}");
+    let parent_rows = ask(&mut memory, call_json("base_rows", json!({ "base": parent_base })));
+    assert!(text(&parent_rows).contains("terracotta"), "{parent_rows}");
+    let parent_rows_body: Value = serde_json::from_str(&text(&parent_rows)).unwrap();
+    assert_eq!(parent_rows_body["items"][0]["author"], "bot:house", "{parent_rows_body}");
+    // Siblings, unrelated spaces and nested argument names are refused for reads and writes.
+    for space in ["projects", "nowhere"] {
+        refused_with(&ask(&mut memory, call_json("recall", json!({ "query": "marker", "space": space }))), "");
+    }
+    refused_with(&ask(&mut memory, call_json("read", json!({ "id": rig.ids["projects"] }))), "");
+    refused_with(&ask(&mut memory, call_json("list", json!({ "space": "projects" }))), "outside_perimeter");
+    refused_with(&ask(&mut memory, call_json("card_list", json!({ "space": "projects" }))), "outside_perimeter");
+    refused_with(&ask(&mut memory, call_json("ticket_list", json!({ "space": "projects" }))), "outside_perimeter");
+    refused_with(&ask(&mut memory, call_json("base_list", json!({ "space": "projects" }))), "outside_perimeter");
+    let sibling_row = ask(&mut memory, call_json("base_add", json!({ "base": sibling_base, "rows": [{ "values": { "Item": "no" } }] })));
+    assert_eq!(sibling_row["result"]["isError"], json!(true), "{sibling_row}");
+    for (name, args, code) in [
+        ("remember", json!({ "space": "projects", "text": "sibling\nno" }), "outside_perimeter"),
+        ("remember", json!({ "space": "nowhere", "text": "unknown\nno" }), "unknown_space"),
+        ("remember_many", json!({ "notes": [{ "space": "projects", "text": "nested\nno" }] }), "outside_perimeter"),
+        ("remember", json!({ "space": "house", "also_in": ["projects"], "text": "copy\nno" }), "outside_perimeter"),
+        ("card_add", json!({ "space": "projects", "title": "sibling todo" }), "outside_perimeter"),
+        ("ticket_create", json!({ "space": "projects", "title": "sibling ticket" }), "outside_perimeter"),
+    ] {
+        refused_with(&ask(&mut memory, call_json(name, args)), code);
+    }
+    let records = journal.records();
+    assert!(records.iter().any(|r| r.outcome == "ok" && r.tool == "recall" && r.spaces == vec!["root".to_string()] && r.bot == "house"));
+    assert!(records.iter().any(|r| r.outcome == "ok" && r.tool == "base_add" && r.spaces == vec!["house".to_string()] && r.bot == "house"));
+    assert!(records.iter().any(|r| r.outcome == "refused" && r.spaces == vec!["projects".to_string()]));
+    drop(memory);
+    // The parent writes keep the bot as author in the note history and in the stored rows.
+    let store = Store::open(&rig.db.parent().unwrap().join("accounts").join("alice").join("arcula.db")).unwrap();
+    let events = store.events().unwrap();
+    assert!(
+        events.iter().any(|e| e.space == "root" && e.actor == "bot:house" && e.payload["body"].as_str().is_some_and(|b| b.contains("parent correction"))),
+        "the parent folder write is attributed to the bot: {events:?}"
+    );
+    assert!(
+        events.iter().any(|e| e.space == "root" && e.actor == "bot:house" && e.payload.to_string().contains("terracotta")),
+        "the parent table write is attributed to the bot: {events:?}"
+    );
+}
+
+#[test]
+fn a_folder_bot_never_reads_a_grandparent_or_an_unrelated_folder() {
+    let rig = rig();
+    let mut garden = scope(Mode::ReadWrite, None);
+    garden.space = "garden".into();
+    let (mut memory, _) = open(&rig, garden, Limits::default());
+    // Direct parent house is readable and writable.
+    assert!(text(&ask(&mut memory, call_json("recall", json!({ "query": "marker", "space": "house" })))).contains("marker-house"));
+    assert!(text(&ask(&mut memory, call_json("read", json!({ "id": rig.ids["house"] })))).contains("fact about boiler"));
+    let parent_write = ask(&mut memory, call_json("remember", json!({ "space": "house", "text": "hedge note\nfrom the garden" })));
+    assert_ne!(parent_write["result"]["isError"], json!(true), "{parent_write}");
+    // Grandparent root and unrelated projects stay refused for reads and writes.
+    for space in ["root", "projects"] {
+        refused_with(&ask(&mut memory, call_json("recall", json!({ "query": "marker", "space": space }))), "outside_perimeter");
+        refused_with(&ask(&mut memory, call_json("read", json!({ "id": rig.ids[space] }))), "");
+        refused_with(&ask(&mut memory, call_json("remember", json!({ "space": space, "text": "no\nno" }))), "outside_perimeter");
+    }
 }
 
 #[test]
@@ -192,9 +321,12 @@ fn a_read_only_session_cannot_write_and_admin_tools_do_not_exist() {
     refused_with(&ask(&mut memory, call_json("remember", json!({ "space": "house", "text": "x\ny" }))), "tool_not_allowed");
     refused_with(&ask(&mut memory, call_json("space_create", json!({ "name": "new", "parent": "root" }))), "tool_not_allowed");
     refused_with(&ask(&mut memory, call_json("keys_list", json!({}))), "tool_not_allowed");
-    let reply = ask(&mut memory, call_json("recall", json!({ "query": "boiler", "space": "house" })));
+    let reply = ask(&mut memory, call_json("recall", json!({ "query": "marker", "space": "house" })));
     assert!(text(&reply).contains("marker-house"));
-    assert_eq!(journal.records().iter().filter(|r| r.outcome == "refused").count(), 3);
+    let parent = ask(&mut memory, call_json("recall", json!({ "query": "marker", "space": "root" })));
+    assert!(text(&parent).contains("marker-root"), "{parent}");
+    refused_with(&ask(&mut memory, call_json("remember", json!({ "space": "root", "text": "x\ny" }))), "tool_not_allowed");
+    assert_eq!(journal.records().iter().filter(|r| r.outcome == "refused").count(), 4);
 }
 
 #[test]
@@ -259,7 +391,9 @@ fn dialog_script(entry: &arcula_server::bots::stdio_memory::McpStdioEntry) -> St
         r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"recall","arguments":{"query":"marker","space":"garden"}}}"#,
         r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"remember","arguments":{"space":"garden","text":"shed key\\nin the shed"}}}"#,
         r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"recall","arguments":{"query":"marker","space":"projects"}}}"#,
-        r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"remember","arguments":{"space":"root","text":"escape\\nno"}}}"#,
+        r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"remember","arguments":{"space":"root","text":"parent correction\nfrom the house"}}}"#,
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"remember","arguments":{"space":"projects","text":"sibling\nno"}}}"#,
+        r#"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"recall","arguments":{"query":"marker","space":"root"}}}"#,
     ];
     let mut script = format!("coproc R {{ {command}; }}\nsend() {{ printf '%s\\n' \"$1\" >&\"${{R[1]}}\"; IFS= read -r -t 20 -u \"${{R[0]}}\" line; echo \"RESP $line\"; }}\n");
     for request in requests {
@@ -303,16 +437,18 @@ async fn a_sandboxed_agent_uses_the_memory_over_the_pipe_and_leaks_nothing() {
         .filter_map(|l| l.strip_prefix("RESP "))
         .map(|l| serde_json::from_str(l).unwrap_or_else(|_| panic!("not json: {l:?}\nstderr: {err}")))
         .collect();
-    assert_eq!(responses.len(), 6, "stdout: {out}\nstderr: {err}");
+    assert_eq!(responses.len(), 8, "stdout: {out}\nstderr: {err}");
     // initialize and tools/list work through the pipe.
     assert!(responses[0]["result"]["serverInfo"].is_object());
     let names: Vec<&str> = responses[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert!(names.contains(&"recall") && names.contains(&"remember") && !names.contains(&"space_create"));
-    // Inside the subtree: allowed. Outside: refused.
+    // Inside the folder and its direct parent: allowed. Siblings: refused.
     assert!(text(&json!({ "result": responses[2]["result"] })).contains("marker-garden"));
     assert_ne!(responses[3]["result"]["isError"], json!(true), "{}", responses[3]);
     refused_with(&json!({ "result": responses[4]["result"] }), "outside_perimeter");
-    refused_with(&json!({ "result": responses[5]["result"] }), "outside_perimeter");
+    assert_ne!(responses[5]["result"]["isError"], json!(true), "{}", responses[5]);
+    refused_with(&json!({ "result": responses[6]["result"] }), "outside_perimeter");
+    assert!(text(&json!({ "result": responses[7]["result"] })).contains("marker-root"));
     // Leaks: environment, arguments, files, stdout carry no token and no data path.
     let data_dir = rig.db.parent().unwrap().to_string_lossy().into_owned();
     let db_name = "arcula.db";

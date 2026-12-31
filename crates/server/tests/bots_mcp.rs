@@ -519,7 +519,7 @@ async fn grants_follow_the_branches_and_only_narrow() {
     let mut projects = rig.connect("projects").await;
     let frames = rig.ask(&mut projects, "mcp fake echo {\"text\":\"hi\"}").await;
     assert!(of_type(&frames, "tool_call").is_empty(), "a sibling branch cannot call it");
-    assert!(text_of(&frames).contains("refused"), "{}", text_of(&frames));
+    assert!(frames.iter().any(|f| f["type"] == "error" && f["code"] == "refused"), "{frames:?}");
     let mut garden = rig.connect("garden").await;
     let frames = rig.ask(&mut garden, "mcp fake echo {\"text\":\"hi\"}").await;
     assert_eq!(of_type(&frames, "tool_result")[0]["content"], "echo: hi");
@@ -617,7 +617,7 @@ async fn a_read_tool_runs_and_a_write_tool_asks_first() {
     rig.call("DELETE", &format!("/api/bots/v1/mcp-servers/{id}/grants/house"), None).await;
     let frames = rig.act(&mut socket, widget["id"].as_str().unwrap(), "allow").await;
     assert!(of_type(&frames, "tool_call").is_empty());
-    assert!(text_of(&frames).contains("refused"));
+    assert!(frames.iter().any(|f| f["type"] == "error" && f["code"] == "refused"), "{frames:?}");
     assert_eq!(std::fs::read_to_string(workspace.join("written.txt")).unwrap(), "one\n");
 
     // Every call is journaled, with bounded payloads.

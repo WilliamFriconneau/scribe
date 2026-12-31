@@ -647,13 +647,13 @@ fn payload_of(note: &Note) -> NotePayload {
     }
 }
 
-fn event_for(account: &str, space: &str, kind: EventKind, at: i64, payload: &NotePayload) -> Result<NewEvent, Fail> {
+fn event_for(account: &str, space: &str, kind: EventKind, at: i64, actor: &str, payload: &NotePayload) -> Result<NewEvent, Fail> {
     Ok(NewEvent {
         account: account.to_string(),
         space: space.to_string(),
         kind,
         at,
-        actor: "mcp".to_string(),
+        actor: actor.to_string(),
         payload: serde_json::to_value(payload).map_err(|e| ("internal_error", e.to_string()))?,
     })
 }
@@ -1382,7 +1382,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         pinned: false,
                         replaces: None,
                     };
-                    batch.push(event_for(&account, target, EventKind::NoteCreated, at, &payload)?);
+                    batch.push(event_for(&account, target, EventKind::NoteCreated, at, auth.writer_name(), &payload)?);
                 }
                 batch.extend(row_plan.events);
                 if let Some(index) = index.as_mut() {
@@ -1497,7 +1497,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             // The pre-checks above ran on a snapshot; the write re-checks under
             // the write lock, so a concurrent supersede cannot fork the chain.
             store
-                .supersede_note(&account, &space, &old_id, "mcp", now, &payload)
+                .supersede_note(&account, &space, &old_id, auth.writer_name(), now, &payload)
                 .map_err(|e| match e {
                     arcula_core::Error::Supersede(SupersedeConflict::NotActive) => {
                         ("note_not_active", old_id.clone())
@@ -1514,7 +1514,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     let mut unpinned = payload_of(previous);
                     unpinned.pinned = false;
                     store
-                        .append_batch(vec![event_for(&account, &space, EventKind::NoteUpdated, now, &unpinned)?])
+                        .append_batch(vec![event_for(&account, &space, EventKind::NoteUpdated, now, auth.writer_name(), &unpinned)?])
                         .map_err(internal)?;
                 }
             }
@@ -1551,7 +1551,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         return Ok(json!({ "fact": fact(note), "outcome": "unchanged" }));
                     }
                     payload = NotePayload { note_id: Some(id.clone()), ..Default::default() };
-                    store.append_batch(vec![event_for(&account, &space, EventKind::NoteRetracted, now, &payload)?]).map_err(internal)?;
+                    store.append_batch(vec![event_for(&account, &space, EventKind::NoteRetracted, now, auth.writer_name(), &payload)?]).map_err(internal)?;
                 }
                 "restore" => {
                     if note.status != NoteStatus::Retracted {
@@ -1571,7 +1571,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         }
                     }
                     store
-                        .restore_note(&account, &space, &id, "mcp", now, &payload)
+                        .restore_note(&account, &space, &id, auth.writer_name(), now, &payload)
                         .map_err(|e| match e {
                             arcula_core::Error::Restore(RestoreConflict::NotRetracted) => {
                                 ("note_not_retired", id.clone())
@@ -1588,7 +1588,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     }
                     payload.pinned = args.get("pinned").and_then(Value::as_bool).unwrap_or(true);
                     store
-                        .update_note_checked(&account, &space, &id, "mcp", now, EventKind::NoteUpdated, &payload, true)
+                        .update_note_checked(&account, &space, &id, auth.writer_name(), now, EventKind::NoteUpdated, &payload, true)
                         .map_err(map_update)?;
                 }
                 "tags_set" => {
@@ -1607,7 +1607,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     tags_normalized = changes;
                     payload.tags = normalized;
                     store
-                        .update_note_checked(&account, &space, &id, "mcp", now, EventKind::NoteUpdated, &payload, false)
+                        .update_note_checked(&account, &space, &id, auth.writer_name(), now, EventKind::NoteUpdated, &payload, false)
                         .map_err(map_update)?;
                 }
                 _ => {
@@ -1619,7 +1619,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     }
                     payload = NotePayload { note_id: Some(id.clone()), ..Default::default() };
                     store
-                        .update_note_checked(&account, &space, &id, "mcp", now, EventKind::NoteConfirmed, &payload, true)
+                        .update_note_checked(&account, &space, &id, auth.writer_name(), now, EventKind::NoteConfirmed, &payload, true)
                         .map_err(map_update)?;
                 }
             }
@@ -1669,17 +1669,18 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     payload.title = version.title.clone();
                     payload.body = version.body.clone();
                     payload.tags = version.tags.clone();
-                    batch.push(event_for(&account, &target, EventKind::NoteUpdated, version.at, &payload)?);
+                    batch.push(event_for(&account, &target, EventKind::NoteUpdated, version.at, auth.writer_name(), &payload)?);
                 }
                 let mut payload = payload_of(note);
                 payload.pinned = note.pinned;
                 let kind = if note.history.is_empty() { EventKind::NoteCreated } else { EventKind::NoteUpdated };
-                batch.push(event_for(&account, &target, kind, note.updated_at, &payload)?);
+                batch.push(event_for(&account, &target, kind, note.updated_at, auth.writer_name(), &payload)?);
                 batch.push(event_for(
                     &account,
                     &note.space,
                     EventKind::NoteRetracted,
                     now,
+                    auth.writer_name(),
                     &NotePayload { note_id: Some(note.id.clone()), ..Default::default() },
                 )?);
                 moved.push(note.id.clone());
@@ -1781,7 +1782,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 space: space.clone(),
                 kind: EventKind::SpaceLabeled,
                 at: now,
-                actor: "mcp".to_string(),
+                actor: auth.writer_name().to_string(),
                 payload: json!({ "label": label, "parent": parent }),
             };
             store.append_batch(vec![event]).map_err(internal)?;
@@ -1829,7 +1830,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 space: space.clone(),
                 kind: EventKind::SpaceRetired,
                 at: now,
-                actor: "mcp".to_string(),
+                actor: auth.writer_name().to_string(),
                 payload: json!({}),
             };
             store.append_batch(vec![event]).map_err(internal)?;
@@ -1849,7 +1850,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 space: "_instance".to_string(),
                 kind: EventKind::AliasDefined,
                 at: now,
-                actor: "mcp".to_string(),
+                actor: auth.writer_name().to_string(),
                 payload: json!({ "name": alias.to_lowercase(), "id": note.id }),
             };
             store.append_batch(vec![event]).map_err(internal)?;
@@ -1865,7 +1866,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 space: "_instance".to_string(),
                 kind: EventKind::AliasDefined,
                 at: now,
-                actor: "mcp".to_string(),
+                actor: auth.writer_name().to_string(),
                 payload: json!({ "name": alias, "id": "" }),
             };
             store.append_batch(vec![event]).map_err(internal)?;

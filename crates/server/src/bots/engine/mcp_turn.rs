@@ -39,7 +39,7 @@ impl Engine {
     pub(super) fn mcp_help(&mut self, actor: &str, scope: &Scope) -> Outcome {
         let mut out = Outcome::default();
         let Some(store) = self.store() else {
-            self.say(scope, "[the memory is busy or locked] ");
+            self.refuse(scope, "unavailable", "The memory is busy or locked.");
             return out;
         };
         let granted = mcp_grants::granted_servers(&store, &self.account, &self.tree, actor);
@@ -67,12 +67,12 @@ impl Engine {
         let args = match args {
             Ok(args) => args,
             Err(reason) => {
-                self.say(scope, &format!("[refused: {reason}] "));
+                self.refuse(scope, "refused", &reason);
                 return out;
             }
         };
         let Some(store) = self.store() else {
-            self.say(scope, "[the memory is busy or locked] ");
+            self.refuse(scope, "unavailable", "The memory is busy or locked.");
             return out;
         };
         let prepared = mcp_run::prepare(&self.app, &store, &self.account, &self.tree, actor, server, tool, args);
@@ -85,7 +85,7 @@ impl Engine {
                 }
                 drop(store);
                 self.audit(actor, Some(scope.run), "mcp_refused", &clip(&format!("{server}/{tool}"), 100), json!({}));
-                self.say(scope, &format!("[refused: {}] ", clip(&reason, 240)));
+                self.refuse(scope, "refused", &reason);
             }
             mcp_run::Prepared::Run(call) => {
                 drop(store);
@@ -105,7 +105,7 @@ impl Engine {
                     "args": call.args,
                 });
                 if !stored || widget::validate("approval", &props).is_err() {
-                    self.say(scope, "[the approval could not be prepared] ");
+                    self.refuse(scope, "refused", "The approval could not be prepared.");
                     return out;
                 }
                 let mut frame = json!({
@@ -170,7 +170,7 @@ impl Engine {
         }
         let args: Value = serde_json::from_str(&resume.args).unwrap_or(Value::Null);
         let Some(store) = self.store() else {
-            self.say(scope, "[the memory is busy or locked] ");
+            self.refuse(scope, "unavailable", "The memory is busy or locked.");
             return out;
         };
         // The grant may have changed since the question was asked: check again.
@@ -187,7 +187,7 @@ impl Engine {
             mcp_run::Prepared::Refused(reason) => {
                 let _ = store.mcp_call_finish(&self.account, resume.journal_id, "refused", &reason, 0);
                 drop(store);
-                self.say(scope, &format!("[refused: {}] ", clip(&reason, 240)));
+                self.refuse(scope, "refused", &reason);
             }
         }
         out

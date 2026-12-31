@@ -127,9 +127,11 @@ export function applyEvent(message, event) {
     case "usage":
       addUsage(message, event);
       return null;
-    case "error":
-      message.items.push({ kind: "error", code: String(event.code ?? "provider"), message: String(event.message ?? ""), retryable: event.retryable !== false });
+    case "error": {
+      const list = listFor(message, event.agent);
+      list.push({ kind: "error", code: String(event.code ?? "provider"), message: String(event.message ?? ""), retryable: event.retryable !== false });
       return "error";
+    }
     case "done":
       message.running = false;
       message.stop = event.stop ?? "end_turn";
@@ -281,6 +283,7 @@ const ERRORS = {
   unavailable: { key: "chat.err.unavailable", next: "chat.err.unavailable.next", to: "retry" },
   invalid: { key: "chat.err.invalid", next: "chat.err.invalid.next", to: "wait" },
   not_found: { key: "chat.err.missing", next: "chat.err.missing.next", to: "wait" },
+  refused: { key: "chat.err.refused", next: "chat.err.refused.next", to: "wait" },
 };
 const GENERIC_ERROR = { key: "chat.err.generic", next: "chat.err.generic.next", to: "retry" };
 
