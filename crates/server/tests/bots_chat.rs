@@ -902,6 +902,27 @@ async fn a_turn_survives_the_socket_and_resumes_on_the_next_one() {
 }
 
 
+#[tokio::test]
+async fn a_line_dropped_before_the_first_frame_resumes_from_where_it_attached() {
+    let rig = rig().await;
+    let mut socket = connect(&rig, "root").await;
+    say(&mut socket, json!({ "type": "state" })).await;
+    let from = next(&mut socket).await["resume_from"].as_u64().expect("the state answer says where the socket attached");
+    say(&mut socket, json!({ "type": "message", "text": "slow" })).await;
+    // Gone before anything numbered was read.
+    drop(socket);
+    tokio::time::sleep(Duration::from_millis(350)).await;
+
+    let mut again = Connect::session(&rig, "root");
+    again.after = Some(from);
+    let mut socket = again.open(&rig).await.unwrap();
+    let resumed = next(&mut socket).await;
+    assert_eq!(resumed["type"], "delta");
+    assert_eq!(resumed["seq"].as_u64().unwrap(), from + 1, "the whole reply is replayed");
+    say(&mut socket, json!({ "type": "cancel" })).await;
+    turn(&mut socket).await;
+}
+
 // ---- queue and attachments ---------------------------------------------------------------
 
 #[tokio::test]

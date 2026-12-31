@@ -115,6 +115,8 @@ pub struct Attach {
     pub rx: broadcast::Receiver<Frame>,
     pub backlog: Vec<Frame>,
     pub resync: bool,
+    /// The last number published before `rx` was subscribed: all it yields is later.
+    pub from: u64,
 }
 
 impl Channel {
@@ -147,14 +149,15 @@ impl Channel {
     pub fn attach(&self, after: Option<u64>) -> Attach {
         let state = self.lock();
         let rx = self.tx.subscribe();
+        let from = state.seq;
         let Some(after) = after else {
-            return Attach { rx, backlog: Vec::new(), resync: false };
+            return Attach { rx, backlog: Vec::new(), resync: false, from };
         };
         let first = state.buffer.front().map(|f| f.seq).unwrap_or(state.seq + 1);
         // The client is ahead of this server (it restarted), or the buffer lost frames it needs.
         let resync = after > state.seq || (after < state.seq && after + 1 < first);
         let backlog = if resync { Vec::new() } else { state.buffer.iter().filter(|f| f.seq > after).cloned().collect() };
-        Attach { rx, backlog, resync }
+        Attach { rx, backlog, resync, from }
     }
 
     /// Claim the single turn slot. The token cancels that turn.
@@ -408,7 +411,7 @@ async fn send(socket: &mut WebSocket, text: String) -> bool {
 async fn serve(mut socket: WebSocket, state: BotsState, account: String, space: String, after: Option<u64>) {
     let hub = state.chat.clone();
     let channel = hub.channel(&account, &space);
-    let Attach { mut rx, backlog, resync } = channel.attach(after);
+    let Attach { mut rx, backlog, resync, from } = channel.attach(after);
     if resync && !send(&mut socket, json!({ "type": "resync", "seq": channel.last_seq() }).to_string()).await {
         return;
     }
@@ -441,7 +444,7 @@ async fn serve(mut socket: WebSocket, state: BotsState, account: String, space: 
             },
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    if !client_frame(&mut socket, &state, &channel, &account, &space, text.as_str()).await {
+                    if !client_frame(&mut socket, &state, &channel, &account, &space, from, text.as_str()).await {
                         return;
                     }
                 }
@@ -470,6 +473,7 @@ async fn client_frame(
     channel: &Arc<Channel>,
     account: &str,
     space: &str,
+    from: u64,
     raw: &str,
 ) -> bool {
     let Ok(frame) = serde_json::from_str::<Value>(raw) else {
@@ -484,6 +488,7 @@ async fn client_frame(
             let (running, items) = channel.snapshot();
             let value = json!({
                 "type": "state",
+                "resume_from": from,
                 "running": running,
                 "queue": items.iter().map(queued_json).collect::<Vec<_>>(),
             });

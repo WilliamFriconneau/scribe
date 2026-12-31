@@ -358,7 +358,7 @@ space. The frames of a turn are broadcast to every socket of the space.
 | `widget` | `id`, `kind`, `props`, optional `expires`, optional `agent` | A rich component (see catalogue). Ids are unique within the space. |
 | `widget_action` | `widget`, `action`, `values`, `ok`, optional `error`, `field`, `patch`, `result`, `final` | Server answer to a client action (see below). |
 | `queue` | `items`, optional `started` | The waiting list changed (broadcast, `running: true`); `started` is the message that just began its turn. |
-| `state` | `running`, `queue` | Direct answer to `state` (not broadcast, no `seq`). |
+| `state` | `running`, `queue`, `resume_from` | Direct answer to `state` (not broadcast, no `seq`). |
 | `done` | `stop` (`end_turn`, `cancelled` or `error`) | The turn is over. |
 | `error` | `message`, `code`, optional `retryable` | The turn failed (always followed by `done`), or a frame of this client was refused (`invalid`, `busy`). The socket stays open. |
 | `resync` | `seq` | Sent first after a reconnection that cannot be resumed: reload the stored messages. |
@@ -375,6 +375,10 @@ ones after `seq`, in order and without repeating any, then continues live. If
 first frame is `resync` and nothing is replayed. A client too slow to keep up
 is closed with code `1013` and resumes the same way. Without `after`, nothing
 is replayed (the stored messages are the history).
+
+A client that has not received a numbered frame yet takes `resume_from` of the
+`state` answer (the last number published before its socket attached) as its
+`after`, so that a line dropped just after sending loses nothing.
 
 ### What is stored
 

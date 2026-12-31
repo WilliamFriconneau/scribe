@@ -19,10 +19,10 @@ export function sessionBearer() {
 /** Delay before reconnect attempt number `attempt` (0 based). */
 export const backoff = (attempt) => Math.min(BACKOFF_MAX, BACKOFF_MIN * 2 ** attempt);
 
-export function socketUrl(location, folder, after = 0) {
+export function socketUrl(location, folder, after = null) {
   const url = new URL(`/api/bots/v1/spaces/${encodeURIComponent(folder)}/chat`, location.href || location);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  if (after > 0) url.searchParams.set("after", String(after));
+  if (after !== null) url.searchParams.set("after", String(after));
   return url;
 }
 
@@ -35,7 +35,8 @@ export function treeSocketUrl(location, after = 0) {
 
 function createChannelSocket(pathFor, handlers, { bearer = null, WebSocketImpl = globalThis.WebSocket, timers = globalThis } = {}) {
   let socket = null;
-  let seq = 0;
+  // null until the server said where this client stands: a first frame, or the `state` reply.
+  let seq = null;
   let attempt = 0;
   let timer = 0;
   let closed = false;
@@ -68,6 +69,8 @@ function createChannelSocket(pathFor, handlers, { bearer = null, WebSocketImpl =
         handlers.resync?.();
         return;
       }
+      // A line that drops before the first numbered frame still resumes from where it attached.
+      if (seq === null && Number.isSafeInteger(frame.resume_from)) seq = frame.resume_from;
       if (Number.isSafeInteger(frame.seq)) {
         // A replay never repeats a frame; ignore one that does anyway.
         if (frame.seq <= seq) return;
@@ -100,7 +103,7 @@ function createChannelSocket(pathFor, handlers, { bearer = null, WebSocketImpl =
       return Boolean(socket) && socket.readyState === 1;
     },
     get seq() {
-      return seq;
+      return seq ?? 0;
     },
     send(payload) {
       if (!socket || socket.readyState !== 1) return false;
