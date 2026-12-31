@@ -1,0 +1,1303 @@
+{
+ "steps": {
+  "alias_remove": {
+   "removed": "string"
+  },
+  "alias_set": {
+   "id": "string",
+   "name": "string"
+  },
+  "base_add": [
+   {
+    "outcome": {
+     "is": "created"
+    },
+    "row": {
+     "at": "number",
+     "id": "string"
+    }
+   }
+  ],
+  "base_add queued": [
+   {
+    "outcome": {
+     "is": "created"
+    },
+    "row": {
+     "at": "number",
+     "id": "string"
+    }
+   }
+  ],
+  "base_add queued again": [
+   {
+    "outcome": {
+     "is": "created"
+    },
+    "row": {
+     "at": "number",
+     "id": "string"
+    }
+   }
+  ],
+  "base_add same origin": [
+   {
+    "outcome": {
+     "is": "replayed"
+    },
+    "row": {
+     "at": "number",
+     "author": "string",
+     "base": "string",
+     "created_at": "number",
+     "id": "string",
+     "origin": [
+      "string"
+     ],
+     "source": "string",
+     "status": "string",
+     "values": {
+      "count": "number",
+      "day": "string"
+     }
+    }
+   }
+  ],
+  "base_create": {
+   "columns": [
+    {
+     "kind": "string",
+     "name": "string",
+     "required": "boolean"
+    }
+   ],
+   "created_at": "number",
+   "id": "string",
+   "name": "string",
+   "space": "string"
+  },
+  "base_drop": {},
+  "base_drop with active rows": {
+   "error": {
+    "code": {
+     "is": "invalid_argument"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "base_list": [
+   {
+    "created_at": "number",
+    "id": "string",
+    "name": "string",
+    "rows": "number",
+    "space": "string"
+   }
+  ],
+  "base_retire": {},
+  "base_retire last": {},
+  "base_rows": {
+   "items": [
+    {
+     "at": "number",
+     "author": "string",
+     "id": "string",
+     "origin": [
+      "string"
+     ],
+     "values": {
+      "count": "number",
+      "day": "string"
+     }
+    }
+   ],
+   "next_cursor": "null"
+  },
+  "base_update": {
+   "at": "number",
+   "id": "string",
+   "replaces": "string"
+  },
+  "card_add": {
+   "ids": [
+    "string"
+   ]
+  },
+  "card_add second": {
+   "ids": [
+    "string"
+   ]
+  },
+  "card_assign": {
+   "assignee": "string",
+   "id": "string"
+  },
+  "card_block": {
+   "blocked": "boolean",
+   "id": "string"
+  },
+  "card_claim": {
+   "expires_at": "number",
+   "token": "string"
+  },
+  "card_claim held": {
+   "error": {
+    "code": {
+     "is": "card_held"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "card_claim second": {
+   "expires_at": "number",
+   "token": "string"
+  },
+  "card_comment": {
+   "id": "string"
+  },
+  "card_move": {
+   "id": "string",
+   "state": "string"
+  },
+  "card_release": {
+   "released": "boolean"
+  },
+  "card_renew": {
+   "expires_at": "number"
+  },
+  "card_retire": {
+   "id": "string",
+   "retired": "boolean"
+  },
+  "card_unblock": {
+   "blocked": "boolean",
+   "id": "string"
+  },
+  "confirm": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "daily_append": {
+   "blocks": [
+    {
+     "id": "string",
+     "labels": [],
+     "notes": [
+      {
+       "id": "string",
+       "space": "string"
+      }
+     ],
+     "spaces": [
+      "string"
+     ],
+     "text": "string"
+    }
+   ],
+   "created": "number",
+   "date": "string",
+   "exists": "boolean",
+   "page_id": "string",
+   "retired": "number",
+   "superseded": "number",
+   "text": "string",
+   "unchanged": "number",
+   "version": "number",
+   "written": "boolean"
+  },
+  "file_put": {
+   "created_at": "number",
+   "id": "string",
+   "mime": "string",
+   "name": "string",
+   "sha256": "string",
+   "size": "number",
+   "space": "string",
+   "status": "string"
+  },
+  "file_put same if_absent": {
+   "created_at": "number",
+   "id": "string",
+   "mime": "string",
+   "name": "string",
+   "sha256": "string",
+   "size": "number",
+   "space": "string",
+   "status": "string"
+  },
+  "file_retire": {
+   "created_at": "number",
+   "id": "string",
+   "mime": "string",
+   "name": "string",
+   "reason": "string",
+   "sha256": "string",
+   "size": "number",
+   "space": "string",
+   "status": "string"
+  },
+  "health key refused note": {
+   "error": {
+    "code": {
+     "is": "unknown_tool"
+    },
+    "detail": "string",
+    "guide": [
+     "string"
+    ],
+    "help_url": "string",
+    "message": "string"
+   }
+  },
+  "health_ingest": {
+   "errors": [],
+   "errors_by_kind": {},
+   "errors_total": "number",
+   "records_ok": "number",
+   "repaired": "number",
+   "rounded": "number",
+   "statuses": [
+    {
+     "applied": "boolean",
+     "id": "string",
+     "outcome": {
+      "is": "created"
+     },
+     "state": {
+      "debut": "string",
+      "fin": "null",
+      "id": "string",
+      "modifie_le": "string",
+      "retire": "boolean",
+      "source": "string",
+      "type": "string"
+     }
+    }
+   ],
+   "stored": "number",
+   "unknown_keys": [],
+   "unknown_types": [],
+   "warnings": [
+    "string"
+   ]
+  },
+  "health_ingest replay": {
+   "errors": [],
+   "errors_by_kind": {},
+   "errors_total": "number",
+   "records_ok": "number",
+   "repaired": "number",
+   "rounded": "number",
+   "statuses": [
+    {
+     "applied": "boolean",
+     "id": "string",
+     "outcome": {
+      "is": "unchanged"
+     },
+     "reason": "string",
+     "state": {
+      "debut": "string",
+      "fin": "null",
+      "id": "string",
+      "modifie_le": "string",
+      "retire": "boolean",
+      "source": "string",
+      "type": "string"
+     }
+    }
+   ],
+   "stored": "number",
+   "unknown_keys": [],
+   "unknown_types": [],
+   "warnings": [
+    "string"
+   ]
+  },
+  "health_raw_put": {
+   "created_at": "number",
+   "id": "string",
+   "mime": "string",
+   "name": "string",
+   "sha256": "string",
+   "size": "number",
+   "space": "string",
+   "status": "string"
+  },
+  "health_raw_put again": {
+   "created_at": "number",
+   "id": "string",
+   "mime": "string",
+   "name": "string",
+   "sha256": "string",
+   "size": "number",
+   "space": "string",
+   "status": "string"
+  },
+  "health_status": {
+   "kinds": {
+    "symptom": {
+     "count": "number",
+     "first": "string",
+     "last": "string"
+    },
+    "vitals_day": {
+     "days": "number",
+     "first": "string",
+     "gaps": [],
+     "gaps_total": "number",
+     "last": "string",
+     "series": {
+      "pas": "string"
+     }
+    },
+    "workout": "null"
+   },
+   "space": "string"
+  },
+  "health_status_end": {
+   "applied": "boolean",
+   "id": "string",
+   "outcome": {
+    "is": "updated"
+   },
+   "space": "string",
+   "state": {
+    "debut": "string",
+    "fin": "string",
+    "id": "string",
+    "modifie_le": "string",
+    "retire": "boolean",
+    "source": "string",
+    "type": "string"
+   }
+  },
+  "health_status_set": {
+   "applied": "boolean",
+   "id": "string",
+   "outcome": {
+    "is": "created"
+   },
+   "space": "string",
+   "state": {
+    "debut": "string",
+    "fin": "null",
+    "id": "string",
+    "modifie_le": "string",
+    "retire": "boolean",
+    "source": "string",
+    "type": "string"
+   }
+  },
+  "health_statuses": {
+   "at": "string",
+   "items": [
+    {
+     "actif": "boolean",
+     "debut": "string",
+     "fin": "null",
+     "id": "string",
+     "modifie_le": "string",
+     "retire": "boolean",
+     "source": "string",
+     "type": "string"
+    }
+   ],
+   "space": "string",
+   "total": "number"
+  },
+  "health_symptoms": {
+   "items": [
+    {
+     "categorie": "string",
+     "date": "string",
+     "id_entree": "string",
+     "instant": "string",
+     "intensite": "string",
+     "libelle": "string",
+     "note": "string",
+     "source": "string"
+    }
+   ],
+   "space": "string",
+   "total": "number"
+  },
+  "health_targets": {
+   "default": "null",
+   "kinds": [
+    "string"
+   ],
+   "spaces": [
+    "string"
+   ]
+  },
+  "initialize": {
+   "capabilities": {
+    "tools": {
+     "listChanged": "boolean"
+    }
+   },
+   "instructions": "string",
+   "protocolVersion": {
+    "is": "2025-06-18"
+   },
+   "serverInfo": {
+    "name": "string",
+    "title": "string",
+    "version": "string"
+   }
+  },
+  "limited key refused outside": {
+   "error": {
+    "code": {
+     "is": "space_not_allowed"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "limited key writes inside": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
+   }
+  },
+  "move": {
+   "moved": [
+    "string"
+   ],
+   "to_space": "string"
+  },
+  "old memory_search": {
+   "count": "number",
+   "hits": [
+    {
+     "id": "string",
+     "snippet": "string",
+     "space": "string",
+     "status": "string",
+     "tags": [],
+     "title": "string",
+     "updated_at": "number"
+    }
+   ]
+  },
+  "old memory_write": {
+   "event": {
+    "id": "string",
+    "kind": "string",
+    "seq": "number"
+   },
+   "note": {
+    "account": "string",
+    "body": "string",
+    "created_at": "number",
+    "history": [],
+    "id": "string",
+    "last_seq": "number",
+    "links": [],
+    "pinned": "boolean",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "title": "string",
+    "updated_at": "number",
+    "version": "number"
+   }
+  },
+  "old spaces_list": {
+   "spaces": [
+    {
+     "account": "string",
+     "notes": "number",
+     "space": "string"
+    }
+   ]
+  },
+  "pin": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "read through alias": {
+   "age_days": "number",
+   "aliases": [
+    "string"
+   ],
+   "created_at": "number",
+   "id": "string",
+   "pinned": "boolean",
+   "source": "string",
+   "space": "string",
+   "status": "string",
+   "tags": [],
+   "text": "string",
+   "version": "number"
+  },
+  "remember": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
+   }
+  },
+  "remember duplicate": {
+   "existing_id": "string",
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "message": "string",
+   "outcome": {
+    "is": "duplicate"
+   },
+   "skipped": [
+    {
+     "id": "string",
+     "reason": "string"
+    }
+   ]
+  },
+  "remember unknown space": {
+   "error": {
+    "code": {
+     "is": "space_not_found"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "remember without text": {
+   "error": {
+    "code": {
+     "is": "invalid_argument"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "remember_many": [
+   {
+    "fact": {
+     "confirmed": "boolean",
+     "created_at": "number",
+     "id": "string",
+     "pinned": "boolean",
+     "source": "string",
+     "space": "string",
+     "status": "string",
+     "tags": [],
+     "text": "string",
+     "updated_at": "number",
+     "version": "number"
+    },
+    "outcome": {
+     "is": "created"
+    }
+   }
+  ],
+  "restore": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "retire": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "retire unknown": {
+   "error": {
+    "code": {
+     "is": "note_not_found"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "space_create": {
+   "label": "string",
+   "name": "string"
+  },
+  "space_create child": {
+   "label": "string",
+   "name": "string",
+   "parent": "string"
+  },
+  "space_create empty": {
+   "label": "string",
+   "name": "string"
+  },
+  "space_create vitals": {
+   "label": "string",
+   "name": "string"
+  },
+  "space_move": {
+   "label": "string",
+   "name": "string",
+   "parent": "string"
+  },
+  "space_retire": {
+   "retired": "string"
+  },
+  "space_retire not empty": {
+   "error": {
+    "code": {
+     "is": "space_not_empty"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "supersede": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "superseded"
+   },
+   "replaces": "string"
+  },
+  "supersede replaced note": {
+   "error": {
+    "code": {
+     "is": "note_not_active"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "supersede stale version": {
+   "current": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "expected_version": "number",
+   "message": "string",
+   "outcome": {
+    "is": "conflict"
+   },
+   "reason": "string"
+  },
+  "tags_set": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "unknown tool": {
+   "error": {
+    "code": {
+     "is": "unknown_tool"
+    },
+    "detail": "string",
+    "guide": [
+     "string"
+    ],
+    "help_url": "string",
+    "message": "string"
+   }
+  }
+ },
+ "tools": {
+  "alias_remove": {
+   "arguments": {
+    "name": "string"
+   },
+   "required": [
+    "name"
+   ]
+  },
+  "alias_set": {
+   "arguments": {
+    "id": "string",
+    "name": "string"
+   },
+   "required": [
+    "id",
+    "name"
+   ]
+  },
+  "base_add": {
+   "arguments": {
+    "base": "string",
+    "rows": "array"
+   },
+   "required": [
+    "base",
+    "rows"
+   ]
+  },
+  "base_create": {
+   "arguments": {
+    "columns": "array",
+    "name": "string",
+    "space": "string"
+   },
+   "required": [
+    "columns",
+    "name",
+    "space"
+   ]
+  },
+  "base_drop": {
+   "arguments": {
+    "base": "string",
+    "reason": "string"
+   },
+   "required": [
+    "base",
+    "reason"
+   ]
+  },
+  "base_list": {
+   "arguments": {
+    "base": "string",
+    "full": "boolean",
+    "space": "string"
+   },
+   "required": []
+  },
+  "base_retire": {
+   "arguments": {
+    "reason": "string",
+    "row": "string"
+   },
+   "required": [
+    "reason",
+    "row"
+   ]
+  },
+  "base_rows": {
+   "arguments": {
+    "base": "string",
+    "cursor": "string",
+    "filters": "object",
+    "full": "boolean",
+    "limit": "integer",
+    "oldest_first": "boolean",
+    "since": "integer",
+    "status": "string",
+    "until": "integer"
+   },
+   "required": [
+    "base"
+   ]
+  },
+  "base_update": {
+   "arguments": {
+    "reason": "string",
+    "row": "string",
+    "values": "object"
+   },
+   "required": [
+    "reason",
+    "row",
+    "values"
+   ]
+  },
+  "card_add": {
+   "arguments": {
+    "agent": "string",
+    "body": "string",
+    "cards": "array",
+    "depends_on": "array",
+    "due": "string",
+    "priority": "integer",
+    "repeat": "string",
+    "space": "string",
+    "title": "string"
+   },
+   "required": [
+    "space"
+   ]
+  },
+  "card_assign": {
+   "arguments": {
+    "agent": "string",
+    "assignee": "string",
+    "id": "string",
+    "token": "string"
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "card_block": {
+   "arguments": {
+    "agent": "string",
+    "id": "string",
+    "reason": "string",
+    "token": "string"
+   },
+   "required": [
+    "id",
+    "reason"
+   ]
+  },
+  "card_claim": {
+   "arguments": {
+    "agent": "string",
+    "id": "string"
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "card_comment": {
+   "arguments": {
+    "agent": "string",
+    "id": "string",
+    "text": "string"
+   },
+   "required": [
+    "id",
+    "text"
+   ]
+  },
+  "card_move": {
+   "arguments": {
+    "agent": "string",
+    "id": "string",
+    "proof": "string",
+    "result": "string",
+    "to": "string",
+    "token": "string",
+    "version": "string"
+   },
+   "required": [
+    "id",
+    "to"
+   ]
+  },
+  "card_release": {
+   "arguments": {
+    "agent": "string",
+    "id": "string",
+    "token": "string"
+   },
+   "required": [
+    "id",
+    "token"
+   ]
+  },
+  "card_renew": {
+   "arguments": {
+    "agent": "string",
+    "id": "string",
+    "token": "string"
+   },
+   "required": [
+    "id",
+    "token"
+   ]
+  },
+  "card_retire": {
+   "arguments": {
+    "agent": "string",
+    "id": "string",
+    "reason": "string",
+    "token": "string"
+   },
+   "required": [
+    "id",
+    "reason"
+   ]
+  },
+  "card_unblock": {
+   "arguments": {
+    "agent": "string",
+    "id": "string",
+    "token": "string"
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "confirm": {
+   "arguments": {
+    "id": "string"
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "daily_append": {
+   "arguments": {
+    "date": "string",
+    "row": "object",
+    "rows": "array",
+    "text": "string"
+   },
+   "required": [
+    "text"
+   ]
+  },
+  "file_put": {
+   "arguments": {
+    "as_new": "boolean",
+    "base64": "string",
+    "if_absent": "boolean",
+    "mime": "string",
+    "name": "string",
+    "note": "string",
+    "preview": "string",
+    "replace": "boolean",
+    "space": "string"
+   },
+   "required": [
+    "base64",
+    "name",
+    "space"
+   ]
+  },
+  "file_retire": {
+   "arguments": {
+    "id": "string",
+    "reason": "string"
+   },
+   "required": [
+    "id",
+    "reason"
+   ]
+  },
+  "health_ingest": {
+   "arguments": {
+    "records": "array",
+    "source": "string",
+    "space": "string"
+   },
+   "required": [
+    "records",
+    "source",
+    "space"
+   ]
+  },
+  "health_raw_put": {
+   "arguments": {
+    "base64": "string",
+    "if_absent": "boolean",
+    "mime": "string",
+    "name": "string",
+    "note": "string",
+    "replace": "boolean",
+    "space": "string"
+   },
+   "required": [
+    "base64",
+    "name"
+   ]
+  },
+  "health_status": {
+   "arguments": {
+    "space": "string"
+   },
+   "required": []
+  },
+  "health_status_end": {
+   "arguments": {
+    "fin": "string",
+    "id": "string",
+    "modifie_le": "string",
+    "space": "string"
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "health_status_set": {
+   "arguments": {
+    "debut": "string",
+    "fin": "string",
+    "id": "string",
+    "modifie_le": "string",
+    "retire": "boolean",
+    "space": "string",
+    "type": "string"
+   },
+   "required": []
+  },
+  "health_statuses": {
+   "arguments": {
+    "at": "string",
+    "from": "string",
+    "include_retired": "boolean",
+    "limit": "integer",
+    "space": "string",
+    "to": "string",
+    "type": "string"
+   },
+   "required": []
+  },
+  "health_symptoms": {
+   "arguments": {
+    "limit": "integer",
+    "since": "string",
+    "space": "string"
+   },
+   "required": []
+  },
+  "health_targets": {
+   "arguments": {},
+   "required": []
+  },
+  "move": {
+   "arguments": {
+    "allow_personal": "boolean",
+    "ids": "array",
+    "to_space": "string"
+   },
+   "required": [
+    "ids",
+    "to_space"
+   ]
+  },
+  "pin": {
+   "arguments": {
+    "id": "string",
+    "pinned": "boolean"
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "remember": {
+   "arguments": {
+    "allow_personal": "boolean",
+    "also_in": "array",
+    "at": "integer",
+    "force": "boolean",
+    "origin": "array",
+    "row": "object",
+    "rows": "array",
+    "space": "string",
+    "tags": "array",
+    "text": "string"
+   },
+   "required": [
+    "space",
+    "text"
+   ]
+  },
+  "remember_many": {
+   "arguments": {
+    "allow_personal": "boolean",
+    "force": "boolean",
+    "notes": "array",
+    "space": "string"
+   },
+   "required": [
+    "notes",
+    "space"
+   ]
+  },
+  "restore": {
+   "arguments": {
+    "id": "string"
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "retire": {
+   "arguments": {
+    "id": "string",
+    "reason": "string"
+   },
+   "required": [
+    "id",
+    "reason"
+   ]
+  },
+  "space_create": {
+   "arguments": {
+    "label": "string",
+    "name": "string",
+    "parent": "string"
+   },
+   "required": [
+    "label",
+    "name"
+   ]
+  },
+  "space_move": {
+   "arguments": {
+    "label": "string",
+    "name": "string",
+    "parent": [
+     "string",
+     "null"
+    ]
+   },
+   "required": [
+    "name"
+   ]
+  },
+  "space_retire": {
+   "arguments": {
+    "space": "string"
+   },
+   "required": [
+    "space"
+   ]
+  },
+  "supersede": {
+   "arguments": {
+    "allow_personal": "boolean",
+    "expected_version": "integer",
+    "id": "string",
+    "reason": "string",
+    "tags": "array",
+    "text": "string"
+   },
+   "required": [
+    "id",
+    "reason",
+    "text"
+   ]
+  },
+  "tags_set": {
+   "arguments": {
+    "id": "string",
+    "tags": "array"
+   },
+   "required": [
+    "id",
+    "tags"
+   ]
+  }
+ }
+}
