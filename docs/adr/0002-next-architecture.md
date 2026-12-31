@@ -2,7 +2,8 @@
 
 - Status: proposed
 - Date: 2026-12-31
-- Tracking issue: #379 (related: #241, #276, #301, #334)
+- Tracking issue: #379; step 2 is planned in #380 to #387; related: #241, #276,
+  #301, #334
 - Replaces, once accepted: ADR 0001 §1 (bots as a feature of the server) and §2
   (bot data outside the log). The other decisions of ADR 0001 stand.
 
@@ -10,26 +11,26 @@ This record is design only. It changes no code and no running service.
 
 ## Decisions
 
-1. **Same server, same database, same log.** The new core and API are added inside
-   the current server. There is no second database and no data rewrite. Old and
-   new apps read and write the same tables until the old one is removed.
+1. **Same server, same database, same log.** The new memory core is a separate
+   crate (#382) that reads and writes today's log, and the current server serves
+   the new API. There is no second database and no data rewrite.
 2. **Every change to a folder, note, task or exchange is an event of the log.**
-   The card and bot tables stay, as projections of the log. Existing rows get one
-   import event each.
+   The card and bot tables stay. Existing rows get one import event each.
 3. **Safety net first.** Today one unknown event kind makes the whole log
-   unreadable (`events_after_on` in `crates/core/src/store.rs`). A tolerant reader
-   ships before any new kind is written. Without it there is no rollback.
+   unreadable (`events_after_on` in `crates/core/src/store.rs`). A release that
+   tolerates unknown kinds is in service before any new kind is written (#384).
 4. **Four objects:** folder, note, task, exchange. Data tables are the structured
    form of notes and stay core, with the same write API.
-5. **One command list.** HTTP, MCP and the command line are generated from it. An
-   assistant sees 24 tools (plus 4 for health) instead of 78.
+5. **One command list** (#385). HTTP, MCP and the command line are generated from
+   it. An assistant is offered 24 tools (plus 4 for health) instead of 78.
 6. **The external write contract is frozen:** endpoint, keys, scopes, tool names,
-   arguments and answers.
-7. **Forms and widgets are data, never code.** Mini apps and dashboards are
-   replaced by forms and a folder state panel.
+   arguments and answers (#381).
+7. **Forms and widgets are data, never code.** They and a folder state panel are
+   added beside mini apps and dashboards.
 8. **The bot runner is a separate program.** It reaches memory only through the
    API, with a short-lived token per run. One rootless container per bot desk.
-9. **Voice leaves the core** and becomes an optional module. Nothing is deleted.
+9. **Nothing is removed.** Health, dashboards, data tables, mini apps and voice
+   stay in place until the owner decides. No table, column or row is dropped.
 
 ## 1. User stories and non-goals
 
@@ -52,16 +53,24 @@ Non-goals:
 - No native mobile app. No second memory, no second task list.
 - No hosted multi-tenant service. Existing accounts and invitations stay.
 - No new feature in the current app during the migration; outage fixes only.
-- No deletion of user data at any step.
+- No data, table or feature is deleted without the owner's decision.
 
 ## 2. The four objects
 
-| Object | What it is | Events in the log | Read model (table) |
-|---|---|---|---|
-| Folder | A node of the tree. It is a bot: settings, job profiles, forms, state panel | `space_created`, `space_labeled`, `space_retired`, `alias_defined` (existing); `folder_configured`, `form_saved`, `form_retired` (new) | `bots`, `bot_settings` |
-| Note | A fact or a law, inherited down the tree. Files are attached to it. Tables are its structured form | `note_*`, `file_*`, `base_*`, `row*` (existing) | replayed state, as today |
-| Task | One list per folder (#334) | `task_saved`, `task_commented` (new) | `cards`, `ticket_meta`, `card_comments`, `card_deps` |
-| Exchange | Chat messages, delegations, runs, approvals, widget answers | `message_posted`, `run_changed`, `approval_decided`, `widget_posted`, `widget_answered` (new) | `bot_messages`, `bot_runs` |
+In the code and the log, a folder is a `space` and a data table is a `base`.
+
+| Object | What it is | Existing event kinds | New event kinds | Current tables |
+|---|---|---|---|---|
+| Folder | A node of the tree. It is a bot: settings, job profiles, forms, state panel | `space_created`, `space_labeled`, `space_retired`, `alias_defined`, `dashboard_imported` | `folder_configured`, `form_saved`, `form_retired` | `bots`, `bot_settings` |
+| Note | A fact or a law, inherited down the tree. Files are attached to it. Tables are its structured form | `note_created`, `note_updated`, `note_retracted`, `note_confirmed`, `file_stored`, `file_retired`, `base_created`, `base_imported`, `rows_added`, `row_superseded`, `row_retired`, `base_dropped` | none | none, replayed from the log |
+| Task | One list per folder (#334) | none | `task_saved`, `task_commented` (#386) | `cards`, `ticket_meta`, `card_comments`, `card_deps` |
+| Exchange | Chat messages, delegations, runs, approvals, widget answers | none | `message_posted`, `run_changed`, `approval_decided`, `widget_posted`, `widget_answered` (#387) | `bot_messages`, `bot_runs` |
+
+`key_created`, `key_revoked` and `key_rotated` are access events. They belong to
+none of the four objects and are kept.
+
+The new kinds listed here are the only ones decided. Until the release that
+tolerates unknown kinds is in service, the new core writes existing kinds only.
 
 Rules:
 
@@ -74,19 +83,25 @@ Rules:
   law; no row is rewritten. A child can add, never remove or weaken.
 - **Tasks.** The folder's source is either native or a connected repository
   (#268), never both. Claims and leases are temporary and stay in `card_claims`,
-  not in the log.
+  not in the log. Old todo-tagged notes become tasks: the note and its history
+  are kept, it only leaves the memory view. A pinned roadmap note that automation
+  reads stays where it is.
 - **Delegation.** The top bot is the bot of the root folder. It hands work over
   with `ask`; the server routes it, the reply comes back as a message, and the
   current depth limit of 4 stays. A mention is an `ask`.
-- **Exchanges.** The log holds turns and outcomes, not token streams. Messages are
-  projected to SQL only and are not loaded into the in-memory state, so chat
-  volume does not slow memory reads.
-- **Write order.** One transaction appends the event and updates the projection,
-  inside the core write functions, so changes made in the old app are logged too.
-  A `reconcile` command compares both and appends what is missing (needed after a
-  rollback, when old code wrote a table without an event).
+- **Exchanges (#387).** Kept in the log: messages, decisions (approvals, widget
+  answers) and run results (outcome, usage). Disposable: traces (token streams,
+  tool call arguments and results). Messages are projected to SQL only and are not
+  loaded into the in-memory state. Until #387 ships, chat and runs stay in their
+  tables, which the new app reads.
+- **Write order and rollback.** One transaction appends the event and updates the
+  current tables. While the current release is a rollback target, the task and
+  exchange commands keep those tables up to date, so nothing written by the new
+  core disappears when going back. Once these commands ship, every write to those
+  tables goes through them, current pages included. A `reconcile` command compares
+  log and tables and appends what is missing (needed after a rollback).
 - **Imports.** The payload of an import event carries the source table and row id
-  (unique, so the backfill can be replayed), the original author and the original
+  (unique, so the import can be replayed), the original author and the original
   time.
 - **Never in the log:** passwords, keys, sessions, tokens, sealed secrets.
 
@@ -121,15 +136,18 @@ A **form** is a named widget definition saved in a folder and inherited:
 - [MCP Apps](https://modelcontextprotocol.io/extensions) (stable extension for
   interactive UI) is not adopted: it ships HTML. Names are aligned where free.
 
-**Folder state panel** replaces dashboards: a declared list of blocks, inherited:
-tasks by state, bots at work (only proven runs), latest activity, figures from
-tables, checks of a linked repository.
+**Folder state panel:** a declared list of blocks, inherited: tasks by state, bots
+at work (only proven runs), latest activity, figures from tables, checks of a
+linked repository. It takes over the role of dashboards (#379).
 
-| Existing | Becomes |
+Dashboards and mini apps stay in place, unchanged, until the owner decides. The
+new forms and panel are built beside them:
+
+| Existing | What is built beside it |
 |---|---|
-| Dashboard manifests (`*.dashboard.json` and imported ones) | Panel blocks. They are already declarative and computed by the server, so that computation is kept. Board blocks become the task view, input blocks become forms |
-| HTML mini apps (`*.app.html`) | One form per input, panel blocks for the figures, rewritten one by one. Custom drawings have no equivalent. The files stay stored and downloadable |
-| Mini app host (`/apps/<name>`, isolated frame) | Kept until each mini app is replaced or given up by the owner |
+| Dashboard manifests (`*.dashboard.json` and imported ones) | Panel blocks. Manifests are already declarative and computed by the server, so that computation is reused. Board blocks map to the task view, input blocks to forms |
+| HTML mini apps (`*.app.html`) | One form per input and panel blocks for the figures, written one by one. Custom drawings have no equivalent |
+| Mini app host (`/apps/<name>`, isolated frame) | Nothing to build; it stays |
 
 ## 4. One command list
 
@@ -139,6 +157,9 @@ assistant, bot, ingest, runner), and whether it reads or destroys. It generates
 the HTTP API (`POST /api/v1/<command>`, `GET /api/v1/events` for live updates),
 the MCP tool list (HTTP and STDIO) and the command line. Perimeter, approval and
 journal are applied once, in the registry. Handlers hold no transport code.
+
+The list below is a proposal. #381 marks which write tools are in use, and that
+settles their aliases.
 
 Tools offered to an assistant or a bot:
 
@@ -164,38 +185,37 @@ Tools offered to an assistant or a bot:
 | `form_save`, `widget_show`, `widget_read` | new |
 | Health, only where granted: `health_ingest`, `health_day`, `health_statuses`, `health_status_set` | same names, plus `health_status_end` |
 
-What leaves the list:
+Not in the new list, but still answered as today:
 
-- **App and command line only:** `keys_list`, `storage_list`, `import_status`,
+- **App and command line:** `keys_list`, `storage_list`, `import_status`,
   `anomalies`.
-- **Removed with the feature:** `janitor_status`, `janitor_run`,
-  `janitor_review`, `review` (stale notes become a recall filter),
-  `health_ingest_notes` (one-off migration).
-- **Voice module:** `voice_tasks`, `voice_task`, `voice_upload_start`,
-  `voice_settings`.
+- **Cleanup and one-off migration:** `janitor_status`, `janitor_run`,
+  `janitor_review`, `review`, `health_ingest_notes`.
+- **Voice:** `voice_tasks`, `voice_task`, `voice_upload_start`, `voice_settings`.
 
 Health keys keep their current tool list, unchanged.
 
 Old names keep being answered but are no longer listed (the server already does
-this for five older names, `SUPERSEDED` in `crates/server/src/mcp.rs`). Calls are
-counted by name; an alias is removed after 30 days without a call.
+this for five older names, `SUPERSEDED` in `crates/server/src/mcp.rs`). No name
+stops being answered in this plan. Calls are counted by name, so a later decision
+rests on figures.
 
-**Frozen contract for external writers**, never removed without the writer's
+**Frozen contract for external writers**, never changed without the writer's
 own update:
 
 - `/mcp` over Streamable HTTP, `Authorization: Bearer`, current keys, scopes and
   folder grants, both current public addresses.
 - `health_ingest`, `health_status`, `health_statuses`, `health_symptoms`,
   `health_targets`, `health_raw_put`, `file_put`, `base_list`, `base_rows`,
-  `base_add`, `base_update`, `retire` on a row (`base_retire`).
+  `base_add`, `base_update`, `base_retire`, `remember`, `supersede`.
+- Replay safety, including the `X-Arcula-Queue-Id` header.
 - The `initialize` handshake of revision 2025-06-18. The latest MCP revision,
   2026-07-28,
   [removes it, with sessions](https://modelcontextprotocol.io/specification/2026-07-28/changelog),
   and lets a server
   [serve both generations](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
   The server must do both.
-- A contract test suite recorded from the current release runs against every
-  candidate build.
+- The contract tests of #381 run against every candidate build.
 
 ## 5. Bot runner
 
@@ -276,31 +296,31 @@ Residual risks, stated plainly:
 
 ### Tables (all 63 of an account database)
 
-"Drop" happens only in step 6, after an export, and only for empty, derived or
-replaced tables.
+No table is dropped. **Idle** means: no longer written once its replacement
+ships, and kept.
 
 | Tables | Fate |
 |---|---|
 | `events` | **Keep.** The truth |
 | `accounts`, `identities`, `api_keys`, `sessions`, `recovery_codes`, `invites`, `onboarding_windows`, `oauth_clients`, `oauth_codes`, `oauth_tokens` | **Keep.** Sign-in and access, outside the log |
-| `settings`, `schema_version` | **Keep.** Folder-level settings (write rules, folder names) move to Folder |
+| `settings`, `schema_version` | **Keep.** Folder-level settings (write rules, folder names) are read as Folder settings |
 | `anomalies`, `anomaly_tips` | **Keep.** Journal of refused calls |
 | `sqlite_sequence` | SQLite internal |
-| `bots`, `bot_settings` | **Folder** projection |
-| `bot_todo_source`, `card_boards`, `autonomy_folders`, `autonomy_modes`, `autonomy_control`, `autonomy_triggers` | Merge into **Folder** settings (source, mode, on/off, pause, schedule), then drop |
+| `bots`, `bot_settings` | **Folder** settings |
+| `bot_todo_source`, `card_boards`, `autonomy_folders`, `autonomy_modes`, `autonomy_control`, `autonomy_triggers` | Merge into **Folder** settings (source, mode, on/off, pause, schedule); idle |
 | `mcp_servers`, `mcp_secrets`, `mcp_tools`, `mcp_grants` | **Keep.** Plug-in tools of a folder |
-| `cards`, `ticket_meta`, `card_comments`, `card_deps` | **Task** projection; `ticket_meta` folds into `cards` at step 6 |
+| `cards`, `ticket_meta`, `card_comments`, `card_deps` | **Task**: imported into the log (#386), kept up to date |
 | `card_claims` | **Keep.** Temporary leases |
-| `card_history` | **Keep**, append only; still written while the old app exists |
-| `autonomy_tickets`, `autonomy_goals` | Merge into **Task** (wait-until, failures, parent task), then drop |
-| `bot_messages`, `bot_runs` | **Exchange** projection |
+| `card_history` | **Keep**, append only; still written while the current release is a rollback target |
+| `autonomy_tickets`, `autonomy_goals` | Merge into **Task** (wait-until, failures, parent task); idle |
+| `bot_messages`, `bot_runs` | **Exchange**: imported into the log (#387), kept up to date |
 | `bot_messages_fts`, `bot_messages_fts_data`, `bot_messages_fts_idx`, `bot_messages_fts_docsize`, `bot_messages_fts_config` | **Keep.** Search index, rebuildable |
-| `bot_audit`, `mcp_calls`, `autonomy_runs`, `autonomy_workers`, `autonomy_events`, `autonomy_journal`, `autonomy_ledger` | Merge into **Exchange** events (usage and cost are derived from runs), then drop |
-| `autonomy_limits`, `autonomy_pools`, `autonomy_pool_flags` | One inherited spending cap per folder, then drop |
-| `autonomy_rates`, `autonomy_quota`, `autonomy_harness_state`, `bot_providers` | **Runner** configuration and state, then drop |
-| `bots_schema_version` | Drop with the old bots module |
-| `providers`, `proposals` | Cleanup assistant: export, then drop (suggestions were never acted on) |
-| `voice_tasks`, `voice_settings`, `voice_keys` | **Keep** with the voice module |
+| `bot_audit`, `mcp_calls`, `autonomy_runs`, `autonomy_workers`, `autonomy_events`, `autonomy_journal`, `autonomy_ledger` | Traces and history of **Exchange**; not copied into the log; idle |
+| `autonomy_limits`, `autonomy_pools`, `autonomy_pool_flags` | Replaced by one inherited spending cap per folder; idle |
+| `autonomy_rates`, `autonomy_quota`, `autonomy_harness_state`, `bot_providers` | **Runner** configuration and state; idle |
+| `bots_schema_version` | **Keep** |
+| `providers`, `proposals` | **Keep.** Cleanup assistant |
+| `voice_tasks`, `voice_settings`, `voice_keys` | **Keep.** Voice stays, outside the core |
 
 Of the `autonomy_*` tables only `autonomy_modes` holds rows today. The autonomy
 engine has no live history to carry over.
@@ -315,50 +335,43 @@ Outside the account database: file blobs stay unchanged; `derive.db`
 | Notes, history, tags, pins, links, aliases, duplicate and personal-data checks | Keep (note) |
 | Tables, computed views, health ingestion | Keep (note, structured) |
 | Files and thumbnails | Keep (attached to notes) |
-| Daily journal page | Merge into note (a view by date) |
+| Daily journal page | Keep (note, a view by date) |
 | Cards, board, repeats, tasks table, todo notes | Merge into task |
 | Laws and write rules | Merge into note (laws) and folder (rules) |
-| Dashboards, mini apps | Folder panel and forms (§3) |
-| Server-rendered pages (`site.rs` and friends) and the bots web app | One new web app, mobile first, installable, with [Web Push](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/); old pages dropped |
+| Dashboards, mini apps | Stay in place; forms and panel added beside (§3) |
+| Server-rendered pages (`site.rs` and friends) and the bots web app | One new web app beside them, mobile first, installable, with [Web Push](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/). Pages serving health, dashboards, tables, mini apps and voice stay |
 | Sign-in, passkeys, two-factor, keys, OAuth, invitations | Keep |
 | Encryption, backups, export, import, Markdown projection | Keep |
-| Code map, connections graph | Drop as pages; data stays. A code map can return as a panel block |
-| Cleanup assistant (janitor) | Drop; a bot with a task does this |
-| Engine installer and sign-in pages, sandbox, STDIO bot memory, terminal | Replaced by the runner |
-| Autonomy engine | Reduced to queue, schedule, caps, pause |
+| Code map, connections graph, cleanup assistant, bot terminal | Stay in place, outside the new core; the owner decides later |
+| Engine installer and sign-in pages, sandbox, STDIO bot memory | Replaced by the runner (#379) |
+| Autonomy engine | Its queue merges into tasks; schedule, caps and pause stay in the server |
 | Watchdog, rate limit, front buffer, replay protection | Keep; operations, not product |
-| Voice and transcription endpoint | Optional module, off unless used. Last transcription task on 2026-12-23; the only active voice key was never used |
+| Voice and transcription endpoint | Stays in place, outside the core and the new tool list |
 
 ## 7. Migration
 
-Each step ends on its check. Database changes are **additive only** until step 6.
+Each step ends on its check. Database changes are **additive only**.
 
 | Step | Content | Done when | Rollback |
 |---|---|---|---|
 | 1 | This record. Freeze of new features | Record accepted | none needed |
-| 2a | In the current server: tolerant log reader, contract tests of external writes, comparison tool | On a copy with an unknown event, everything reads and the hash chain verifies; contract tests pass on the live release | Previous binary |
-| 2b | Core, command registry, new API, verified on a copy of the data | Note by note (id, folder, versions, status, tags, links, pin, text hash), row by row, file by file (hash) and task by task: **zero difference** between old and new reads | Nothing live changed |
-| 2c | Deploy beside the old API; start writing task and exchange events; backfill | Backfill count equals row count; `reconcile` reports zero; rows from the external app arrive the next day; restore drill passed | Binary of 2a; new events are skipped, tables unchanged |
-| 3 | New web app at a separate address: chat, todo, memory of one folder, on a phone, notifications | The owner does daily work in that folder for 7 days without the old app (proposed duration) | Old app stays the default |
-| 4 | Runner on one pilot folder | A task yields a branch or file that survives a restart; a bot asks with a widget and uses the answer; takeover works from a phone; from inside a desk, the data folder, the host, the local network and an unrelated folder are all refused | Turn the runner off for the folder; old chat code is still there |
-| 5 | Switch folder by folder; panels, forms, mini app rewrites | Every folder switched; no call to an old page or old tool name for 30 days; each mini app and dashboard replaced or given up | Switch the folder back |
-| 6 | Delete old code, then drop replaced tables | Release built without it passes contract and comparison tests; backup restore verified again | Keep the last release with the old code, built with the tolerant reader |
+| 2 | Memory core and API: #380 to #386, then #387; new API beside the current one | The "done when" of each ticket (zero difference on a copy, contract tests, rollback rehearsal, one task per card). After deployment: `reconcile` reports zero, rows from the external app arrive the next day, a restore drill passes | Before the first new event kind: the current release. After: the release that tolerates unknown kinds (#384) |
+| 3 | New web app at a separate address. First screen: the single task list and the inherited laws of a folder; then chat, memory, phone, notifications | The owner does daily work in that folder for 7 days without the current app (proposed duration) | The current app stays the default |
+| 4 | Runner on one pilot folder | A task yields a branch or file that survives a restart; a bot asks with a widget and uses the answer; takeover works from a phone; from inside a desk, the data folder, the host, the local network and an unrelated folder are all refused | Turn the runner off for the folder; current chat code is still there |
+| 5 | Switch folder by folder; forms and panels beside dashboards and mini apps | Every folder switched; no call to a replaced page for 30 days | Switch the folder back |
+| 6 | With the owner's go, retire only what #379 lists: old pages that the new app duplicates, duplicate task paths, engine installers, home-made sandbox | Contract and comparison tests pass without them; backup restore verified again | Keep the last release with that code, built with the tolerant reader |
 
 **Pilot.** First a new folder with a throwaway repository, then one real folder
 with code, no health, money or client data, where a failure costs nothing.
-
-**Old code is deleted only at step 6:** server-rendered pages, old dashboard and
-mini app hosts, sandbox, engine installer, STDIO bot memory, autonomy engine,
-cleanup assistant, unused tool aliases. The log reader, the data and the voice
-module stay.
 
 ## 8. Open questions for the owner
 
 1. Bot conversations: kept for good like notes (proposed), or must you be able to
    erase one completely? An append-only log cannot erase, so the answer is needed
-   before step 2c.
-2. Some of your own pages draw things that forms and simple charts cannot. Is it
-   acceptable to lose those drawings (the files are kept)?
+   before #387.
+2. Some of your own pages draw things that forms and simple charts cannot. Once a
+   replacement exists, may such a page be switched off and its drawings lost?
+   Until you say so, it stays.
 3. After the test folder, which real folder should the first bot work in?
 
 ## Sources
