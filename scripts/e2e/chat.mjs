@@ -682,6 +682,8 @@ try {
       }
       await snap(page, `chat-queue-${width}-${scheme}${large ? "-large" : ""}`);
       await page.locator('button[aria-label="Stop the reply"]').click();
+      // The state reads Ready for a moment between two queued messages: wait for the last one first.
+      await page.waitForFunction((text) => [...document.querySelectorAll(".m.me .txt")].at(-1)?.textContent === text, `queued edited${suffix}`, { timeout: 15000 });
       await idle(page);
       const mine = await page.locator(".m.me .txt").allTextContents();
       ok(mine.slice(-2).join("|") === `queued one${suffix}|queued edited${suffix}`, `queued messages are answered in order at ${width}: ${mine.slice(-2).join("|")}`);
