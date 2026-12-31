@@ -454,14 +454,17 @@ fn fetch(job: &Job, url: &str, file: &Path, integrity: &str, https_only: bool) -
     verdict
 }
 
-/// Unpack a npm tarball (`package/...`) under `target`. Only regular files and
-/// directories; paths are checked component by component.
+/// Unpack a npm tarball under `target`. Like npm, the single top folder is
+/// dropped whatever its name (`package/` usually, `node/` for `@types/node`); a
+/// tarball with more than one is refused. Only regular files and directories;
+/// paths are checked component by component.
 pub fn unpack(tarball: &Path, target: &Path, budget: u64) -> Result<u64, Refusal> {
     let io = |e: std::io::Error| refuse("io", format!("Unpacking failed: {e}"));
     let file = std::fs::File::open(tarball).map_err(io)?;
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
     make_dir(target, 0o755).map_err(io)?;
     let mut total = 0u64;
+    let mut top: Option<std::ffi::OsString> = None;
     for entry in archive.entries().map_err(io)? {
         let mut entry = entry.map_err(io)?;
         let kind = entry.header().entry_type();
@@ -471,7 +474,7 @@ pub fn unpack(tarball: &Path, target: &Path, budget: u64) -> Result<u64, Refusal
         let path = entry.path().map_err(io)?.into_owned();
         let mut parts = path.components();
         match parts.next() {
-            Some(Component::Normal(first)) if first == "package" => {}
+            Some(Component::Normal(first)) if first == top.get_or_insert_with(|| first.to_os_string()).as_os_str() => {}
             _ => return Err(refuse("bad_archive", "An archive entry is outside the package folder.")),
         }
         let mut relative = PathBuf::new();
@@ -538,13 +541,22 @@ mod tests {
         assert_eq!(std::fs::metadata(target.join("bin/run")).unwrap().permissions().mode() & 0o777, 0o755);
         assert_eq!(std::fs::metadata(target.join("lib/a.js")).unwrap().permissions().mode() & 0o777, 0o644);
 
-        for (n, bad) in [("package/../evil", "up"), ("other/file", "outside"), ("/etc/passwd", "absolute")] {
+        for (n, bad) in [("package/../evil", "up"), ("/etc/passwd", "absolute")] {
             let path = dir.path().join(format!("{bad}.tgz"));
             std::fs::write(&path, tarball(&[(n, b"x", 0o644)])).unwrap();
             let err = unpack(&path, &dir.path().join(format!("o-{bad}")), 1 << 20).unwrap_err();
             assert_eq!(err.code, "bad_archive", "{n}");
         }
         assert!(!dir.path().join("evil").exists());
+
+        // `@types/node` ships under `node/`; two top folders are refused.
+        let typed = dir.path().join("typed.tgz");
+        std::fs::write(&typed, tarball(&[("node/index.d.ts", b"x", 0o644)])).unwrap();
+        unpack(&typed, &dir.path().join("typed"), 1 << 20).unwrap();
+        assert!(dir.path().join("typed/index.d.ts").exists());
+        let mixed = dir.path().join("mixed.tgz");
+        std::fs::write(&mixed, tarball(&[("package/a", b"x", 0o644), ("other/b", b"x", 0o644)])).unwrap();
+        assert_eq!(unpack(&mixed, &dir.path().join("mixed"), 1 << 20).unwrap_err().code, "bad_archive");
     }
 
     #[test]

@@ -46,6 +46,9 @@ export async function mountHarnesses(root, ctx) {
     if (def.previous) items.push({ label: S("harness.rollback", { version: def.previous }), icon: "refresh", onSelect: () => api.rollback(def.id).then(reload).catch(failed) });
     for (const version of def.installed.filter((v) => v !== def.current && v !== def.previous)) items.push({ label: S("harness.remove", { version }), icon: "trash", danger: true, onSelect: () => api.removeVersion(def.id, version).then(reload).catch(failed) });
     if (items.length) suffix.push(iconButton({ icon: "more", label: tr("set.h.menu", { name: def.name }), ariaHasPopup: "menu", onClick: (e) => openMenu(e.currentTarget, items, { align: "end" }) }));
+    if (ready && ["claude", "codex"].includes(def.kind) && !overview.accounts.some((a) => a.kind === def.kind)) {
+      suffix.push(button({ label: tr("set.h.connect"), variant: "suggested", size: "sm", onClick: () => openAddAccount(ctx, S, overview, { onDone: reload, method: "login", kind: def.kind }) }));
+    }
     return row({ icon: "terminal", title: def.name, subtitle, suffix });
   });
   const found = h("div", { "aria-live": "polite" });
