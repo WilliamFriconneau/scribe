@@ -305,11 +305,47 @@ try {
       await context.close();
       return;
     }
+    const watchHeader = !mobile && width > 720;
+    if (watchHeader) await page.evaluate(() => {
+      window.__nfHeaderSamples = [];
+      const record = () => {
+        const fix = document.querySelector(".chat-pane .chat-fix");
+        if (!fix) return;
+        const state = fix.closest(".chat-state");
+        const chip = document.querySelector(".chat-pane .engine-chip");
+        const hb = fix.closest(".hb");
+        if (!state || !chip || !hb) return;
+        const sr = state.getBoundingClientRect(), fr = fix.getBoundingClientRect(), cr = chip.getBoundingClientRect();
+        window.__nfHeaderSamples.push({
+          stateW: Math.round(sr.width),
+          fixW: Math.round(fr.width),
+          fixH: Math.round(fr.height),
+          overlap: fr.left < cr.right && fr.right > cr.left && fr.top < cr.bottom && fr.bottom > cr.top,
+          hbH: Math.round(hb.getBoundingClientRect().height),
+        });
+      };
+      const mo = new MutationObserver(record);
+      mo.observe(document.documentElement, { childList: true, subtree: true });
+      const tick = () => { record(); if (window.__nfHeaderSampling) requestAnimationFrame(tick); };
+      window.__nfHeaderSampling = true;
+      requestAnimationFrame(tick);
+      window.__nfStopHeaderWatch = () => { window.__nfHeaderSampling = false; mo.disconnect(); };
+    });
     await dialog.getByRole("button", { name: l.create, exact: true }).click();
     await page.locator(".dialog").waitFor({ state: "detached", timeout: 8000 });
     await page.locator(".toast").waitFor();
     ok((await page.locator(".toast").innerText()).includes(l.created(name)), `${shotPrefix}: creation is confirmed by a sentence (${await page.locator(".toast").innerText()})`);
     await page.waitForFunction((id) => location.hash.includes(`/f/${id}`), slug);
+    if (watchHeader) {
+      await page.waitForTimeout(120);
+      const samples = await page.evaluate(() => {
+        window.__nfStopHeaderWatch?.();
+        return window.__nfHeaderSamples || [];
+      });
+      ok(samples.length > 0, `${shotPrefix}: header layout sampled after creation`);
+      const bad = samples.find((sample) => sample.overlap || sample.fixH > 44 || sample.stateW < sample.fixW);
+      ok(!bad, `${shotPrefix}: the engine warning keeps one line beside the Demo chip from the first frame (${JSON.stringify(bad)})`);
+    }
     const tree = await api("GET", "tree");
     const node = findNode(tree.body.tree, slug);
     ok(node && node.label === name && node.has_bot === true, `${shotPrefix}: the folder appears in the tree with its bot (${JSON.stringify(node)})`);
