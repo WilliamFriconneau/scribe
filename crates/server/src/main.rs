@@ -229,6 +229,16 @@ enum Command {
 #[cfg(feature = "bots")]
 #[derive(Subcommand)]
 enum BotsCmd {
+    /// Send one message to the bot of a folder and print what it did (answer, tools, errors) as
+    /// JSON. Needs the provider environment of the server.
+    Ask {
+        /// Folder (space name).
+        space: String,
+        /// Message for the bot.
+        text: String,
+        #[arg(long)]
+        account: String,
+    },
     /// Give every existing folder its bot (default provider and settings) and print a report:
     /// bots created, laws and truths seen through the resolver, cards seen as tickets. Safe to
     /// re-run; it never touches a note, a card or the journal.
@@ -1394,6 +1404,11 @@ async fn run_bots_admin(path: &Path, cmd: BotsCmd) -> Result<(), Box<dyn std::er
     };
     match cmd {
         BotsCmd::Bootstrap { .. } => unreachable!("handled by its own arm"),
+        BotsCmd::Ask { space, text, account } => {
+            let general = arcula_server::bots::BotsConfig::from_env().general_space;
+            let app = arcula_server::app_at(arcula_core::Store::open(path)?, false, path.to_path_buf());
+            print(arcula_server::bots::ask::ask(app, config, &general, &account, &space, &text).await?)?;
+        }
         BotsCmd::Autonomy { .. } | BotsCmd::Goal { .. } | BotsCmd::Folder { .. } | BotsCmd::Budget { .. } | BotsCmd::Worker { .. } | BotsCmd::Mode { .. } => {
             unreachable!("handled by their own arms")
         }

@@ -10,7 +10,7 @@ pub const TITLE: &str = "Organisation";
 pub const RULES: [&str; 6] = [
     "Chaque dossier a un bot responsable.",
     "Tu ne lis que ton dossier et ses sous-dossiers.",
-    "Pour une information d'un autre dossier, demande au bot responsable (/ask <dossier> <question>).",
+    "Demande hors de ton dossier ou de tes outils : enregistre-la avec l'outil handoff, puis dis le dossier et le numéro. Jamais de demande perdue.",
     "Les bots peuvent se parler.",
     "Tiens la todo à jour.",
     "Tiens la note d'état de ton dossier à jour : une seule note étiquetée state, créée une fois puis remplacée avec supersede.",
@@ -48,6 +48,11 @@ pub fn folders_count(count: usize) -> String {
 
 pub fn more_domains(domains: usize, folders: usize) -> String {
     format!("(+{domains} autres domaines, {folders} dossiers, non listés)")
+}
+
+/// What the person is told by a folder that has no model, once their message is filed.
+pub fn filed_without_model(folder: &str, ticket: &str) -> String {
+    format!("Aucun modèle n'est relié au dossier « {folder} » : je ne peux pas répondre. Votre demande est notée dans sa todo (ticket {ticket}).")
 }
 
 // Shared todo of the domain.

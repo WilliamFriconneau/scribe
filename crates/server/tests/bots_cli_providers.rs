@@ -512,6 +512,7 @@ async fn the_memory_entry_is_rendered_in_each_clis_own_format_and_torn_down() {
             space: "house".into(),
             mode: Mode::ReadOnly,
             tools: None,
+            general: "house".into(),
             journal: rig.dir.path().join("data").join("calls.jsonl"),
         };
         let p = provider(pi, &rig, |s| s.memory = Some(binding));

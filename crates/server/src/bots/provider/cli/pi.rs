@@ -129,8 +129,12 @@ impl Dialect for PiDialect {
             args.push(effort.to_string());
         }
         if let Some(tools) = ctx.tools {
+            // pi never declares to the model an MCP tool that no entry of `--tools` names
+            // (docs/cli.md, "MCP tools"): a restricted bot would lose its memory without this.
+            let mut names = tools.to_vec();
+            names.extend(ctx.mcp.servers.iter().map(|server| format!("mcp__{}__*", server.name.replace('-', "_"))));
             args.push("--tools".into());
-            args.push(tools.join(","));
+            args.push(names.join(","));
         }
         if !ctx.system.trim().is_empty() {
             files.push(StagedFile {
@@ -468,6 +472,34 @@ mod tests {
         let doc: Value = serde_json::from_slice(&file.contents).unwrap();
         assert_eq!(doc["mcpServers"]["memory"]["command"], "/bin/true");
         assert_eq!(doc["mcpServers"]["memory"]["exposure"], "direct", "the model must see the memory tools");
+    }
+
+    #[test]
+    fn a_restricted_tool_list_still_names_the_mcp_tools() {
+        let d = dirs();
+        let mcp = McpConfig {
+            servers: vec![crate::bots::provider::cli::mcp::McpServerSpec {
+                name: "scribe".into(),
+                command: "/bin/true".into(),
+                args: vec![],
+                env: Default::default(),
+            }],
+        };
+        let tools = ["read".to_string(), "grep".to_string()];
+        let plan = PiDialect
+            .plan(&PlanCtx {
+                session_uuid: "u",
+                resume: false,
+                system: "",
+                model: None,
+                effort: None,
+                budget_usd: None,
+                tools: Some(&tools),
+                mcp: &mcp,
+                dirs: &d,
+            })
+            .unwrap();
+        assert!(plan.args.join(" ").contains("--tools read,grep,mcp__scribe__*"), "{:?}", plan.args);
     }
 
     #[test]

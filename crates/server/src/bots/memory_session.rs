@@ -52,6 +52,8 @@ pub struct MemorySessionSpec {
     pub space: String,
     pub mode: Mode,
     pub tools: Option<BTreeSet<String>>,
+    /// The general folder of the instance (see [`super::stdio_memory::MemoryScope`]).
+    pub general: String,
     pub session: String,
     /// Folder reachable by the agent where the two pipes are created.
     pub channel_parent: PathBuf,
@@ -198,6 +200,7 @@ impl MemorySession {
             .args(["--db"])
             .arg(&spec.db)
             .args(["--account", &spec.account, "--space", &spec.space, "--mode", spec.mode.as_str(), "--session", &spec.session])
+            .args(["--general", &spec.general])
             .arg("--journal")
             .arg(&spec.journal);
         if let Some(tools) = &spec.tools {
