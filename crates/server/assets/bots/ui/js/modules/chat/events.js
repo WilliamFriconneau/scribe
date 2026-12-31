@@ -127,9 +127,11 @@ export function applyEvent(message, event) {
     case "usage":
       addUsage(message, event);
       return null;
-    case "error":
-      message.items.push({ kind: "error", code: String(event.code ?? "provider"), message: String(event.message ?? ""), retryable: event.retryable !== false });
+    case "error": {
+      const list = listFor(message, event.agent);
+      list.push({ kind: "error", code: String(event.code ?? "provider"), message: String(event.message ?? ""), retryable: event.retryable !== false });
       return "error";
+    }
     case "done":
       message.running = false;
       message.stop = event.stop ?? "end_turn";

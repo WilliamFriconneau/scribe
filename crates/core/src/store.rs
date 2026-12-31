@@ -477,15 +477,12 @@ impl KeyScope {
 
 /// One space a key may touch. `write` true is read and write; `deposit` true with
 /// `write` false is deposit only: the key may add notes in the space but read nothing
-/// from it; both false is read. `write_only` is an internal grant with write access
-/// and no read access, used for the direct parent of a folder bot.
+/// from it; both false is read.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct SpaceGrant {
     pub name: String,
     pub write: bool,
     pub deposit: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub write_only: bool,
 }
 
 impl SpaceGrant {
@@ -496,26 +493,22 @@ impl SpaceGrant {
                 name: name.trim().to_string(),
                 write: false,
                 deposit: true,
-                write_only: false,
             }),
             Some((name, "read")) if !name.trim().is_empty() => Some(Self {
                 name: name.trim().to_string(),
                 write: false,
                 deposit: false,
-                write_only: false,
             }),
             Some((name, "write")) if !name.trim().is_empty() => Some(Self {
                 name: name.trim().to_string(),
                 write: true,
                 deposit: false,
-                write_only: false,
             }),
             Some(_) => None,
             None if !entry.trim().is_empty() => Some(Self {
                 name: entry.trim().to_string(),
                 write: true,
                 deposit: false,
-                write_only: false,
             }),
             None => None,
         }
@@ -703,16 +696,14 @@ impl KeyAuth {
         if self.name.starts_with("bot:") { &self.name } else { "mcp" }
     }
 
-    /// Read access to a space. A deposit-only or write-only grant gives none.
+    /// Read access to a space. A deposit-only grant gives none.
     pub fn allows_space(&self, space: &str) -> bool {
         if !self.has_right(&["read", "write"]) {
             return false;
         }
         match &self.spaces {
             None => true,
-            Some(spaces) => spaces
-                .iter()
-                .any(|grant| grant.name == space && !grant.write_only && (grant.write || !grant.deposit)),
+            Some(spaces) => spaces.iter().any(|grant| grant.name == space && (grant.write || !grant.deposit)),
         }
     }
 
@@ -725,7 +716,7 @@ impl KeyAuth {
             None => true,
             Some(spaces) => spaces
                 .iter()
-                .any(|grant| grant.name == space && (grant.write || grant.deposit || grant.write_only)),
+                .any(|grant| grant.name == space && (grant.write || grant.deposit)),
         }
     }
 
@@ -737,7 +728,7 @@ impl KeyAuth {
         }
         match &self.spaces {
             None => true,
-            Some(spaces) => spaces.iter().any(|grant| grant.name == space && (grant.write || grant.write_only)),
+            Some(spaces) => spaces.iter().any(|grant| grant.name == space && grant.write),
         }
     }
 }

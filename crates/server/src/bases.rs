@@ -588,19 +588,19 @@ fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
-fn event(account: &str, space: &str, kind: EventKind, payload: Value) -> NewEvent {
+fn event(account: &str, space: &str, kind: EventKind, actor: &str, payload: Value) -> NewEvent {
     NewEvent {
         account: account.to_owned(),
         space: space.to_owned(),
         kind,
         at: arcula_core::now(),
-        actor: "mcp".to_owned(),
+        actor: actor.to_owned(),
         payload,
     }
 }
 
-pub(crate) fn rows_added_event(account: &str, base: &Base, row: &BaseRow, now: i64) -> NewEvent {
-    let mut batch = event(account, &base.space, EventKind::RowsAdded, json!({"base": base.id, "rows": [row_payload(row)]}));
+pub(crate) fn rows_added_event(account: &str, base: &Base, row: &BaseRow, now: i64, actor: &str) -> NewEvent {
+    let mut batch = event(account, &base.space, EventKind::RowsAdded, actor, json!({"base": base.id, "rows": [row_payload(row)]}));
     batch.at = now;
     batch
 }
@@ -672,14 +672,14 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 }
                 let payload = json!({"id": base.id, "name": base.name, "columns": columns_json(&base.columns), "created_at": base.created_at});
                 store
-                    .append_batch(vec![event(account, space, EventKind::BaseCreated, payload)])
+                    .append_batch(vec![event(account, space, EventKind::BaseCreated, auth.writer_name(), payload)])
                     .map_err(internal)?;
                 return Ok(base_json(base));
             }
             let (id, created_at) = (new_id(), arcula_core::now());
             let payload = json!({"id": id, "name": name, "columns": columns_json(&columns), "created_at": created_at});
             store
-                .append_batch(vec![event(account, space, EventKind::BaseCreated, payload)])
+                .append_batch(vec![event(account, space, EventKind::BaseCreated, auth.writer_name(), payload)])
                 .map_err(internal)?;
             Ok(json!({
                 "id": id, "space": space, "name": name,
@@ -871,7 +871,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             }
             let created: Vec<Value> = results.iter().filter(|(_, new)| *new).map(|(row, _)| row_payload(row)).collect();
             if !created.is_empty() {
-                let mut batch = event(account, &base.space, EventKind::RowsAdded, json!({"base": base.id, "rows": created}));
+                let mut batch = event(account, &base.space, EventKind::RowsAdded, auth.writer_name(), json!({"base": base.id, "rows": created}));
                 batch.at = now;
                 store.append_batch(vec![batch]).map_err(internal)?;
             }
@@ -915,7 +915,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 "new": row_payload(&row),
             });
             store
-                .append_batch(vec![event(account, &base.space, EventKind::RowSuperseded, payload)])
+                .append_batch(vec![event(account, &base.space, EventKind::RowSuperseded, auth.writer_name(), payload)])
                 .map_err(internal)?;
             Ok(row_json(&row))
         }
@@ -928,7 +928,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             }
             let payload = json!({"base": base.id, "row": row.id, "reason": text(args, "reason")});
             store
-                .append_batch(vec![event(account, &base.space, EventKind::RowRetired, payload)])
+                .append_batch(vec![event(account, &base.space, EventKind::RowRetired, auth.writer_name(), payload)])
                 .map_err(internal)?;
             Ok(json!({}))
         }
@@ -942,7 +942,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             }
             let payload = json!({"base": base.id, "reason": text(args, "reason")});
             store
-                .append_batch(vec![event(account, &base.space, EventKind::BaseDropped, payload)])
+                .append_batch(vec![event(account, &base.space, EventKind::BaseDropped, auth.writer_name(), payload)])
                 .map_err(internal)?;
             Ok(json!({}))
         }

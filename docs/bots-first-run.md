@@ -42,11 +42,11 @@ Delegation: a harness does not decide delegations itself. A message that starts 
 The question travels the same routes and perimeter as before; the asked bot runs on **its own**
 binding, with its own memory perimeter, and only the question (not the conversation) reaches it.
 
-The memory process writes in the own folder and its direct parent: a bot recalls, reads and lists
-notes in its subtree, creates or updates notes and todo in its own folder, and can file a note or
-todo in its direct parent without reading that parent. A write to a sibling, a grandparent or an
-unrelated folder is refused, journaled and shown as a short translated refusal in the chat. A plan
-bot keeps the same memory write scope; it still executes nothing outside the memory.
+The memory process reads and writes in the own folder and its direct parent: a bot recalls, reads
+and lists notes in its subtree and direct parent, and creates or updates notes, todo and tables in
+its own folder and its direct parent. A write to a sibling, a grandparent or an unrelated folder is
+refused, journaled and shown as a short translated refusal in the chat. A plan bot keeps the same
+memory scope; it still executes nothing outside the memory.
 
 ## Owner steps (once, from the server)
 

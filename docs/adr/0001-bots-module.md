@@ -45,9 +45,10 @@ supported configuration.
 A bot inherits instructions, rules, todo and settings from its ancestors.
 Resolution walks the parent chain of the space. A descendant can narrow what
 it inherits (tools, skills, perimeter) and cannot widen it. Amendment (#341):
-memory writes are allowed in the bot's own folder and in its direct parent
-(write-only on the parent); reads stay in the bot's subtree. This is a fixed
-server rule, not a permission a child can widen further.
+memory reads and writes are allowed in the bot's own folder, its subtree and
+its direct parent folder; siblings, grandparents and unrelated folders stay
+refused. This is a fixed server rule, not a permission a child can widen
+further.
 
 ### 5. Provider plugins are external processes
 

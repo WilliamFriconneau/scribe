@@ -94,21 +94,22 @@ server, not by the prompt**: `domain_todo` computes the scope itself from the li
 the domain of the asking folder, never another), reads only the fields above and renders a bounded text.
 The bot cannot ask it for other data. A bot of another domain never sees it.
 
-A bot **adds or updates** items of its own folder (and, for a manager, the folders below it) with the
-ticket tools of the scoped memory process: `ticket_create` (title, body, priority, depends_on, space,
-parent), `ticket_update` (title, body, priority), `ticket_comment`, `ticket_transition` (a duplicate is
-closed with `done` and a result), `ticket_claim`, `ticket_release`, `ticket_list`, `ticket_get`. The
-perimeter check refuses a folder beside it (`outside_perimeter`) and the creator is recorded as the
-author. For a folder outside its subtree it asks that folder's bot with `/ask`; that bot adds the
-item with its own tools. Splitting is a `ticket_create` with a `parent`; there is no milestone field in
+A bot **adds or updates** items of its own folder, its direct parent folder (and, for a manager, the
+folders below it) with the ticket tools of the scoped memory process: `ticket_create` (title, body,
+priority, depends_on, space, parent), `ticket_update` (title, body, priority), `ticket_comment`,
+`ticket_transition` (a duplicate is closed with `done` and a result), `ticket_claim`,
+`ticket_release`, `ticket_list`, `ticket_get`. The perimeter check refuses a folder beside it or
+above its parent (`outside_perimeter`) and the creator is recorded as the author. For a folder
+outside its subtree and direct parent it asks that folder's bot with `/ask`; that bot adds the item
+with its own tools. Splitting is a `ticket_create` with a `parent`; there is no milestone field in
 this branch.
 
 ## Tool policy by mode
 
 - **plan**: read-only built-ins of the harness (`read grep find ls` for pi, `Read Glob Grep` for claude),
-  the memory tools (notes and todo in its own folder and its direct parent), the ticket tools, `skill_read`
-  and law proposals (`law_propose`, reserved for the triage ticket). No shell, no file write, no repository,
-  no browser, no tool that writes or sends outside the memory.
+  the memory tools (notes, todo and tables in its own folder and its direct parent), the ticket tools,
+  `skill_read` and law proposals (`law_propose`, reserved for the triage ticket). No shell, no file write,
+  no repository, no browser, no tool that writes or sends outside the memory.
 - **exec** and **hybrid**: the tools granted on the provider row.
 - Whatever the mode, the tool ceiling of the roles worn bounds the grant.
 

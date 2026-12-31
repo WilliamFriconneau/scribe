@@ -5,7 +5,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Unreleased
 
-- Folder bots can write notes and todo in their own folder and file notes or todo in their direct parent folder, while reads stay in their own folder and below; writes elsewhere are refused and shown as a short translated line.
+- Folder bots read and write notes, todo and tables in their own folder and their direct parent folder; siblings, grandparents and unrelated folders are refused, and a refusal is shown as a short translated line.
 
 ## 2.1.0
 

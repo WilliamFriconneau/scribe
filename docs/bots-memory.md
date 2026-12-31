@@ -18,19 +18,19 @@ the server, never by the agent, and it enforces the perimeter itself:
   `--tools` can only narrow it. There is no space, key, import, storage or
   administration tool, so a bot cannot widen its scope or delegate upward from
   here (delegation goes through the server, #208);
-- calls run with a key limited to the space and the spaces below it, read only
-  in `ro` or read and write in `rw`; in `rw` the direct parent folder has a
-  write-only grant (no read, no list). Every `space` named in the arguments
-  (also `also_in`, `parent`, `from`, `to`, at any depth) is checked against
-  the perimeter tree before the call; write tools accept the direct parent,
-  reads stay in the subtree, and siblings or unrelated folders are refused;
+- calls run with a key limited to the space, the spaces below it and its direct
+  parent folder, read only in `ro` or read and write in `rw`. Every `space`
+  named in the arguments (also `also_in`, `parent`, `from`, `to`, at any
+  depth) is checked against the perimeter tree before the call; the subtree
+  and the direct parent are accepted, and siblings, grandparents or unrelated
+  folders are refused;
 - limits: 256 KiB per request, 512 KiB per response (a larger one is replaced by
   an error), 5000 calls per session; a longer line is skipped, not buffered;
 - every call is journaled as a JSON line: time, session, bot (its space),
   spaces named, tool, outcome (`ok`, `error`, `refused`), code and sizes. The
-  content of notes is never written to this journal. Notes written by a bot
-  carry the bot as author (`bot:<space>`), so the history shows who changed
-  them.
+  content of notes is never written to this journal. Notes and table rows
+  written by a bot carry the bot as author (`bot:<space>`), so the history
+  shows who changed them.
 
 The perimeter tree is read when the process starts: a space created later is
 reached by the next session.

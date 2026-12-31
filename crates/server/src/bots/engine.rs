@@ -26,7 +26,7 @@ use super::provider_config::{BuildError, ProvidersRuntime};
 use super::perimeter::{Denial, Route, Tree};
 use super::provider::cli::MemoryBinding;
 use super::provider::{
-    CancelToken, Event, ProviderError, Redactor, SecretRedactor, Session, SessionRequest, StopReason, Turn, UserMessage,
+    CancelToken, ErrorCode, Event, ProviderError, Redactor, SecretRedactor, Session, SessionRequest, StopReason, Turn, UserMessage,
 };
 use super::stdio_memory::Mode;
 use super::tickets::{self, Ctx};
@@ -480,7 +480,7 @@ impl Engine {
                 root: space,
                 actor: Actor::Person(self.account.clone()),
                 run: None,
-                write_parent: None,
+                parent: self.tree.parent_of(space),
             };
             match tickets::widget_action(&ctx, &ticket, action, &accepted.values) {
                 Ok((resolved, sentence)) => {
@@ -884,8 +884,7 @@ impl Engine {
                     bind_ticket(props, ticket);
                 }
             }
-            let write_event = matches!(&event, Event::ToolCall { name, .. } if super::stdio_memory::is_write_tool(name));
-            let checked = if write_event { self.tree.check_event_write(actor, &event) } else { self.tree.check_event(actor, &event) };
+            let checked = self.tree.check_event(actor, &event);
             if let Err(denial) = checked {
                 let subject = match &event {
                     Event::NestedAgentStart { space: Some(space), .. } => space.clone(),
@@ -1025,9 +1024,14 @@ impl Engine {
                     break;
                 }
                 Event::Error { code, message, .. } => {
-                    out.failed = Some((format!("{code:?}").to_lowercase(), clip(&message, 400)));
+                    let reason = match code {
+                        ErrorCode::Unavailable | ErrorCode::Timeout => "unavailable",
+                        ErrorCode::Limit => "limit",
+                        ErrorCode::Provider | ErrorCode::Protocol => "provider",
+                    };
+                    out.failed = Some((reason.to_string(), clip(&message, 400)));
                     if scope.agent.is_some() {
-                        self.say(scope, &format!("[error: {}] ", clip(&message, 200)));
+                        self.refuse(scope, reason, &message);
                         out.failed = None;
                     }
                     break;
@@ -1044,7 +1048,7 @@ impl Engine {
     fn resolve_ticket(&self, actor: &str, scope: &Scope, props: &Value) -> Result<Value, String> {
         let id = props.get("ticket_id").and_then(Value::as_str).ok_or("the ticket is not named")?;
         let store = self.store().ok_or("the memory is busy")?;
-        let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run), write_parent: self.tree.parent_of(actor) };
+        let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run), parent: self.tree.parent_of(actor) };
         ctx.get(id).map(|detail| tickets::widget_props(&detail.ticket)).map_err(|failure| failure.message)
     }
 
@@ -1072,7 +1076,7 @@ impl Engine {
             Ok(tool) => match self.store() {
                 None => ("The memory is busy or locked.".to_string(), true, None),
                 Some(store) => {
-                    let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run), write_parent: self.tree.parent_of(actor) };
+                    let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run), parent: self.tree.parent_of(actor) };
                     match tool.run(&ctx) {
                         Ok((value, last)) => (value.to_string(), false, last),
                         Err(failure) => (failure.body()["error"].to_string(), true, None),

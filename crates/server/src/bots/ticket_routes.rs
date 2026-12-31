@@ -61,7 +61,7 @@ macro_rules! context {
             root: &$space,
             actor: Actor::Person($identity.account.clone()),
             run: None,
-            write_parent: None,
+            parent: None,
         };
     };
 }
