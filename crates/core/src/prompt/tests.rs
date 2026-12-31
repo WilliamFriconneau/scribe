@@ -83,8 +83,6 @@ fn snapshot_of_the_instructions_of_a_leaf_folder() {
     let expected = "\
 ## Organisation
 Chaque dossier a un bot responsable.
-Si tu peux lancer des commandes : capture de page web avec `chromium \
---screenshot=FILE URL` (https uniquement, aucun serveur local à écouter).
 Tu ne lis que ton dossier et ses sous-dossiers.
 Pour une information d'un autre dossier, demande au bot responsable (/ask <dossier> <question>).
 Les bots peuvent se parler.
@@ -99,6 +97,14 @@ Dossiers de ton domaine (nom (libellé) · mode du bot) :
 Autres domaines (hors de ta portée, non détaillés) :
 - assistants (Assistants) : 3 dossiers
 - travail (Travail) : 2 dossiers
+
+## Environnement
+Écris les fichiers temporaires dans $TMPDIR, jamais dans /tmp : /tmp n'est pas accessible en écriture.
+Chromium headless fonctionne dans cet environnement : capture de page web avec `chromium \
+--screenshot=FILE URL` (https uniquement, aucun serveur local à écouter).
+Tu ne vois que ton dossier de travail, les programmes système et les outils en lecture seule et la mémoire de ton dossier ; la racine, les dossiers de données du serveur et les autres dossiers te sont refusés.
+Aucun dépôt de projet n'est présent dans ton dossier de travail et aucun identifiant Git ne t'est fourni : sans outil listé pour cela, ne tente pas d'accéder à un dépôt, de publier ou de déployer.
+Ne dis jamais qu'un code, un serveur ou un dépôt existe, ni dans quelle langue il est écrit, sans l'avoir lu dans les notes de ton dossier ou dans ton dossier de travail : dis que tu ne sais pas et passe la main.
 
 ## Rôles
 Tu portes le rôle : developer.
@@ -125,6 +131,54 @@ Be kind to the plants.";
     assert_eq!(built.text, expected, "\n{}", built.text);
     assert!(!built.text.contains("hidden"));
     let names: Vec<&str> = built.sections.iter().map(|s| s.name).collect();
-    assert_eq!(names, ["organisation", "roles", "laws", "truths", "legacy", "branch_todo", "domain_todo", "own"]);
+    assert_eq!(names, ["organisation", "environment", "roles", "laws", "truths", "legacy", "branch_todo", "domain_todo", "own"]);
     assert!(built.sections.iter().all(|s| s.tokens <= s.budget || s.budget == 0));
+}
+
+#[test]
+fn the_environment_section_is_always_present_without_own_instructions() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path().join("arcula.db")).unwrap();
+    store.create_account(ACCOUNT, None).unwrap();
+    store.append(ACCOUNT, "home", EventKind::SpaceLabeled, "t", json!({ "label": "Accueil", "parent": null })).unwrap();
+    let state = store.state().unwrap();
+    let parents = crate::bots::bootstrap::live_spaces(&state, ACCOUNT);
+    let tree = Tree::new(parents.clone(), Some("home"));
+    let labels: BTreeMap<String, String> = parents
+        .keys()
+        .map(|n| (n.clone(), state.spaces.get(&(ACCOUNT.to_string(), n.clone())).and_then(|s| s.label.clone()).unwrap_or_else(|| n.clone())))
+        .collect();
+    let settings = BTreeMap::new();
+    let instructions = BTreeMap::new();
+    let resolved = roles::resolve(&state, ACCOUNT, &tree, &settings, &instructions, "home");
+    let effective = effective_with(&state, ACCOUNT, &tree, "home", Budget::default(), &resolved.items);
+    let bots = BTreeMap::new();
+    let cache = OrgCache::new();
+    let built = assemble(
+        &PromptInput {
+            store: Some(&store),
+            state: &state,
+            account: ACCOUNT,
+            parents: &parents,
+            labels: &labels,
+            bots: &bots,
+            general: Some("home"),
+            viewer: "home",
+            detail: false,
+            instructions: None,
+            roles: &resolved,
+            now: 100,
+            cache: &cache,
+        },
+        &effective,
+    );
+    let section = built.sections.iter().find(|s| s.name == "environment").expect("environment section");
+    assert_eq!(section.label, "Environnement");
+    assert_eq!(section.tokens, section.budget);
+    let environment = built.text.split("## Environnement").nth(1).expect("environment heading");
+    assert!(environment.contains("$TMPDIR") && environment.contains("/tmp"), "{environment}");
+    assert!(environment.contains("Chromium headless") && environment.contains("chromium --screenshot=FILE URL") && environment.contains("https uniquement") && environment.contains("aucun serveur local"), "{environment}");
+    assert!(environment.contains("mémoire de ton dossier") && environment.contains("dossiers de données du serveur"), "{environment}");
+    assert!(environment.contains("dépôt de projet") && environment.contains("publier") && environment.contains("déployer"), "{environment}");
+    assert!(environment.contains("dis que tu ne sais pas et passe la main"), "{environment}");
 }

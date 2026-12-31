@@ -82,7 +82,8 @@ bot sandbox and the service restrictions stay unchanged.
 A bot takes a screenshot with `chromium --screenshot=FILE URL`. Use HTTPS URLs
 only: the policy allows TCP port 443 and nothing else. A bot cannot listen on a
 local port, so a page served inside the sandbox is not reachable through
-localhost.
+localhost. Every bot prompt repeats this instruction in its Environment section
+(`docs/bots-organisation.md`).
 
 The headless shell reserves more than 128 GiB of address space. `RLIMIT_AS`
 caps address space, not resident memory, so the recommended policy sets

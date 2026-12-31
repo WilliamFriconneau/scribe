@@ -240,7 +240,6 @@ async fn every_bot_is_told_the_organisation_and_its_mode_sets_its_tools() {
     let reply = text_of(&ask(&mut jardin, "hello").await);
     assert!(reply.contains("--tools read,bash,write"), "{reply}");
     assert!(reply.contains("Chaque dossier a un bot responsable"), "{reply}");
-    assert!(reply.contains("chromium --screenshot=FILE URL"), "{reply}");
 
     // A folder with sub-folders plans: read-only tools, whatever the row grants.
     let mut maison = connect(&rig, "maison").await;
@@ -344,13 +343,15 @@ async fn the_preview_has_the_sections_with_their_sizes_and_the_organisation_of_t
     let rig = rig().await;
     let view = rig.prompt("jardin").await;
     let names: Vec<&str> = view["prompt"]["sections"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
-    for wanted in ["organisation", "laws", "truths", "domain_todo"] {
+    for wanted in ["organisation", "environment", "laws", "truths", "domain_todo"] {
         assert!(names.contains(&wanted), "{names:?}");
     }
     let labels: Vec<&str> = view["prompt"]["sections"].as_array().unwrap().iter().map(|s| s["label"].as_str().unwrap()).collect();
-    assert!(labels.contains(&"Lois") && labels.contains(&"Vérités") && labels.contains(&"Todo du domaine") && labels.contains(&"Organisation"), "{labels:?}");
+    assert!(labels.contains(&"Lois") && labels.contains(&"Vérités") && labels.contains(&"Todo du domaine") && labels.contains(&"Organisation") && labels.contains(&"Environnement"), "{labels:?}");
     assert!(view["prompt"]["sections"].as_array().unwrap().iter().all(|s| s["tokens"].is_u64() && s["budget"].is_u64()));
     let text = view["text"].as_str().unwrap();
+    assert!(text.contains("## Environnement") && text.contains("$TMPDIR"), "{text}");
+    assert!(text.contains("Chromium headless") && text.contains("chromium --screenshot=FILE URL") && text.contains("https uniquement") && text.contains("aucun serveur local"), "{text}");
     assert!(text.contains("- jardin (Jardin) · hybrid ← tu es ici"), "{text}");
     assert!(text.contains("- travail (Travail) : 2 dossiers"), "{text}");
     assert!(!text.contains("equipe"), "another domain is never expanded: {text}");
