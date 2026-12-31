@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- Installing the pi bot program no longer stops with "Unpacking failed: File exists".
+
 ## 2.2.4
 
 - Phone: the todo board stacks its columns vertically instead of scrolling sideways, and its column pager stays hidden; filter chips, tree plan names, approval folder links, the all-files folder link, the files scope link and the chat laws chip now reach the 44 px touch target.
