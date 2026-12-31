@@ -6,6 +6,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 ## Next
 
 - Retiring a folder now retires its bot, keeping the bot's history; declaring the folder again brings the same bot back.
+- Feed views keep their grouping when a folder moves under a new parent: configured work and agent roots now match the folder itself and every ancestor, with work before agents before mine.
 
 ## 2.1.1
 
