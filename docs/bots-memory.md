@@ -45,6 +45,10 @@ a request and to say where it went. On an instance with at least one real model,
 no model does not answer with the demo: the message becomes a ticket of its own todo and the
 answer says so.
 
+`scribe bots ask <folder> <message> --account <name>` runs one turn of a folder bot on the
+server host, with the provider environment of the service, and prints the answer, the tools
+called and the errors: the check to run after a deployment.
+
 ## Starting it for a session (interface for provider plugins)
 
 `MemorySession::start(MemorySessionSpec)` starts the process outside the

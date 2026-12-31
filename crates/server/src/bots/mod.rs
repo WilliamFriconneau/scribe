@@ -16,6 +16,7 @@
 //! interface is in `provider`. The other parts are added by later tickets listed
 //! in #236.
 
+pub mod ask;
 pub mod admin;
 mod api;
 mod attachments;
