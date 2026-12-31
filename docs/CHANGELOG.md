@@ -3,7 +3,7 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## Next
+## 2.2.5
 
 - Installing the pi bot program no longer stops with "Unpacking failed: File exists".
 
