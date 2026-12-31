@@ -9,7 +9,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
-use crate::event::{hex, Event, EventKind, NotePayload};
+use crate::event::{chain_hash, hex, Event, EventKind, NotePayload};
 use crate::state::{NoteStatus, State};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -3233,16 +3233,29 @@ impl Store {
     }
 
     /// Recomputes the hash chain; returns the number of checked events.
+    /// Checks every link of the journal against the stored text. Parsing a payload and writing
+    /// it again does not always give the same text (some decimal numbers move by one unit in
+    /// the last place), so a check made on parsed values reports breaks that are not there.
     pub fn verify_chain(&self) -> Result<usize> {
-        let events = self.events()?;
+        let mut statement = self.conn.prepare(
+            "SELECT seq, id, account, space, kind, at, actor, payload, prev_hash, hash
+             FROM events ORDER BY seq ASC",
+        )?;
+        let mut rows = statement.query([])?;
         let mut previous = String::new();
-        for event in &events {
-            if event.prev_hash != previous || event.calculate_hash() != event.hash {
-                return Err(Error::Integrity(event.seq));
+        let mut checked = 0;
+        while let Some(row) = rows.next()? {
+            let text = |column: usize| row.get::<_, String>(column);
+            let (id, account, space, kind, actor) = (text(1)?, text(2)?, text(3)?, text(4)?, text(6)?);
+            let (payload, prev_hash, hash) = (text(7)?, text(8)?, text(9)?);
+            let link = chain_hash(&[&id, &account, &space, &kind, &actor], row.get(5)?, &payload, &prev_hash);
+            if prev_hash != previous || link != hash {
+                return Err(Error::Integrity(row.get(0)?));
             }
-            previous = event.hash.clone();
+            previous = hash;
+            checked += 1;
         }
-        Ok(events.len())
+        Ok(checked)
     }
 }
 
@@ -3277,6 +3290,30 @@ pub(crate) fn hash_key(key: &str) -> String {
 mod tests {
     use super::*;
     use crate::event::NotePayload;
+
+    #[test]
+    fn the_chain_is_checked_on_the_stored_text() {
+        // A decimal number that does not come back as written once parsed.
+        let number = (1..200_000u32)
+            .map(|step| f64::from(step) * 0.1 / 7.0)
+            .find(|number| {
+                let written = serde_json::json!(number).to_string();
+                serde_json::from_str::<Value>(&written).unwrap().to_string() != written
+            })
+            .expect("such a number exists");
+        let mut store = Store::in_memory().unwrap();
+        store
+            .append_batch(vec![NewEvent {
+                account: "a".into(),
+                space: "s".into(),
+                kind: EventKind::KeyCreated,
+                at: 1,
+                actor: "t".into(),
+                payload: serde_json::json!({ "value": number }),
+            }])
+            .unwrap();
+        assert_eq!(store.verify_chain().unwrap(), 1);
+    }
 
     fn payload(title: &str) -> Value {
         serde_json::to_value(NotePayload {
