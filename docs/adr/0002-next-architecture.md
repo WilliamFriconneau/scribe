@@ -99,7 +99,10 @@ Rules:
   exchange commands keep those tables up to date, so nothing written by the new
   core disappears when going back. Once these commands ship, every write to those
   tables goes through them, current pages included. A `reconcile` command compares
-  log and tables and appends what is missing (needed after a rollback).
+  log and tables by content, not only presence: every field of every task,
+  comment, message and run. It lists each difference. After a rollback, when old
+  code wrote a table without an event, it appends an event carrying the current
+  value of the row. A row found only in the log is reported, never removed.
 - **Imports.** The payload of an import event carries the source table and row id
   (unique, so the import can be replayed), the original author and the original
   time.
@@ -355,7 +358,7 @@ Each step ends on its check. Database changes are **additive only**.
 | Step | Content | Done when | Rollback |
 |---|---|---|---|
 | 1 | This record. Freeze of new features | Record accepted | none needed |
-| 2 | Memory core and API: #380 to #386, then #387; new API beside the current one | The "done when" of each ticket (zero difference on a copy, contract tests, rollback rehearsal, one task per card). After deployment: `reconcile` reports zero, rows from the external app arrive the next day, a restore drill passes | Before the first new event kind: the current release. After: the release that tolerates unknown kinds (#384) |
+| 2 | Memory core and API: #380 to #386, then #387; new API beside the current one | The "done when" of each ticket (zero difference on a copy, contract tests, rollback rehearsal, one task per card). After deployment: `reconcile` reports no difference in content, rows from the external app arrive the next day, a restore drill passes | Before the first new event kind: the current release. After: the release that tolerates unknown kinds (#384) |
 | 3 | New web app at a separate address. First screen: the single task list and the inherited laws of a folder; then chat, memory, phone, notifications | The owner does daily work in that folder for 7 days without the current app (proposed duration) | The current app stays the default |
 | 4 | Runner on one pilot folder | A task yields a branch or file that survives a restart; a bot asks with a widget and uses the answer; takeover works from a phone; from inside a desk, the data folder, the host, the local network and an unrelated folder are all refused | Turn the runner off for the folder; current chat code is still there |
 | 5 | Switch folder by folder; forms and panels beside dashboards and mini apps | Every folder switched; no call to a replaced page for 30 days | Switch the folder back |
