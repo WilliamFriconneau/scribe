@@ -133,7 +133,7 @@ impl Rig {
 
     /// A scoped memory process for the bot of `space`, in process.
     fn memory(&self, space: &str) -> ScopedMemory {
-        let scope = MemoryScope { account: "alice".into(), space: space.into(), mode: Mode::ReadOnly, tools: None, session: "test".into() };
+        let scope = MemoryScope { account: "alice".into(), space: space.into(), mode: Mode::ReadOnly, tools: None, session: "test".into(), general: "assistants".into() };
         ScopedMemory::open(&self.dir.path().join("arcula.db"), scope, Limits::default(), Box::new(MemoryCallJournal::default())).unwrap()
     }
 }
@@ -244,7 +244,7 @@ async fn every_bot_is_told_the_organisation_and_its_mode_sets_its_tools() {
     // A folder with sub-folders plans: read-only tools, whatever the row grants.
     let mut maison = connect(&rig, "maison").await;
     let reply = text_of(&ask(&mut maison, "hello").await);
-    assert!(reply.contains("--tools read "), "{reply}");
+    assert!(reply.contains("--tools read,mcp__scribe__* "), "{reply}");
     assert!(!reply.contains("bash") && !reply.contains("write"), "{reply}");
 
     // An explicit mode wins over the place in the tree (CLI), and `inherit-default` clears it.
@@ -253,7 +253,7 @@ async fn every_bot_is_told_the_organisation_and_its_mode_sets_its_tools() {
     assert!(reply.contains("--tools read,bash,write"), "{reply}");
     admin::set_mode(&rig.store(), "alice", "maison", "inherit-default", 4).unwrap();
     let reply = text_of(&ask(&mut maison, "and again").await);
-    assert!(reply.contains("--tools read "), "{reply}");
+    assert!(reply.contains("--tools read,mcp__scribe__* "), "{reply}");
     assert!(admin::set_mode(&rig.store(), "alice", "maison", "boss", 5).is_err());
 }
 
@@ -464,7 +464,7 @@ async fn a_folder_cannot_widen_the_tool_ceiling_of_its_role() {
     admin::set_roles(&rig.store(), "alice", "jardin", "developer", 4).unwrap();
     let mut jardin = connect(&rig, "jardin").await;
     let reply = text_of(&ask(&mut jardin, "hello").await);
-    assert!(reply.contains("--tools read,grep "), "{reply}");
+    assert!(reply.contains("--tools read,grep,mcp__scribe__* "), "{reply}");
     assert!(!reply.contains("bash") && !reply.contains("write"), "{reply}");
     // A folder that does not wear the role keeps the grant of the row.
     let mut cuisine = connect(&rig, "cuisine").await;

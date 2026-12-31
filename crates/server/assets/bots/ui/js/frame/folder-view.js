@@ -118,7 +118,7 @@ export function createFolderView({ services, registry, store, getMode, openSearc
   // ---- state ---------------------------------------------------------------------------
   const chatHostRunner = createHost({ onError: drawError });
   const panelHostRunner = createHost({ onError: drawError });
-  const current = { folderId: null, panelKey: "" };
+  const current = { folderId: null, panelKey: "", pathKey: "" };
 
   function drawError(container, error, retry) {
     container.append(statusPage({ icon: "warn", title: t("module.error.title"), text: t("module.error.text"), action: { label: t("a.retry"), onClick: retry } }));
@@ -201,14 +201,19 @@ export function createFolderView({ services, registry, store, getMode, openSearc
       if (tabId !== "status") store.set("tab", tabId);
     }
     const folderChanged = current.folderId !== info.id;
+    const pathKey = info.path.map((part) => `${part.id}\u0000${part.label}`).join("\u0000");
     current.folderId = info.id;
+    current.pathKey = pathKey;
 
     if (folderChanged) {
-      renderCrumbs(info);
-      title.textContent = info.label;
       const open = todoCounts.has(info.id) ? todoCounts.get(info.id) : info.node.tickets_open || 0;
       strip.setBadge("todo", open, open ? t("tab.todo.badge", { n: open }) : "");
       chatHostRunner.show(registry.get("chat", "chat"), chatHost, makeCtxFor(info, route, "chat"));
+    }
+    if (folderChanged || current.renderedPath !== pathKey) {
+      current.renderedPath = pathKey;
+      renderCrumbs(info);
+      title.textContent = info.label;
     }
     strip.select(tabId);
     panelBody.setAttribute("aria-labelledby", strip.tabId(tabId));
