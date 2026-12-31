@@ -181,7 +181,9 @@ try {
     await page.locator('[role=treeitem][data-id="household"]').focus();
     await page.keyboard.press("Enter");
     await hashIs(page, "#/f/household");
-    ok((await page.locator('[role=treeitem][data-id="household"]').getAttribute("aria-selected")) === "true", "Enter selects the folder");
+    // The hash changes before the tree is rendered again: wait for the selection itself.
+    const selected = await page.locator('[role=treeitem][data-id="household"][aria-selected=true]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    ok(selected, "Enter selects the folder");
     await page.keyboard.press("ArrowLeft");
     ok((await page.locator('[role=treeitem][data-id="household"]').getAttribute("aria-expanded")) === "false", "Left collapses");
     await page.keyboard.press("ArrowRight");
