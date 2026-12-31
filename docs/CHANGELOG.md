@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- Status roadmap on a parent folder: each step shows its project label, linked to the project folder, and progress is shown per project as well as overall when steps come from several projects; the label is hidden when there is only one project.
+
 ## 2.2.1
 
 - Speed: the interface files are kept by the browser until the next version instead of being downloaded again on every page, and are fetched together at the first visit.
