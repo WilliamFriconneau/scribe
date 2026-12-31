@@ -197,3 +197,22 @@ async fn folder_writes_emit_one_data_free_frame_per_account_and_resume_after_rec
     assert!(tokio::time::timeout(Duration::from_millis(250), bob.next()).await.is_err());
     alice.close(None).await.ok();
 }
+
+#[tokio::test]
+async fn a_note_written_by_any_handle_is_announced_without_content() {
+    let rig = rig().await;
+    let mut alice = connect(&rig, &rig.alice, None).await.expect("alice opens");
+    let mut bob = connect(&rig, &rig.bob, None).await.expect("bob opens");
+
+    // A plain handle on the database, with no write hook: what another process does.
+    let mut other = Store::open(rig._dir.path().join("accounts/alice/arcula.db")).unwrap();
+    other
+        .append("alice", "house", EventKind::NoteCreated, "test", json!({ "id": "n1", "text": "Invented note" }))
+        .unwrap();
+    assert_eq!(next(&mut alice).await, json!({ "type": "notes" }));
+    mcp(&rig, "remember", json!({ "space": "projects", "text": "Invented second note" }));
+    assert_eq!(next(&mut alice).await, json!({ "type": "notes" }));
+    // One frame per change, and none for the other account.
+    assert!(tokio::time::timeout(Duration::from_millis(4500), alice.next()).await.is_err());
+    assert!(tokio::time::timeout(Duration::from_millis(250), bob.next()).await.is_err());
+}

@@ -72,6 +72,16 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
   let treeRefreshTimer = 0;
   let treeRefreshPromise = null;
   let treeRefreshAgain = false;
+  const noteListeners = new Set();
+  /** Calls `fn` when notes may have changed; returns the way to stop. */
+  services.onNotesChanged = (fn) => {
+    noteListeners.add(fn);
+    return () => noteListeners.delete(fn);
+  };
+  // A hidden tab reads nothing: it catches up when it comes back to the front.
+  const notesChanged = () => {
+    if (doc.visibilityState !== "hidden") for (const listener of noteListeners) listener();
+  };
   const formerCache = new Map();
   const formerPending = new Map();
   const setPageBadge = (page, count) => {
@@ -217,13 +227,18 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     treeLive = createTreeSocket({
       event: (frame) => {
         if (frame.type === "folders") scheduleTreeRefresh();
+        else if (frame.type === "notes") notesChanged();
       },
-      resync: () => scheduleTreeRefresh(),
+      resync: () => {
+        scheduleTreeRefresh();
+        notesChanged();
+      },
       status: (status) => {
         if (status !== "open") return;
         // The first open catches a write that landed between the first read and this socket.
         if (treeLiveOpened) scheduleTreeRefresh();
         treeLiveOpened = true;
+        notesChanged();
       },
     }, { bearer: sessionBearer(), location: win.location, WebSocketImpl: win.WebSocket });
     treeLive.open();
@@ -235,6 +250,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
       if (doc.visibilityState !== "visible") return;
       treeLive?.nudge();
       scheduleTreeRefresh();
+      notesChanged();
     };
     win.addEventListener("online", online);
     doc.addEventListener("visibilitychange", visible);

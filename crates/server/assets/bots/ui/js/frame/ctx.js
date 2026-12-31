@@ -50,6 +50,8 @@ export function buildCtx(services, scope) {
     dialog: ui.openDialog,
     /** Show a count on this module's tab (0 or null removes it). */
     setBadge: scope.setBadge,
+    /** Calls `fn` when notes may have changed elsewhere; returns the way to stop. */
+    onNotesChanged: (fn) => services.onNotesChanged?.(fn) ?? (() => {}),
     /** Load a stylesheet once, for example `ctx.useStyle(new URL("./memory.css", import.meta.url))`. */
     useStyle: scope.loadStyle,
   };

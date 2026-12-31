@@ -110,6 +110,7 @@ export function mountMemory(container, ctx, tx) {
   }
 
   async function reload() {
+    stale = false;
     controller.abort();
     controller = new AbortController();
     model.generation += 1;
@@ -122,6 +123,77 @@ export function mountMemory(container, ctx, tx) {
     paint();
     await fetchPage(0, generation);
     scroll.scrollTop = 0;
+    if (stale) refresh();
+  }
+
+  // ---- notes written elsewhere -----------------------------------------------------------------
+  // The list is read again in place, without emptying it; nothing is repainted when the answer is
+  // the one on screen.
+  let stale = false;
+  let refreshing = false;
+  async function refresh() {
+    stale = true;
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      while (stale && model.loaded && !ctx.signal?.aborted) {
+        stale = false;
+        const generation = model.generation;
+        const wanted = [...new Set([0, ...[...rows.keys()].map((index) => Math.floor(index / PAGE))])];
+        let answers;
+        try {
+          answers = await Promise.all(wanted.map((page) => data.list(params(page * PAGE), { signal: controller.signal })));
+        } catch {
+          return; // the list on screen stays; the next change or return to the tab reads again
+        }
+        if (generation === model.generation) replace(wanted, answers);
+      }
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  function replace(wanted, answers) {
+    const first = answers[0];
+    const shown = JSON.stringify([model.total, model.tags, model.counts, model.pinnedTotal, model.retiredTotal, wanted.map((page) => model.pages.get(page))]);
+    const read = JSON.stringify([first.total, first.tags, first.counts, first.pinned_total, first.retired_total, answers.map((answer) => answer.items)]);
+    if (shown === read) return;
+    const itemAt = (index) => model.pages.get(Math.floor(index / PAGE))?.[index % PAGE];
+    const indexOf = (id) => {
+      for (const [page, items] of model.pages) {
+        const at = items.findIndex((item) => item.id === id);
+        if (at >= 0) return page * PAGE + at;
+      }
+      return -1;
+    };
+    // Keep what is being read where it is; at the very top, let the new notes show.
+    const top = scroll.scrollTop - list.offsetTop;
+    const anchor = top > 0 && model.total ? indexAt(top) : null;
+    const anchorId = anchor === null ? null : itemAt(anchor)?.id;
+    const inside = anchor === null ? 0 : top - offsetOf(anchor);
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+    const picked = itemAt(focusIndex)?.id;
+    model.pages = new Map(wanted.map((page, at) => [page, answers[at].items]));
+    model.total = first.total;
+    model.tags = first.tags;
+    model.counts = first.counts;
+    model.pinnedTotal = first.pinned_total;
+    model.retiredTotal = first.retired_total;
+    const moved = picked ? indexOf(picked) : -1;
+    focusIndex = moved >= 0 ? moved : Math.max(0, Math.min(focusIndex, model.total - 1));
+    if (focused) wantFocus = indexOf(focused) >= 0 ? indexOf(focused) : focusIndex;
+    for (const el of rows.values()) {
+      resized?.unobserve(el);
+      el.remove();
+    }
+    rows.clear();
+    tall.clear();
+    paint();
+    const next = anchorId ? indexOf(anchorId) : -1;
+    if (next >= 0) {
+      scroll.scrollTop = list.offsetTop + offsetOf(next) + inside;
+      paintRows();
+    }
   }
 
   // ---- painting --------------------------------------------------------------------------------
@@ -506,12 +578,14 @@ export function mountMemory(container, ctx, tx) {
 
   readerSlot.dataset.empty = "1";
   readerSlot.append(h("div", { class: "reader-hint" }, ui.statusPage({ icon: "notes", title: tx("memory.pick.title"), text: tx("memory.pick.text"), compact: true })));
+  const offNotes = ctx.onNotesChanged(() => refresh());
   paint();
   loadTables();
   reload();
   if (ctx.route.rest?.length) sync(ctx.route.rest);
   return () => {
     off();
+    offNotes();
     observer.disconnect();
     resized?.disconnect();
     controller.abort();

@@ -5,6 +5,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## 2.2.6
 
+- The Memory list now shows a note written elsewhere (another device, a bot, a connected assistant) while it is open, without reloading the page.
 - A Codex bot no longer runs its opening note and its answer together.
 
 ## 2.2.5
