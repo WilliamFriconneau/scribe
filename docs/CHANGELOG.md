@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## 2.2.1
+
+- Web app: faster to open, above all on a phone. The interface files are now kept by the browser until the next update instead of being downloaded again at every visit, and they load side by side.
+
 ## 2.2.0
 
 - Retiring a folder now retires its bot, keeping the bot's history; declaring the folder again brings the same bot back.

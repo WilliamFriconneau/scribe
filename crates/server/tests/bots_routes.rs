@@ -201,7 +201,9 @@ async fn the_new_frame_is_the_home_page_and_the_previous_interface_stays_at_lega
     let app = session_router(&rig);
     let home = get_as(&app, &rig.alice, "/").await;
     assert_eq!(home.status, 200);
-    assert!(home.body.contains("/ui/js/main.js"), "{}", home.body);
+    let version = home.body.split("/ui/v/").nth(1).and_then(|rest| rest.split('/').next()).unwrap_or_default();
+    assert!(!version.is_empty() && home.body.contains(&format!("/ui/v/{version}/js/main.js")), "{}", home.body);
+    assert!(!home.body.contains("\"/ui/js/"), "an unversioned file would be downloaded at every visit");
     assert!(!home.body.contains("js/app.js"));
     let legacy = get_as(&app, &rig.alice, "/legacy").await;
     assert_eq!(legacy.status, 200);
@@ -217,6 +219,32 @@ async fn the_new_frame_is_the_home_page_and_the_previous_interface_stays_at_lega
         assert_eq!(reply.status, 200, "{path}");
         assert!(reply.header("content-security-policy").unwrap().contains("script-src 'self'"), "{path}");
     }
+}
+
+#[tokio::test]
+async fn interface_files_are_kept_by_the_browser_and_named_up_front() {
+    let rig = rig();
+    let app = session_router(&rig);
+    let home = get_as(&app, &rig.alice, "/").await;
+    assert_eq!(home.header("cache-control"), Some("no-store"));
+    let linked: Vec<&str> = home.body.split('"').filter(|part| part.starts_with("/ui/v/")).collect();
+    // Every module of the start graph is named, a deep one included.
+    for end in ["/js/frame/app.js", "/js/core/dom.js", "/js/modules/chat/socket.js", "/locales/fr.js"] {
+        assert!(linked.iter().any(|path| path.ends_with(end)), "{end} is not preloaded");
+    }
+    for path in &linked {
+        let reply = send(&app, "GET", path, &[]).await;
+        assert_eq!(reply.status, 200, "{path}");
+        assert_eq!(reply.header("cache-control"), Some("public, max-age=31536000, immutable"), "{path}");
+        assert!(reply.header("set-cookie").is_none(), "{path}: a kept file carries no cookie");
+        assert!(reply.header("content-security-policy").unwrap().contains("script-src 'self'"), "{path}");
+    }
+    // A page opened before an update still gets its files, but keeps none of them.
+    let old = send(&app, "GET", "/ui/v/0000000000000000/js/main.js", &[]).await;
+    assert_eq!(old.status, 200);
+    assert_eq!(old.header("cache-control"), Some("no-store"));
+    let version = linked[0].split('/').nth(3).unwrap();
+    assert_eq!(send(&app, "GET", &format!("/ui/v/{version}/js/none.js"), &[]).await.status, 404);
 }
 
 #[tokio::test]

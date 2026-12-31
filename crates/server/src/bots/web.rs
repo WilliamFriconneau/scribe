@@ -5,15 +5,17 @@
 //! The router is only built when the module is on. When it is off, `/`
 //! redirects to the memory interface and none of these paths exists.
 
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{any, get, post, put};
 use axum::{Json, Router};
 use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::api;
 use super::approval_routes as approvals;
@@ -113,9 +115,90 @@ mod ui_assets {
 }
 use ui_assets::UI_FILES;
 
-/// The page served at `/`: the Scribe 2 frame.
+fn ui_file(path: &str) -> Option<(&'static str, &'static [u8])> {
+    UI_FILES.iter().find(|(name, _, _)| *name == path).map(|(_, kind, bytes)| (*kind, *bytes))
+}
+
+/// Version of the interface files: changes as soon as one of them changes. It is part of their
+/// address (`/ui/v/<version>/...`), so a browser keeps them for good and asks for none again.
+fn ui_version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION.get_or_init(|| {
+        let mut hash = Sha256::new();
+        for (path, _, bytes) in UI_FILES {
+            hash.update(path.as_bytes());
+            hash.update((bytes.len() as u64).to_le_bytes());
+            hash.update(bytes);
+        }
+        hash.finalize().iter().take(8).map(|byte| format!("{byte:02x}")).collect()
+    })
+}
+
+/// `specifier` as written in the module `from`, as a path of `UI_FILES`.
+fn resolve_import(from: &str, specifier: &str) -> String {
+    let mut parts: Vec<&str> = from.split('/').collect();
+    parts.pop();
+    for part in specifier.split('/') {
+        match part {
+            "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+/// Every module that `entry` imports, directly or not (static imports only), without `entry`.
+fn module_graph(entry: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut queue = vec![entry.to_string()];
+    while let Some(module) = queue.pop() {
+        let Some((_, bytes)) = ui_file(&module) else { continue };
+        for line in String::from_utf8_lossy(bytes).lines() {
+            if !["import ", "export ", "} from "].iter().any(|start| line.starts_with(start)) {
+                continue;
+            }
+            // The specifier is the first quoted text that starts with a dot.
+            let Some(specifier) = line.split('"').skip(1).step_by(2).find(|text| text.starts_with('.')) else { continue };
+            let target = resolve_import(&module, specifier);
+            if target != entry && ui_file(&target).is_some() && found.insert(target.clone()) {
+                queue.push(target);
+            }
+        }
+    }
+    found
+}
+
+/// The page served at `/`: the Scribe 2 frame, pointing at the versioned files and naming every
+/// module up front, so that they load side by side instead of one level of imports after another.
 fn ui_index() -> &'static [u8] {
-    UI_FILES.iter().find(|(path, _, _)| *path == "ui/index.html").map(|(_, _, bytes)| *bytes).unwrap_or_default()
+    static PAGE: OnceLock<String> = OnceLock::new();
+    PAGE.get_or_init(|| {
+        let raw = ui_file("ui/index.html").map(|(_, bytes)| String::from_utf8_lossy(bytes)).unwrap_or_default();
+        let base = format!("/ui/v/{}/", ui_version());
+        let preloads: String = module_graph("ui/js/main.js")
+            .iter()
+            .filter_map(|path| path.strip_prefix("ui/"))
+            .map(|path| format!("  <link rel=\"modulepreload\" href=\"{base}{path}\">\n"))
+            .collect();
+        raw.replace("\"/ui/", &format!("\"{base}")).replace("</head>", &format!("{preloads}</head>"))
+    })
+    .as_bytes()
+}
+
+/// `GET /ui/v/<version>/<path>`. The current version is kept by the browser; an older one, asked
+/// by a page opened before an update, gets today's file and keeps nothing.
+async fn versioned_ui(Path((version, path)): Path<(String, String)>) -> Response {
+    let path = format!("ui/{path}");
+    let Some((kind, bytes)) = ui_file(&path) else { return StatusCode::NOT_FOUND.into_response() };
+    #[cfg(debug_assertions)]
+    if let Some(response) = ui_from_disk(&path, kind) {
+        return response;
+    }
+    let cache = if version == ui_version() { "public, max-age=31536000, immutable" } else { "no-store" };
+    shell_response(kind, bytes, cache)
 }
 
 /// Debug builds only: with `SCRIBE_UI_DIR=<path to assets/bots/ui>` the interface files are read from
@@ -175,7 +258,8 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         tokio::spawn(supervisor.run_loop());
     }
     // `/` is the Scribe 2 frame; the previous interface stays reachable at `/legacy`.
-    let mut router: Router<BotsState> = Router::new().route("/", get(home)).route("/legacy", get(legacy)).route("/harnesses", get(harnesses_page));
+    let mut router: Router<BotsState> = Router::new().route("/", get(home)).route("/legacy", get(legacy)).route("/harnesses", get(harnesses_page))
+        .route("/ui/v/{version}/{*path}", get(versioned_ui));
     for &(path, kind, bytes) in UI_FILES {
         let serve = move || async move {
             #[cfg(debug_assertions)]
