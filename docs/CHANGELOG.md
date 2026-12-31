@@ -3,11 +3,15 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## 2.2.1
+## 2.2.2
 
 - Folder bots of a root folder or of a folder with sub-folders have their memory, todo and ticket tools again.
 - A request beyond a bot's folder is filed as a ticket in the general folder, and the bot says where.
 - A folder with no model no longer answers with the demo text: the message is filed in its todo and the answer says so.
+
+## 2.2.1
+
+- Speed: the interface files are kept by the browser until the next version instead of being downloaded again on every page, and are fetched together at the first visit.
 
 ## 2.2.0
 
