@@ -1156,7 +1156,7 @@ pub fn routes() -> axum::Router<App> {
 }
 
 
-// Taken from the former MemCP (hemcp-bridge, crates/bridge/src/whisper.rs):
+// Whisper filtering, ported from the former standalone transcription code:
 // Whisper invents text on silence or noise (captioning credits, amara.org). A segment
 // carrying only these phrases, a line without a word and the same phrase
 // repeated in a loop are

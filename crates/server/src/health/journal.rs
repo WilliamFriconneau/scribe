@@ -9,7 +9,7 @@ use super::ingest::{ensure_table, error_entry, Context, Record, Summary, Written
 use super::model::{SYMPTOMS, SYMPTOM_COLUMNS};
 use super::model::{MOOD, SIGNS_V2};
 use super::normalize::Reject;
-use super::table::{Table, WriteError};
+use super::table::{Change, Table, WriteError};
 use arcula_core::BaseColumn;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
@@ -372,14 +372,17 @@ fn redirect_sign(
         None => symptoms.insert(ensure_table(ctx, SYMPTOMS, SYMPTOM_COLUMNS)?),
     };
     let key = record.id.clone();
-    let change = table.upsert(
-        |row| {
-            row.get("id_entree").and_then(Value::as_str) == Some(key.as_str())
-                && row.get("source").and_then(Value::as_str) == mapped.get("source").and_then(Value::as_str)
-        },
-        |_| mapped.clone(),
-    );
-    written.rows.tally(change);
+    let same = |row: &Map<String, Value>| {
+        row.get("id_entree").and_then(Value::as_str) == Some(key.as_str())
+            && row.get("source").and_then(Value::as_str) == mapped.get("source").and_then(Value::as_str)
+    };
+    if table.retired(same).is_some() {
+        summary.duplicates += 1;
+        summary.identical += 1;
+        written.rows.tally(Change::Unchanged);
+    } else {
+        written.rows.tally(table.upsert(same, |_| mapped.clone()));
+    }
     summary.warn(super::legacy::Retired::SignsV2.warning().replace("the row was", "the records were"));
     Ok(())
 }

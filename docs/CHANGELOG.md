@@ -3,9 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## Unreleased
+## Next
 
 - Feed views keep their grouping when a folder moves under a new parent: configured work and agent roots now match the folder itself and every ancestor, with work before agents before mine.
+- Health: an entry that was retired stays retired when a client sends it again with the same id.
 
 ## 2.1.0
 
