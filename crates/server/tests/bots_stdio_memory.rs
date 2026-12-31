@@ -619,6 +619,32 @@ fn laws_and_truths_are_read_through_the_resolver_inside_the_perimeter() {
 }
 
 #[test]
+fn laws_and_truths_include_the_roles_worn_by_the_folder_asked_about() {
+    use arcula_core::laws::{create_item, ItemKind, NewItem, Tree};
+    let rig = rig();
+    let store = Store::open(&rig.db).unwrap();
+    let app = arcula_server::app_at(store, false, rig.db.clone());
+    let mut memory = app.memory("alice").unwrap();
+    space(&mut memory, "roles", Some("root"));
+    space(&mut memory, "gardener", Some("roles"));
+    let state = memory.state().unwrap();
+    let parents = [("root", None), ("roles", Some("root")), ("gardener", Some("roles")), ("house", Some("root")), ("garden", Some("house"))]
+        .map(|(name, parent)| (name.to_string(), parent.map(str::to_string)))
+        .into();
+    let tree = Tree::new(parents, Some("root"));
+    let new = NewItem { kind: Some(ItemKind::Law), text: "law of the gardener".into(), ..NewItem::default() };
+    create_item(&mut memory, &state, &tree, "alice", "gardener", &new, "test", 100).unwrap();
+    memory.bot_settings_set_roles("alice", "garden", Some(&["gardener".to_string()]), 100).unwrap();
+    drop(memory);
+    drop(app);
+    let (mut ro, _) = open(&rig, scope(Mode::ReadOnly, None), Limits::default());
+    let worn = text(&ask(&mut ro, call_json("laws_and_truths", json!({ "space": "garden" }))));
+    assert!(worn.contains("law of the gardener"), "the law of the worn role is read: {worn}");
+    let own = text(&ask(&mut ro, call_json("laws_and_truths", json!({}))));
+    assert!(!own.contains("law of the gardener"), "a folder that does not wear the role: {own}");
+}
+
+#[test]
 fn a_request_beyond_the_folder_is_filed_in_the_general_folder_without_reading_it() {
     let rig = rig();
     let (mut memory, _) = open(&rig, scope(Mode::ReadWrite, None), Limits::default());
