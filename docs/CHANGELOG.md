@@ -3,7 +3,7 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## Next
+## 2.1.1
 
 - Folder chat: replies render Markdown (headings, emphasis, inline and fenced code, lists, quotes, rules and simple tables), and scrolling stays under the reader's control while a reply streams.
 - Health: an entry that was retired stays retired when a client sends it again with the same id.
