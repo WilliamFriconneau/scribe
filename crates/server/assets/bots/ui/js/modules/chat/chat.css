@@ -22,7 +22,7 @@
 @container chat (max-width: 640px) { .chat-pane .chip.engine-chip, .chat-pane .chat-state { display: none; } }
 .chat-pane { container-type: inline-size; container-name: chat; }
 @media (max-width: 720px) {
-  .chip.rules { height: 36px; min-width: 44px; justify-content: center; }
+  .chip.rules { height: auto; min-height: var(--hit); min-width: 44px; justify-content: center; }
   .chip.engine-chip, .chat-state { display: none; }
 }
 /* Narrow header: the chips step aside, but a missing or broken engine keeps its warning and its
@@ -286,6 +286,10 @@ pre.code code { display: block; min-width: max-content; }
 .approvals .ap-folder > header h2 a:hover { text-decoration: underline; }
 .approvals .ap-folder > header > .ic { align-self: center; color: var(--ink-2); }
 .approvals .ap-folder > header .caption { margin-left: auto; white-space: nowrap; }
+@media (max-width: 720px), (pointer: coarse) {
+  .approvals .ap-folder > header { align-items: center; }
+  .approvals .ap-folder > header h2 a { display: inline-flex; align-items: center; min-height: var(--hit); }
+}
 .approvals .ap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g2); }
 .approvals .widget { max-width: none; }
 .approvals .widget > footer { justify-content: space-between; }
