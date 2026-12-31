@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## 2.2.1
+
+- Speed: the interface files are kept by the browser until the next version instead of being downloaded again on every page, and are fetched together at the first visit.
+
 ## 2.2.0
 
 - Retiring a folder now retires its bot, keeping the bot's history; declaring the folder again brings the same bot back.
