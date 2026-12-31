@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## 2.2.6
+
+- A Codex bot no longer runs its opening note and its answer together.
+
 ## 2.2.5
 
 - Installing the pi bot program no longer stops with "Unpacking failed: File exists".
