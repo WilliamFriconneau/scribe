@@ -19,6 +19,7 @@ use arcula_core::bots::read::SettingsRow;
 use arcula_core::bots::write::RunEnd;
 use serde_json::{json, Value};
 
+use super::attachments::{self, Attachment};
 use super::binding::{self, Binding, DEMO};
 use super::chat::{Channel, ChatHub};
 use super::demo_script::{self, Plan};
@@ -370,8 +371,10 @@ impl Engine {
 
     // ---- entry points ---------------------------------------------------------------
 
-    /// A message of the person: store it, run the turn, store the answer.
-    pub async fn message(&mut self, space: &str, text: &str) {
+    /// A message of the person: store it, run the turn, store the answer. Attachments are
+    /// already resolved against the folder; their metadata is stored with the message and their
+    /// text (or a `file_get` reference) is given to the provider.
+    pub async fn message(&mut self, space: &str, text: &str, attachments: &[Attachment]) {
         let Some(store) = self.store() else {
             return self.abort("unavailable", "The memory is busy or locked.");
         };
@@ -381,11 +384,17 @@ impl Engine {
             Ok(false) => return self.abort("not_found", "The bot of this space was retired."),
             Err(_) => return self.abort("unavailable", "The memory is busy or locked."),
         }
-        if store.bot_add_message(&self.account, space, None, "user", text, "[]", now).is_err() {
+        let events = if attachments.is_empty() {
+            "[]".to_string()
+        } else {
+            Value::Array(attachments.iter().map(Attachment::event).collect()).to_string()
+        };
+        if store.bot_add_message(&self.account, space, None, "user", text, &events, now).is_err() {
             return self.abort("unavailable", "The message could not be stored.");
         }
         drop(store);
-        self.turn(space, Input::Text(text.to_string())).await;
+        let prompt = attachments::prompt_for(&self.app, &self.account, text, attachments);
+        self.turn(space, Input::Message { text: text.to_string(), prompt }).await;
     }
 
     /// A task of the autonomy worker: stored like a message of the person, but handed to the
@@ -559,6 +568,13 @@ impl Engine {
         let outcome = match input {
             Input::Nothing => Outcome::default(),
             Input::Text(text) => self.drive(space, &text, &scope).await,
+            Input::Message { text, prompt } => {
+                if provider_name == DEMO {
+                    self.drive(space, &text, &scope).await
+                } else {
+                    self.drive(space, &prompt, &scope).await
+                }
+            }
             Input::Prompt(prompt) => self.prompts(space, vec![prompt], &scope).await,
             Input::Mcp(resume) => self.mcp_resume(space, resume, &scope).await,
         };
@@ -599,8 +615,13 @@ impl Engine {
         };
         let mut rows = rows.into_iter().peekable();
         // The message that opens this turn was stored just before it: it is the prompt, not history.
-        if let (Input::Text(text), Some(first)) = (input, rows.peek()) {
-            if first.role == "user" && first.content == *text {
+        let opening = match input {
+            Input::Text(text) => Some(text.as_str()),
+            Input::Message { text, .. } => Some(text.as_str()),
+            _ => None,
+        };
+        if let (Some(text), Some(first)) = (opening, rows.peek()) {
+            if first.role == "user" && first.content == text {
                 rows.next();
             }
         }
@@ -1319,6 +1340,8 @@ fn plain_failure(message: &str) -> String {
 pub enum Input {
     /// A message (from the person, or an option they picked).
     Text(String),
+    /// A message with its provider prompt (text plus attachments), and its raw text for the demo.
+    Message { text: String, prompt: String },
     /// A fixed prompt for the provider (a notice about an action).
     Prompt(String),
     /// Only the echo of an action.

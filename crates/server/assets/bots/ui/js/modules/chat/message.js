@@ -513,7 +513,24 @@ export function createMessageView(message, env) {
 
   function update() {
     if (message.role === "user") {
-      body.replaceChildren(h("div", { class: "txt" }, message.items.map((i) => (i.kind === "text" ? i.text : ""))));
+      const text = message.items.map((i) => (i.kind === "text" ? i.text : "")).join("");
+      const attachments = Array.isArray(message.attachments) ? message.attachments : [];
+      const nodes = [];
+      if (text) nodes.push(h("div", { class: "txt" }, text));
+      if (attachments.length) {
+        nodes.push(h("div", { class: "attachments", role: "group", "aria-label": env.tr("chat.attach.label") }, attachments.map((attachment) => {
+          const card = h("button", {
+            type: "button",
+            class: "attach-card",
+            "data-attachment": attachment.id,
+            "aria-label": env.tr("chat.attach.download", { name: attachment.name }),
+            title: attachment.name,
+            onclick: () => env.openAttachment?.(attachment),
+          }, icon("clip"), h("span", { class: "attach-info" }, h("span", { class: "attach-name" }, attachment.name), h("span", { class: "caption attach-meta" }, `${env.formatSize(attachment.size)} · ${attachment.mime}`)));
+          return card;
+        })));
+      }
+      body.replaceChildren(...nodes);
       if (message.sending) body.append(h("span", { class: "caption" }, env.tr("chat.sending")));
       return;
     }

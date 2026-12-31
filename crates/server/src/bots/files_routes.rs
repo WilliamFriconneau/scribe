@@ -28,6 +28,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::api::unavailable;
+use super::attachments::{attachment_mime, MAX_ATTACHMENT_BYTES};
 use super::auth::Identity;
 use super::memory_routes::{failure, fold, matches, open, outside, parse, words_of, Scope};
 use super::web::BotsState;
@@ -43,6 +44,10 @@ pub fn mount(api: Router<BotsState>) -> Router<BotsState> {
         get(list)
             .post(upload)
             .layer(DefaultBodyLimit::max(MAX_UPLOAD + 1024)),
+    )
+    .route(
+        "/api/bots/v1/spaces/{id}/attachments",
+        post(upload_attachment).layer(DefaultBodyLimit::max(MAX_ATTACHMENT_BYTES as usize + 1024)),
     )
     .route("/api/bots/v1/spaces/{id}/files/{file}", get(one))
     .route(
@@ -331,6 +336,82 @@ pub async fn upload(
         Err(detail) => {
             let code = if detail.contains("quota") {
                 StatusCode::INSUFFICIENT_STORAGE
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            failure(code, "refused", &detail)
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub struct AttachmentQuery {
+    name: String,
+}
+
+/// `POST spaces/{space}/attachments?name=`: upload a chat attachment into the folder.
+pub async fn upload_attachment(
+    AxumState(state): AxumState<BotsState>,
+    Extension(identity): Extension<Identity>,
+    Path(space): Path<String>,
+    Query(query): Query<AttachmentQuery>,
+    body: Bytes,
+) -> Response {
+    let scope = match open(&state, &identity, Some(&space)) {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if !scope.in_scope(&space) {
+        return outside();
+    }
+    if !valid_name(&query.name) {
+        return failure(
+            StatusCode::BAD_REQUEST,
+            "invalid",
+            "A file name must be a plain name.",
+        );
+    }
+    let Some(mime) = attachment_mime(&query.name) else {
+        return failure(
+            StatusCode::BAD_REQUEST,
+            "unsupported_type",
+            "This type of file cannot be attached.",
+        );
+    };
+    if body.is_empty() {
+        return failure(StatusCode::BAD_REQUEST, "invalid", "The file is empty.");
+    }
+    if body.len() as u64 > MAX_ATTACHMENT_BYTES {
+        return failure(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "The file is too large (10 MB maximum).",
+        );
+    }
+    let arguments = json!({
+        "space": space,
+        "name": query.name.trim(),
+        "mime": mime,
+        "base64": base64::engine::general_purpose::STANDARD.encode(&body),
+    });
+    let auth = arcula_core::KeyAuth::local(&identity.account);
+    match crate::mcp::run_tool(&state.app, &auth, "file_put", arguments) {
+        Ok(result) => {
+            let id = result["id"].as_str().unwrap_or("").to_string();
+            let file = open(&state, &identity, Some(&space))
+                .ok()
+                .and_then(|fresh| {
+                    find(&fresh, &id, FileStatus::Active)
+                        .ok()
+                        .map(|file| info(&fresh, file))
+                });
+            (StatusCode::CREATED, Json(json!({ "file": file, "id": id }))).into_response()
+        }
+        Err(detail) => {
+            let code = if detail.contains("quota") {
+                StatusCode::INSUFFICIENT_STORAGE
+            } else if detail.contains("too large") {
+                StatusCode::PAYLOAD_TOO_LARGE
             } else {
                 StatusCode::BAD_REQUEST
             };

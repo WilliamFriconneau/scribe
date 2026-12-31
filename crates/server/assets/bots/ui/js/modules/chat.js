@@ -2,17 +2,36 @@
 // Folder chat, the central surface of a folder: history, live stream of the chat WebSocket, widgets,
 // composer, rules chip, message menu. The parts live in `chat/`; this file wires them together.
 import { h } from "../core/dom.js";
-import { modelName } from "../core/text.js";
+import { formatSize, modelName, uniqueName } from "../core/text.js";
 import { icon } from "../icons.js";
 import { STRINGS } from "../../locales/chat.js";
 import { applyAction, applyEvent, findWidget, fromStored, newMessage, plainText, retryTextFor } from "./chat/events.js";
 import { createChatSocket, sessionBearer } from "./chat/socket.js";
 import { createThread } from "./chat/thread.js";
-import { createComposer } from "./chat/composer.js";
+import { ACCEPT, createComposer } from "./chat/composer.js";
+import { fetchBlob, saveBlob, upload } from "./shared/http.js";
 import { createFormatters, createRules } from "./chat/rules.js";
 import { providerHealth } from "./harness/data.js";
 
 const SUGGESTIONS = ["chat.s1", "chat.s2", "chat.s3", "chat.s4"];
+const MAX_ATTACHMENTS = 5;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ATTACH_TYPES = new Set(ACCEPT.split(",").map((part) => part.replace(/^\./, "").toLowerCase()));
+const enc = encodeURIComponent;
+
+const attachmentsOf = (value) => (Array.isArray(value) ? value : []).map((file) => ({
+  id: String(file?.id ?? ""),
+  name: String(file?.name ?? ""),
+  mime: String(file?.mime ?? ""),
+  size: Number(file?.size) || 0,
+  space: String(file?.space ?? ""),
+}));
+const queueOf = (value) => (Array.isArray(value) ? value : []).map((item) => ({
+  id: String(item?.id ?? ""),
+  client_id: item?.client_id ? String(item.client_id) : null,
+  text: String(item?.text ?? ""),
+  attachments: attachmentsOf(item?.attachments),
+}));
 
 export default {
   id: "chat",
@@ -40,6 +59,11 @@ export default {
     let engineHealth = "connected"; // the provider of the folder, by the same rule as Connections and Config
     const owners = new Map(); // widget id to the message that holds it
     const echoes = new Map(); // answers to widgets of messages not loaded yet
+    let queue = []; // messages waiting for the current reply (server ids, or optimistic local ones)
+    let pending = []; // attachments of the message being composed
+    let uploadSeq = 0;
+    let queueSeq = 0;
+    let csrfToken = null;
 
     // ---- layout ------------------------------------------------------------------------
     const root = h("div", { class: "module-root chat-root" });
@@ -91,6 +115,8 @@ export default {
       number: fmt.number,
       cost: fmt.cost,
       time: fmt.time,
+      formatSize: (bytes) => formatSize(bytes, ctx.i18n.lang),
+      openAttachment,
       widgetEnv,
       rememberSelection: (el) => rules.rememberSelection(el),
       messageMenu(message, anchor) {
@@ -118,9 +144,14 @@ export default {
       shortPlaceholder: tr("chat.ph.short"),
       draftKey: `scribe.chat.draft.${id}`,
       suggestions: SUGGESTIONS.map((key) => tr(key)),
-      onSend: (text) => sendText(text),
+      formatSize: (bytes) => formatSize(bytes, ctx.i18n.lang),
+      onSend: (text, attachmentIds) => sendText(text, attachmentIds),
       onStop: () => socket.send({ type: "cancel" }),
       onLaw: (text) => rules.openLawDialog({ kind: "law", text, source: null }),
+      onAttach: addFiles,
+      onRemoveAttachment: removeAttachment,
+      onQueueEdit: editQueued,
+      onQueueRemove: removeQueued,
     });
     root.append(composer.el);
 
@@ -248,6 +279,7 @@ export default {
         indexWidgets(messages);
         showMain();
         thread.set(messages, { more: Boolean(nextBefore) });
+        if (socket.ready) socket.send({ type: "state" });
         triage();
       } catch (error) {
         if (error?.name === "AbortError") return;
@@ -317,16 +349,242 @@ export default {
       return walk(message.items);
     }
 
-    // ---- sending and streaming ---------------------------------------------------------------
-    function sendText(text) {
+    // ---- attachments ------------------------------------------------------------------------
+    async function csrfForUpload() {
+      if (!csrfToken) {
+        const session = await ctx.api.session({ signal });
+        csrfToken = session?.csrf || null;
+      }
+      return csrfToken;
+    }
+
+    function toastUploadError(error) {
+      const message = error?.status === 413 || error?.code === "too_large"
+        ? tr("chat.attach.big")
+        : error?.status === 0 || error?.code === "offline"
+          ? tr("chat.attach.offline")
+          : error?.code === "unsupported_type"
+            ? tr("chat.attach.type")
+            : error?.code === "invalid" && /empty/i.test(String(error?.detail || ""))
+              ? tr("chat.attach.empty")
+              : tr("chat.attach.failed");
+      ui.toast({ message });
+    }
+
+    function startUpload(entry) {
+      (async () => {
+        try {
+          const csrf = await csrfForUpload();
+          if (!pending.includes(entry) || signal.aborted) return;
+          const handle = upload(`spaces/${enc(id)}/attachments?name=${enc(entry.name)}`, entry.file, {
+            csrf,
+            onProgress: (value) => {
+              entry.progress = value;
+              composer.setAttachments(pending);
+            },
+          });
+          entry.handle = handle;
+          const answer = await handle.done;
+          if (!pending.includes(entry)) return;
+          const saved = answer?.file;
+          entry.id = String(answer?.id || saved?.id || "");
+          entry.name = String(saved?.name || entry.name);
+          entry.mime = String(saved?.mime || "");
+          entry.size = Number(saved?.size ?? entry.size) || entry.size;
+          entry.status = "ready";
+          entry.progress = 1;
+          entry.handle = null;
+          composer.setAttachments(pending);
+        } catch (error) {
+          const at = pending.indexOf(entry);
+          if (at >= 0) pending.splice(at, 1);
+          composer.setAttachments(pending);
+          if (signal.aborted || error?.code === "aborted") return;
+          toastUploadError(error);
+        }
+      })();
+    }
+
+    function addFiles(files) {
+      const list = [...(files || [])];
+      const taken = new Set(pending.map((item) => item.name));
+      for (const file of list) {
+        if (pending.length >= MAX_ATTACHMENTS) {
+          ui.toast({ message: tr("chat.attach.limit") });
+          break;
+        }
+        const name = String(file?.name || "");
+        const dot = name.lastIndexOf(".");
+        const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+        if (!ATTACH_TYPES.has(ext)) {
+          ui.toast({ message: tr("chat.attach.type") });
+          continue;
+        }
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          ui.toast({ message: tr("chat.attach.big") });
+          continue;
+        }
+        if (file.size === 0) {
+          ui.toast({ message: tr("chat.attach.empty") });
+          continue;
+        }
+        const chosen = uniqueName(name, taken);
+        taken.add(chosen);
+        const entry = { key: `a${++uploadSeq}`, file, name: chosen, size: file.size, mime: "", status: "uploading", progress: 0, id: null, handle: null };
+        pending.push(entry);
+      }
+      if (!pending.length) return;
+      composer.setAttachments(pending);
+      for (const entry of pending.filter((item) => item.status === "uploading" && !item.handle)) startUpload(entry);
+    }
+
+    function removeAttachment(key) {
+      const at = pending.findIndex((item) => item.key === key);
+      if (at < 0) return;
+      const [item] = pending.splice(at, 1);
+      try {
+        item.handle?.abort();
+      } catch {
+        /* already finished */
+      }
+      composer.setAttachments(pending);
+    }
+
+    function clearPendingAttachments() {
+      for (const item of pending) {
+        try {
+          item.handle?.abort();
+        } catch {
+          /* already finished */
+        }
+      }
+      pending = [];
+      composer.setAttachments([]);
+    }
+
+    async function openAttachment(attachment) {
+      try {
+        const space = attachment.space || id;
+        const blob = await fetchBlob(`spaces/${enc(space)}/files/${enc(attachment.id)}/content`, { signal });
+        saveBlob(blob, attachment.name);
+      } catch (error) {
+        if (error?.name !== "AbortError") ui.toast({ message: tr("chat.attach.download.failed") });
+      }
+    }
+
+    // ---- queue ------------------------------------------------------------------------------
+    function paintQueue() {
+      composer.setQueue(queue);
+    }
+
+    function applyQueueFrame(frame) {
+      const started = frame.started || null;
+      const items = queueOf(frame.items);
+      const confirmed = new Set(items.map((item) => item.client_id).filter(Boolean));
+      const optimistic = queue.filter((item) =>
+        item.optimistic
+        && !confirmed.has(item.client_id)
+        && !(started && (item.id === started.id || (started.client_id && item.client_id === started.client_id))));
+      queue = [...items, ...optimistic];
+      paintQueue();
+    }
+
+    function startQueued(started) {
+      const text = String(started?.text ?? "");
+      const attachments = attachmentsOf(started?.attachments);
+      const user = newMessage("user", { items: text ? [{ kind: "text", text }] : [], attachments });
+      live = newMessage("assistant", { running: true });
+      messages.push(user, live);
+      turnRunning = true;
+      if (slot.firstChild !== thread.el) {
+        showFirst();
+        thread.set(messages, { more: false });
+      } else thread.appended(messages);
+      thread.toBottom();
+      paintRun();
+    }
+
+    function editQueued(queueId, text) {
       if (!socket.ready) {
         ui.toast({ message: tr("chat.offline") });
         return false;
       }
-      if (turnRunning) return false;
-      const user = newMessage("user", { items: [{ kind: "text", text }] });
+      const item = queue.find((entry) => entry.id === queueId);
+      if (!item) return false;
+      const before = item.text;
+      item.text = text;
+      paintQueue();
+      if (!socket.send({ type: "queue_edit", id: queueId, text })) {
+        item.text = before;
+        paintQueue();
+        return false;
+      }
+      return true;
+    }
+
+    function removeQueued(queueId) {
+      if (!socket.ready) {
+        ui.toast({ message: tr("chat.offline") });
+        return false;
+      }
+      const before = queue;
+      queue = queue.filter((item) => item.id !== queueId);
+      paintQueue();
+      if (!socket.send({ type: "queue_remove", id: queueId })) {
+        queue = before;
+        paintQueue();
+        return false;
+      }
+      return true;
+    }
+
+    function handleState(frame) {
+      queue = queueOf(frame.queue);
+      paintQueue();
+      if (frame.running) {
+        if (!turnRunning) {
+          turnRunning = true;
+          paintRun();
+        }
+      } else if (turnRunning && !live) {
+        turnRunning = false;
+        paintRun();
+      }
+    }
+
+    // ---- sending and streaming ---------------------------------------------------------------
+    function sendText(text, attachmentIds = []) {
+      if (!socket.ready) {
+        ui.toast({ message: tr("chat.offline") });
+        return false;
+      }
+      if (pending.some((item) => item.status === "uploading")) return false;
+      const body = String(text ?? "");
+      const ids = attachmentIds.filter((attachmentId) => pending.some((item) => item.status === "ready" && item.id === attachmentId));
+      if (!body.trim() && !ids.length) return false;
+      const attachments = ids
+        .map((attachmentId) => pending.find((item) => item.id === attachmentId))
+        .filter(Boolean)
+        .map((item) => ({ id: item.id, name: item.name, mime: item.mime, size: item.size, space: id }));
+      if (turnRunning) {
+        const client_id = `c${++queueSeq}`;
+        const optimistic = { id: `local-${client_id}`, client_id, text: body, attachments, optimistic: true };
+        queue.push(optimistic);
+        paintQueue();
+        const frame = { type: "message", text: body, attachments: ids, client_id };
+        if (!socket.send(frame)) {
+          queue = queue.filter((item) => item !== optimistic);
+          paintQueue();
+          return false;
+        }
+        clearPendingAttachments();
+        return true;
+      }
+      const user = newMessage("user", { items: body ? [{ kind: "text", text: body }] : [], attachments });
       live = newMessage("assistant", { running: true });
-      if (!socket.send({ type: "message", text })) return false;
+      const frame = ids.length ? { type: "message", text: body, attachments: ids } : { type: "message", text: body };
+      if (!socket.send(frame)) return false;
+      clearPendingAttachments();
       messages.push(user, live);
       turnRunning = true;
       if (slot.firstChild !== thread.el) {
@@ -349,6 +607,15 @@ export default {
     }
 
     function onFrame(frame) {
+      if (frame.type === "state") {
+        handleState(frame);
+        return;
+      }
+      if (frame.type === "queue") {
+        applyQueueFrame(frame);
+        if (frame.started) startQueued(frame.started);
+        return;
+      }
       if (frame.type === "widget_action") {
         const message = owners.get(String(frame.widget));
         if (message) {
@@ -366,12 +633,18 @@ export default {
         return;
       }
       if (!live) {
-        live = newMessage("assistant", { running: true });
-        messages.push(live);
-        if (slot.firstChild !== thread.el) {
-          showFirst();
-          thread.set(messages, { more: false });
-        } else thread.appended(messages);
+        const last = messages[messages.length - 1];
+        if (turnRunning && last && last.role === "assistant" && !last.running && !last.items.length) {
+          live = last;
+          live.running = true;
+        } else {
+          live = newMessage("assistant", { running: true });
+          messages.push(live);
+          if (slot.firstChild !== thread.el) {
+            showFirst();
+            thread.set(messages, { more: false });
+          } else thread.appended(messages);
+        }
         if (!turnRunning) {
           turnRunning = true;
           paintRun();
@@ -390,6 +663,7 @@ export default {
         connection = status;
         // A turn that was running when the line dropped is over for this client until frames resume.
         if (status === "open" && was !== "open" && was !== "connecting") refreshLaws();
+        if (status === "open") socket.send({ type: "state" });
         paintState();
       },
       resync: () => {
@@ -420,6 +694,13 @@ export default {
     if (!signal.aborted && messages.length === 0 && !document.activeElement?.closest?.(".sidebar")) composer.focus();
 
     return () => {
+      for (const item of pending) {
+        try {
+          item.handle?.abort();
+        } catch {
+          /* already finished */
+        }
+      }
       for (const dispose of disposers) dispose();
       composer.destroy();
       thread.destroy();

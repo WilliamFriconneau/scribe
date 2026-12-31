@@ -199,6 +199,30 @@ async fn upload(app: &axum::Router, rig: &Rig, space: &str, name: &str, bytes: &
     }
 }
 
+async fn upload_attachment(app: &axum::Router, rig: &Rig, space: &str, name: &str, bytes: &[u8]) -> Reply {
+    let cookie = format!("arcula_session={}; arcula_csrf=csrf-value", rig.alice);
+    let path = format!("/api/bots/v1/spaces/{space}/attachments?name={name}");
+    let request = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("host", HOST)
+        .header("cookie", cookie)
+        .header("origin", "https://scribe.test")
+        .header("x-csrf-token", "csrf-value")
+        .header("content-type", "application/octet-stream");
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(bytes.to_vec())).unwrap())
+        .await
+        .unwrap();
+    let status = response.status().as_u16();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    Reply {
+        status,
+        body: String::from_utf8_lossy(&bytes).to_string(),
+    }
+}
+
 #[tokio::test]
 async fn notes_list_filter_and_search_ignore_accents() {
     let rig = rig();
@@ -709,4 +733,44 @@ async fn the_code_map_is_only_offered_to_a_linked_folder() {
     .await;
     assert_eq!(reply.status, 200);
     assert_eq!(reply.json(), json!({ "linked": false }));
+}
+
+
+#[tokio::test]
+async fn chat_attachments_respect_type_size_and_the_folder() {
+    let rig = rig();
+    let app = router(&rig);
+    let ok = upload_attachment(&app, &rig, "house", "notes.txt", b"hello attachment").await;
+    assert_eq!(ok.status, 201, "{}", ok.body);
+    let saved = ok.json();
+    let id = saved["id"].as_str().unwrap().to_string();
+    assert_eq!(saved["file"]["name"], "notes.txt");
+    assert_eq!(saved["file"]["mime"], "text/plain");
+    assert_eq!(
+        as_person(&app, &rig.alice, "GET", &files("house", &format!("/{id}/content")), None)
+            .await
+            .body,
+        "hello attachment"
+    );
+
+    let refused_type = upload_attachment(&app, &rig, "house", "tool.exe", b"binary").await;
+    assert_eq!(refused_type.status, 400, "{}", refused_type.body);
+    assert_eq!(refused_type.code(), "unsupported_type");
+
+    let empty = upload_attachment(&app, &rig, "house", "empty.txt", b"").await;
+    assert_eq!(empty.status, 400, "{}", empty.body);
+    assert_eq!(empty.code(), "invalid");
+
+    let bad_name = upload_attachment(&app, &rig, "house", "..%2Fescape.txt", b"x").await;
+    assert_eq!(bad_name.status, 400, "{}", bad_name.body);
+    assert_eq!(bad_name.code(), "invalid");
+
+    let big = vec![b'a'; (10 * 1024 * 1024) + 1];
+    let too_large = upload_attachment(&app, &rig, "house", "big.txt", &big).await;
+    assert_eq!(too_large.status, 413, "{}", too_large.body);
+    assert_eq!(too_large.code(), "too_large");
+
+    let other_account = upload_attachment(&app, &rig, "secret", "notes.txt", b"nope").await;
+    assert_eq!(other_account.status, 404, "{}", other_account.body);
+    assert_eq!(other_account.code(), "not_found");
 }

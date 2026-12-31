@@ -18,6 +18,7 @@
 
 pub mod admin;
 mod api;
+mod attachments;
 pub mod autonomy;
 mod approval_routes;
 mod auth;
