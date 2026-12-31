@@ -13,7 +13,7 @@ use axum::routing::{any, get, post, put};
 use axum::{Json, Router};
 use serde_json::json;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use super::api;
 use super::approval_routes as approvals;
@@ -111,11 +111,68 @@ const ASSETS: &[Asset] = &[
 mod ui_assets {
     include!(concat!(env!("OUT_DIR"), "/ui_assets.rs"));
 }
-use ui_assets::UI_FILES;
+use ui_assets::{UI_FILES, UI_VERSION};
 
 /// The page served at `/`: the Scribe 2 frame.
 fn ui_index() -> &'static [u8] {
     UI_FILES.iter().find(|(path, _, _)| *path == "ui/index.html").map(|(_, _, bytes)| *bytes).unwrap_or_default()
+}
+
+/// The frame page as it is served: its files are addressed under the version of this build, where a
+/// browser keeps them for good, and the modules it starts with are announced so they load together
+/// instead of one import level after another.
+static UI_PAGE: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    let base = format!("/ui/{UI_VERSION}/");
+    let preload: String = static_imports("ui/js/main.js")
+        .iter()
+        .map(|path| format!("  <link rel=\"modulepreload\" href=\"{base}{}\">\n", path.trim_start_matches("ui/")))
+        .collect();
+    String::from_utf8_lossy(ui_index())
+        .replace("\"/ui/", &format!("\"{base}"))
+        .replacen("</head>", &format!("{preload}</head>"), 1)
+        .into_bytes()
+});
+
+fn ui_file(path: &str) -> Option<&'static [u8]> {
+    UI_FILES.iter().find(|(file, _, _)| *file == path).map(|(_, _, bytes)| *bytes)
+}
+
+/// The module `entry` and every module it imports, directly or not, by static relative imports.
+fn static_imports(entry: &str) -> Vec<String> {
+    let mut found = vec![entry.to_string()];
+    let mut at = 0;
+    while at < found.len() {
+        let file = found[at].clone();
+        at += 1;
+        let Some(bytes) = ui_file(&file) else { continue };
+        for line in String::from_utf8_lossy(bytes).lines() {
+            let line = line.trim_start();
+            if !["import ", "export ", "} from "].iter().any(|start| line.starts_with(start)) {
+                continue;
+            }
+            let Some(target) = line.split('"').nth(1).filter(|target| target.starts_with('.')) else { continue };
+            let path = resolve_import(&file, target);
+            if ui_file(&path).is_some() && !found.contains(&path) {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
+fn resolve_import(from: &str, target: &str) -> String {
+    let mut parts: Vec<&str> = from.split('/').collect();
+    parts.pop();
+    for piece in target.split('/') {
+        match piece {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
 }
 
 /// Debug builds only: with `SCRIBE_UI_DIR=<path to assets/bots/ui>` the interface files are read from
@@ -185,6 +242,9 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
             shell_response(kind, bytes, "no-cache")
         };
         router = router.route(&format!("/{path}"), get(serve));
+        // The same file under the version of this build: what that address holds never changes.
+        let versioned = format!("/ui/{UI_VERSION}/{}", path.trim_start_matches("ui/"));
+        router = router.route(&versioned, get(move || async move { shell_response(kind, bytes, "public, max-age=31536000, immutable") }));
     }
     for asset in ASSETS {
         // The shell and its files hold no data: they are the same for everyone, and the
@@ -259,7 +319,7 @@ async fn home(State(state): State<BotsState>, request: Request) -> Response {
         let gate = workspace_page(state, request, "text/html; charset=utf-8", b"", "/");
         return if gate.status() == StatusCode::OK { response } else { gate };
     }
-    workspace_page(state, request, "text/html; charset=utf-8", ui_index(), "/")
+    workspace_page(state, request, "text/html; charset=utf-8", &UI_PAGE, "/")
 }
 
 /// The previous workspace shell, kept at `/legacy` until the new interface covers everything.

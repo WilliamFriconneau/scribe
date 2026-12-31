@@ -201,7 +201,16 @@ async fn the_new_frame_is_the_home_page_and_the_previous_interface_stays_at_lega
     let app = session_router(&rig);
     let home = get_as(&app, &rig.alice, "/").await;
     assert_eq!(home.status, 200);
-    assert!(home.body.contains("/ui/js/main.js"), "{}", home.body);
+    // The page addresses its files under the version of the build, and announces its modules.
+    let version = home.body.split("/ui/v-").nth(1).and_then(|rest| rest.split('/').next()).expect("versioned address");
+    let base = format!("/ui/v-{version}/");
+    assert!(home.body.contains(&format!(r#"src="{base}js/main.js""#)), "{}", home.body);
+    for module in ["js/frame/app.js", "locales/fr.js"] {
+        assert!(home.body.contains(&format!(r#"<link rel="modulepreload" href="{base}{module}">"#)), "{module}: {}", home.body);
+    }
+    let kept = send(&app, "GET", &format!("{base}js/main.js"), &[]).await;
+    assert_eq!(kept.status, 200);
+    assert_eq!(kept.header("cache-control"), Some("public, max-age=31536000, immutable"));
     assert!(!home.body.contains("js/app.js"));
     let legacy = get_as(&app, &rig.alice, "/legacy").await;
     assert_eq!(legacy.status, 200);
