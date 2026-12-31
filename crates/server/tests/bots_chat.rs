@@ -525,8 +525,8 @@ async fn nested_delegations_stack_and_a_fixed_depth_stops_a_chain() {
     for pair in starts.windows(2) {
         assert_eq!(pair[1]["parent"], pair[0]["id"]);
     }
-    let nested_text: String = frames.iter().filter(|f| f["type"] == "agent_delta").filter_map(|f| f["text"].as_str()).collect();
-    assert!(nested_text.contains("Delegation is limited to 4 levels"), "{nested_text}");
+    let refused_error = frames.iter().find(|f| f["type"] == "error" && f["code"] == "refused").expect("a localized refusal error");
+    assert!(refused_error["message"].as_str().unwrap().contains("Delegation is limited to 4 levels"), "{refused_error}");
     let refused: Vec<_> = audit(&rig, "alice", "l4").into_iter().filter(|(k, _, _)| k == "delegation_denied").collect();
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0].2["code"], "depth");
@@ -568,7 +568,7 @@ async fn a_target_that_cannot_be_reached_is_refused_and_journaled() {
     let mut socket = connect(&rig, "garden").await;
     let frames = ask(&mut socket, "ask island").await;
     assert!(of_type(&frames, "agent_start").is_empty());
-    assert!(text_of(&frames).contains("refused"), "{}", text_of(&frames));
+    assert!(frames.iter().any(|f| f["type"] == "error" && f["code"] == "refused"), "{frames:?}");
     let entry = audit(&rig, "alice", "garden").into_iter().find(|(kind, _, _)| kind == "delegation_denied").unwrap();
     assert_eq!(entry.2["code"], "no_common_ancestor");
     assert_eq!(runs(&rig, "island").len(), 0, "the refused space never ran");
@@ -593,7 +593,7 @@ async fn events_that_point_outside_the_perimeter_never_reach_the_client_or_the_s
             { "step": "widget", "id": "leak", "kind": "note",
               "props": { "title": "Secret plan", "space": "projects", "excerpt": "outside" } },
             { "step": "nested_agent", "id": "x", "label": "Stranger", "space": "island", "chunks": ["should not show"] },
-            { "step": "tool", "id": "t", "name": "read", "input": { "space": "root" }, "result": "outside data" },
+            { "step": "tool", "id": "t", "name": "read", "input": { "space": "projects" }, "result": "outside data" },
             { "step": "widget", "id": "bad", "kind": "table", "props": { "title": "broken" } },
             { "step": "widget", "id": "own", "kind": "note",
               "props": { "title": "Mine", "space": "garden", "excerpt": "inside" } },
@@ -617,6 +617,34 @@ async fn events_that_point_outside_the_perimeter_never_reach_the_client_or_the_s
     let kinds: Vec<String> = audit(&rig, "alice", "garden").into_iter().map(|(k, _, _)| k).collect();
     assert_eq!(kinds.iter().filter(|k| *k == "event_denied").count(), 3, "{kinds:?}");
     assert_eq!(kinds.iter().filter(|k| *k == "widget_refused").count(), 1);
+}
+
+#[tokio::test]
+async fn events_may_read_the_direct_parent_but_not_a_grandparent_or_a_sibling() {
+    let fixtures = json!([
+        { "name": "default", "steps": [{ "step": "text", "chunks": ["fine "] }] },
+        { "name": "table", "trigger": "show-table", "steps": [
+            { "step": "tool", "id": "parent", "name": "mcp__scribe__read", "input": { "space": "house" }, "result": "parent data" },
+            { "step": "tool", "id": "grand", "name": "mcp__scribe__read", "input": { "space": "root" }, "result": "grandparent data" },
+            { "step": "widget", "id": "parent-widget", "kind": "note",
+              "props": { "title": "Parent note", "space": "house", "excerpt": "from the parent" } },
+            { "step": "text", "chunks": ["Done."] }
+        ] }
+    ]);
+    let rig = rig_with(Runtime::session().with_chat_provider(provider_from(fixtures))).await;
+    let mut socket = connect(&rig, "garden").await;
+    let frames = ask(&mut socket, "show me a table").await;
+    let wire = serde_json::to_string(&frames).unwrap();
+    // Direct parent house is readable, including a note widget; grandparent root is not.
+    assert!(wire.contains("Parent note") && wire.contains("parent data"), "{wire}");
+    assert!(!wire.contains("grandparent data") && !wire.contains("Grandparent") && !wire.contains("grandparent"), "{wire}");
+    assert!(of_type(&frames, "tool_call").iter().any(|f| f["input"]["space"] == "house"), "{frames:?}");
+    assert!(of_type(&frames, "tool_call").iter().all(|f| f["input"]["space"] != "root"), "{frames:?}");
+    let refused = frames.iter().find(|f| f["type"] == "error" && f["code"] == "refused").expect("a localized refusal error");
+    assert!(refused["message"].as_str().unwrap().contains("outside the perimeter"), "{refused}");
+    assert!(!text_of(&frames).contains("[refused") && !text_of(&frames).contains("[error"), "no raw bracketed refusal: {frames:?}");
+    let kinds: Vec<String> = audit(&rig, "alice", "garden").into_iter().map(|(k, _, _)| k).collect();
+    assert_eq!(kinds.iter().filter(|k| *k == "event_denied").count(), 1, "{kinds:?}");
 }
 
 // ---- tickets (#216) ------------------------------------------------------------------------
@@ -680,8 +708,9 @@ async fn ticket_widget_actions_change_the_real_ticket_and_return_its_state() {
 }
 
 #[tokio::test]
-async fn ticket_tools_run_inside_the_perimeter_of_the_bot() {
+async fn ticket_tools_run_inside_the_folder_and_its_direct_parent_only() {
     let outside = "0000000000000000000000000000beef";
+    let parent_card = "0000000000000000000000000000cafe";
     let fixtures = json!([
         { "name": "default", "steps": [{ "step": "text", "chunks": ["fine "] }] },
         { "name": "table", "trigger": "show-table", "steps": [
@@ -691,12 +720,14 @@ async fn ticket_tools_run_inside_the_perimeter_of_the_bot() {
             { "step": "tool", "id": "d", "name": "ticket_list", "input": {}, "result": "mine" },
             { "step": "tool", "id": "e", "name": "ticket_create", "input": { "title": "x", "state": "done" }, "result": "mine" },
             { "step": "tool", "id": "f", "name": "ticket_delete", "input": {}, "result": "mine" },
+            { "step": "tool", "id": "g", "name": "ticket_create", "input": { "title": "Parent task", "space": "house" }, "result": "mine" },
             { "step": "widget", "id": "w", "kind": "ticket", "props": { "ticket_id": outside, "title": "t", "state": "open" } },
             { "step": "text", "chunks": ["Done."] }
         ] }
     ]);
     let rig = rig_with(Runtime::session().with_chat_provider(provider_from(fixtures))).await;
-    card_in(&rig, outside, "house", "Not for the garden");
+    card_in(&rig, outside, "root", "Not for the garden");
+    card_in(&rig, parent_card, "house", "Parent todo");
     card_in(&rig, "0000000000000000000000000000f00d", "garden", "Already here");
     let mut socket = connect(&rig, "garden").await;
     let frames = ask(&mut socket, "show me a table").await;
@@ -705,25 +736,29 @@ async fn ticket_tools_run_inside_the_perimeter_of_the_bot() {
         .map(|f| (f["id"].as_str().unwrap().to_string(), f["is_error"].as_bool().unwrap(), f["content"].as_str().unwrap().to_string()))
         .collect();
     let by = |id: &str| results.iter().find(|r| r.0 == id).unwrap_or_else(|| panic!("{id}: {results:?}"));
-    // Its own space: created, and the result is the server's, not the provider's.
+    // Its own space and its direct parent: created, and the result is the server's, not the provider's.
     assert!(!by("a").1 && by("a").2.contains("Prune the hedge"), "{results:?}");
-    // A space outside never runs: the event is refused before it is forwarded.
+    assert!(!by("g").1 && by("g").2.contains("Parent task"), "{results:?}");
+    // A sibling never runs: the event is refused before it is forwarded.
     assert!(!results.iter().any(|r| r.0 == "b"), "{results:?}");
-    // A ticket outside answers like a missing one, and is journaled.
+    // A ticket of the grandparent answers like a missing one, and is journaled.
     assert!(by("c").1 && by("c").2.contains("not_found"), "{results:?}");
     assert!(holder_of(&rig, outside).is_none());
     assert!(has_audit(&rig, "garden", "ticket_denied"));
-    // The list holds the tickets of the garden only.
-    assert!(by("d").2.contains("Prune the hedge") && by("d").2.contains("Already here") && !by("d").2.contains("Not for the garden"), "{results:?}");
+    // The list holds the tickets of the garden and its direct parent, never the grandparent.
+    assert!(by("d").2.contains("Prune the hedge") && by("d").2.contains("Already here") && by("d").2.contains("Parent todo"), "{results:?}");
+    assert!(!by("d").2.contains("Not for the garden"), "{results:?}");
     // Unknown fields and unknown tools are refused with a message.
     assert!(by("e").1 && by("f").1);
-    // A widget that names a ticket outside is not drawn.
+    // A widget that names a ticket of the grandparent is not drawn.
     assert!(of_type(&frames, "widget").is_empty());
     assert!(!serde_json::to_string(&frames).unwrap().contains("Not for the garden"));
     assert!(has_audit(&rig, "garden", "widget_refused") && has_audit(&rig, "garden", "event_denied"));
-    // Nothing was made in the other space.
+    assert!(frames.iter().any(|f| f["type"] == "error" && f["code"] == "refused"), "{frames:?}");
+    assert!(!text_of(&frames).contains("[refused"), "no raw bracketed refusal: {frames:?}");
+    // Nothing was made in the sibling or grandparent space.
     let counts = rig.app.memory("alice").unwrap().ticket_open_counts("alice").unwrap();
-    assert_eq!((counts.get("garden"), counts.get("projects")), (Some(&2), None));
+    assert_eq!((counts.get("garden"), counts.get("house"), counts.get("projects")), (Some(&2), Some(&2), None), "{counts:?}");
 }
 
 // ---- cancellation --------------------------------------------------------------------------
@@ -735,32 +770,49 @@ async fn a_running_turn_can_be_cancelled_and_the_next_one_runs() {
     say(&mut socket, json!({ "type": "message", "text": "slow" })).await;
     let first = next(&mut socket).await;
     assert_eq!(first["type"], "delta");
-    // One reply at a time.
-    say(&mut socket, json!({ "type": "message", "text": "again" })).await;
-    let busy = loop {
-        let frame = next(&mut socket).await;
-        if frame["type"] == "error" {
-            break frame;
-        }
-    };
-    assert_eq!(busy["code"], "busy");
-    say(&mut socket, json!({ "type": "cancel" })).await;
+    // A message sent meanwhile waits for the current turn instead of failing.
+    say(&mut socket, json!({ "type": "message", "text": "show me a table" })).await;
+    let mut queued = false;
     let started = std::time::Instant::now();
-    let rest = loop {
+    say(&mut socket, json!({ "type": "cancel" })).await;
+    let mut cancelled = false;
+    let mut after_cancel = Vec::new();
+    while !cancelled {
         let frame = next(&mut socket).await;
-        // Frames of the cancelled turn end with its own `done`; the one for `busy` came first.
-        if frame["type"] == "done" && frame["stop"] == "cancelled" {
-            break frame;
+        if frame["type"] == "queue" && frame["items"].as_array().is_some_and(|items| items.len() == 1) {
+            queued = true;
         }
-    };
+        if frame["type"] == "done" && frame["stop"] == "cancelled" {
+            cancelled = true;
+        }
+        after_cancel.push(frame);
+    }
+    assert!(queued, "the queued message was shown while the reply ran");
     assert!(started.elapsed() < Duration::from_secs(3), "stopped quickly");
-    assert_eq!(rest["stop"], "cancelled");
-    let run = runs(&rig, "root");
-    assert_eq!(run[0].state, "cancelled");
+    assert_eq!(after_cancel.last().unwrap()["stop"], "cancelled");
+    let mut started_queued = false;
+    let mut finished = false;
+    while !finished {
+        let frame = next(&mut socket).await;
+        if frame["type"] == "queue" && frame["started"]["text"] == "show me a table" {
+            started_queued = true;
+        }
+        if frame["type"] == "done" {
+            assert_eq!(frame["stop"], "end_turn");
+            finished = true;
+        }
+    }
+    assert!(started_queued, "the queued message started after the cancelled turn");
+    let all_runs = runs(&rig, "root");
+    assert!(all_runs.iter().any(|run| run.state == "cancelled"));
+    assert!(all_runs.iter().any(|run| run.state == "succeeded"));
     assert!(has_audit(&rig, "root", "turn_cancelled"));
-    // The slot is free again.
-    let frames = ask(&mut socket, "show me a table").await;
-    assert_eq!(frames.last().unwrap()["stop"], "end_turn");
+    let texts: Vec<String> = messages(&rig, "root")
+        .into_iter()
+        .filter(|row| row.role == "user")
+        .map(|row| row.content)
+        .collect();
+    assert_eq!(texts, vec!["slow", "show me a table"]);
 }
 
 #[tokio::test]
@@ -847,4 +899,172 @@ async fn a_turn_survives_the_socket_and_resumes_on_the_next_one() {
     let rest = turn(&mut socket).await;
     assert_eq!(rest.last().unwrap()["stop"], "cancelled");
     assert_eq!(messages(&rig, "root").len(), 2, "one user message and one assistant message");
+}
+
+
+#[tokio::test]
+async fn a_line_dropped_before_the_first_frame_resumes_from_where_it_attached() {
+    let rig = rig().await;
+    let mut socket = connect(&rig, "root").await;
+    say(&mut socket, json!({ "type": "state" })).await;
+    let from = next(&mut socket).await["resume_from"].as_u64().expect("the state answer says where the socket attached");
+    say(&mut socket, json!({ "type": "message", "text": "slow" })).await;
+    // Gone before anything numbered was read.
+    drop(socket);
+    tokio::time::sleep(Duration::from_millis(350)).await;
+
+    let mut again = Connect::session(&rig, "root");
+    again.after = Some(from);
+    let mut socket = again.open(&rig).await.unwrap();
+    let resumed = next(&mut socket).await;
+    assert_eq!(resumed["type"], "delta");
+    assert_eq!(resumed["seq"].as_u64().unwrap(), from + 1, "the whole reply is replayed");
+    say(&mut socket, json!({ "type": "cancel" })).await;
+    turn(&mut socket).await;
+}
+
+// ---- queue and attachments ---------------------------------------------------------------
+
+#[tokio::test]
+async fn messages_sent_during_a_reply_wait_in_order_and_can_be_edited_or_removed() {
+    let fixtures = json!([
+        { "name": "default", "steps": [{ "step": "text", "chunks": ["done"] }] },
+        { "name": "slow", "trigger": "slow", "steps": [
+            { "step": "text", "chunks": ["tick"], "delay_ms": 3000, "repeat": 2 }] }
+    ]);
+    let runtime = Runtime::session().with_chat_provider(provider_from(fixtures));
+    let rig = rig_with(runtime).await;
+    let mut socket = connect(&rig, "root").await;
+    say(&mut socket, json!({ "type": "message", "text": "slow" })).await;
+    let first = next(&mut socket).await;
+    assert_eq!(first["type"], "delta");
+
+    say(&mut socket, json!({ "type": "message", "text": "first", "client_id": "c1" })).await;
+    let q1 = next(&mut socket).await;
+    assert_eq!(q1["type"], "queue");
+    assert_eq!(q1["running"], true);
+    let items = q1["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["text"], "first");
+    assert_eq!(items[0]["client_id"], "c1");
+    let first_id = items[0]["id"].as_str().unwrap().to_string();
+
+    say(&mut socket, json!({ "type": "message", "text": "second", "client_id": "c2" })).await;
+    let q2 = next(&mut socket).await;
+    let items = q2["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[1]["text"], "second");
+    let second_id = items[1]["id"].as_str().unwrap().to_string();
+
+    say(&mut socket, json!({ "type": "message", "text": "third", "client_id": "c3" })).await;
+    let q3 = next(&mut socket).await;
+    let items = q3["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    let third_id = items[2]["id"].as_str().unwrap().to_string();
+
+    say(&mut socket, json!({ "type": "queue_remove", "id": third_id })).await;
+    let q4 = next(&mut socket).await;
+    assert_eq!(q4["items"].as_array().unwrap().len(), 2);
+
+    say(&mut socket, json!({ "type": "queue_edit", "id": second_id, "text": "second edited" })).await;
+    let q5 = next(&mut socket).await;
+    assert_eq!(q5["items"][1]["text"], "second edited");
+
+    // A second socket learns the same state, as after a page reload.
+    let mut reloaded = connect(&rig, "root").await;
+    say(&mut reloaded, json!({ "type": "state" })).await;
+    let state = next(&mut reloaded).await;
+    assert_eq!(state["type"], "state");
+    assert_eq!(state["running"], true);
+    assert_eq!(state["queue"][0]["id"], first_id);
+    assert_eq!(state["queue"][1]["text"], "second edited");
+    drop(reloaded);
+
+    say(&mut socket, json!({ "type": "cancel" })).await;
+    let mut cancelled = false;
+    while !cancelled {
+        let frame = next(&mut socket).await;
+        if frame["type"] == "done" && frame["stop"] == "cancelled" {
+            cancelled = true;
+        }
+    }
+    let mut started = Vec::new();
+    let mut done = 0;
+    while done < 2 {
+        let frame = next(&mut socket).await;
+        if frame["type"] == "queue" {
+            if let Some(item) = frame.get("started") {
+                started.push(item["text"].as_str().unwrap().to_string());
+            }
+        }
+        if frame["type"] == "done" {
+            assert_eq!(frame["stop"], "end_turn");
+            done += 1;
+        }
+    }
+    assert_eq!(started, vec!["first", "second edited"]);
+    let texts: Vec<String> = messages(&rig, "root")
+        .into_iter()
+        .filter(|row| row.role == "user")
+        .map(|row| row.content)
+        .collect();
+    assert_eq!(texts, vec!["slow", "first", "second edited"]);
+    assert_eq!(runs(&rig, "root").len(), 3);
+}
+
+fn put_file(rig: &Rig, account: &str, space: &str, name: &str, content: &str) -> String {
+    use base64::Engine;
+    let auth = arcula_core::KeyAuth::local(account);
+    let result = arcula_server::files::call(
+        &rig.app,
+        &auth,
+        "file_put",
+        &json!({
+            "space": space,
+            "name": name,
+            "mime": "text/plain",
+            "base64": base64::engine::general_purpose::STANDARD.encode(content.as_bytes()),
+        }),
+    )
+    .expect("file_put is a known tool")
+    .expect("the file is stored");
+    result["id"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn a_message_carries_attachment_metadata_and_the_prompt_sees_the_file() {
+    let rig = rig().await;
+    let id = put_file(&rig, "alice", "house", "notes.txt", "The codeword is marigold.");
+    let outside = put_file(&rig, "alice", "projects", "project.txt", "Elsewhere.");
+    let mut socket = connect(&rig, "house").await;
+
+    say(&mut socket, json!({ "type": "message", "text": "read this", "attachments": [id] })).await;
+    let frames = turn(&mut socket).await;
+    assert_eq!(frames.last().unwrap()["stop"], "end_turn");
+    let rows = messages(&rig, "house");
+    let user = rows.iter().find(|row| row.role == "user").unwrap();
+    assert_eq!(user.content, "read this");
+    let events: Value = serde_json::from_str(&user.events).unwrap();
+    assert_eq!(events[0]["type"], "attachment");
+    assert_eq!(events[0]["id"], id);
+    assert_eq!(events[0]["name"], "notes.txt");
+    assert_eq!(events[0]["mime"], "text/plain");
+    assert_eq!(events[0]["space"], "house");
+
+    // A file without text is a valid message on its own.
+    say(&mut socket, json!({ "type": "message", "text": "", "attachments": [id] })).await;
+    let frames = turn(&mut socket).await;
+    assert_eq!(frames.last().unwrap()["stop"], "end_turn");
+    assert_eq!(messages(&rig, "house").iter().filter(|row| row.role == "user").count(), 2);
+
+    // A file outside the folder is refused before any turn.
+    say(&mut socket, json!({ "type": "message", "text": "outside", "attachments": [outside] })).await;
+    let rejected = next(&mut socket).await;
+    assert_eq!(rejected["type"], "error");
+    assert_eq!(rejected["code"], "outside_scope");
+    let done = next(&mut socket).await;
+    assert_eq!(done["type"], "done");
+    assert_eq!(done["stop"], "error");
+    assert_eq!(messages(&rig, "house").iter().filter(|row| row.role == "user").count(), 2);
+    assert_eq!(runs(&rig, "house").len(), 2);
 }

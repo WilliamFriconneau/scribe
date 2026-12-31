@@ -18,6 +18,35 @@ export const counted = (tickets) => (Array.isArray(tickets) ? tickets.filter((ti
 
 // ---- folders ------------------------------------------------------------------------------------
 
+/** The newest live state note (tag `state`) of a folder itself, or null. Notes of sub-folders never stand in for it. */
+export function stateNoteOf(answer, space) {
+  const items = Array.isArray(answer?.items) ? answer.items : [];
+  let best = null;
+  for (const note of items) {
+    if (!note || note.space !== space || note.status === "retired") continue;
+    if (!Array.isArray(note.tags) || !note.tags.includes("state")) continue;
+    const updated = Number(note.updated_at) || 0;
+    const bestUpdated = best ? Number(best.updated_at) || 0 : -1;
+    if (!best || updated > bestUpdated || (updated === bestUpdated && String(note.id) > String(best.id))) best = note;
+  }
+  return best;
+}
+
+/** Title and Markdown body of a note as its own page shows them: a first line that is the title goes to the heading. */
+export function notePage(note) {
+  const body = String(note?.body ?? "");
+  const title = String(note?.title ?? "").trim();
+  const lines = body.split("\n");
+  const first = lines.findIndex((line) => line.trim());
+  if (first < 0) return { title: plainSummary(title), text: "" };
+  const head = lines[first].trim().replace(/^#+\s*/, "");
+  const cut = title.endsWith("…");
+  if (head && (head === title || (cut && head.startsWith(title.slice(0, -1))))) {
+    return { title: plainSummary(head) || head, text: lines.slice(first + 1).join("\n").replace(/^\n+/, "") };
+  }
+  return { title: plainSummary(title) || title, text: body };
+}
+
 /** `Map(id -> label)` of a tree node and everything below it (API tree node: `{ id, label, children }`). */
 export function subtreeLabels(node) {
   const labels = new Map();

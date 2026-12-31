@@ -265,7 +265,9 @@ async fn the_server_refuses_a_shell_call_of_a_plan_bot_and_lets_a_hybrid_bot_run
 
     let mut maison = connect(&rig, "maison").await;
     let frames = ask(&mut maison, "run-shell please").await;
-    assert!(text_of(&frames).contains("[refused: A planning bot does not use `bash`"), "{frames:?}");
+    let refused = frames.iter().find(|f| f["type"] == "error" && f["code"] == "refused").expect("a localized refusal error");
+    assert!(refused["message"].as_str().unwrap().contains("A planning bot does not use `bash`"), "{refused}");
+    assert!(!text_of(&frames).contains("[refused"), "the raw refusal is not written as chat text");
     assert!(!frames.iter().any(|f| f["type"] == "tool_result" && f["content"] == "file body"), "{frames:?}");
     let audit = rig.store().bot_audit_rows("alice", "maison", 50).unwrap();
     assert!(audit.iter().any(|(kind, subject, _)| kind == "tool_denied_by_mode" && subject == "bash"), "{audit:?}");
@@ -298,6 +300,14 @@ async fn a_plan_bot_creates_tickets_below_it_not_beside_it_and_they_reach_the_do
     assert!(!failed, "{own}");
     let (failed, updated) = answer(&mut maison, "ticket_update", json!({ "ticket": own["ticket"]["id"], "priority": 5, "expected_version": own["ticket"]["version"] }));
     assert!(!failed && updated["ticket"]["priority"] == 5, "{updated}");
+    // In its direct parent folder too: create and read back a ticket there.
+    let (failed, parent) = answer(&mut maison, "ticket_create", json!({ "title": "Parent task", "space": "perso" }));
+    assert!(!failed && parent["ticket"]["space"] == "perso" && parent["ticket"]["author"] == "bot:maison", "{parent}");
+    let parent_id = parent["ticket"]["id"].as_str().unwrap();
+    let (failed, seen) = answer(&mut maison, "ticket_get", json!({ "ticket": parent_id }));
+    assert!(!failed && seen["ticket"]["title"] == "Parent task", "{seen}");
+    let (failed, seen_read_only) = answer(&mut rig.memory("maison"), "ticket_get", json!({ "ticket": parent_id }));
+    assert!(!failed && seen_read_only["ticket"]["title"] == "Parent task", "{seen_read_only}");
     // A ticket with no priority is not on the domain todo.
     let (failed, _) = answer(&mut maison, "ticket_create", json!({ "title": "Carte sans priorité", "space": "cuisine" }));
     assert!(!failed);
@@ -307,7 +317,9 @@ async fn a_plan_bot_creates_tickets_below_it_not_beside_it_and_they_reach_the_do
     assert!(failed, "{refused}");
     assert_eq!(refused["error"]["code"], "outside_perimeter");
     let (_, listed) = answer(&mut rig.memory("bureau"), "ticket_list", json!({}));
-    assert!(listed["tickets"].as_array().unwrap().is_empty(), "{listed}");
+    let titles: Vec<&str> = listed["tickets"].as_array().unwrap().iter().filter_map(|t| t["title"].as_str()).collect();
+    assert!(!titles.contains(&"Ranger le bureau"), "{listed}");
+    assert!(titles.contains(&"Parent task"), "the direct parent folder is readable: {listed}");
 
     // The ticket shows in the shared todo of every bot of the domain, titles and states only, most
     // important first, never beyond the domain.

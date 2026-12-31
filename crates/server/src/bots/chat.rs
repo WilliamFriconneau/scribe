@@ -26,6 +26,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
+use super::attachments::{resolve as resolve_attachments, Attachment, MAX_ATTACHMENTS};
 use super::auth::Identity;
 use super::engine::Engine;
 use super::provider::{CancelToken, Provider, ProviderError, ProviderRegistry};
@@ -47,10 +48,60 @@ pub struct Frame {
     pub text: Arc<str>,
 }
 
+struct Running {
+    id: u64,
+    cancel: CancelToken,
+}
+
+#[derive(Clone)]
+struct QueuedMessage {
+    id: String,
+    client_id: Option<String>,
+    text: String,
+    attachments: Vec<Attachment>,
+}
+
 struct ChannelState {
     seq: u64,
     buffer: VecDeque<Frame>,
-    running: Option<CancelToken>,
+    running: Option<Running>,
+    next_run: u64,
+    queue: VecDeque<QueuedMessage>,
+}
+
+enum Submit {
+    Start { id: u64, cancel: CancelToken, item: QueuedMessage },
+    Queued,
+}
+
+enum QueueEdit {
+    Updated,
+    NotFound,
+    Invalid(&'static str),
+}
+
+fn queued_json(item: &QueuedMessage) -> Value {
+    let mut value = json!({
+        "id": item.id,
+        "text": item.text,
+        "attachments": item.attachments.iter().map(Attachment::meta).collect::<Vec<_>>(),
+    });
+    if let Some(client_id) = &item.client_id {
+        value["client_id"] = json!(client_id);
+    }
+    value
+}
+
+fn queue_frame(items: &[QueuedMessage], started: Option<&QueuedMessage>) -> Value {
+    let mut value = json!({
+        "type": "queue",
+        "running": true,
+        "items": items.iter().map(queued_json).collect::<Vec<_>>(),
+    });
+    if let Some(started) = started {
+        value["started"] = queued_json(started);
+    }
+    value
 }
 
 /// The frames and the running turn of one space.
@@ -64,12 +115,14 @@ pub struct Attach {
     pub rx: broadcast::Receiver<Frame>,
     pub backlog: Vec<Frame>,
     pub resync: bool,
+    /// The last number published before `rx` was subscribed: all it yields is later.
+    pub from: u64,
 }
 
 impl Channel {
     pub(super) fn new() -> Self {
         let (tx, _) = broadcast::channel(BROADCAST_CAPACITY);
-        Channel { state: Mutex::new(ChannelState { seq: 0, buffer: VecDeque::new(), running: None }), tx }
+        Channel { state: Mutex::new(ChannelState { seq: 0, buffer: VecDeque::new(), running: None, next_run: 0, queue: VecDeque::new() }), tx }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, ChannelState> {
@@ -96,14 +149,15 @@ impl Channel {
     pub fn attach(&self, after: Option<u64>) -> Attach {
         let state = self.lock();
         let rx = self.tx.subscribe();
+        let from = state.seq;
         let Some(after) = after else {
-            return Attach { rx, backlog: Vec::new(), resync: false };
+            return Attach { rx, backlog: Vec::new(), resync: false, from };
         };
         let first = state.buffer.front().map(|f| f.seq).unwrap_or(state.seq + 1);
         // The client is ahead of this server (it restarted), or the buffer lost frames it needs.
         let resync = after > state.seq || (after < state.seq && after + 1 < first);
         let backlog = if resync { Vec::new() } else { state.buffer.iter().filter(|f| f.seq > after).cloned().collect() };
-        Attach { rx, backlog, resync }
+        Attach { rx, backlog, resync, from }
     }
 
     /// Claim the single turn slot. The token cancels that turn.
@@ -113,7 +167,7 @@ impl Channel {
             return None;
         }
         let token = CancelToken::new();
-        state.running = Some(token.clone());
+        state.running = Some(Running { id: 0, cancel: token.clone() });
         Some(token)
     }
 
@@ -121,9 +175,95 @@ impl Channel {
         self.lock().running = None;
     }
 
+    fn launch(&self, state: &mut ChannelState, item: QueuedMessage) -> Submit {
+        state.next_run += 1;
+        let id = state.next_run;
+        let cancel = CancelToken::new();
+        state.running = Some(Running { id, cancel: cancel.clone() });
+        Submit::Start { id, cancel, item }
+    }
+
+    /// Accept a message: start it if nothing runs and nothing waits, else append it to the queue.
+    fn submit_message(&self, item: QueuedMessage) -> Submit {
+        let mut state = self.lock();
+        if state.running.is_none() && state.queue.is_empty() {
+            self.launch(&mut state, item)
+        } else {
+            state.queue.push_back(item);
+            Submit::Queued
+        }
+    }
+
+    fn queue_items(&self) -> Vec<QueuedMessage> {
+        self.lock().queue.iter().cloned().collect()
+    }
+
+    fn remove_queued(&self, id: &str) -> Option<Vec<QueuedMessage>> {
+        let mut state = self.lock();
+        let at = state.queue.iter().position(|item| item.id == id)?;
+        state.queue.remove(at);
+        Some(state.queue.iter().cloned().collect())
+    }
+
+    fn edit_queued(&self, id: &str, text: String) -> QueueEdit {
+        let mut state = self.lock();
+        let Some(item) = state.queue.iter_mut().find(|item| item.id == id) else {
+            return QueueEdit::NotFound;
+        };
+        if text.chars().count() > MAX_TEXT_CHARS {
+            return QueueEdit::Invalid("A message has 1 to 4000 characters.");
+        }
+        if text.is_empty() && item.attachments.is_empty() {
+            return QueueEdit::Invalid("A message has 1 to 4000 characters.");
+        }
+        item.text = text;
+        QueueEdit::Updated
+    }
+
+    /// Claim the turn slot for a widget action.
+    fn begin_chat_action(&self) -> Option<(u64, CancelToken)> {
+        let mut state = self.lock();
+        if state.running.is_some() {
+            return None;
+        }
+        let item = QueuedMessage { id: String::new(), client_id: None, text: String::new(), attachments: Vec::new() };
+        match self.launch(&mut state, item) {
+            Submit::Start { id, cancel, .. } => Some((id, cancel)),
+            Submit::Queued => None,
+        }
+    }
+
+    /// Release the slot of a chat turn if it is still the one with this id.
+    fn end_chat_turn_if(&self, id: u64) {
+        let mut state = self.lock();
+        if state.running.as_ref().is_some_and(|running| running.id == id) {
+            state.running = None;
+        }
+    }
+
+    /// End a chat turn and start the first queued message, if any.
+    fn finish_chat_turn(&self, id: u64) -> Option<(u64, CancelToken, QueuedMessage, Vec<QueuedMessage>)> {
+        let mut state = self.lock();
+        if state.running.as_ref().is_some_and(|running| running.id != id) {
+            return None;
+        }
+        state.running = None;
+        let item = state.queue.pop_front()?;
+        let remaining: Vec<QueuedMessage> = state.queue.iter().cloned().collect();
+        match self.launch(&mut state, item) {
+            Submit::Start { id, cancel, item } => Some((id, cancel, item, remaining)),
+            Submit::Queued => None,
+        }
+    }
+
+    fn snapshot(&self) -> (bool, Vec<QueuedMessage>) {
+        let state = self.lock();
+        (state.running.is_some(), state.queue.iter().cloned().collect())
+    }
+
     pub fn cancel(&self) {
-        if let Some(token) = self.lock().running.as_ref() {
-            token.cancel();
+        if let Some(running) = self.lock().running.as_ref() {
+            running.cancel.cancel();
         }
     }
 
@@ -132,12 +272,15 @@ impl Channel {
     }
 }
 
-/// Releases the turn slot when the task of a turn ends, however it ends.
-struct TurnSlotGuard(Arc<Channel>);
+/// Releases the turn slot when the task of a chat turn ends, however it ends.
+struct ChatSlotGuard {
+    channel: Arc<Channel>,
+    id: u64,
+}
 
-impl Drop for TurnSlotGuard {
+impl Drop for ChatSlotGuard {
     fn drop(&mut self) {
-        self.0.end_turn();
+        self.channel.end_chat_turn_if(self.id);
     }
 }
 
@@ -268,7 +411,7 @@ async fn send(socket: &mut WebSocket, text: String) -> bool {
 async fn serve(mut socket: WebSocket, state: BotsState, account: String, space: String, after: Option<u64>) {
     let hub = state.chat.clone();
     let channel = hub.channel(&account, &space);
-    let Attach { mut rx, backlog, resync } = channel.attach(after);
+    let Attach { mut rx, backlog, resync, from } = channel.attach(after);
     if resync && !send(&mut socket, json!({ "type": "resync", "seq": channel.last_seq() }).to_string()).await {
         return;
     }
@@ -301,7 +444,7 @@ async fn serve(mut socket: WebSocket, state: BotsState, account: String, space: 
             },
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    if !client_frame(&mut socket, &state, &channel, &account, &space, text.as_str()).await {
+                    if !client_frame(&mut socket, &state, &channel, &account, &space, from, text.as_str()).await {
                         return;
                     }
                 }
@@ -330,6 +473,7 @@ async fn client_frame(
     channel: &Arc<Channel>,
     account: &str,
     space: &str,
+    from: u64,
     raw: &str,
 ) -> bool {
     let Ok(frame) = serde_json::from_str::<Value>(raw) else {
@@ -340,16 +484,74 @@ async fn client_frame(
             channel.cancel();
             true
         }
+        Some("state") => {
+            let (running, items) = channel.snapshot();
+            let value = json!({
+                "type": "state",
+                "resume_from": from,
+                "running": running,
+                "queue": items.iter().map(queued_json).collect::<Vec<_>>(),
+            });
+            send(socket, value.to_string()).await
+        }
         Some("message") => {
             let text = frame.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
             let length = text.chars().count();
-            if length == 0 || length > MAX_TEXT_CHARS {
+            let attachment_ids = match frame.get("attachments") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::Array(ids)) => ids.clone(),
+                Some(_) => return reject(socket, "invalid", "Attachments must be a list of file identifiers.").await,
+            };
+            if attachment_ids.len() > MAX_ATTACHMENTS {
+                return reject(socket, "invalid", "A message can carry up to 5 attachments.").await;
+            }
+            if (length == 0 && attachment_ids.is_empty()) || length > MAX_TEXT_CHARS {
                 return reject(socket, "invalid", &format!("A message has 1 to {MAX_TEXT_CHARS} characters.")).await;
             }
-            let Some(cancel) = channel.begin_turn() else {
-                return reject(socket, "busy", "A reply is still in progress.").await;
+            let attachments = match resolve_attachments(state, account, space, &attachment_ids) {
+                Ok(attachments) => attachments,
+                Err(refusal) => return reject(socket, refusal.code, &refusal.message).await,
             };
-            spawn_turn(state, channel, account, space, cancel, Job::Message(text));
+            let client_id = frame
+                .get("client_id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty() && id.len() <= 128)
+                .map(str::to_string);
+            let item = QueuedMessage {
+                id: uuid::Uuid::new_v4().simple().to_string(),
+                client_id,
+                text,
+                attachments,
+            };
+            match channel.submit_message(item) {
+                Submit::Start { id, cancel, item } => {
+                    spawn_turn(state, channel, account, space, id, cancel, Job::Message { text: item.text, attachments: item.attachments });
+                }
+                Submit::Queued => {
+                    let items = channel.queue_items();
+                    channel.publish(queue_frame(&items, None));
+                }
+            }
+            true
+        }
+        Some("queue_remove") => {
+            let id = frame.get("id").and_then(Value::as_str).unwrap_or("");
+            if let Some(items) = channel.remove_queued(id) {
+                channel.publish(queue_frame(&items, None));
+            }
+            true
+        }
+        Some("queue_edit") => {
+            let id = frame.get("id").and_then(Value::as_str).unwrap_or("");
+            let text = frame.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            match channel.edit_queued(id, text) {
+                QueueEdit::Updated => {
+                    let items = channel.queue_items();
+                    channel.publish(queue_frame(&items, None));
+                }
+                QueueEdit::NotFound => {}
+                QueueEdit::Invalid(message) => return reject(socket, "invalid", message).await,
+            }
             true
         }
         Some("widget_action") => {
@@ -359,13 +561,13 @@ async fn client_frame(
                 return reject(socket, "invalid", "A widget action names a widget and an action.").await;
             }
             let values = frame.get("values").cloned().unwrap_or(Value::Null);
-            let Some(cancel) = channel.begin_turn() else {
+            let Some((id, cancel)) = channel.begin_chat_action() else {
                 let echo = json!({ "type": "widget_action", "widget": widget, "action": action, "ok": false,
                                    "error": "A reply is still in progress." });
                 return send(socket, echo.to_string()).await
                     && send(socket, json!({ "type": "done", "stop": "error" }).to_string()).await;
             };
-            spawn_turn(state, channel, account, space, cancel, Job::Action { widget: widget.into(), action: action.into(), values });
+            spawn_turn(state, channel, account, space, id, cancel, Job::Action { widget: widget.into(), action: action.into(), values });
             true
         }
         // Unknown types are ignored, as the contract says for both directions.
@@ -374,12 +576,13 @@ async fn client_frame(
 }
 
 enum Job {
-    Message(String),
+    Message { text: String, attachments: Vec<Attachment> },
     Action { widget: String, action: String, values: Value },
 }
 
-fn spawn_turn(state: &BotsState, channel: &Arc<Channel>, account: &str, space: &str, cancel: CancelToken, job: Job) {
-    let slot = TurnSlotGuard(channel.clone());
+fn spawn_turn(state: &BotsState, channel: &Arc<Channel>, account: &str, space: &str, run_id: u64, cancel: CancelToken, job: Job) {
+    let slot = ChatSlotGuard { channel: channel.clone(), id: run_id };
+    let next_state = state.clone();
     let hub = state.chat.clone();
     let app = state.app.clone();
     let providers = state.providers.clone();
@@ -389,22 +592,28 @@ fn spawn_turn(state: &BotsState, channel: &Arc<Channel>, account: &str, space: &
     tokio::spawn(async move {
         let _slot = slot;
         let engine = Engine::new(hub, app, channel.clone(), &account, cancel);
-        let mut engine = match engine {
-            Ok(engine) => engine.with_providers(providers),
+        match engine {
+            Ok(engine) => {
+                let mut engine = engine.with_providers(providers);
+                if !engine.tree().contains(&space) {
+                    channel.publish(json!({ "type": "error", "code": "not_found", "message": "Unknown space." }));
+                    channel.publish(json!({ "type": "done", "stop": "error" }));
+                } else {
+                    match job {
+                        Job::Message { text, attachments } => engine.message(&space, &text, &attachments).await,
+                        Job::Action { widget, action, values } => engine.action(&space, &widget, &action, &values).await,
+                    }
+                }
+            }
             Err(unavailable) => {
                 channel.publish(json!({ "type": "error", "code": "unavailable", "message": unavailable.0 }));
                 channel.publish(json!({ "type": "done", "stop": "error" }));
-                return;
             }
-        };
-        if !engine.tree().contains(&space) {
-            channel.publish(json!({ "type": "error", "code": "not_found", "message": "Unknown space." }));
-            channel.publish(json!({ "type": "done", "stop": "error" }));
-            return;
         }
-        match job {
-            Job::Message(text) => engine.message(&space, &text).await,
-            Job::Action { widget, action, values } => engine.action(&space, &widget, &action, &values).await,
+        if let Some((next_id, next_cancel, item, remaining)) = channel.finish_chat_turn(run_id) {
+            channel.publish(queue_frame(&remaining, Some(&item)));
+            let job = Job::Message { text: item.text, attachments: item.attachments };
+            spawn_turn(&next_state, &channel, &account, &space, next_id, next_cancel, job);
         }
     });
 }

@@ -255,6 +255,19 @@ until their tickets (#219, #215) exist; `key_ref` will be a **reference name
 only**: secrets are never returned by the API. Editing configuration is out of
 scope for the first front-end.
 
+### `POST spaces/{id}/attachments?name=<name>` (implemented, #303)
+
+Uploads one chat attachment as the raw request body into the folder named by
+the path. `name` is percent-encoded in the query and must be a plain file name.
+Allowed extensions: `.txt`, `.log`, `.md`, `.csv`, `.tsv`, `.json`, `.yaml`,
+`.yml`, `.xml`, `.rs`, `.js`, `.mjs`, `.ts`, `.tsx`, `.py`, `.css`, `.html`,
+`.sh`, `.sql`, `.toml`, `.ini`, `.pdf`, `.png`, `.jpg`, `.jpeg`, `.gif`,
+`.webp`. An empty file or bad name is `400 invalid`, another type `400
+unsupported_type`, a file over 10 MB `413 too_large`, and a space outside the
+account `404 not_found` or `403 outside_scope`. Answers `201` with
+`{ "file": { ... }, "id": "..." }`; the stored file is an ordinary file of the
+folder, visible in the Files tab.
+
 ### `POST spaces/{id}/terminal` (placeholder, #221)
 
 The front-end calls this only when the Terminal tab is opened, and opens a
@@ -291,17 +304,27 @@ settings, `demo` when not set; only the demo provider exists for now.
 ### Client to server
 
 ```json
-{ "type": "message", "text": "..." }
+{ "type": "message", "text": "...", "attachments": ["file-id"], "client_id": "c1" }
 { "type": "widget_action", "widget": "r7-w-1", "action": "choose", "values": { "value": "..." } }
 { "type": "cancel" }
+{ "type": "state" }
+{ "type": "queue_edit", "id": "queue-id", "text": "..." }
+{ "type": "queue_remove", "id": "queue-id" }
 ```
 
-`text` is 1 to 4000 characters after trimming. A turn runs on the server and
-not on the socket: closing the socket does not stop it. One turn runs at a time
-per space; a message sent meanwhile is answered with an `error` (`busy`) and a
-`done`. `cancel` stops the running turn at every level (nested bots included);
-it is a no-op when idle. Frames over 32 KiB close the socket. Unknown `type`
-values are ignored.
+`text` is 1 to 4000 characters after trimming; a message with `attachments`
+may have an empty text. `attachments` is optional, at most 5 file ids from the
+folder's subtree, validated when the message is accepted. `client_id` is
+optional (up to 128 characters) and is echoed on the queued entry. A turn runs
+on the server and not on the socket: closing the socket does not stop it. One
+turn runs at a time per space; a message sent while a turn runs (or while
+another message waits) is queued, broadcast in a `queue` frame, and started in
+order when the current turn ends. Each waiting message can be edited or
+removed before it starts with `queue_edit` and `queue_remove`; `state` asks for
+`running` and the current queue on this socket. `cancel` stops the running turn
+at every level (nested bots included) and leaves the queue intact; it is a
+no-op when idle. Frames over 32 KiB close the socket. Unknown `type` values are
+ignored.
 
 ### Server to client
 
@@ -317,6 +340,8 @@ space. The frames of a turn are broadcast to every socket of the space.
 | `tool_call`, `tool_result` | `id`, `name`, `input` / `content`, `is_error`, optional `agent` | A tool the bot used. Inputs and results are bounded. Clients may ignore them. |
 | `widget` | `id`, `kind`, `props`, optional `expires`, optional `agent` | A rich component (see catalogue). Ids are unique within the space. |
 | `widget_action` | `widget`, `action`, `values`, `ok`, optional `error`, `field`, `patch`, `result`, `final` | Server answer to a client action (see below). |
+| `queue` | `items`, optional `started` | The waiting list changed (broadcast, `running: true`); `started` is the message that just began its turn. |
+| `state` | `running`, `queue`, `resume_from` | Direct answer to `state` (not broadcast, no `seq`). |
 | `done` | `stop` (`end_turn`, `cancelled` or `error`) | The turn is over. |
 | `error` | `message`, `code`, optional `retryable` | The turn failed (always followed by `done`), or a frame of this client was refused (`invalid`, `busy`). The socket stays open. |
 | `resync` | `seq` | Sent first after a reconnection that cannot be resumed: reload the stored messages. |
@@ -334,13 +359,19 @@ first frame is `resync` and nothing is replayed. A client too slow to keep up
 is closed with code `1013` and resumes the same way. Without `after`, nothing
 is replayed (the stored messages are the history).
 
+A client that has not received a numbered frame yet takes `resume_from` of the
+`state` answer (the last number published before its socket attached) as its
+`after`, so that a line dropped just after sending loses nothing.
+
 ### What is stored
 
 The user message, then one assistant message per turn with the same events that
 were streamed (text of the same speaker merged, `seq` and `done` left out), and
 one run per turn (and per delegated bot, with the run that asked as parent).
 Text, events, tool payloads and the audit details are bounded; output past the
-bound is dropped and marked. Widgets are stored as soon as they are sent, so
+bound is dropped and marked. A user message with attachments keeps one
+`attachment` event per file (`id`, `name`, `mime`, `size`, `space`) in its
+stored events. Widgets are stored as soon as they are sent, so
 they can be acted on while the turn is still running. Refusals, delegations and
 widget actions are journaled in `bot_audit` (kinds `delegation`,
 `delegation_via_ancestor`, `delegation_denied`, `event_denied`,

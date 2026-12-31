@@ -75,6 +75,16 @@ test("a widget action settles choices, approvals and forms; a refused one leaves
   assert.ok(isSettling("approval", "allow") && !isSettling("ticket", "claim"));
 });
 
+test("an error inside a nested agent stays inside that agent", () => {
+  const m = newMessage("assistant");
+  applyEvent(m, { type: "agent_start", id: "a1", label: "Garden", space: "garden" });
+  applyEvent(m, { type: "error", agent: "a1", code: "refused", message: "outside the perimeter", retryable: false });
+  const agent = m.items.find((item) => item.kind === "agent");
+  assert.equal(agent.items.length, 1);
+  assert.deepEqual(agent.items[0], { kind: "error", code: "refused", message: "outside the perimeter", retryable: false });
+  assert.equal(m.items.filter((item) => item.kind === "error").length, 0);
+});
+
 test("usage increments add up and an error event is kept as an item", () => {
   const m = newMessage("assistant");
   applyEvent(m, { type: "usage", input_tokens: 10, output_tokens: 5 });
@@ -105,7 +115,7 @@ test("every error code has a plain-language entry with a next step, unknown code
     assert.ok(STRINGS.fr[info.key] && STRINGS.fr[info.next], code);
     assert.ok(["connections", "config", "retry", "wait"].includes(info.to));
   }
-  for (const code of ["credential_missing", "unauthenticated", "over_budget", "sandbox_unavailable"]) assert.ok(ERROR_CODES.includes(code));
+  for (const code of ["credential_missing", "unauthenticated", "over_budget", "sandbox_unavailable", "refused"]) assert.ok(ERROR_CODES.includes(code));
   assert.equal(describeError("zzz").key, "chat.err.generic");
 });
 
@@ -139,7 +149,8 @@ const fakeTimers = () => {
 };
 
 test("socket url and back-off", () => {
-  assert.equal(String(socketUrl(new URL("https://h.test/x"), "a b", 0)), "wss://h.test/api/bots/v1/spaces/a%20b/chat");
+  assert.equal(String(socketUrl(new URL("https://h.test/x"), "a b")), "wss://h.test/api/bots/v1/spaces/a%20b/chat");
+  assert.equal(String(socketUrl(new URL("https://h.test/x"), "g", 0)), "wss://h.test/api/bots/v1/spaces/g/chat?after=0");
   assert.equal(String(socketUrl(new URL("http://h.test/"), "g", 12)), "ws://h.test/api/bots/v1/spaces/g/chat?after=12");
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(backoff), [1000, 2000, 4000, 8000, 15000, 15000, 15000]);
 });
@@ -177,6 +188,24 @@ test("socket resumes after the last seq, ignores replays, asks for a reload on r
   third.drop(4401);
   assert.equal(states.at(-1), "unauthorized");
   assert.equal(timers.queue.length, 0);
+  socket.close();
+});
+
+test("socket resumes from where it attached when the line drops before the first numbered frame", () => {
+  FakeSocket.all = [];
+  const timers = fakeTimers();
+  const socket = createChatSocket("g", {}, { WebSocketImpl: FakeSocket, location: new URL("http://h.test/"), timers });
+  socket.open();
+  FakeSocket.all[0].open();
+  FakeSocket.all[0].frame({ type: "state", resume_from: 0, running: false, queue: [] });
+  FakeSocket.all[0].drop();
+  timers.run();
+  const second = FakeSocket.all[1];
+  assert.ok(second.url.endsWith("?after=0"));
+  second.open();
+  second.frame({ type: "delta", seq: 1, text: "a" });
+  second.frame({ type: "state", resume_from: 0, running: true, queue: [] });
+  assert.equal(socket.seq, 1, "a later answer does not move the position back");
   socket.close();
 });
 

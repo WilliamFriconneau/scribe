@@ -2,7 +2,7 @@
 // Chat model: turns the normalised events of the chat socket (docs/bots-api-draft.md) and the
 // stored messages into plain message objects. No DOM here, so it is unit tested.
 //
-// A message: { key, id, role, at, items, usage, stop, running, sending }
+// A message: { key, id, role, at, items, attachments, usage, stop, running, sending }
 // Items: { kind: "text", text } | { kind: "tools", calls: [...] } | { kind: "agent", ... items }
 //        | { kind: "widget", ... } | { kind: "error", code, message, retryable }
 
@@ -15,7 +15,7 @@ let counter = 0;
 export const newKey = (prefix = "m") => `${prefix}${++counter}`;
 
 export function newMessage(role, extra = {}) {
-  return { key: newKey(), id: null, role, at: Math.floor(Date.now() / 1000), items: [], usage: null, stop: null, running: false, sending: false, ...extra };
+  return { key: newKey(), id: null, role, at: Math.floor(Date.now() / 1000), items: [], attachments: [], usage: null, stop: null, running: false, sending: false, ...extra };
 }
 
 /** The list that receives items for `agent` (a nested agent id) in a message. */
@@ -127,9 +127,11 @@ export function applyEvent(message, event) {
     case "usage":
       addUsage(message, event);
       return null;
-    case "error":
-      message.items.push({ kind: "error", code: String(event.code ?? "provider"), message: String(event.message ?? ""), retryable: event.retryable !== false });
+    case "error": {
+      const list = listFor(message, event.agent);
+      list.push({ kind: "error", code: String(event.code ?? "provider"), message: String(event.message ?? ""), retryable: event.retryable !== false });
       return "error";
+    }
     case "done":
       message.running = false;
       message.stop = event.stop ?? "end_turn";
@@ -200,6 +202,17 @@ export function fromStored(rows, echoes = new Map()) {
   const registry = new Map();
   return rows.map((row) => {
     const message = newMessage(row.role === "user" ? "user" : row.role === "assistant" ? "assistant" : row.role, { id: String(row.id), at: row.at ?? 0 });
+    if (message.role === "user" && Array.isArray(row.events)) {
+      message.attachments = row.events
+        .filter((event) => event && typeof event === "object" && event.type === "attachment")
+        .map((event) => ({
+          id: String(event.id ?? ""),
+          name: String(event.name ?? ""),
+          mime: String(event.mime ?? ""),
+          size: Number(event.size) || 0,
+          space: String(event.space ?? ""),
+        }));
+    }
     if (message.role === "assistant" && Array.isArray(row.events) && row.events.length) {
       for (const event of row.events) {
         if (!event || typeof event !== "object") continue;
@@ -270,6 +283,7 @@ const ERRORS = {
   unavailable: { key: "chat.err.unavailable", next: "chat.err.unavailable.next", to: "retry" },
   invalid: { key: "chat.err.invalid", next: "chat.err.invalid.next", to: "wait" },
   not_found: { key: "chat.err.missing", next: "chat.err.missing.next", to: "wait" },
+  refused: { key: "chat.err.refused", next: "chat.err.refused.next", to: "wait" },
 };
 const GENERIC_ERROR = { key: "chat.err.generic", next: "chat.err.generic.next", to: "retry" };
 

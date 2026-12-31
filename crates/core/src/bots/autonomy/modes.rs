@@ -181,7 +181,7 @@ impl Store {
                 .query_row("SELECT retired_at FROM bots WHERE account = ?1 AND space = ?2", params![account, space], |row| row.get(0))
                 .optional()?;
             if retired.is_none_or(|at| at.is_none()) {
-                tx.execute("INSERT OR IGNORE INTO bots (account, space, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)", params![account, space, now])?;
+                crate::bots::lifecycle::insert_bot(&tx, account, space, now)?;
                 tx.execute("INSERT OR IGNORE INTO bot_settings (account, space, updated_at) VALUES (?1, ?2, ?3)", params![account, space, now])?;
             }
         }

@@ -169,13 +169,21 @@ pub struct Ctx<'a> {
     pub actor: Actor,
     /// Run of the turn, for the audit row of a refusal.
     pub run: Option<i64>,
+    /// Direct parent of a folder bot, inside its perimeter for reads and writes.
+    pub parent: Option<&'a str>,
 }
 
 impl Ctx<'_> {
-    /// The spaces this caller may touch: the ones the chat perimeter authorizes from `root`.
+    /// The spaces this caller may touch: its subtree, plus the direct parent for a folder bot.
     fn scope(&self) -> Result<Vec<String>, Failure> {
         self.tree.authorize(self.root, self.root).map_err(|_| Failure::not_found())?;
-        Ok(self.tree.spaces().filter(|space| self.tree.authorize(self.root, space).is_ok()).cloned().collect())
+        let mut scope: Vec<String> = self.tree.spaces().filter(|space| self.tree.authorize(self.root, space).is_ok()).cloned().collect();
+        if let Some(parent) = self.parent {
+            if self.tree.contains(parent) && !scope.iter().any(|space| space == parent) {
+                scope.push(parent.to_string());
+            }
+        }
+        Ok(scope)
     }
 
     fn now(&self) -> i64 {
@@ -200,8 +208,8 @@ impl Ctx<'_> {
     }
 
     /// Creates a ticket with a priority; above 0 it is on the shared todo of the domain. The
-    /// folder must be in the perimeter of the caller (its own folder or one below it), and the
-    /// creator is recorded as the author.
+    /// folder must be in the perimeter of the caller (its own folder, one below it or the direct
+    /// parent folder), and the creator is recorded as the author.
     pub fn create_with(&self, space: Option<&str>, title: &str, body: &str, parent: Option<&str>, priority: i64) -> Result<Ticket, Failure> {
         let scope = self.scope()?;
         let space = space.unwrap_or(self.root);

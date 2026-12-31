@@ -329,7 +329,7 @@ try {
     ok((await page.locator(".frow").count()) === 1, "undo restores a trashed file");
     await page.locator(".fl-top input").fill("");
     // upload with progress, by button and by drop
-    await page.locator('input[type="file"]').setInputFiles({ name: "uploaded.txt", mimeType: "text/plain", buffer: Buffer.from("hello from the test") });
+    await page.locator('.files-root input[type="file"]').setInputFiles({ name: "uploaded.txt", mimeType: "text/plain", buffer: Buffer.from("hello from the test") });
     await toast("1 fichier ajouté").waitFor({ timeout: 8000 });
     await onlyRow("uploaded");
     ok(true, "a file uploads with the button");
@@ -343,7 +343,7 @@ try {
     await toast("1 fichier ajouté").waitFor({ timeout: 8000 });
     ok(true, "a file uploads by drop on the panel");
     // same name: renamed, never overwritten
-    await page.locator('input[type="file"]').setInputFiles({ name: "uploaded.txt", mimeType: "text/plain", buffer: Buffer.from("again") });
+    await page.locator('.files-root input[type="file"]').setInputFiles({ name: "uploaded.txt", mimeType: "text/plain", buffer: Buffer.from("again") });
     await toast("car son nom existait").waitFor({ timeout: 8000 });
     ok(true, "a taken name is kept apart with (2)");
     // many files: the list stays usable

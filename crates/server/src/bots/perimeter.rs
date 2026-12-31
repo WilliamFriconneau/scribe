@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Server-enforced perimeter of a bot (#207).
 //!
-//! A bot reads and writes only its own subtree: its space and the spaces below
-//! it. Anything else is refused, whatever the prompt says. The only way to reach
-//! another part of the tree is to delegate: a question goes up to an ancestor
-//! or down to a descendant, never sideways, and a target that is neither is
-//! reached through the lowest common ancestor (the caller journals that).
+//! A folder bot reads and writes its own subtree (its space and the spaces below
+//! it) and its direct parent folder; siblings, grandparents and unrelated
+//! folders are refused. The only way to reach another part of the tree is to
+//! delegate: a question goes up to an ancestor or down to a descendant, never
+//! sideways, and a target that is neither is reached through the lowest common
+//! ancestor (the caller journals that).
 //!
 //! Deny by default: an unknown space, a retired one and a space with no common
 //! ancestor are all refused. Spaces are matched by their exact name, so a
@@ -108,8 +109,8 @@ impl Tree {
         self.contains(root) && self.contains(space) && (root == space || self.ancestors(space).iter().any(|a| a == root))
     }
 
-    /// Central authorization: may the bot of `actor` read or write `target`?
-    /// Both need the target inside the perimeter, so there is one question.
+    /// Central authorization: may the bot of `actor` read `target`?
+    /// Reading stays in the subtree of the bot.
     pub fn authorize(&self, actor: &str, target: &str) -> Result<(), Denial> {
         if !self.contains(actor) {
             return Err(Denial::new("unknown_space", "The acting space does not exist."));
@@ -118,6 +119,22 @@ impl Tree {
             return Err(Denial::new("unknown_space", format!("Unknown space `{target}`.")));
         }
         if self.in_subtree(actor, target) {
+            Ok(())
+        } else {
+            Err(Denial::new("outside_perimeter", format!("`{target}` is outside the perimeter of `{actor}`.")))
+        }
+    }
+
+    /// Authorization for a folder bot's memory and events: its subtree plus its
+    /// direct parent folder. Siblings, grandparents and unrelated folders stay refused.
+    pub fn authorize_folder_bot(&self, actor: &str, target: &str) -> Result<(), Denial> {
+        if !self.contains(actor) {
+            return Err(Denial::new("unknown_space", "The acting space does not exist."));
+        }
+        if !self.contains(target) {
+            return Err(Denial::new("unknown_space", format!("Unknown space `{target}`.")));
+        }
+        if self.in_subtree(actor, target) || self.parent_of(actor) == Some(target) {
             Ok(())
         } else {
             Err(Denial::new("outside_perimeter", format!("`{target}` is outside the perimeter of `{actor}`.")))
@@ -159,17 +176,21 @@ impl Tree {
     /// - a space named by a tool call or a widget must be inside the perimeter;
     /// - events that carry no data scope pass.
     pub fn check_event(&self, actor: &str, event: &Event) -> Result<(), Denial> {
+        self.check_event_with(actor, event, true)
+    }
+
+    fn check_event_with(&self, actor: &str, event: &Event, folder_bot: bool) -> Result<(), Denial> {
         match event {
             Event::NestedAgentStart { space: Some(space), .. } => self.route(actor, space).map(|_| ()),
-            Event::ToolCall { input, .. } => self.check_value_spaces(actor, input),
-            Event::Widget { props, .. } => self.check_value_spaces(actor, props),
+            Event::ToolCall { input, .. } => self.check_value_spaces(actor, input, folder_bot),
+            Event::Widget { props, .. } => self.check_value_spaces(actor, props, true),
             _ => Ok(()),
         }
     }
 
     /// A `space` field anywhere in a JSON value (to a small depth) names data.
-    fn check_value_spaces(&self, actor: &str, value: &serde_json::Value) -> Result<(), Denial> {
-        fn walk(tree: &Tree, actor: &str, value: &serde_json::Value, depth: usize) -> Result<(), Denial> {
+    fn check_value_spaces(&self, actor: &str, value: &serde_json::Value, folder_bot: bool) -> Result<(), Denial> {
+        fn walk(tree: &Tree, actor: &str, value: &serde_json::Value, depth: usize, folder_bot: bool) -> Result<(), Denial> {
             if depth > 6 {
                 return Ok(());
             }
@@ -178,20 +199,24 @@ impl Tree {
                     for (key, item) in map {
                         if key == "space" {
                             if let Some(name) = item.as_str() {
-                                tree.authorize(actor, name)?;
+                                if folder_bot {
+                                    tree.authorize_folder_bot(actor, name)?;
+                                } else {
+                                    tree.authorize(actor, name)?;
+                                }
                             }
                         }
-                        walk(tree, actor, item, depth + 1)?;
+                        walk(tree, actor, item, depth + 1, folder_bot)?;
                     }
                     Ok(())
                 }
                 serde_json::Value::Array(items) => {
-                    items.iter().try_for_each(|item| walk(tree, actor, item, depth + 1))
+                    items.iter().try_for_each(|item| walk(tree, actor, item, depth + 1, folder_bot))
                 }
                 _ => Ok(()),
             }
         }
-        walk(self, actor, value, 0)
+        walk(self, actor, value, 0, folder_bot)
     }
 }
 
@@ -232,6 +257,21 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_bot_reads_and_writes_its_subtree_and_direct_parent_only() {
+        let tree = tree();
+        for target in ["house", "garden", "root"] {
+            assert!(tree.authorize_folder_bot("house", target).is_ok(), "{target}");
+        }
+        for target in ["projects", "far", "orphan", "nowhere"] {
+            assert_eq!(tree.authorize_folder_bot("house", target).unwrap_err().code, if target == "nowhere" { "unknown_space" } else { "outside_perimeter" }, "{target}");
+        }
+        assert!(tree.authorize_folder_bot("root", "house").is_ok());
+        assert!(tree.authorize_folder_bot("root", "root").is_ok());
+        assert_eq!(tree.authorize_folder_bot("root", "other").unwrap_err().code, "outside_perimeter");
+        assert_eq!(tree.authorize_folder_bot("ghost", "house").unwrap_err().code, "unknown_space");
+    }
+
+    #[test]
     fn routes_go_down_up_or_through_the_common_ancestor() {
         let tree = tree();
         assert_eq!(tree.route("root", "garden"), Ok(Route::Down));
@@ -264,10 +304,13 @@ mod tests {
             expires: None,
         };
         assert!(tree.check_event("house", &widget("garden")).is_ok());
+        assert!(tree.check_event("house", &widget("root")).is_ok(), "direct parent");
         assert_eq!(tree.check_event("house", &widget("projects")).unwrap_err().code, "outside_perimeter");
         let call = |input| Event::ToolCall { id: "t".into(), name: "read".into(), input };
         assert!(tree.check_event("house", &call(json!({"query": "x"}))).is_ok());
-        assert!(tree.check_event("house", &call(json!({"nested": {"space": "root"}}))).is_err());
+        assert!(tree.check_event("house", &call(json!({"nested": {"space": "root"}}))).is_ok(), "direct parent");
+        assert!(tree.check_event("house", &call(json!({"nested": {"space": "projects"}}))).is_err());
+        assert!(tree.check_event("house", &call(json!({"nested": {"space": "far"}}))).is_err());
         let nested = |space: Option<&str>| Event::NestedAgentStart {
             id: "n".into(),
             label: "l".into(),

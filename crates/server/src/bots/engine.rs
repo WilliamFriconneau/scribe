@@ -19,6 +19,7 @@ use arcula_core::bots::read::SettingsRow;
 use arcula_core::bots::write::RunEnd;
 use serde_json::{json, Value};
 
+use super::attachments::{self, Attachment};
 use super::binding::{self, Binding, DEMO};
 use super::chat::{Channel, ChatHub};
 use super::demo_script::{self, Plan};
@@ -26,7 +27,7 @@ use super::provider_config::{BuildError, ProvidersRuntime};
 use super::perimeter::{Denial, Route, Tree};
 use super::provider::cli::MemoryBinding;
 use super::provider::{
-    CancelToken, Event, ProviderError, Redactor, SecretRedactor, Session, SessionRequest, StopReason, Turn, UserMessage,
+    CancelToken, ErrorCode, Event, ProviderError, Redactor, SecretRedactor, Session, SessionRequest, StopReason, Turn, UserMessage,
 };
 use super::stdio_memory::Mode;
 use super::tickets::{self, Ctx};
@@ -349,6 +350,15 @@ impl Engine {
         self.emit(value);
     }
 
+    /// A short refusal shown through the localized error line of the chat, never raw English.
+    fn refuse(&mut self, scope: &Scope, code: &str, message: &str) {
+        let mut value = json!({ "type": "error", "code": code, "message": clip(message, 240), "retryable": false });
+        if let Some(id) = &scope.agent {
+            value["agent"] = json!(id);
+        }
+        self.emit(value);
+    }
+
     /// Send a frame to the clients only: it is not part of the stored message.
     fn publish_only(&mut self, value: Value) {
         self.touch();
@@ -370,8 +380,10 @@ impl Engine {
 
     // ---- entry points ---------------------------------------------------------------
 
-    /// A message of the person: store it, run the turn, store the answer.
-    pub async fn message(&mut self, space: &str, text: &str) {
+    /// A message of the person: store it, run the turn, store the answer. Attachments are
+    /// already resolved against the folder; their metadata is stored with the message and their
+    /// text (or a `file_get` reference) is given to the provider.
+    pub async fn message(&mut self, space: &str, text: &str, attachments: &[Attachment]) {
         let Some(store) = self.store() else {
             return self.abort("unavailable", "The memory is busy or locked.");
         };
@@ -381,11 +393,17 @@ impl Engine {
             Ok(false) => return self.abort("not_found", "The bot of this space was retired."),
             Err(_) => return self.abort("unavailable", "The memory is busy or locked."),
         }
-        if store.bot_add_message(&self.account, space, None, "user", text, "[]", now).is_err() {
+        let events = if attachments.is_empty() {
+            "[]".to_string()
+        } else {
+            Value::Array(attachments.iter().map(Attachment::event).collect()).to_string()
+        };
+        if store.bot_add_message(&self.account, space, None, "user", text, &events, now).is_err() {
             return self.abort("unavailable", "The message could not be stored.");
         }
         drop(store);
-        self.turn(space, Input::Text(text.to_string())).await;
+        let prompt = attachments::prompt_for(&self.app, &self.account, text, attachments);
+        self.turn(space, Input::Message { text: text.to_string(), prompt }).await;
     }
 
     /// A task of the autonomy worker: stored like a message of the person, but handed to the
@@ -471,6 +489,7 @@ impl Engine {
                 root: space,
                 actor: Actor::Person(self.account.clone()),
                 run: None,
+                parent: self.tree.parent_of(space),
             };
             match tickets::widget_action(&ctx, &ticket, action, &accepted.values) {
                 Ok((resolved, sentence)) => {
@@ -559,6 +578,13 @@ impl Engine {
         let outcome = match input {
             Input::Nothing => Outcome::default(),
             Input::Text(text) => self.drive(space, &text, &scope).await,
+            Input::Message { text, prompt } => {
+                if provider_name == DEMO {
+                    self.drive(space, &text, &scope).await
+                } else {
+                    self.drive(space, &prompt, &scope).await
+                }
+            }
             Input::Prompt(prompt) => self.prompts(space, vec![prompt], &scope).await,
             Input::Mcp(resume) => self.mcp_resume(space, resume, &scope).await,
         };
@@ -599,8 +625,13 @@ impl Engine {
         };
         let mut rows = rows.into_iter().peekable();
         // The message that opens this turn was stored just before it: it is the prompt, not history.
-        if let (Input::Text(text), Some(first)) = (input, rows.peek()) {
-            if first.role == "user" && first.content == *text {
+        let opening = match input {
+            Input::Text(text) => Some(text.as_str()),
+            Input::Message { text, .. } => Some(text.as_str()),
+            _ => None,
+        };
+        if let (Some(text), Some(first)) = (opening, rows.peek()) {
+            if first.role == "user" && first.content == text {
                 rows.next();
             }
         }
@@ -781,7 +812,7 @@ impl Engine {
                 db: self.app.db_path.clone(),
                 account: self.account.clone(),
                 space: actor.to_string(),
-                mode: Mode::ReadOnly,
+                mode: Mode::ReadWrite,
                 tools: None,
                 journal: journal_dir.join(format!("{}.jsonl", self.account)),
             },
@@ -874,7 +905,8 @@ impl Engine {
                     bind_ticket(props, ticket);
                 }
             }
-            if let Err(denial) = self.tree.check_event(actor, &event) {
+            let checked = self.tree.check_event(actor, &event);
+            if let Err(denial) = checked {
                 let subject = match &event {
                     Event::NestedAgentStart { space: Some(space), .. } => space.clone(),
                     Event::ToolCall { name, .. } => name.clone(),
@@ -889,7 +921,7 @@ impl Engine {
                     _ => {}
                 }
                 if matches!(event, Event::NestedAgentStart { .. } | Event::ToolCall { .. } | Event::Widget { .. }) {
-                    self.say(scope, &format!("[refused: {}] ", clip(&denial.message, 200)));
+                    self.refuse(scope, "refused", &denial.message);
                 }
                 continue;
             }
@@ -898,7 +930,7 @@ impl Engine {
                 if let Err(denial) = super::role_policy::check_call(mode, name) {
                     self.audit_denial(actor, Some(scope.run), "tool_denied_by_mode", name, &denial);
                     hidden.insert(id.clone());
-                    self.say(scope, &format!("[refused: {}] ", clip(&denial.message, 200)));
+                    self.refuse(scope, "refused", &denial.message);
                     if !cancel_sent {
                         turn.cancel();
                         cancel_sent = true;
@@ -1013,9 +1045,14 @@ impl Engine {
                     break;
                 }
                 Event::Error { code, message, .. } => {
-                    out.failed = Some((format!("{code:?}").to_lowercase(), clip(&message, 400)));
+                    let reason = match code {
+                        ErrorCode::Unavailable | ErrorCode::Timeout => "unavailable",
+                        ErrorCode::Limit => "limit",
+                        ErrorCode::Provider | ErrorCode::Protocol => "provider",
+                    };
+                    out.failed = Some((reason.to_string(), clip(&message, 400)));
                     if scope.agent.is_some() {
-                        self.say(scope, &format!("[error: {}] ", clip(&message, 200)));
+                        self.refuse(scope, reason, &message);
                         out.failed = None;
                     }
                     break;
@@ -1032,7 +1069,7 @@ impl Engine {
     fn resolve_ticket(&self, actor: &str, scope: &Scope, props: &Value) -> Result<Value, String> {
         let id = props.get("ticket_id").and_then(Value::as_str).ok_or("the ticket is not named")?;
         let store = self.store().ok_or("the memory is busy")?;
-        let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run) };
+        let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run), parent: self.tree.parent_of(actor) };
         ctx.get(id).map(|detail| tickets::widget_props(&detail.ticket)).map_err(|failure| failure.message)
     }
 
@@ -1060,7 +1097,7 @@ impl Engine {
             Ok(tool) => match self.store() {
                 None => ("The memory is busy or locked.".to_string(), true, None),
                 Some(store) => {
-                    let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run) };
+                    let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run), parent: self.tree.parent_of(actor) };
                     match tool.run(&ctx) {
                         Ok((value, last)) => (value.to_string(), false, last),
                         Err(failure) => (failure.body()["error"].to_string(), true, None),
@@ -1164,7 +1201,7 @@ impl Engine {
     async fn delegate(&mut self, actor: &str, target: &str, question: &str, scope: &Scope) -> Outcome {
         let refuse = |this: &mut Engine, denial: Denial, scope: &Scope| -> Outcome {
             this.audit_denial(actor, Some(scope.run), "delegation_denied", target, &denial);
-            this.say(scope, &format!("[delegation to `{}` refused: {}] ", clip(target, 60), clip(&denial.message, 200)));
+            this.refuse(scope, "refused", &denial.message);
             Outcome::default()
         };
         let depth = scope.depth + 1;
@@ -1319,6 +1356,8 @@ fn plain_failure(message: &str) -> String {
 pub enum Input {
     /// A message (from the person, or an option they picked).
     Text(String),
+    /// A message with its provider prompt (text plus attachments), and its raw text for the demo.
+    Message { text: String, prompt: String },
     /// A fixed prompt for the provider (a notice about an action).
     Prompt(String),
     /// Only the echo of an action.

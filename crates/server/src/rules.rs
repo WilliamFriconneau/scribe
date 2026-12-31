@@ -577,7 +577,7 @@ pub(crate) fn plan(
             reason: None,
         };
         plan.rows.push(json!({ "base": base.name, "row_id": row.id, "outcome": "created", "values": row.values }));
-        plan.events.push(crate::bases::rows_added_event(account, base, &row, now));
+        plan.events.push(crate::bases::rows_added_event(account, base, &row, now, auth.writer_name()));
     }
     if let Some(sr) = space_rules {
         for rule in matched {

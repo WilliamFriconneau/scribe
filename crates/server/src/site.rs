@@ -2378,11 +2378,13 @@ type FeedPosition = (i64, i64);
 /// Which part of the memory a note belongs to, for the feed filter. The first matching rule wins:
 /// configured work roots are Work; configured agent roots and notes tagged as journals,
 /// todos or automatic reports are Agents; everything else is Mine.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FeedGroup { Mine, Agents, Work }
 
-/// Which root spaces count as work or as agents' ground is a deployment choice: it comes from
+/// Which spaces count as work or as agents' ground is a deployment choice: it comes from
 /// `ARCULA_FEED_WORK_ROOTS` and `ARCULA_FEED_AGENT_ROOTS` (comma separated space names).
+/// Each configured name matches the space itself and every ancestor, not only the top folder:
+/// moving a root under a new parent keeps its group. Precedence is work, then agents, then mine.
 fn feed_roots(cell: &'static std::sync::OnceLock<Vec<String>>, variable: &str) -> &'static [String] {
     cell.get_or_init(|| {
         std::env::var(variable).unwrap_or_default().split(',')
@@ -2397,20 +2399,42 @@ fn feed_group(tree: &crate::ui::TreeData, note: &arcula_core::Note) -> FeedGroup
 
 /// The group of anything filed in a space, with its tags when it has some.
 fn space_group(tree: &crate::ui::TreeData, space: &str, tags: &[String]) -> FeedGroup {
-    let root = tree.ancestors(space).into_iter().next().unwrap_or_else(|| space.to_string());
     static WORK: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     static AGENTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     static WORK_WORDS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    space_group_with(
+        tree,
+        space,
+        tags,
+        feed_roots(&WORK, "ARCULA_FEED_WORK_ROOTS"),
+        feed_roots(&AGENTS, "ARCULA_FEED_AGENT_ROOTS"),
+        feed_roots(&WORK_WORDS, "ARCULA_FEED_WORK_WORDS"),
+    )
+}
+
+/// The feed rule with explicit configuration, so tests do not depend on the process environment.
+fn space_group_with(
+    tree: &crate::ui::TreeData,
+    space: &str,
+    tags: &[String],
+    work_roots: &[String],
+    agent_roots: &[String],
+    work_words: &[String],
+) -> FeedGroup {
+    let mut chain = tree.ancestors(space);
+    chain.push(space.to_string());
     // Work words (`ARCULA_FEED_WORK_WORDS`, comma separated) are matched in tags and in the space names, wherever the note is filed.
-    let words = feed_roots(&WORK_WORDS, "ARCULA_FEED_WORK_WORDS");
     let work_tagged = tags.iter().any(|tag| {
         let tag = tag.to_lowercase();
-        tag == "depuis-travail" || words.iter().any(|word| tag.contains(word.as_str()))
-    }) || (!words.is_empty() && tree.ancestors(space).iter().map(String::as_str).chain(std::iter::once(space))
-        .any(|space| { let space = space.to_lowercase(); words.iter().any(|word| space.contains(word.as_str())) }));
-    if work_tagged || feed_roots(&WORK, "ARCULA_FEED_WORK_ROOTS").contains(&root) {
+        tag == "depuis-travail" || work_words.iter().any(|word| tag.contains(word.as_str()))
+    }) || (!work_words.is_empty() && chain.iter().any(|name| {
+        let name = name.to_lowercase();
+        work_words.iter().any(|word| name.contains(word.as_str()))
+    }));
+    let named = |roots: &[String]| chain.iter().any(|name| roots.contains(name));
+    if work_tagged || named(work_roots) {
         FeedGroup::Work
-    } else if feed_roots(&AGENTS, "ARCULA_FEED_AGENT_ROOTS").contains(&root)
+    } else if named(agent_roots)
         || tags.iter().any(|tag| { let tag = tag.to_lowercase(); AGENT_TAGS.contains(&tag.as_str()) || tag.starts_with("dev/") })
     {
         FeedGroup::Agents
@@ -7569,6 +7593,97 @@ mod feed_filter_tests {
         assert_eq!(first_open_item("Todo", "# Todo"), "");
         let long = format!("- {}", "mot ".repeat(40));
         assert!(first_open_item("Todo", &long).ends_with('…'));
+    }
+
+    fn tree(parents: &[(&str, Option<&str>)]) -> crate::ui::TreeData {
+        let mut state = arcula_core::State::default();
+        for (name, parent) in parents {
+            state.spaces.insert(
+                ("alice".to_string(), (*name).to_string()),
+                arcula_core::Space {
+                    account: "alice".to_string(),
+                    space: (*name).to_string(),
+                    created_at: 0,
+                    label: None,
+                    parent: parent.map(str::to_string),
+                },
+            );
+        }
+        crate::ui::TreeData::build(&state, "alice")
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| (*name).to_string()).collect()
+    }
+
+    #[test]
+    fn feed_groups_match_configured_roots_on_the_space_or_any_ancestor() {
+        let work = names(&["dev", "company"]);
+        let agents = names(&["assistants"]);
+        let words: Vec<String> = Vec::new();
+        let before = tree(&[
+            ("dev", None),
+            ("dev-api", Some("dev")),
+            ("company", None),
+            ("health", None),
+            ("home", None),
+            ("home-garden", Some("home")),
+            ("finances", None),
+            ("assistants", None),
+            ("assistants-bot", Some("assistants")),
+        ]);
+        let after = tree(&[
+            ("personal", None),
+            ("dev", Some("personal")),
+            ("dev-api", Some("dev")),
+            ("company", Some("personal")),
+            ("health", Some("personal")),
+            ("home", Some("personal")),
+            ("home-garden", Some("home")),
+            ("finances", Some("personal")),
+            ("assistants", None),
+            ("assistants-bot", Some("assistants")),
+        ]);
+        let notes: &[(&str, &[&str], FeedGroup)] = &[
+            ("dev", &[], FeedGroup::Work),
+            ("dev", &["journal"], FeedGroup::Work),
+            ("dev-api", &[], FeedGroup::Work),
+            ("company", &[], FeedGroup::Work),
+            ("health", &[], FeedGroup::Mine),
+            ("home", &[], FeedGroup::Mine),
+            ("home-garden", &[], FeedGroup::Mine),
+            ("home", &["dev"], FeedGroup::Agents),
+            ("finances", &["depuis-travail"], FeedGroup::Work),
+            ("assistants", &[], FeedGroup::Agents),
+            ("assistants-bot", &[], FeedGroup::Agents),
+            ("assistants-bot", &["journal"], FeedGroup::Agents),
+        ];
+        for (space, tags, expected) in notes {
+            let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_string()).collect();
+            let before_group = space_group_with(&before, space, &tags, &work, &agents, &words);
+            let after_group = space_group_with(&after, space, &tags, &work, &agents, &words);
+            assert_eq!(before_group, *expected, "{space} before");
+            assert_eq!(after_group, *expected, "{space} after");
+            assert_eq!(before_group, after_group, "{space} {tags:?}");
+        }
+    }
+
+    #[test]
+    fn feed_groups_precedence_is_work_then_agents_then_mine() {
+        let work = names(&["dev"]);
+        let agents = names(&["assistants"]);
+        let words: Vec<String> = Vec::new();
+        let nested = tree(&[
+            ("personal", None),
+            ("assistants", Some("personal")),
+            ("dev", Some("assistants")),
+            ("home", Some("assistants")),
+            ("plain", Some("personal")),
+        ]);
+        assert_eq!(space_group_with(&nested, "dev", &[], &work, &agents, &words), FeedGroup::Work);
+        assert_eq!(space_group_with(&nested, "assistants", &[], &work, &agents, &words), FeedGroup::Agents);
+        assert_eq!(space_group_with(&nested, "home", &[], &work, &agents, &words), FeedGroup::Agents);
+        assert_eq!(space_group_with(&nested, "plain", &[], &work, &agents, &words), FeedGroup::Mine);
     }
 
     #[test]

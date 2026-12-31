@@ -13,10 +13,12 @@
 //!   storage or administration tools), so there is no way to delegate upward
 //!   or widen the scope from here;
 //! - the request runs with a key restricted to the subtree of the bot (its
-//!   space and the spaces below it), read only or read and write, so the
-//!   ordinary tool code refuses anything else;
+//!   space and the spaces below it) and its direct parent folder, read only in
+//!   `ro` and read and write in `rw`, so the ordinary tool code refuses anything
+//!   else;
 //! - in addition every `space` named in the arguments is checked against the
-//!   perimeter tree before the call, and refused calls are journaled;
+//!   perimeter tree (the subtree and the direct parent folder) before the call,
+//!   and refused calls are journaled;
 //! - request lines, responses and the number of calls are bounded;
 //! - every call is journaled with bot, session, space and outcome (never with
 //!   the content of the note).
@@ -239,11 +241,15 @@ impl ScopedMemory {
         if !tree.contains(&scope.space) {
             return Err(ScopeError::UnknownSpace(scope.space.clone()));
         }
-        let grants: Vec<SpaceGrant> = tree
+        let writable = scope.mode == Mode::ReadWrite;
+        let mut grants: Vec<SpaceGrant> = tree
             .spaces()
             .filter(|name| tree.in_subtree(&scope.space, name))
-            .map(|name| SpaceGrant { name: name.clone(), write: scope.mode == Mode::ReadWrite, deposit: false })
+            .map(|name| SpaceGrant { name: name.clone(), write: writable, deposit: false })
             .collect();
+        if let Some(parent) = tree.parent_of(&scope.space) {
+            grants.push(SpaceGrant { name: parent.to_string(), write: writable, deposit: false });
+        }
         let rights = match scope.mode {
             Mode::ReadOnly => "read",
             Mode::ReadWrite => "read write",
@@ -382,8 +388,9 @@ impl ScopedMemory {
         }
     }
 
-    /// A `ticket_*` call of the bot of this folder, inside its perimeter (the folder and the
-    /// folders below it); the creator of a ticket is recorded as its author.
+    /// A `ticket_*` call of the bot of this folder, inside its perimeter (the folder, the
+    /// folders below it and the direct parent folder); the creator of a ticket is recorded
+    /// as its author.
     fn ticket(&self, tool: &str, input: &Value) -> Value {
         use super::tickets::{Ctx, Tool};
         let Some(store) = self.app.memory(&self.scope.account) else { return refusal("unavailable", "The memory is busy.") };
@@ -394,6 +401,7 @@ impl ScopedMemory {
             root: &self.scope.space,
             actor: arcula_core::tickets::Actor::Bot(self.scope.space.clone()),
             run: None,
+            parent: self.tree.parent_of(&self.scope.space),
         };
         match Tool::parse(tool, input).map_err(|m| (400u16, "invalid", m)).and_then(|t| t.run(&ctx).map_err(|f| (f.status, f.code, f.message))) {
             Ok((value, _)) => json!({ "content": [{ "type": "text", "text": value.to_string() }] }),
@@ -420,7 +428,7 @@ impl ScopedMemory {
             return reply(self, refusal("tool_not_allowed", "This tool is not available in this session."), "refused", Some("tool_not_allowed".into()));
         }
         for name in &spaces {
-            if let Err(denied) = self.tree.authorize(&self.scope.space, name) {
+            if let Err(denied) = self.tree.authorize_folder_bot(&self.scope.space, name) {
                 return reply(self, refusal(denied.code, "That space is outside the perimeter of this session."), "refused", Some(denied.code.into()));
             }
         }

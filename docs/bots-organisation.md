@@ -41,13 +41,14 @@ four). The Config tab shows "what the bot sees" from `text` and these sizes.
 A compact tree of the folders of the domain of the bot (the root folder it belongs to): name,
 label, mode of the bot, the roles it wears, and a marker on the folder of the viewer
 (`← tu es ici`). The bot of the general folder (the supervisor) also sees the harness and model of
-each bot. The five rules come first, one sentence each (French, in `prompt_text.rs`):
+each bot. The six rules come first, one sentence each (French, in `prompt_text.rs`):
 
 > Every folder has a responsible bot. You only read your folder and its sub-folders. For information
 > from another folder, ask the responsible bot (`/ask <folder> <question>`). Bots can talk to each
-> other. Keep the todo up to date.
+> other. Keep the todo up to date. Keep your folder's state note up to date: one note tagged `state`,
+> created once then replaced with `supersede`.
 
-(the French sentences are in `prompt_text.rs`; the words above are their translation), then its mode in one sentence. **Other domains are never expanded**: one line each with the number of
+(the French sentences are in `prompt_text.rs`; the words above are their translation). The state note (one per folder, tagged `state`) is shown first in the State tab, rendered as a chat reply with its update date; the computed items stay below it. Then its mode in one sentence. **Other domains are never expanded**: one line each with the number of
 folders (a bot cannot reach them anyway: a delegation needs a common ancestor).
 
 **Budget**: about 700 tokens for 55 folders, the whole section included. **Truncation order**, by tier,
@@ -94,21 +95,22 @@ server, not by the prompt**: `domain_todo` computes the scope itself from the li
 the domain of the asking folder, never another), reads only the fields above and renders a bounded text.
 The bot cannot ask it for other data. A bot of another domain never sees it.
 
-A bot **adds or updates** items of its own folder (and, for a manager, the folders below it) with the
-ticket tools of the scoped memory process: `ticket_create` (title, body, priority, depends_on, space,
-parent), `ticket_update` (title, body, priority), `ticket_comment`, `ticket_transition` (a duplicate is
-closed with `done` and a result), `ticket_claim`, `ticket_release`, `ticket_list`, `ticket_get`. The
-perimeter check refuses a folder beside it (`outside_perimeter`) and the creator is recorded as the
-author. For a folder outside its subtree it asks that folder's bot with `/ask`; that bot adds the
-item with its own tools. Splitting is a `ticket_create` with a `parent`; there is no milestone field in
+A bot **adds or updates** items of its own folder, its direct parent folder (and, for a manager, the
+folders below it) with the ticket tools of the scoped memory process: `ticket_create` (title, body,
+priority, depends_on, space, parent), `ticket_update` (title, body, priority), `ticket_comment`,
+`ticket_transition` (a duplicate is closed with `done` and a result), `ticket_claim`,
+`ticket_release`, `ticket_list`, `ticket_get`. The perimeter check refuses a folder beside it or
+above its parent (`outside_perimeter`) and the creator is recorded as the author. For a folder
+outside its subtree and direct parent it asks that folder's bot with `/ask`; that bot adds the item
+with its own tools. Splitting is a `ticket_create` with a `parent`; there is no milestone field in
 this branch.
 
 ## Tool policy by mode
 
 - **plan**: read-only built-ins of the harness (`read grep find ls` for pi, `Read Glob Grep` for claude),
-  the memory tools (read only), the ticket tools, `skill_read` and law proposals (`law_propose`,
-  reserved for the triage ticket). No shell, no file write, no repository, no browser, no tool that
-  writes or sends.
+  the memory tools (notes, todo and tables in its own folder and its direct parent), the ticket tools,
+  `skill_read` and law proposals (`law_propose`, reserved for the triage ticket). No shell, no file write,
+  no repository, no browser, no tool that writes or sends outside the memory.
 - **exec** and **hybrid**: the tools granted on the provider row.
 - Whatever the mode, the tool ceiling of the roles worn bounds the grant.
 
@@ -130,7 +132,7 @@ its ticket. Hooks for it, all server-side:
 - a plan bot never claims a ticket to execute it: the engine should only start tickets of folders whose
   effective mode (`prompt_build::mode_of`) is `exec` or `hybrid`, and give a plan bot its planning
   tasks instead (ordering, splitting);
-- the engine should also reject a run of a plan bot that used a write tool: the chat already stops it.
+- the engine should also reject a run of a plan bot that used a write tool outside the memory: the chat already stops it.
 
 ## Limits
 

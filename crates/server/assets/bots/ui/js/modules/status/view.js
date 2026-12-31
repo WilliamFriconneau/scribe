@@ -7,10 +7,11 @@
 
 import strings from "./strings.js";
 import { icon } from "../../icons.js";
-import { plainSummary } from "../../core/text.js";
+import { plainSummary, longDate } from "../../core/text.js";
+import { renderText } from "../chat/message.js";
 import {
   DISCARD_RESULT, subtreeLabels, findBudget, budgetView, level, approvalsIn, stats, segments, workRows,
-  suggestions, planOf, stepTag, finalGoal, clock, durationParts, counted, layoutOf,
+  suggestions, planOf, stepTag, finalGoal, clock, durationParts, counted, layoutOf, stateNoteOf, notePage,
 } from "./model.js";
 
 const POLL_MS = 8000;
@@ -59,7 +60,7 @@ export async function mountStatus(container, ctx) {
     if (loading) return;
     loading = true;
     try {
-      const [tickets, budgets, workers, auto, modes, goals, approvals] = await Promise.all([
+      const [tickets, budgets, workers, auto, modes, goals, approvals, notes] = await Promise.all([
         ctx.api.tickets(folder.id, true, { signal: ctx.signal }),
         get("autonomy/budgets"),
         get("autonomy/workers"),
@@ -67,7 +68,13 @@ export async function mountStatus(container, ctx) {
         get("autonomy/modes"),
         get("autonomy/goals"),
         get("approvals"),
+        get(`spaces/${encodeURIComponent(folder.id)}/notes?tags=state&limit=200`),
       ]);
+      const stateSummary = stateNoteOf(notes, folder.id);
+      const stateAnswer = stateSummary
+        ? await get(`spaces/${encodeURIComponent(folder.id)}/notes/${encodeURIComponent(stateSummary.id)}`)
+        : null;
+      const stateNote = stateAnswer?.note ?? null;
       const list = Array.isArray(tickets?.tickets) ? tickets.tickets : [];
       data = {
         tickets: list,
@@ -78,6 +85,7 @@ export async function mountStatus(container, ctx) {
         goals: goals?.goals || [],
         layout: layoutOf(modes, folder.id, folder.node),
         approvals: approvalsIn(approvals, ids),
+        state: stateNote?.body !== undefined ? stateNote : null,
         failed: false,
       };
       const groups = workRows(list, { labels, runs: data.runs, workers: data.workers, nowSec: Math.floor(Date.now() / 1000), doneLimit: 50 });
@@ -123,6 +131,19 @@ export async function mountStatus(container, ctx) {
     if (!view) return null;
     const flags = [view.paused ? ui.status({ kind: "warn", label: L("live.budget.paused") }) : null, view.slow ? ui.status({ kind: "info", label: L("live.budget.slow") }) : null];
     return section("budget", L("live.budget.title"), h("p", { class: "live-dim live-small live-scope" }, L("live.budget.scope")), ...flags, view.day ? budgetPeriod(view.day) : null, view.week ? budgetPeriod(view.week) : null);
+  }
+
+  /** The state note kept by the folder bot (tag `state`): headings, lists and tables as a chat reply. */
+  function stateSection() {
+    const note = data.state;
+    if (!note) return null;
+    const page = notePage(note);
+    const updated = new Date(note.updated_at * 1000);
+    return h("section", { class: "live-sec live-state", "aria-labelledby": "live-state" },
+      h("header", { class: "live-state-head" },
+        h("h2", { id: "live-state", class: "live-state-title wrap" }, page.title || L("live.state.untitled")),
+        h("time", { class: "live-dim live-small", datetime: updated.toISOString() }, L("live.state.updated", { date: longDate(note.updated_at, ctx.i18n.lang) }))),
+      page.text.trim() ? h("div", { class: "live-page" }, renderText(page.text, { headingOffset: 1 })) : null);
   }
 
   function approvalBanner() {
@@ -248,7 +269,7 @@ export async function mountStatus(container, ctx) {
       root.replaceChildren(ui.statusPage({ icon: "offline", title: L("live.error.title"), text: L("live.error.text"), action: { label: L("a.retry"), onClick: () => { load(); } } }));
       return;
     }
-    const parts = [approvalBanner(), budgets(), work(), suggestionsSection()].filter(Boolean);
+    const parts = [stateSection(), approvalBanner(), budgets(), work(), suggestionsSection()].filter(Boolean);
     const road = roadmapSection();
     // A folder with nothing but an empty roadmap says what this panel is for.
     if (!parts.length && road && !planOf(data.tickets).phases.length) parts.push(ui.statusPage({ icon: "chart", title: L("live.empty.title"), text: L("live.empty.text"), compact: true }));

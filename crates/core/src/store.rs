@@ -691,6 +691,11 @@ impl KeyAuth {
         }
     }
 
+    /// Author stored on writes: the bot key name for a folder bot, `mcp` otherwise.
+    pub fn writer_name(&self) -> &str {
+        if self.name.starts_with("bot:") { &self.name } else { "mcp" }
+    }
+
     /// Read access to a space. A deposit-only grant gives none.
     pub fn allows_space(&self, space: &str) -> bool {
         if !self.has_right(&["read", "write"]) {
@@ -698,9 +703,7 @@ impl KeyAuth {
         }
         match &self.spaces {
             None => true,
-            Some(spaces) => spaces
-                .iter()
-                .any(|grant| grant.name == space && (grant.write || !grant.deposit)),
+            Some(spaces) => spaces.iter().any(|grant| grant.name == space && (grant.write || !grant.deposit)),
         }
     }
 
@@ -2401,6 +2404,8 @@ impl Store {
             ],
         )?;
         event.seq = tx.last_insert_rowid();
+        #[cfg(feature = "bots")]
+        crate::bots::lifecycle::follow_space(&tx, account, space, kind, event.seq, event.at)?;
         tx.commit()?;
         Ok(event)
     }
@@ -2464,6 +2469,8 @@ impl Store {
                     event.hash,
                 ],
             )?;
+            #[cfg(feature = "bots")]
+            crate::bots::lifecycle::follow_space(&tx, &item.account, &item.space, item.kind, tx.last_insert_rowid(), now())?;
             previous = event.hash;
             inserted += 1;
         }
