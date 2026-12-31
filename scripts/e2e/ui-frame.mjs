@@ -303,6 +303,7 @@ try {
     ok(!(await page.locator(".tabbar").isVisible()), "no bottom bar on the tree page");
     await page.locator('[role=treeitem][data-id="household"]').click();
     await hashIs(page, "#/f/household");
+    await page.locator(".tabbar").waitFor();
     ok(await page.locator(".tabbar").isVisible(), "the bottom bar shows in a folder");
     ok(!(await page.locator(".sidebar").isVisible()), "the folder is a second page");
     const small = await page.evaluate(() => [...document.querySelectorAll(".tabbar button,.btn,.back-btn,.trow,.nav-item")].filter((el) => {
