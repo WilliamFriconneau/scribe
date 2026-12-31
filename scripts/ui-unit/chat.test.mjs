@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { applyEvent, applyAction, findWidget, fromStored, newMessage, plainText, describeError, ERROR_CODES, safePath, retryTextFor, isSettling, usageSummary } from "../../crates/server/assets/bots/ui/js/modules/chat/events.js";
-import { createChatSocket, socketUrl, backoff, oneShot } from "../../crates/server/assets/bots/ui/js/modules/chat/socket.js";
+import { createChatSocket, createTreeSocket, socketUrl, treeSocketUrl, backoff, oneShot } from "../../crates/server/assets/bots/ui/js/modules/chat/socket.js";
 import { STRINGS } from "../../crates/server/assets/bots/ui/locales/chat.js";
 import { groupByFolder } from "../../crates/server/assets/bots/ui/js/modules/page-approvals.js";
 
@@ -188,6 +188,31 @@ test("socket resumes after the last seq, ignores replays, asks for a reload on r
   third.drop(4401);
   assert.equal(states.at(-1), "unauthorized");
   assert.equal(timers.queue.length, 0);
+  socket.close();
+});
+
+test("tree socket listens to the account channel, resumes after its last seq and reports resync", () => {
+  FakeSocket.all = [];
+  const timers = fakeTimers();
+  const events = [];
+  let resyncs = 0;
+  assert.equal(String(treeSocketUrl(new URL("https://h.test/"), 0)), "wss://h.test/api/bots/v1/tree/events");
+  assert.equal(String(treeSocketUrl(new URL("http://h.test/"), 7)), "ws://h.test/api/bots/v1/tree/events?after=7");
+  const socket = createTreeSocket({ event: (f) => events.push(f.change), resync: () => { resyncs += 1; } }, { WebSocketImpl: FakeSocket, location: new URL("http://h.test/"), timers });
+  socket.open();
+  const first = FakeSocket.all[0];
+  assert.deepEqual(first.protocols, ["scribe.v1"]);
+  first.open();
+  first.frame({ type: "folders", change: "space_created", seq: 1 });
+  first.frame({ type: "folders", change: "space_created", seq: 1 });
+  assert.deepEqual(events, ["space_created"]);
+  first.drop();
+  assert.equal(timers.run(), 1000);
+  const second = FakeSocket.all[1];
+  assert.ok(second.url.endsWith("?after=1"));
+  second.open();
+  second.frame({ type: "resync", seq: 9 });
+  assert.equal(resyncs, 1);
   socket.close();
 });
 

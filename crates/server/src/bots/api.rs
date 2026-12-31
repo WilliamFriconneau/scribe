@@ -137,6 +137,34 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
     Json(json!({ "tree": nodes, "general": general })).into_response()
 }
 
+/// `GET /api/bots/v1/spaces/{id}/former`: for a retired folder of this account, its label and
+/// its former parent when that parent is still live. Any other folder answers `not_found`.
+pub async fn former(
+    State(state): State<BotsState>,
+    Extension(identity): Extension<Identity>,
+    Path(id): Path<String>,
+) -> Response {
+    let (_, replayed) = match memory(&state, &identity) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let account = identity.account.as_str();
+    let spaces = visible(&replayed, account);
+    if spaces.contains_key(&id) || !replayed.is_retired(account, &id) {
+        return no_space();
+    }
+    let info = replayed.spaces.get(&(account.to_string(), id.clone()));
+    let parent = info
+        .and_then(|space| space.parent.clone())
+        .filter(|parent| spaces.contains_key(parent))
+        .map(|parent| json!({ "id": parent, "label": label_of(&replayed, account, &parent) }));
+    let label = info
+        .and_then(|space| space.label.clone())
+        .filter(|label| !label.trim().is_empty())
+        .unwrap_or(id);
+    Json(json!({ "retired": true, "label": label, "parent": parent })).into_response()
+}
+
 /// The state of each bot for the tree: `working` (a run is queued or running), `waiting` (an
 /// approval waits for the owner), `error` (its latest run failed), otherwise absent (idle).
 fn bot_states(store: &arcula_core::Store, account: &str) -> BTreeMap<String, &'static str> {

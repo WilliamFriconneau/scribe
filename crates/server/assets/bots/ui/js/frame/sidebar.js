@@ -18,6 +18,8 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
   const el = h("aside", { class: "sidebar", id: "sidebar", "aria-label": t("nav.folders") });
   let treeState = { status: "loading" };
   let treeNodes = [];
+  let expandedApplied = false;
+  let selectedId = null;
   let route = router.current;
 
   const tree = createTree({
@@ -64,11 +66,14 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
   );
 
   function paintTree() {
+    if (treeState.status === "ready") {
+      if (tree.el.parentNode !== treeSlot) treeSlot.replaceChildren(tree.el);
+      return;
+    }
     treeSlot.replaceChildren();
     if (treeState.status === "loading") treeSlot.append(h("div", { class: "tree-state" }, skeleton({ rows: 6 })));
     else if (treeState.status === "error") treeSlot.append(statusPage({ icon: "offline", title: t("tree.error.title"), text: t("tree.error.text"), action: { label: t("a.retry"), onClick: () => treeState.retry?.() }, compact: true }));
     else if (treeState.status === "empty") treeSlot.append(statusPage({ icon: "folder", title: t("tree.empty.title"), text: t("tree.empty.text"), compact: true }));
-    else treeSlot.append(tree.el);
   }
 
   function paintCurrent() {
@@ -76,7 +81,14 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
       if (route.view === "page" && link.dataset.page === route.page) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
-    if (treeState.status === "ready") tree.setSelected(route.view === "folder" ? route.folder : null);
+    if (treeState.status === "ready") {
+      const wanted = route.view === "folder" ? route.folder : null;
+      // Re-selecting the same row on a live refresh would scroll it into view and move the tree.
+      if (selectedId !== wanted) {
+        selectedId = wanted;
+        tree.setSelected(wanted);
+      }
+    }
   }
 
   paintTree();
@@ -84,14 +96,19 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
     el,
     tree,
     setTree(state, nodes) {
+      const scroll = treeState.status === "ready" && tree.el.parentNode === treeSlot ? tree.el.scrollTop : null;
       treeState = state;
       treeNodes = nodes || [];
       if (state.status === "ready") {
-        tree.setExpanded(store.getJson("expanded", nodes.map((node) => node.id)));
-        tree.setNodes(nodes);
+        if (!expandedApplied) {
+          tree.setExpanded(store.getJson("expanded", treeNodes.map((node) => node.id)));
+          expandedApplied = true;
+        }
+        tree.setNodes(treeNodes);
       }
       paintTree();
       paintCurrent();
+      if (scroll !== null && tree.el.parentNode === treeSlot) tree.el.scrollTop = scroll;
     },
     /** Count next to a global entry (0 or null hides it). The link gets the count in its accessible name. */
     setBadge(page, count) {
