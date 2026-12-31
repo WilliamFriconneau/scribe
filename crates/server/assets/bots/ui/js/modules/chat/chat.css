@@ -221,7 +221,7 @@ pre.code code { display: block; min-width: max-content; }
 .queue-head { display: flex; align-items: center; gap: 6px; padding: 6px var(--g2); color: var(--ink-2); }
 .queue-head > .ic { flex: none; }
 .queue-list { list-style: none; margin: 0; padding: 0; }
-.queue-item { display: flex; align-items: flex-start; gap: var(--g1); padding: 6px var(--g2); border-top: 1px solid var(--line); min-width: 0; }
+.queue-item { display: flex; align-items: center; gap: var(--g1); padding: 6px var(--g2); border-top: 1px solid var(--line); min-width: 0; }
 .queue-body { flex: 1; min-width: 0; display: grid; gap: 2px; justify-items: start; }
 .queue-text { font-size: .8125rem; overflow-wrap: anywhere; max-width: 100%; }
 .queue-files { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; color: var(--ink-2); }

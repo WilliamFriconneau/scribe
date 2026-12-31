@@ -79,10 +79,10 @@ function snap(page, name) {
   return shots ? page.screenshot({ path: join(shots, `${name}.png`) }) : null;
 }
 
-async function newPage(browser, { width = 1440, height = 900, scheme = "light", lang = "en-US" } = {}) {
+async function newPage(browser, { width = 1440, height = 900, scheme = "light", lang = "en-US", uiLang = "en" } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: lang, permissions: ["clipboard-read", "clipboard-write"] });
-  // The interface is French by default; the script reads English so that it holds no French text.
-  await context.addInitScript(() => { try { localStorage.setItem("scribe.ui.lang", "en"); } catch { /* blocked */ } });
+  // The interface is French by default; the script reads English unless a screenshot asks for French.
+  await context.addInitScript((uiLang) => { try { localStorage.setItem("scribe.ui.lang", uiLang); } catch { /* blocked */ } }, uiLang);
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -623,7 +623,7 @@ try {
   // ---- messages sent during a reply wait in the queue, survive a reload and stay editable --------------------------
   await section("queue", async () => {
     const variants = [[1440, 900, "light", false], [390, 844, "light", false]];
-    if (shots) variants.push([1440, 900, "dark", false], [1440, 900, "light", true]);
+    if (shots) variants.push([1440, 900, "dark", false], [1440, 900, "light", true], [390, 844, "light", true]);
     for (const [width, height, scheme, large] of variants) {
       const page = await newPage(browser, { width, height, scheme });
       await openChat(page, "household");
@@ -649,6 +649,7 @@ try {
       const dialog = page.locator(".dialog");
       await dialog.waitFor();
       await dialog.locator("textarea").fill(`queued edited${suffix}`);
+      await snap(page, `chat-queue-editing-${width}-${scheme}${large ? "-large" : ""}`);
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await page.waitForFunction((text) => [...document.querySelectorAll(".queue-item .queue-text")].some((el) => el.textContent === text), `queued edited${suffix}`, { timeout: 5000 });
       ok((await page.locator(".queue-item").nth(1).locator(".queue-text").textContent()) === `queued edited${suffix}`, "a waiting message can be edited");
@@ -683,7 +684,7 @@ try {
   // ---- attachments: attach button, drag and drop, paste, card in the thread --------------------------------
   await section("attachments", async () => {
     const variants = [[1440, 900, "light", false], [390, 844, "light", false]];
-    if (shots) variants.push([1440, 900, "dark", false], [1440, 900, "light", true]);
+    if (shots) variants.push([1440, 900, "dark", false], [1440, 900, "light", true], [390, 844, "light", true]);
     for (const [width, height, scheme, large] of variants) {
       const page = await newPage(browser, { width, height, scheme });
       await openChat(page, "household-kitchen");
@@ -727,6 +728,7 @@ try {
         return chips.length === 3 && chips.every((chip) => chip.getAttribute("aria-busy") === "false");
       }, null, { timeout: 10000 });
       ok(true, "pasting a file into the composer attaches it");
+      await snap(page, `chat-attachments-waiting-${width}-${scheme}${large ? "-large" : ""}`);
       await page.locator(".attach-chip").last().locator('button[aria-label^="Remove "]').click();
       await page.waitForFunction(() => document.querySelectorAll(".attach-chip").length === 2, null, { timeout: 5000 });
       ok((await page.locator(".attach-chip").allTextContents()).every((text) => !text.includes(paste)), "a pending attachment can be removed");
@@ -752,6 +754,31 @@ try {
       }
       ok((await page.locator(".composer-wrap").evaluate((el) => el.scrollWidth <= el.clientWidth + 1)), "the composer does not scroll sideways");
       ok(page.errors.length === 0, `console errors: ${page.errors.slice(0, 2).join(" | ")}`);
+      await page.context().close();
+    }
+    if (shots) {
+      const page = await newPage(browser, { width: 1440, height: 900, scheme: "light", lang: "fr-FR", uiLang: "fr" });
+      await page.goto(`${url}/#/f/household-kitchen`);
+      await page.locator(BAR).waitFor();
+      await page.waitForFunction(() => { const t = document.querySelector(".chat-state")?.textContent.trim() || ""; return t.length > 0 && !t.endsWith("…"); }, null, { timeout: 8000 });
+      await page.locator(BAR).fill("slow");
+      await page.locator(BAR).press("Enter");
+      await page.locator(".composer button.stop").waitFor({ timeout: 8000 });
+      await page.locator(BAR).fill("waiting note");
+      await page.locator(BAR).press("Enter");
+      await page.waitForFunction(() => document.querySelectorAll(".queue-item .queue-actions .btn:not([disabled])").length === 2, null, { timeout: 5000 });
+      await page.locator('input[type="file"]').setInputFiles({ name: "kitchen-notes-fr.txt", mimeType: "text/plain", buffer: Buffer.from("Invented kitchen notes.\n") });
+      await page.waitForFunction(() => {
+        const chips = [...document.querySelectorAll(".attach-chip")];
+        return chips.length === 1 && chips.every((chip) => chip.getAttribute("aria-busy") === "false");
+      }, null, { timeout: 10000 });
+      ok((await page.locator(".attach-chip").count()) === 1 && (await page.locator(".queue-item").count()) === 1, "French interface shows the queue and the waiting attachment");
+      ok((await page.locator("html").getAttribute("lang")) === "fr", "French interface uses the French language");
+      await snap(page, "chat-french-1440-light");
+      await page.locator(".queue-item .queue-actions .btn").first().click();
+      await page.locator(".dialog").waitFor();
+      await snap(page, "chat-french-queue-editing-1440-light");
+      ok(page.errors.length === 0, `French console errors: ${page.errors.slice(0, 2).join(" | ")}`);
       await page.context().close();
     }
   });
