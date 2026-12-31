@@ -242,6 +242,10 @@ export async function mountStatus(container, ctx) {
     const goal = finalGoal(data.goals, counted(data.tickets), labels);
     const finished = map.phases.filter((phase) => phase.finished);
     const rest = map.phases.filter((phase) => !phase.finished);
+    const projects = map.projects || [];
+    const multiProject = projects.length > 1;
+    const projectName = (space) => labels.get(space) || space;
+    const projectLink = (space) => h("a", { class: "live-phase-project", href: ctx.router.href({ view: "folder", folder: space, tab: "chat" }) }, projectName(space));
     const item = (phase) => {
       const chip = stepTag(phase);
       const tag = chip?.kind === "state" ? h("span", { class: `live-tag ${chip.state === "in_progress" ? "cur" : "wait"}` }, L(`live.state.${chip.state}`))
@@ -249,12 +253,27 @@ export async function mountStatus(container, ctx) {
           : chip ? h("span", { class: "live-tag num" }, L("live.road.of", chip)) : null;
       return h("li", { class: `live-phase${phase.current ? " current" : ""}${phase.finished ? " done" : ""}`, ...(phase.current ? { "aria-current": "step" } : {}) },
         h("span", { class: "live-mark", "aria-hidden": "true" }, ""),
-        h("span", { class: "live-phase-title wrap" }, phase.title),
+        h("div", { class: "live-phase-body" },
+          h("span", { class: "live-phase-title wrap" }, phase.title),
+          multiProject ? projectLink(phase.space) : null),
         tag);
     };
+    const perProject = multiProject ? h("div", { class: "live-road-projects" },
+      h("span", { class: "live-dim live-small" }, L("live.road.projects")),
+      h("ul", { class: "live-road-project-list", "aria-label": L("live.road.projects") }, ...projects.map((project) => {
+        const name = projectName(project.space);
+        const percent = project.percent ?? 0;
+        return h("li", { class: "live-road-project" },
+          h("div", { class: "live-line" },
+            projectLink(project.space),
+            h("span", { class: "live-dim num" }, L("live.road.summary", { done: project.finished, n: project.steps })),
+            h("span", { class: "live-pct ok num" }, L("live.road.percent", { percent }))),
+          bar(percent, "ok", L("live.road.project", { project: name, percent })));
+      }))) : null;
     return section("road", L("live.road.title"),
       h("div", { class: "live-line" }, h("span", { class: "live-dim num" }, L("live.road.summary", { done: map.finished, n: map.phases.length })), h("span", { class: "live-pct ok num" }, L("live.road.percent", { percent: map.percent }))),
       bar(map.percent, "ok", L("live.road.percent", { percent: map.percent })),
+      perProject,
       finished.length ? h("details", { class: "live-finished" }, h("summary", null, L("live.road.finished.show", { n: finished.length })), h("ol", { class: "live-phases" }, ...finished.map(item))) : null,
       h("ol", { class: "live-phases" }, ...rest.map(item)),
       goal ? h("div", { class: "live-goal" }, h("span", { class: "live-dim live-small" }, L("live.road.goal")), h("span", null, goal)) : null,
