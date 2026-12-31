@@ -785,6 +785,7 @@ async fn folder_set(State(state): State<BotsState>, Extension(identity): Extensi
         let ok = match kind.as_str() {
             "pi" => crate::bots::provider::cli::pi::THINKING_LEVELS.contains(&effort.as_str()),
             "claude" => crate::bots::provider::cli::claude::EFFORTS.contains(&effort.as_str()),
+            "codex" => crate::bots::provider::cli::codex::EFFORTS.contains(&effort.as_str()),
             "opencode" => crate::bots::provider::cli::opencode::effort_ok(effort),
             _ => false,
         };

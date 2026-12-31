@@ -42,7 +42,7 @@ export function renderPanel({ ctx, node, container, reload, close, overview }) {
 
   const actions = h("div", { class: "conn-actions" });
   const result = h("p", { class: "conn-result", role: "status", "aria-live": "polite" });
-  const fail = (key, error) => ctx.toast({ message: `${tr(key)} ${error?.message || ""}`.trim() });
+  const fail = (key, error) => ctx.toast({ message: error?.code === "last_admin_key" ? tr("conn.action.last_admin") : `${tr(key)} ${error?.message || ""}`.trim() });
 
   function confirm({ titleKey, textKey, goKey, run, doneKey }) {
     const go = button({ label: tr(goKey), variant: "destructive", onClick: async () => {

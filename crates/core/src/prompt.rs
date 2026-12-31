@@ -64,8 +64,10 @@ pub fn assemble(input: &PromptInput<'_>, effective: &Effective) -> Prompt {
     let todo = domain_todo(input.store, input.state, input.account, input.parents, input.labels, input.viewer, TODO_BUDGET, input.now);
     let laws_text = laws::render(effective);
 
+    let environment_text = text::environment();
+    let environment_tokens = tokens(&environment_text);
     let roles_text = roles::render(input.roles, roles::ROLES_BUDGET);
-    let mut parts: Vec<&str> = vec![organisation.text.as_str()];
+    let mut parts: Vec<&str> = vec![organisation.text.as_str(), environment_text.as_str()];
     if !roles_text.is_empty() {
         parts.push(&roles_text);
     }
@@ -82,6 +84,7 @@ pub fn assemble(input: &PromptInput<'_>, effective: &Effective) -> Prompt {
     let size = &effective.size;
     let mut sections = vec![
         PromptSection { name: "organisation", label: text::SECTION_ORGANISATION, tokens: organisation.tokens, budget: organisation.budget, omitted: organisation.folded.iter().filter(|f| f.reason == "budget").map(|f| f.count).sum() },
+        PromptSection { name: "environment", label: text::SECTION_ENVIRONMENT, tokens: environment_tokens, budget: environment_tokens, omitted: 0 },
         PromptSection { name: "roles", label: text::SECTION_ROLES, tokens: tokens(&roles_text), budget: roles::ROLES_BUDGET, omitted: 0 },
         PromptSection { name: "laws", label: text::SECTION_LAWS, tokens: size.laws.tokens, budget: size.laws.budget, omitted: size.laws.omitted },
         PromptSection { name: "truths", label: text::SECTION_TRUTHS, tokens: size.truths.tokens, budget: size.truths.budget, omitted: size.truths.omitted },

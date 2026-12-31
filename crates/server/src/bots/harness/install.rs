@@ -454,14 +454,17 @@ fn fetch(job: &Job, url: &str, file: &Path, integrity: &str, https_only: bool) -
     verdict
 }
 
-/// Unpack a npm tarball (`package/...`) under `target`. Only regular files and
-/// directories; paths are checked component by component.
+/// Unpack a npm tarball under `target`. Like npm, the single top folder is
+/// dropped whatever its name (`package/` usually, `node/` for `@types/node`); a
+/// tarball with more than one is refused. Only regular files and directories;
+/// paths are checked component by component.
 pub fn unpack(tarball: &Path, target: &Path, budget: u64) -> Result<u64, Refusal> {
     let io = |e: std::io::Error| refuse("io", format!("Unpacking failed: {e}"));
     let file = std::fs::File::open(tarball).map_err(io)?;
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
     make_dir(target, 0o755).map_err(io)?;
     let mut total = 0u64;
+    let mut top: Option<std::ffi::OsString> = None;
     for entry in archive.entries().map_err(io)? {
         let mut entry = entry.map_err(io)?;
         let kind = entry.header().entry_type();
@@ -471,7 +474,7 @@ pub fn unpack(tarball: &Path, target: &Path, budget: u64) -> Result<u64, Refusal
         let path = entry.path().map_err(io)?.into_owned();
         let mut parts = path.components();
         match parts.next() {
-            Some(Component::Normal(first)) if first == "package" => {}
+            Some(Component::Normal(first)) if first == top.get_or_insert_with(|| first.to_os_string()).as_os_str() => {}
             _ => return Err(refuse("bad_archive", "An archive entry is outside the package folder.")),
         }
         let mut relative = PathBuf::new();
@@ -497,6 +500,12 @@ pub fn unpack(tarball: &Path, target: &Path, budget: u64) -> Result<u64, Refusal
             }
             let mode = entry.header().mode().unwrap_or(0o644);
             let mode = if mode & 0o111 != 0 { 0o755 } else { 0o644 };
+            // Some registry archives list a file twice (`package/dist/a.js` and
+            // `package/./dist/a.js`): the last entry wins, as with npm.
+            match std::fs::remove_file(&destination) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
+                _ => {}
+            }
             let mut out = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&destination).map_err(io)?;
             let copied = std::io::copy(&mut (&mut entry).take(size), &mut out).map_err(io)?;
             total += copied;
@@ -538,13 +547,32 @@ mod tests {
         assert_eq!(std::fs::metadata(target.join("bin/run")).unwrap().permissions().mode() & 0o777, 0o755);
         assert_eq!(std::fs::metadata(target.join("lib/a.js")).unwrap().permissions().mode() & 0o777, 0o644);
 
-        for (n, bad) in [("package/../evil", "up"), ("other/file", "outside"), ("/etc/passwd", "absolute")] {
+        for (n, bad) in [("package/../evil", "up"), ("/etc/passwd", "absolute")] {
             let path = dir.path().join(format!("{bad}.tgz"));
             std::fs::write(&path, tarball(&[(n, b"x", 0o644)])).unwrap();
             let err = unpack(&path, &dir.path().join(format!("o-{bad}")), 1 << 20).unwrap_err();
             assert_eq!(err.code, "bad_archive", "{n}");
         }
         assert!(!dir.path().join("evil").exists());
+
+        // `@types/node` ships under `node/`; two top folders are refused.
+        let typed = dir.path().join("typed.tgz");
+        std::fs::write(&typed, tarball(&[("node/index.d.ts", b"x", 0o644)])).unwrap();
+        unpack(&typed, &dir.path().join("typed"), 1 << 20).unwrap();
+        assert!(dir.path().join("typed/index.d.ts").exists());
+        let mixed = dir.path().join("mixed.tgz");
+        std::fs::write(&mixed, tarball(&[("package/a", b"x", 0o644), ("other/b", b"x", 0o644)])).unwrap();
+        assert_eq!(unpack(&mixed, &dir.path().join("mixed"), 1 << 20).unwrap_err().code, "bad_archive");
+    }
+
+    #[test]
+    fn a_file_listed_twice_keeps_the_last_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("p.tgz");
+        std::fs::write(&archive, tarball(&[("package/dist/a.js", b"old", 0o644), ("package/./dist/a.js", b"new", 0o644)])).unwrap();
+        let out = dir.path().join("out");
+        unpack(&archive, &out, 1024).unwrap();
+        assert_eq!(std::fs::read(out.join("dist/a.js")).unwrap(), b"new");
     }
 
     #[test]

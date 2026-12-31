@@ -61,6 +61,16 @@ a.todo-source:hover { background: var(--press); }
 @media (pointer: coarse) { .todo-more { opacity: 1; min-width: 44px; min-height: 44px; top: 0; right: 0; } .todo-title { padding-right: 40px; } }
 .todo-board.dense .todo-hit { padding: 6px 10px; gap: 4px; }
 
+/* On a phone the columns stack vertically: one list, scrolled up and down, no sideways panning. */
+@container insp (max-width: 439px) {
+  .todo-scroll:has(> .todo-board) { overflow-x: hidden; overflow-y: auto; scroll-snap-type: none; scroll-padding-inline: 0; }
+  .todo-board { display: grid; grid-template-columns: minmax(0, 1fr); height: auto; align-items: start; }
+  .todo-board::after { display: none; }
+  .todo-col { flex: none; width: auto; max-height: none; }
+  .todo-col > .todo-stack { overflow-y: visible; }
+  .todo-pager { display: none; }
+}
+
 /* list */
 .todo-list { margin-top: 2px; }
 .todo-row { display: flex; align-items: flex-start; gap: var(--g1); padding: 6px var(--g1); min-height: 52px; }

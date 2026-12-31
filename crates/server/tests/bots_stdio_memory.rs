@@ -93,6 +93,7 @@ fn scope(mode: Mode, tools: Option<&[&str]>) -> MemoryScope {
         mode,
         tools: tools.map(|t| t.iter().map(|s| s.to_string()).collect()),
         session: "sess-1".into(),
+        general: "root".into(),
     }
 }
 
@@ -372,6 +373,7 @@ fn session_spec(rig: &Rig, id: &str, mode: Mode) -> MemorySessionSpec {
         space: "house".into(),
         mode,
         tools: None,
+        general: "root".into(),
         session: id.into(),
         channel_parent: channel,
         journal: rig.root.path().join("data").join("memory-calls.jsonl"),
@@ -614,4 +616,57 @@ fn laws_and_truths_are_read_through_the_resolver_inside_the_perimeter() {
     let below = text(&ask(&mut ro, call_json("laws_and_truths", json!({ "space": "garden" }))));
     assert!(below.contains("law of the root") && below.contains("truth of the garden"), "{below}");
     refused_with(&ask(&mut ro, call_json("laws_and_truths", json!({ "space": "projects" }))), "outside_perimeter");
+}
+
+#[test]
+fn laws_and_truths_include_the_roles_worn_by_the_folder_asked_about() {
+    use arcula_core::laws::{create_item, ItemKind, NewItem, Tree};
+    let rig = rig();
+    let store = Store::open(&rig.db).unwrap();
+    let app = arcula_server::app_at(store, false, rig.db.clone());
+    let mut memory = app.memory("alice").unwrap();
+    space(&mut memory, "roles", Some("root"));
+    space(&mut memory, "gardener", Some("roles"));
+    let state = memory.state().unwrap();
+    let parents = [("root", None), ("roles", Some("root")), ("gardener", Some("roles")), ("house", Some("root")), ("garden", Some("house"))]
+        .map(|(name, parent)| (name.to_string(), parent.map(str::to_string)))
+        .into();
+    let tree = Tree::new(parents, Some("root"));
+    let new = NewItem { kind: Some(ItemKind::Law), text: "law of the gardener".into(), ..NewItem::default() };
+    create_item(&mut memory, &state, &tree, "alice", "gardener", &new, "test", 100).unwrap();
+    memory.bot_settings_set_roles("alice", "garden", Some(&["gardener".to_string()]), 100).unwrap();
+    drop(memory);
+    drop(app);
+    let (mut ro, _) = open(&rig, scope(Mode::ReadOnly, None), Limits::default());
+    let worn = text(&ask(&mut ro, call_json("laws_and_truths", json!({ "space": "garden" }))));
+    assert!(worn.contains("law of the gardener"), "the law of the worn role is read: {worn}");
+    let own = text(&ask(&mut ro, call_json("laws_and_truths", json!({}))));
+    assert!(!own.contains("law of the gardener"), "a folder that does not wear the role: {own}");
+}
+
+#[test]
+fn a_request_beyond_the_folder_is_filed_in_the_general_folder_without_reading_it() {
+    let rig = rig();
+    let (mut memory, _) = open(&rig, scope(Mode::ReadWrite, None), Limits::default());
+    assert!(tool_names(&mut memory).iter().any(|n| n == "handoff"));
+    let reply = ask(&mut memory, call_json("handoff", json!({ "title": "new project", "text": "please start it", "for_whom": "manager" })));
+    assert_ne!(reply["result"]["isError"], json!(true), "{reply}");
+    let filed: Value = serde_json::from_str(&text(&reply)).unwrap();
+    assert_eq!(filed["filed"]["folder"], "root");
+    let ticket = filed["filed"]["ticket"].as_str().unwrap();
+    // The bot of `house` has `root` as direct parent; a grandchild of the general folder reads nothing of it.
+    let mut below = scope(Mode::ReadWrite, None);
+    below.space = "garden".into();
+    below.session = "sess-2".into();
+    let (mut garden, _) = open(&rig, below, Limits::default());
+    let reply = ask(&mut garden, call_json("handoff", json!({ "title": "another", "text": "x" })));
+    assert_ne!(reply["result"]["isError"], json!(true), "{reply}");
+    let reply = ask(&mut garden, call_json("ticket_get", json!({ "ticket": ticket })));
+    assert_eq!(reply["result"]["isError"], json!(true), "{reply}");
+    // Read only sessions cannot file, and an empty request is refused.
+    let mut ro = scope(Mode::ReadOnly, None);
+    ro.session = "sess-3".into();
+    let (mut reader, _) = open(&rig, ro, Limits::default());
+    refused_with(&ask(&mut reader, call_json("handoff", json!({ "title": "a", "text": "b" }))), "tool_not_allowed");
+    refused_with(&ask(&mut memory, call_json("handoff", json!({ "title": "  ", "text": "b" }))), "invalid");
 }

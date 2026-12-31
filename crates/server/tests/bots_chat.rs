@@ -303,6 +303,7 @@ async fn a_message_streams_and_is_stored_with_its_run() {
     assert_eq!(stored[1].role, "assistant");
     let events: Value = serde_json::from_str(&stored[1].events).unwrap();
     assert!(events.as_array().unwrap().iter().any(|e| e["type"] == "widget" && e["id"] == widget["id"]));
+    assert!(events.as_array().unwrap().iter().any(|e| e["type"] == "done" && e["stop"] == "end_turn"), "the stop reason is stored: {events}");
     assert!(!stored[1].events.contains("\"seq\""), "ids of the wire are not stored");
     assert!(stored[1].content.contains("table"), "the text of the reply is kept: {}", stored[1].content);
     let runs = runs(&rig, "root");
@@ -807,6 +808,7 @@ async fn a_running_turn_can_be_cancelled_and_the_next_one_runs() {
     assert!(all_runs.iter().any(|run| run.state == "cancelled"));
     assert!(all_runs.iter().any(|run| run.state == "succeeded"));
     assert!(has_audit(&rig, "root", "turn_cancelled"));
+    assert!(messages(&rig, "root").iter().any(|row| row.role == "assistant" && row.events.contains("\"stop\":\"cancelled\"")), "a cancelled run keeps its stop reason");
     let texts: Vec<String> = messages(&rig, "root")
         .into_iter()
         .filter(|row| row.role == "user")

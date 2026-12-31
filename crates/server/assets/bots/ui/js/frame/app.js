@@ -18,6 +18,7 @@ import { openSearch, addSearchProvider } from "./search.js";
 import { watchApprovals } from "./approvals-badge.js";
 import { fold } from "../core/text.js";
 import { openMainMenu, openShortcuts } from "./menus.js";
+import { createTreeSocket, sessionBearer } from "../modules/chat/socket.js";
 import { MODULES } from "../modules/index.js";
 import { shouldOnboard } from "../modules/onboarding/gate.js";
 import fr from "../../locales/fr.js";
@@ -66,6 +67,23 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
   let viewport = null;
   const badges = new Map(); // global page id to the count shown next to its entry
   let approvalsWatch = null;
+  let treeLive = null;
+  let treeLiveOpened = false;
+  let treeRefreshTimer = 0;
+  let treeRefreshPromise = null;
+  let treeRefreshAgain = false;
+  const noteListeners = new Set();
+  /** Calls `fn` when notes may have changed; returns the way to stop. */
+  services.onNotesChanged = (fn) => {
+    noteListeners.add(fn);
+    return () => noteListeners.delete(fn);
+  };
+  // A hidden tab reads nothing: it catches up when it comes back to the front.
+  const notesChanged = () => {
+    if (doc.visibilityState !== "hidden") for (const listener of noteListeners) listener();
+  };
+  const formerCache = new Map();
+  const formerPending = new Map();
   const setPageBadge = (page, count) => {
     badges.set(page, count);
     sidebar?.setBadge(page, count);
@@ -94,7 +112,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
   // ---- shell -------------------------------------------------------------------------------
   function buildShell() {
     mount.replaceChildren();
-    sidebar = createSidebar({ services, store, openSearch: search, openMainMenu: mainMenu, onFolderCreated: async (id) => { await loadTree(); router.go({ view: "folder", folder: id, tab: "chat" }); } });
+    sidebar = createSidebar({ services, store, openSearch: search, openMainMenu: mainMenu, onFolderCreated: async (id) => { await refreshTree(); router.go({ view: "folder", folder: id, tab: "chat" }); } });
     content = h("main", { class: "content", id: "content", tabindex: "-1" });
     mount.append(sidebar.el, content);
     sidebar.setTree(tree.status === "ready" ? { status: tree.nodes.length ? "ready" : "empty" } : tree, tree.nodes);
@@ -146,6 +164,20 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
       if (tree.status === "loading") return showStatus(ui.skeleton({ rows: 5 }));
       const info = tree.index.get(route.folder);
       if (!info) {
+        const former = await formerOf(route.folder);
+        if (router.current.view !== "folder" || router.current.folder !== route.folder) return;
+        if (former?.retired) {
+          doc.title = `${t("folder.retired.title")} · ${t("app.title")}`;
+          const parent = former.parent;
+          return showStatus(ui.statusPage({
+            icon: "folder",
+            title: t("folder.retired.title"),
+            text: t("folder.retired.text", { name: former.label || route.folder }),
+            action: parent
+              ? { label: t("folder.retired.parent", { name: parent.label }), href: router.href({ view: "folder", folder: parent.id, tab: "chat" }) }
+              : { label: t("folder.missing.action"), href: "#/" },
+          }));
+        }
         doc.title = t("app.title");
         return showStatus(ui.statusPage({ icon: "folder", title: t("folder.missing.title"), text: t("folder.missing.text"), action: { label: t("folder.missing.action"), href: "#/" } }));
       }
@@ -172,6 +204,96 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     await pageHost.show(def, body, () => buildCtx(services, { folder: null, route, setBadge: (count) => setPageBadge(page, count), loadStyle }));
   }
 
+  async function formerOf(id) {
+    if (formerCache.has(id)) return formerCache.get(id);
+    if (!formerPending.has(id)) {
+      const pending = api.former(id)
+        .then((data) => {
+          formerCache.set(id, data);
+          return data;
+        })
+        .catch((error) => {
+          if (error?.status === 404) formerCache.set(id, null);
+          return null;
+        })
+        .finally(() => formerPending.delete(id));
+      formerPending.set(id, pending);
+    }
+    return formerPending.get(id);
+  }
+
+  function connectTreeLive() {
+    if (treeLive) return;
+    treeLive = createTreeSocket({
+      event: (frame) => {
+        if (frame.type === "folders") scheduleTreeRefresh();
+        else if (frame.type === "notes") notesChanged();
+      },
+      resync: () => {
+        scheduleTreeRefresh();
+        notesChanged();
+      },
+      status: (status) => {
+        if (status !== "open") return;
+        // The first open catches a write that landed between the first read and this socket.
+        if (treeLiveOpened) scheduleTreeRefresh();
+        treeLiveOpened = true;
+        notesChanged();
+      },
+    }, { bearer: sessionBearer(), location: win.location, WebSocketImpl: win.WebSocket });
+    treeLive.open();
+    const online = () => {
+      treeLive?.nudge();
+      scheduleTreeRefresh();
+    };
+    const visible = () => {
+      if (doc.visibilityState !== "visible") return;
+      treeLive?.nudge();
+      scheduleTreeRefresh();
+      notesChanged();
+    };
+    win.addEventListener("online", online);
+    doc.addEventListener("visibilitychange", visible);
+  }
+
+  function scheduleTreeRefresh() {
+    if (treeRefreshTimer) return;
+    treeRefreshTimer = win.setTimeout(() => {
+      treeRefreshTimer = 0;
+      refreshTree();
+    }, 40);
+  }
+
+  async function refreshTree() {
+    if (treeRefreshPromise) {
+      treeRefreshAgain = true;
+      return treeRefreshPromise;
+    }
+    treeRefreshPromise = (async () => {
+      do {
+        treeRefreshAgain = false;
+        try {
+          const data = await api.tree();
+          const { index, nodes } = indexTree(data.tree || []);
+          formerCache.clear();
+          tree = { status: nodes.length ? "ready" : "empty", index, nodes, retry: loadTree };
+          if (tree.status === "ready" && !approvalsWatch) approvalsWatch = watchApprovals({ api, onCount: (count) => setPageBadge("approvals", count) });
+          sidebar?.setTree(tree, tree.nodes);
+          await render();
+        } catch (error) {
+          if (error?.unauthenticated) {
+            tree = { status: "unauthenticated", index: new Map(), nodes: [], loginUrl: error.auth?.login_url, retry: loadTree };
+            sidebar?.setTree(tree, []);
+            await render();
+          }
+        }
+      } while (treeRefreshAgain);
+    })().finally(() => {
+      treeRefreshPromise = null;
+    });
+    return treeRefreshPromise;
+  }
+
   async function loadTree() {
     tree = { status: "loading", index: new Map(), nodes: [], retry: loadTree };
     sidebar.setTree(tree, []);
@@ -190,6 +312,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     }
     sidebar.setTree(tree, tree.nodes);
     if (tree.status === "ready" && !approvalsWatch) approvalsWatch = watchApprovals({ api, onCount: (count) => setPageBadge("approvals", count) });
+    if (tree.status === "ready" || tree.status === "empty") connectTreeLive();
     // First run: no harness configured and the screens not seen yet.
     if ((tree.status === "ready" || tree.status === "empty") && router.current.view !== "page" && await shouldOnboard(api, store)) router.go("#/onboarding/1", { replace: true });
     await render();

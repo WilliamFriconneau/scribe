@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { applyEvent, applyAction, findWidget, fromStored, newMessage, plainText, describeError, ERROR_CODES, safePath, retryTextFor, isSettling, usageSummary } from "../../crates/server/assets/bots/ui/js/modules/chat/events.js";
-import { createChatSocket, socketUrl, backoff, oneShot } from "../../crates/server/assets/bots/ui/js/modules/chat/socket.js";
+import { applyEvent, applyAction, findWidget, fromStored, newMessage, plainText, noReplyKey, describeError, ERROR_CODES, safePath, retryTextFor, isSettling, usageSummary } from "../../crates/server/assets/bots/ui/js/modules/chat/events.js";
+import { createChatSocket, createTreeSocket, socketUrl, treeSocketUrl, backoff, oneShot } from "../../crates/server/assets/bots/ui/js/modules/chat/socket.js";
 import { STRINGS } from "../../crates/server/assets/bots/ui/locales/chat.js";
 import { groupByFolder } from "../../crates/server/assets/bots/ui/js/modules/page-approvals.js";
 
@@ -93,6 +93,20 @@ test("usage increments add up and an error event is kept as an item", () => {
   assert.equal(usageSummary(null), null);
   assert.equal(applyEvent(m, { type: "error", code: "credential_missing", message: "no credential" }), "error");
   assert.equal(m.items[0].kind, "error");
+});
+
+test("a run with no reply text says why it ended, unless an error or widget echo covers it", () => {
+  const make = (events) => fromStored([{ id: "1", role: "assistant", text: "", at: 1, events }])[0];
+  assert.equal(noReplyKey(make([{ type: "done", stop: "end_turn" }])), "chat.noreply.finished");
+  assert.equal(noReplyKey(make([{ type: "done", stop: "cancelled" }])), "chat.noreply.cancelled");
+  assert.equal(noReplyKey(make([{ type: "tool_call", id: "t", name: "write_note", input: {} }, { type: "tool_result", id: "t", content: "refused", is_error: true }, { type: "done", stop: "end_turn" }])), "chat.noreply.tool_failed");
+  assert.equal(noReplyKey(make([{ type: "delta", text: "answer" }, { type: "done", stop: "end_turn" }])), null);
+  assert.equal(noReplyKey(make([{ type: "error", code: "provider", message: "failed", retryable: false }, { type: "done", stop: "error" }])), null);
+  assert.equal(noReplyKey(make([{ type: "widget_action", widget: "w", action: "choose", ok: true }, { type: "done", stop: "end_turn" }])), null);
+  const live = newMessage("assistant", { running: true });
+  assert.equal(noReplyKey(live), null);
+  live.running = false;
+  assert.equal(noReplyKey(live), "chat.noreply.finished");
 });
 
 test("stored messages replay their events and fall back to text", () => {
@@ -188,6 +202,31 @@ test("socket resumes after the last seq, ignores replays, asks for a reload on r
   third.drop(4401);
   assert.equal(states.at(-1), "unauthorized");
   assert.equal(timers.queue.length, 0);
+  socket.close();
+});
+
+test("tree socket listens to the account channel, resumes after its last seq and reports resync", () => {
+  FakeSocket.all = [];
+  const timers = fakeTimers();
+  const events = [];
+  let resyncs = 0;
+  assert.equal(String(treeSocketUrl(new URL("https://h.test/"), 0)), "wss://h.test/api/bots/v1/tree/events");
+  assert.equal(String(treeSocketUrl(new URL("http://h.test/"), 7)), "ws://h.test/api/bots/v1/tree/events?after=7");
+  const socket = createTreeSocket({ event: (f) => events.push(f.change), resync: () => { resyncs += 1; } }, { WebSocketImpl: FakeSocket, location: new URL("http://h.test/"), timers });
+  socket.open();
+  const first = FakeSocket.all[0];
+  assert.deepEqual(first.protocols, ["scribe.v1"]);
+  first.open();
+  first.frame({ type: "folders", change: "space_created", seq: 1 });
+  first.frame({ type: "folders", change: "space_created", seq: 1 });
+  assert.deepEqual(events, ["space_created"]);
+  first.drop();
+  assert.equal(timers.run(), 1000);
+  const second = FakeSocket.all[1];
+  assert.ok(second.url.endsWith("?after=1"));
+  second.open();
+  second.frame({ type: "resync", seq: 9 });
+  assert.equal(resyncs, 1);
   socket.close();
 });
 

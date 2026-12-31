@@ -197,10 +197,18 @@ mod tests {
         assert!(probe_version(&silent).unwrap_err().contains("printed nothing"));
         assert!(probe_version(&dir.path().join("nope")).unwrap_err().contains("not found"));
         let slow = script(dir.path(), "slow", "sleep 30");
-        let started = Instant::now();
         let scratch = tempfile::tempdir().unwrap();
-        let err = run_with_deadline(probe_command(&slow, scratch.path()), Duration::from_millis(300)).unwrap_err();
-        assert!(err.contains("in time") && started.elapsed() < Duration::from_secs(5));
+        // A script written a moment ago can be "busy" while another test forks: not the case under test.
+        let (err, elapsed) = loop {
+            let started = Instant::now();
+            let err = run_with_deadline(probe_command(&slow, scratch.path()), Duration::from_millis(300)).unwrap_err();
+            if err != "busy" {
+                break (err, started.elapsed());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        assert!(err.contains("in time"), "unexpected error: {err}");
+        assert!(elapsed < Duration::from_secs(5), "the deadline took {elapsed:?}");
     }
 
     #[test]

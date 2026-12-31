@@ -1,0 +1,30 @@
+# Verification harness
+
+`scribe-verify` (crate `crates/verify`) proves that a memory core reads an account exactly like
+the current release. Everything runs on a copy; the source account is only read.
+
+```sh
+cargo build --release -p scribe-verify
+scribe-verify copy    --db <data>/accounts/<id>/arcula.db --out copy
+scribe-verify export  --copy copy --out before.jsonl
+scribe-verify export  --copy copy --out after.jsonl     # with the build under test
+scribe-verify compare before.jsonl after.jsonl          # exit 0: identical, 1: differences
+scribe-verify generate --out sample                     # synthetic account for tests
+```
+
+- `copy` opens the database read-only, takes one SQLite online backup of it, then copies the
+  file contents. It refuses to write inside the source account. Add `--key-file` for an
+  encrypted account; the copy keeps the same passphrase.
+- `export` only accepts a folder made by `copy` or `generate`, because opening a database runs
+  the schema migrations. It verifies the hash chain, replays the whole log and writes one line
+  per object: folders, aliases, notes and their versions, tables, rows, dashboards and files,
+  with the state of each stored content (`ok`, `missing`, `mismatch`).
+- A line holds identifiers and fingerprints, never the content of a note, a row or a file.
+  Identifiers and alias names can still be personal: keep copies and exports private, outside
+  any repository or CI log, and delete them after use.
+
+Contents of old file versions are freed by the server, so `missing` on a superseded file is
+expected; what matters is that two exports agree.
+
+Cards, chat and bot tables are not part of the export yet. They get their own comparison when
+tasks and exchanges move into the log.

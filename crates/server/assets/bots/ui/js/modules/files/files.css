@@ -94,6 +94,10 @@ button.cm-label:focus-visible { outline-offset: -2px; }
 .ga-group { display: flex; align-items: baseline; justify-content: space-between; gap: var(--g2); padding: 0 4px 4px; min-width: 0; }
 .ga-group h3 { font-size: var(--t-heading); font-weight: 650; min-width: 0; flex: 1; }
 .ga-group a { flex: none; font-size: var(--t-caption); }
+@media (max-width: 720px), (pointer: coarse) {
+  .fl-scope a, .ga-group a { display: inline-flex; align-items: center; min-height: var(--hit); }
+  .ga-group { align-items: center; }
+}
 @media (max-width: 720px) { .fg-more { opacity: 1; } .fgrid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } }
 @media (forced-colors: active) { .cm-block { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; border: 1px solid CanvasText; } .fl-drop { border-color: Highlight; } }
 /* Names are read whole: two files often differ only by their last characters. */

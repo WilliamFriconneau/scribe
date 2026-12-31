@@ -123,6 +123,7 @@
   :not(.tv-open) > .tv-bar > :is(.tv-mode-filter, .tv-overlay, .tv-count), :not(.tv-open) > .tv-pal { display: none; }
   .tnm, .tog { min-height: var(--hit); }
   .tnm { width: var(--hit); }
+  .prow .pname { display: inline-flex; align-items: center; min-height: var(--hit); }
 }
 @media (forced-colors: active) {
   .tnode { border: 1px solid CanvasText; }

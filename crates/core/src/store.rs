@@ -9,7 +9,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
-use crate::event::{hex, Event, EventKind, NotePayload};
+use crate::event::{chain_hash, hex, Event, EventKind, NotePayload};
 use crate::state::{NoteStatus, State};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -226,6 +226,8 @@ pub struct Store {
     pub(crate) conn: Connection,
     /// SQLCipher passphrase, kept to open reader connections on the same database.
     key: Option<String>,
+    /// Called once after each committed write that changes the folder tree.
+    space_hook: Option<Arc<dyn Fn(EventKind) + Send + Sync>>,
 }
 
 const STATE_CACHE_MAX: usize = 4;
@@ -307,6 +309,10 @@ impl Slot {
         use std::sync::atomic::Ordering::{Acquire, Relaxed};
         self.building.compare_exchange(false, true, Acquire, Relaxed).ok().map(|_| Building(self))
     }
+}
+
+fn is_space_event(kind: EventKind) -> bool {
+    matches!(kind, EventKind::SpaceCreated | EventKind::SpaceLabeled | EventKind::SpaceRetired)
 }
 
 fn tick() -> u64 {
@@ -818,6 +824,31 @@ impl Store {
         Self::open_file(path.as_ref(), Some(passphrase))
     }
 
+    /// Run `hook` once after each committed write that creates, moves, renames or retires a folder.
+    /// A batch that changes several folders calls it once.
+    pub fn watch_spaces(&mut self, hook: impl Fn(EventKind) + Send + Sync + 'static) {
+        self.space_hook = Some(Arc::new(hook));
+    }
+
+    /// Position of the latest note write in the journal (0 when there is none), whatever
+    /// process committed it. A live view compares two of these to know it must read again.
+    pub fn last_note_seq(&self) -> Result<i64> {
+        let seq = self
+            .conn
+            .query_row(
+                "SELECT seq FROM events WHERE kind IN (?1, ?2, ?3, ?4) ORDER BY seq DESC LIMIT 1",
+                params![
+                    EventKind::NoteCreated.as_str(),
+                    EventKind::NoteUpdated.as_str(),
+                    EventKind::NoteRetracted.as_str(),
+                    EventKind::NoteConfirmed.as_str(),
+                ],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(seq.unwrap_or(0))
+    }
+
     fn open_file(path: &Path, passphrase: Option<&str>) -> Result<Self> {
         let store = Self::retry_open(|timeout| Self::try_open_file(path, passphrase, timeout))?;
         store.conn.busy_timeout(BUSY_TIMEOUT)?;
@@ -875,7 +906,7 @@ impl Store {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         // Reads only: a reader that tried to write would queue behind the single writer.
         conn.execute_batch("PRAGMA query_only = ON;")?;
-        Ok(Some(Store { conn, key: self.key.clone() }))
+        Ok(Some(Store { conn, key: self.key.clone(), space_hook: None }))
     }
 
     /// Whether the database at `path` is SQLCipher-encrypted. One place for the
@@ -1030,7 +1061,7 @@ impl Store {
         if needs_scope > 0 {
             conn.execute("UPDATE api_keys SET scope = 'admin' WHERE scope IS NULL OR scope = ''", [])?;
         }
-        Ok(Store { conn, key: None })
+        Ok(Store { conn, key: None, space_hook: None })
     }
 
     pub fn create_account(&self, id: &str, email: Option<&str>) -> Result<()> {
@@ -2407,6 +2438,11 @@ impl Store {
         #[cfg(feature = "bots")]
         crate::bots::lifecycle::follow_space(&tx, account, space, kind, event.seq, event.at)?;
         tx.commit()?;
+        if is_space_event(kind) {
+            if let Some(hook) = &self.space_hook {
+                hook(kind);
+            }
+        }
         Ok(event)
     }
 
@@ -2444,6 +2480,7 @@ impl Store {
             .optional()?
             .unwrap_or_default();
         let mut inserted = 0;
+        let mut space_change = None;
         for item in batch {
             let event = Event::new(
                 &item.account,
@@ -2471,10 +2508,20 @@ impl Store {
             )?;
             #[cfg(feature = "bots")]
             crate::bots::lifecycle::follow_space(&tx, &item.account, &item.space, item.kind, tx.last_insert_rowid(), now())?;
+            if item.kind == EventKind::SpaceCreated {
+                space_change = Some(EventKind::SpaceCreated);
+            } else if is_space_event(item.kind) && space_change != Some(EventKind::SpaceCreated) {
+                space_change = Some(item.kind);
+            }
             previous = event.hash;
             inserted += 1;
         }
         tx.commit()?;
+        if let Some(kind) = space_change {
+            if let Some(hook) = &self.space_hook {
+                hook(kind);
+            }
+        }
         Ok(inserted)
     }
 
@@ -2715,8 +2762,12 @@ fn events_after_on(conn: &Connection, strict: bool, after: i64) -> Result<Vec<Ev
         let mut events = Vec::new();
         for row in rows {
             let (seq, id, account, space, kind, at, actor, payload, prev_hash, hash) = row?;
-            let kind = EventKind::parse(&kind)
-                .ok_or_else(|| Error::Invalid(format!("unknown event kind {kind}")))?;
+            // A later release may write kinds this one does not know. They stay in the journal,
+            // covered by the hash chain, and are left out of what is read here: going back to
+            // this release keeps the whole memory readable.
+            let Some(kind) = EventKind::parse(&kind) else {
+                continue;
+            };
             let payload: Value = match serde_json::from_str(&payload) {
                 Ok(payload) => payload,
                 Err(error) if !strict && kind == EventKind::DashboardImported => {
@@ -3186,16 +3237,29 @@ impl Store {
     }
 
     /// Recomputes the hash chain; returns the number of checked events.
+    /// Checks every link of the journal against the stored text. Parsing a payload and writing
+    /// it again does not always give the same text (some decimal numbers move by one unit in
+    /// the last place), so a check made on parsed values reports breaks that are not there.
     pub fn verify_chain(&self) -> Result<usize> {
-        let events = self.events()?;
+        let mut statement = self.conn.prepare(
+            "SELECT seq, id, account, space, kind, at, actor, payload, prev_hash, hash
+             FROM events ORDER BY seq ASC",
+        )?;
+        let mut rows = statement.query([])?;
         let mut previous = String::new();
-        for event in &events {
-            if event.prev_hash != previous || event.calculate_hash() != event.hash {
-                return Err(Error::Integrity(event.seq));
+        let mut checked = 0;
+        while let Some(row) = rows.next()? {
+            let text = |column: usize| row.get::<_, String>(column);
+            let (id, account, space, kind, actor) = (text(1)?, text(2)?, text(3)?, text(4)?, text(6)?);
+            let (payload, prev_hash, hash) = (text(7)?, text(8)?, text(9)?);
+            let link = chain_hash(&[&id, &account, &space, &kind, &actor], row.get(5)?, &payload, &prev_hash);
+            if prev_hash != previous || link != hash {
+                return Err(Error::Integrity(row.get(0)?));
             }
-            previous = event.hash.clone();
+            previous = hash;
+            checked += 1;
         }
-        Ok(events.len())
+        Ok(checked)
     }
 }
 
@@ -3230,6 +3294,78 @@ pub(crate) fn hash_key(key: &str) -> String {
 mod tests {
     use super::*;
     use crate::event::NotePayload;
+
+    #[test]
+    fn the_chain_is_checked_on_the_stored_text() {
+        // A decimal number that does not come back as written once parsed.
+        let number = (1..200_000u32)
+            .map(|step| f64::from(step) * 0.1 / 7.0)
+            .find(|number| {
+                let written = serde_json::json!(number).to_string();
+                serde_json::from_str::<Value>(&written).unwrap().to_string() != written
+            })
+            .expect("such a number exists");
+        let mut store = Store::in_memory().unwrap();
+        store
+            .append_batch(vec![NewEvent {
+                account: "a".into(),
+                space: "s".into(),
+                kind: EventKind::KeyCreated,
+                at: 1,
+                actor: "t".into(),
+                payload: serde_json::json!({ "value": number }),
+            }])
+            .unwrap();
+        assert_eq!(store.verify_chain().unwrap(), 1);
+    }
+
+    #[test]
+    fn an_unknown_event_kind_is_skipped_and_stays_in_the_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.db");
+        let mut store = Store::open(&path).unwrap();
+        let note = |id: &str| NewEvent {
+            account: "a".into(),
+            space: "s".into(),
+            kind: EventKind::NoteCreated,
+            at: 1,
+            actor: "t".into(),
+            payload: serde_json::json!({ "note_id": id, "title": id, "body": "text" }),
+        };
+        store.append_batch(vec![note("before")]).unwrap();
+        assert_eq!(store.state().unwrap().notes.len(), 1);
+
+        // What a later release would write.
+        let previous: String = store
+            .conn
+            .query_row("SELECT hash FROM events ORDER BY seq DESC LIMIT 1", [], |row| row.get(0))
+            .unwrap();
+        let payload = r#"{"title":"later"}"#;
+        let hash = chain_hash(&["later-1", "a", "s", "task_saved", "t"], 2, payload, &previous);
+        store
+            .conn
+            .execute(
+                "INSERT INTO events (id, account, space, kind, at, actor, payload, prev_hash, hash)
+                 VALUES ('later-1', 'a', 's', 'task_saved', 2, 't', ?1, ?2, ?3)",
+                params![payload, previous, hash],
+            )
+            .unwrap();
+
+        assert_eq!(store.events().unwrap().len(), 1);
+        assert_eq!(store.state().unwrap().notes.len(), 1);
+        assert_eq!(store.verify_chain().unwrap(), 2);
+
+        // Writing goes on after it, from a fresh connection too.
+        store.append_batch(vec![note("after")]).unwrap();
+        assert_eq!(store.state().unwrap().notes.len(), 2);
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.events().unwrap().len(), 2);
+        assert_eq!(reopened.verify_chain().unwrap(), 3);
+
+        // The skipped event is still protected.
+        reopened.conn.execute("UPDATE events SET payload = '{}' WHERE id = 'later-1'", []).unwrap();
+        assert!(matches!(reopened.verify_chain(), Err(Error::Integrity(2))));
+    }
 
     fn payload(title: &str) -> Value {
         serde_json::to_value(NotePayload {

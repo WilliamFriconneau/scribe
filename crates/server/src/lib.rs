@@ -123,6 +123,9 @@ pub struct App {
     /// True when `/` is the bots workspace: it then is where a sign-in lands
     /// when no other page was asked for.
     pub workspace: bool,
+    /// Live folder-tree change events, one stream per account.
+    #[cfg(feature = "bots")]
+    pub tree_events: Arc<crate::bots::tree_events::TreeHub>,
 }
 
 /// How long a write waits for the account lock before answering "busy" (under the 10 s a
@@ -178,6 +181,8 @@ impl App {
             tpm_paths: TpmPaths::from_env(&data),
             guard: crate::guard::ContentGuard::from_env(),
             replay: Arc::new(replay::Ledger::open(None)),
+            #[cfg(feature = "bots")]
+            tree_events: Arc::new(crate::bots::tree_events::TreeHub::new()),
             workspace: false,
         }
     }
@@ -250,6 +255,8 @@ pub fn app_full(
         guard: crate::guard::ContentGuard::from_env(),
         replay: Arc::new(replay::Ledger::open(replay_path(&db_path_for_replay).as_deref())),
         workspace: false,
+        #[cfg(feature = "bots")]
+        tree_events: Arc::new(crate::bots::tree_events::TreeHub::new()),
     }
 }
 
@@ -506,6 +513,16 @@ fn assemble(mut app: App, home: Router<App>, home_on: bool) -> Router {
 }
 
 impl App {
+    #[cfg(feature = "bots")]
+    fn watch_tree(&self, account: &str, store: &mut MemoryStore) {
+        let hub = self.tree_events.clone();
+        let account = account.to_string();
+        store.watch_spaces(move |kind| hub.publish(&account, kind));
+    }
+
+    #[cfg(not(feature = "bots"))]
+    fn watch_tree(&self, _account: &str, _store: &mut MemoryStore) {}
+
     /// Open the memory database of one account, creating it and copying that
     /// account's events from the legacy single database on first use.
     pub fn memory(&self, account: &str) -> Option<MemoryStore> {
@@ -526,10 +543,13 @@ impl App {
         let path = dir.join("arcula.db");
         if crate::keyring::Keyring::path(&dir).exists() {
             let key = self.unlock_keys.lock().ok()?.get(account).cloned()?;
-            return MemoryStore::open_with_key(&path, &key).ok();
+            let mut store = MemoryStore::open_with_key(&path, &key).ok()?;
+            self.watch_tree(account, &mut store);
+            return Some(store);
         }
         let fresh = !path.exists();
         let mut store = MemoryStore::open(&path).ok()?;
+        self.watch_tree(account, &mut store);
         if fresh {
             let expected = {
                 let meta = self.store.read();
