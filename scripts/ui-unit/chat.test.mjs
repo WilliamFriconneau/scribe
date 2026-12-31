@@ -105,7 +105,7 @@ test("every error code has a plain-language entry with a next step, unknown code
     assert.ok(STRINGS.fr[info.key] && STRINGS.fr[info.next], code);
     assert.ok(["connections", "config", "retry", "wait"].includes(info.to));
   }
-  for (const code of ["credential_missing", "unauthenticated", "over_budget", "sandbox_unavailable"]) assert.ok(ERROR_CODES.includes(code));
+  for (const code of ["credential_missing", "unauthenticated", "over_budget", "sandbox_unavailable", "refused"]) assert.ok(ERROR_CODES.includes(code));
   assert.equal(describeError("zzz").key, "chat.err.generic");
 });
 

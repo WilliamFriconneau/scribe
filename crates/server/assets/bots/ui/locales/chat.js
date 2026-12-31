@@ -127,6 +127,8 @@ export const STRINGS = {
     "chat.err.invalid.next": "Un message compte de 1 à 4000 caractères.",
     "chat.err.missing": "Ce dossier n’existe plus pour son bot.",
     "chat.err.missing.next": "Revenez à la liste des dossiers.",
+    "chat.err.refused": "Cette demande sort de ce que ce bot peut faire.",
+    "chat.err.refused.next": "Demandez-lui une action dans son dossier ou le dossier parent.",
     "chat.err.generic": "L’assistant a rencontré un problème.",
     "chat.err.generic.next": "Réessayez. Si cela se reproduit, le détail technique aide à comprendre.",
 
@@ -320,6 +322,8 @@ export const STRINGS = {
     "chat.err.invalid.next": "A message has 1 to 4000 characters.",
     "chat.err.missing": "This folder no longer exists for its bot.",
     "chat.err.missing.next": "Go back to the list of folders.",
+    "chat.err.refused": "This request is outside what this bot is allowed to do.",
+    "chat.err.refused.next": "Ask for an action in its folder or its parent folder.",
     "chat.err.generic": "The assistant ran into a problem.",
     "chat.err.generic.next": "Try again. If it happens again, the technical detail helps to understand.",
 

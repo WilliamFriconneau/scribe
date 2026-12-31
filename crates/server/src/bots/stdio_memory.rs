@@ -13,10 +13,12 @@
 //!   storage or administration tools), so there is no way to delegate upward
 //!   or widen the scope from here;
 //! - the request runs with a key restricted to the subtree of the bot (its
-//!   space and the spaces below it), read only or read and write, so the
-//!   ordinary tool code refuses anything else;
+//!   space and the spaces below it), read only or read and write; in `rw` the
+//!   direct parent of the bot also has a write-only grant, so the ordinary tool
+//!   code refuses anything else;
 //! - in addition every `space` named in the arguments is checked against the
-//!   perimeter tree before the call, and refused calls are journaled;
+//!   perimeter tree before the call (write tools also accept the direct parent),
+//!   and refused calls are journaled;
 //! - request lines, responses and the number of calls are bounded;
 //! - every call is journaled with bot, session, space and outcome (never with
 //!   the content of the note).
@@ -59,6 +61,14 @@ pub const WRITE_TOOLS: &[&str] = &[
     "card_add", "card_comment", "card_move", "card_claim", "card_release", "card_renew", "card_block",
     "card_unblock", "card_assign", "card_retire", "base_add", "base_update",
 ];
+
+/// Whether a tool name writes to a space. A ticket creation is also a write, for the direct
+/// parent of a folder bot.
+pub fn is_write_tool(name: &str) -> bool {
+    let base = name.rsplit("__").next().unwrap_or(name);
+    let bare = base.strip_prefix("cli_").unwrap_or(base);
+    WRITE_TOOLS.contains(&bare) || bare == "ticket_create"
+}
 
 /// Access mode of a session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,11 +249,17 @@ impl ScopedMemory {
         if !tree.contains(&scope.space) {
             return Err(ScopeError::UnknownSpace(scope.space.clone()));
         }
-        let grants: Vec<SpaceGrant> = tree
+        let writable = scope.mode == Mode::ReadWrite;
+        let mut grants: Vec<SpaceGrant> = tree
             .spaces()
             .filter(|name| tree.in_subtree(&scope.space, name))
-            .map(|name| SpaceGrant { name: name.clone(), write: scope.mode == Mode::ReadWrite, deposit: false })
+            .map(|name| SpaceGrant { name: name.clone(), write: writable, deposit: false, write_only: false })
             .collect();
+        if writable {
+            if let Some(parent) = tree.parent_of(&scope.space) {
+                grants.push(SpaceGrant { name: parent.to_string(), write: false, deposit: false, write_only: true });
+            }
+        }
         let rights = match scope.mode {
             Mode::ReadOnly => "read",
             Mode::ReadWrite => "read write",
@@ -394,6 +410,7 @@ impl ScopedMemory {
             root: &self.scope.space,
             actor: arcula_core::tickets::Actor::Bot(self.scope.space.clone()),
             run: None,
+            write_parent: (self.scope.mode == Mode::ReadWrite).then(|| self.tree.parent_of(&self.scope.space)).flatten(),
         };
         match Tool::parse(tool, input).map_err(|m| (400u16, "invalid", m)).and_then(|t| t.run(&ctx).map_err(|f| (f.status, f.code, f.message))) {
             Ok((value, _)) => json!({ "content": [{ "type": "text", "text": value.to_string() }] }),
@@ -419,8 +436,10 @@ impl ScopedMemory {
         if !self.allowed.contains(&tool) {
             return reply(self, refusal("tool_not_allowed", "This tool is not available in this session."), "refused", Some("tool_not_allowed".into()));
         }
+        let write = is_write_tool(&tool);
         for name in &spaces {
-            if let Err(denied) = self.tree.authorize(&self.scope.space, name) {
+            let checked = if write { self.tree.authorize_write(&self.scope.space, name) } else { self.tree.authorize(&self.scope.space, name) };
+            if let Err(denied) = checked {
                 return reply(self, refusal(denied.code, "That space is outside the perimeter of this session."), "refused", Some(denied.code.into()));
             }
         }

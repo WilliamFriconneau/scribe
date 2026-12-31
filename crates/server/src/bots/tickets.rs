@@ -169,6 +169,8 @@ pub struct Ctx<'a> {
     pub actor: Actor,
     /// Run of the turn, for the audit row of a refusal.
     pub run: Option<i64>,
+    /// Direct parent of a folder bot, writable for ticket creation without read access.
+    pub write_parent: Option<&'a str>,
 }
 
 impl Ctx<'_> {
@@ -203,8 +205,13 @@ impl Ctx<'_> {
     /// folder must be in the perimeter of the caller (its own folder or one below it), and the
     /// creator is recorded as the author.
     pub fn create_with(&self, space: Option<&str>, title: &str, body: &str, parent: Option<&str>, priority: i64) -> Result<Ticket, Failure> {
-        let scope = self.scope()?;
+        let mut scope = self.scope()?;
         let space = space.unwrap_or(self.root);
+        if let Some(parent_space) = self.write_parent {
+            if space == parent_space && !scope.iter().any(|s| s == parent_space) {
+                scope.push(parent_space.to_string());
+            }
+        }
         let result = self.store.ticket_create_with(self.account, &scope, space, title, body, parent, priority, &self.actor, self.now());
         self.checked(space, result)
     }

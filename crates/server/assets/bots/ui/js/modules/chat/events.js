@@ -270,6 +270,7 @@ const ERRORS = {
   unavailable: { key: "chat.err.unavailable", next: "chat.err.unavailable.next", to: "retry" },
   invalid: { key: "chat.err.invalid", next: "chat.err.invalid.next", to: "wait" },
   not_found: { key: "chat.err.missing", next: "chat.err.missing.next", to: "wait" },
+  refused: { key: "chat.err.refused", next: "chat.err.refused.next", to: "wait" },
 };
 const GENERIC_ERROR = { key: "chat.err.generic", next: "chat.err.generic.next", to: "retry" };
 

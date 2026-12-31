@@ -525,8 +525,8 @@ async fn nested_delegations_stack_and_a_fixed_depth_stops_a_chain() {
     for pair in starts.windows(2) {
         assert_eq!(pair[1]["parent"], pair[0]["id"]);
     }
-    let nested_text: String = frames.iter().filter(|f| f["type"] == "agent_delta").filter_map(|f| f["text"].as_str()).collect();
-    assert!(nested_text.contains("Delegation is limited to 4 levels"), "{nested_text}");
+    let refused_error = frames.iter().find(|f| f["type"] == "error" && f["code"] == "refused").expect("a localized refusal error");
+    assert!(refused_error["message"].as_str().unwrap().contains("Delegation is limited to 4 levels"), "{refused_error}");
     let refused: Vec<_> = audit(&rig, "alice", "l4").into_iter().filter(|(k, _, _)| k == "delegation_denied").collect();
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0].2["code"], "depth");
@@ -568,7 +568,7 @@ async fn a_target_that_cannot_be_reached_is_refused_and_journaled() {
     let mut socket = connect(&rig, "garden").await;
     let frames = ask(&mut socket, "ask island").await;
     assert!(of_type(&frames, "agent_start").is_empty());
-    assert!(text_of(&frames).contains("refused"), "{}", text_of(&frames));
+    assert!(frames.iter().any(|f| f["type"] == "error" && f["code"] == "refused"), "{frames:?}");
     let entry = audit(&rig, "alice", "garden").into_iter().find(|(kind, _, _)| kind == "delegation_denied").unwrap();
     assert_eq!(entry.2["code"], "no_common_ancestor");
     assert_eq!(runs(&rig, "island").len(), 0, "the refused space never ran");

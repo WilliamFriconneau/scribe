@@ -349,6 +349,15 @@ impl Engine {
         self.emit(value);
     }
 
+    /// A short refusal shown through the localized error line of the chat, never raw English.
+    fn refuse(&mut self, scope: &Scope, code: &str, message: &str) {
+        let mut value = json!({ "type": "error", "code": code, "message": clip(message, 240), "retryable": false });
+        if let Some(id) = &scope.agent {
+            value["agent"] = json!(id);
+        }
+        self.emit(value);
+    }
+
     /// Send a frame to the clients only: it is not part of the stored message.
     fn publish_only(&mut self, value: Value) {
         self.touch();
@@ -471,6 +480,7 @@ impl Engine {
                 root: space,
                 actor: Actor::Person(self.account.clone()),
                 run: None,
+                write_parent: None,
             };
             match tickets::widget_action(&ctx, &ticket, action, &accepted.values) {
                 Ok((resolved, sentence)) => {
@@ -781,7 +791,7 @@ impl Engine {
                 db: self.app.db_path.clone(),
                 account: self.account.clone(),
                 space: actor.to_string(),
-                mode: Mode::ReadOnly,
+                mode: Mode::ReadWrite,
                 tools: None,
                 journal: journal_dir.join(format!("{}.jsonl", self.account)),
             },
@@ -874,7 +884,9 @@ impl Engine {
                     bind_ticket(props, ticket);
                 }
             }
-            if let Err(denial) = self.tree.check_event(actor, &event) {
+            let write_event = matches!(&event, Event::ToolCall { name, .. } if super::stdio_memory::is_write_tool(name));
+            let checked = if write_event { self.tree.check_event_write(actor, &event) } else { self.tree.check_event(actor, &event) };
+            if let Err(denial) = checked {
                 let subject = match &event {
                     Event::NestedAgentStart { space: Some(space), .. } => space.clone(),
                     Event::ToolCall { name, .. } => name.clone(),
@@ -889,7 +901,7 @@ impl Engine {
                     _ => {}
                 }
                 if matches!(event, Event::NestedAgentStart { .. } | Event::ToolCall { .. } | Event::Widget { .. }) {
-                    self.say(scope, &format!("[refused: {}] ", clip(&denial.message, 200)));
+                    self.refuse(scope, "refused", &denial.message);
                 }
                 continue;
             }
@@ -898,7 +910,7 @@ impl Engine {
                 if let Err(denial) = super::role_policy::check_call(mode, name) {
                     self.audit_denial(actor, Some(scope.run), "tool_denied_by_mode", name, &denial);
                     hidden.insert(id.clone());
-                    self.say(scope, &format!("[refused: {}] ", clip(&denial.message, 200)));
+                    self.refuse(scope, "refused", &denial.message);
                     if !cancel_sent {
                         turn.cancel();
                         cancel_sent = true;
@@ -1032,7 +1044,7 @@ impl Engine {
     fn resolve_ticket(&self, actor: &str, scope: &Scope, props: &Value) -> Result<Value, String> {
         let id = props.get("ticket_id").and_then(Value::as_str).ok_or("the ticket is not named")?;
         let store = self.store().ok_or("the memory is busy")?;
-        let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run) };
+        let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run), write_parent: self.tree.parent_of(actor) };
         ctx.get(id).map(|detail| tickets::widget_props(&detail.ticket)).map_err(|failure| failure.message)
     }
 
@@ -1060,7 +1072,7 @@ impl Engine {
             Ok(tool) => match self.store() {
                 None => ("The memory is busy or locked.".to_string(), true, None),
                 Some(store) => {
-                    let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run) };
+                    let ctx = Ctx { store: &store, tree: &self.tree, account: &self.account, root: actor, actor: Actor::Bot(actor.to_string()), run: Some(scope.run), write_parent: self.tree.parent_of(actor) };
                     match tool.run(&ctx) {
                         Ok((value, last)) => (value.to_string(), false, last),
                         Err(failure) => (failure.body()["error"].to_string(), true, None),
@@ -1164,7 +1176,7 @@ impl Engine {
     async fn delegate(&mut self, actor: &str, target: &str, question: &str, scope: &Scope) -> Outcome {
         let refuse = |this: &mut Engine, denial: Denial, scope: &Scope| -> Outcome {
             this.audit_denial(actor, Some(scope.run), "delegation_denied", target, &denial);
-            this.say(scope, &format!("[delegation to `{}` refused: {}] ", clip(target, 60), clip(&denial.message, 200)));
+            this.refuse(scope, "refused", &denial.message);
             Outcome::default()
         };
         let depth = scope.depth + 1;

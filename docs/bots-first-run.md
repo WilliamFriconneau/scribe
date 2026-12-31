@@ -20,9 +20,10 @@ the existing chat. No screen is needed: the harnesses are managed from the comma
      branch and its todo, the shared todo of the domain, within their budgets, then the text set
      on the bot (`docs/bots-organisation.md`, `docs/laws-and-truths.md`);
    - the tools of the harness: those of the provider row, narrowed by the mode of the bot (a planning
-     bot is read only) and by the tool ceiling of its roles;
+     bot keeps read-only built-in tools) and by the tool ceiling of its roles;
    - the Scribe memory of the folder as the only memory: one scoped STDIO process per turn,
-     bound to the account, the folder and read-only mode, journaled per call (`docs/bots-memory.md`).
+     bound to the account, the folder and read-write mode (own folder and direct parent), journaled
+     per call (`docs/bots-memory.md`).
      The native memory of the harness is switched off and the write guard is on
      (`docs/bots-sandbox.md`);
    - the earlier messages of the folder, at most 12 messages and 6000 characters, in front of the
@@ -41,8 +42,11 @@ Delegation: a harness does not decide delegations itself. A message that starts 
 The question travels the same routes and perimeter as before; the asked bot runs on **its own**
 binding, with its own memory perimeter, and only the question (not the conversation) reaches it.
 
-The memory process is read-only for now: a bot recalls, reads and lists, and does not write notes.
-Opening writes is a separate decision.
+The memory process writes in the own folder and its direct parent: a bot recalls, reads and lists
+notes in its subtree, creates or updates notes and todo in its own folder, and can file a note or
+todo in its direct parent without reading that parent. A write to a sibling, a grandparent or an
+unrelated folder is refused, journaled and shown as a short translated refusal in the chat. A plan
+bot keeps the same memory write scope; it still executes nothing outside the memory.
 
 ## Owner steps (once, from the server)
 

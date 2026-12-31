@@ -245,7 +245,7 @@ async fn ask_hands_a_question_to_another_bot_that_runs_on_its_own_binding() {
     assert!(child.parent.is_some());
     // A folder outside the perimeter is refused as before.
     let frames = ask(&mut house, "/ask island hello?").await;
-    assert!(text_of(&frames).contains("refused"), "{frames:?}");
+    assert!(frames.iter().any(|f| f["type"] == "error" && f["code"] == "refused"), "{frames:?}");
 }
 
 #[tokio::test]

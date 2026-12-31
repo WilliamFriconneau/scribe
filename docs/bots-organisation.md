@@ -106,9 +106,9 @@ this branch.
 ## Tool policy by mode
 
 - **plan**: read-only built-ins of the harness (`read grep find ls` for pi, `Read Glob Grep` for claude),
-  the memory tools (read only), the ticket tools, `skill_read` and law proposals (`law_propose`,
-  reserved for the triage ticket). No shell, no file write, no repository, no browser, no tool that
-  writes or sends.
+  the memory tools (notes and todo in its own folder and its direct parent), the ticket tools, `skill_read`
+  and law proposals (`law_propose`, reserved for the triage ticket). No shell, no file write, no repository,
+  no browser, no tool that writes or sends outside the memory.
 - **exec** and **hybrid**: the tools granted on the provider row.
 - Whatever the mode, the tool ceiling of the roles worn bounds the grant.
 
@@ -130,7 +130,7 @@ its ticket. Hooks for it, all server-side:
 - a plan bot never claims a ticket to execute it: the engine should only start tickets of folders whose
   effective mode (`prompt_build::mode_of`) is `exec` or `hybrid`, and give a plan bot its planning
   tasks instead (ordering, splitting);
-- the engine should also reject a run of a plan bot that used a write tool: the chat already stops it.
+- the engine should also reject a run of a plan bot that used a write tool outside the memory: the chat already stops it.
 
 ## Limits
 

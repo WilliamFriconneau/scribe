@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Server-enforced perimeter of a bot (#207).
 //!
-//! A bot reads and writes only its own subtree: its space and the spaces below
-//! it. Anything else is refused, whatever the prompt says. The only way to reach
-//! another part of the tree is to delegate: a question goes up to an ancestor
-//! or down to a descendant, never sideways, and a target that is neither is
-//! reached through the lowest common ancestor (the caller journals that).
+//! A bot reads its own subtree (its space and the spaces below it) and writes
+//! in that subtree and in its direct parent folder; reads stay in the subtree,
+//! and writes to siblings, grandparents or unrelated folders are refused. The
+//! only way to reach another part of the tree is to delegate: a question goes
+//! up to an ancestor or down to a descendant, never sideways, and a target that
+//! is neither is reached through the lowest common ancestor (the caller journals
+//! that).
 //!
 //! Deny by default: an unknown space, a retired one and a space with no common
 //! ancestor are all refused. Spaces are matched by their exact name, so a
@@ -108,8 +110,8 @@ impl Tree {
         self.contains(root) && self.contains(space) && (root == space || self.ancestors(space).iter().any(|a| a == root))
     }
 
-    /// Central authorization: may the bot of `actor` read or write `target`?
-    /// Both need the target inside the perimeter, so there is one question.
+    /// Central authorization: may the bot of `actor` read `target`?
+    /// Reading stays in the subtree of the bot.
     pub fn authorize(&self, actor: &str, target: &str) -> Result<(), Denial> {
         if !self.contains(actor) {
             return Err(Denial::new("unknown_space", "The acting space does not exist."));
@@ -118,6 +120,22 @@ impl Tree {
             return Err(Denial::new("unknown_space", format!("Unknown space `{target}`.")));
         }
         if self.in_subtree(actor, target) {
+            Ok(())
+        } else {
+            Err(Denial::new("outside_perimeter", format!("`{target}` is outside the perimeter of `{actor}`.")))
+        }
+    }
+
+    /// Authorization of a write: the subtree, plus the direct parent of `actor`.
+    /// Siblings, grandparents and unrelated folders stay refused.
+    pub fn authorize_write(&self, actor: &str, target: &str) -> Result<(), Denial> {
+        if !self.contains(actor) {
+            return Err(Denial::new("unknown_space", "The acting space does not exist."));
+        }
+        if !self.contains(target) {
+            return Err(Denial::new("unknown_space", format!("Unknown space `{target}`.")));
+        }
+        if self.in_subtree(actor, target) || self.parent_of(actor) == Some(target) {
             Ok(())
         } else {
             Err(Denial::new("outside_perimeter", format!("`{target}` is outside the perimeter of `{actor}`.")))
@@ -159,17 +177,26 @@ impl Tree {
     /// - a space named by a tool call or a widget must be inside the perimeter;
     /// - events that carry no data scope pass.
     pub fn check_event(&self, actor: &str, event: &Event) -> Result<(), Denial> {
+        self.check_event_with(actor, event, false)
+    }
+
+    /// Check an event, allowing the direct parent for a write tool of the memory.
+    pub fn check_event_write(&self, actor: &str, event: &Event) -> Result<(), Denial> {
+        self.check_event_with(actor, event, true)
+    }
+
+    fn check_event_with(&self, actor: &str, event: &Event, write_parent: bool) -> Result<(), Denial> {
         match event {
             Event::NestedAgentStart { space: Some(space), .. } => self.route(actor, space).map(|_| ()),
-            Event::ToolCall { input, .. } => self.check_value_spaces(actor, input),
-            Event::Widget { props, .. } => self.check_value_spaces(actor, props),
+            Event::ToolCall { input, .. } => self.check_value_spaces(actor, input, write_parent),
+            Event::Widget { props, .. } => self.check_value_spaces(actor, props, false),
             _ => Ok(()),
         }
     }
 
     /// A `space` field anywhere in a JSON value (to a small depth) names data.
-    fn check_value_spaces(&self, actor: &str, value: &serde_json::Value) -> Result<(), Denial> {
-        fn walk(tree: &Tree, actor: &str, value: &serde_json::Value, depth: usize) -> Result<(), Denial> {
+    fn check_value_spaces(&self, actor: &str, value: &serde_json::Value, write_parent: bool) -> Result<(), Denial> {
+        fn walk(tree: &Tree, actor: &str, value: &serde_json::Value, depth: usize, write_parent: bool) -> Result<(), Denial> {
             if depth > 6 {
                 return Ok(());
             }
@@ -181,17 +208,17 @@ impl Tree {
                                 tree.authorize(actor, name)?;
                             }
                         }
-                        walk(tree, actor, item, depth + 1)?;
+                        walk(tree, actor, item, depth + 1, write_parent)?;
                     }
                     Ok(())
                 }
                 serde_json::Value::Array(items) => {
-                    items.iter().try_for_each(|item| walk(tree, actor, item, depth + 1))
+                    items.iter().try_for_each(|item| walk(tree, actor, item, depth + 1, write_parent))
                 }
                 _ => Ok(()),
             }
         }
-        walk(self, actor, value, 0)
+        walk(self, actor, value, 0, write_parent)
     }
 }
 

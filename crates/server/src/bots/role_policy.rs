@@ -2,8 +2,9 @@
 //! The tool policy of a bot, from its mode and the tool ceiling of its roles
 //! (docs/bots-organisation.md, docs/bots-roles.md).
 //!
-//! - A **plan** bot may read, work its tickets and propose laws; it never gets a shell, a file
-//!   write, the repository, a browser or a tool that writes or sends. This is enforced twice, by
+//! - A **plan** bot may read, work its tickets, propose laws and write its memory inside its
+//!   folder and direct parent; it never gets a shell, a file write, the repository, a browser or
+//!   a tool that acts outside the memory. This is enforced twice, by
 //!   the server and not by the prompt: the allow-list handed to the harness ([`tools_for`]) and a
 //!   check on every tool call the harness reports ([`check_call`]), which refuses and stops the
 //!   turn.
@@ -51,13 +52,13 @@ pub fn tools_for(kind: &str, mode: Mode, granted: Option<&[String]>, ceiling: Op
 }
 
 /// Names a plan bot may call, besides the read-only built-ins: its tickets, the skills and law
-/// proposals, and the tools of the Scribe memory process (always read only).
+/// proposals, and the tools of the Scribe memory process, reads and writes included.
 pub fn plan_may_call(name: &str) -> bool {
     let base = name.rsplit("__").next().unwrap_or(name);
     let bare = base.strip_prefix("cli_").unwrap_or(base);
     super::tickets::is_ticket_tool(bare)
         || matches!(bare, "skill_read" | "law_propose" | "laws_and_truths")
-        || name.starts_with("mcp__scribe__") && super::stdio_memory::READ_TOOLS.contains(&bare)
+        || name.starts_with("mcp__scribe__") && (super::stdio_memory::READ_TOOLS.contains(&bare) || super::stdio_memory::WRITE_TOOLS.contains(&bare))
         || ["read", "grep", "find", "ls", "Read", "Glob", "Grep"].contains(&name)
 }
 
@@ -106,12 +107,12 @@ mod tests {
     }
 
     #[test]
-    fn the_server_refuses_write_tools_of_a_plan_bot() {
-        for name in ["bash", "write", "edit", "Bash", "Edit", "Write", "mcp__scribe__remember", "mcp__scribe__card_add", "git", "browser_click", "mcp__mail__send"] {
+    fn the_server_refuses_tools_outside_the_memory_of_a_plan_bot() {
+        for name in ["bash", "write", "edit", "Bash", "Edit", "Write", "git", "browser_click", "mcp__mail__send"] {
             assert_eq!(check_call(Mode::Plan, name).unwrap_err().code, "mode_refused", "{name}");
             assert!(check_call(Mode::Exec, name).is_ok() && check_call(Mode::Hybrid, name).is_ok(), "{name}");
         }
-        for name in ["read", "grep", "Read", "mcp__scribe__recall", "mcp__scribe__ticket_create", "mcp__scribe__ticket_update", "ticket_comment", "mcp__scribe__skill_read", "cli_ticket_get"] {
+        for name in ["read", "grep", "Read", "mcp__scribe__recall", "mcp__scribe__remember", "mcp__scribe__card_add", "mcp__scribe__ticket_create", "mcp__scribe__ticket_update", "ticket_comment", "mcp__scribe__skill_read", "cli_ticket_get"] {
             assert!(check_call(Mode::Plan, name).is_ok(), "{name}");
         }
     }

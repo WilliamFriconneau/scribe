@@ -265,7 +265,9 @@ async fn the_server_refuses_a_shell_call_of_a_plan_bot_and_lets_a_hybrid_bot_run
 
     let mut maison = connect(&rig, "maison").await;
     let frames = ask(&mut maison, "run-shell please").await;
-    assert!(text_of(&frames).contains("[refused: A planning bot does not use `bash`"), "{frames:?}");
+    let refused = frames.iter().find(|f| f["type"] == "error" && f["code"] == "refused").expect("a localized refusal error");
+    assert!(refused["message"].as_str().unwrap().contains("A planning bot does not use `bash`"), "{refused}");
+    assert!(!text_of(&frames).contains("[refused"), "the raw refusal is not written as chat text");
     assert!(!frames.iter().any(|f| f["type"] == "tool_result" && f["content"] == "file body"), "{frames:?}");
     let audit = rig.store().bot_audit_rows("alice", "maison", 50).unwrap();
     assert!(audit.iter().any(|(kind, subject, _)| kind == "tool_denied_by_mode" && subject == "bash"), "{audit:?}");
