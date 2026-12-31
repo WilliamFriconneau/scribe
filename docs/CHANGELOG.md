@@ -3,9 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## Unreleased
+## Next
 
 - Folder bots read and write notes, todo and tables in their own folder and their direct parent folder; siblings, grandparents and unrelated folders are refused, and a refusal is shown as a short translated line.
+- Health: an entry that was retired stays retired when a client sends it again with the same id.
 
 ## 2.1.0
 
