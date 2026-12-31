@@ -7,6 +7,19 @@ import { shortDate } from "../core/text.js";
 // State to the kind of dot (shape and colour both change, never colour alone).
 export const BOT_SHAPES = { working: "busy", waiting: "warn", error: "danger", idle: "" };
 export const WAIT_KINDS = ["person", "bot", "build"];
+export const CHILD_STATES = ["error", "waiting", "working"];
+
+export function childStateOf(node) {
+  if (CHILD_STATES.includes(node?.childState)) return node.childState;
+  return node?.childActive ? "working" : null;
+}
+
+/** Summary of the strongest state of a child folder: error, then waiting, then working. */
+export function childStateText(node, t) {
+  const state = childStateOf(node);
+  if (!state) return null;
+  return { state, shape: BOT_SHAPES[state], label: t(`tree.child.${state}`) };
+}
 
 export function botStateOf(node) {
   return Object.prototype.hasOwnProperty.call(BOT_SHAPES, node?.botState) ? node.botState : "idle";

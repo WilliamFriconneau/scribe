@@ -55,6 +55,7 @@ export function buildModel(apiNodes, overview = {}) {
         waitingDetail: node.waiting_detail || "",
         lastActivityAt: node.last_activity_at ?? null,
         childActive: Boolean(node.child_active),
+        childState: ["working", "waiting", "error"].includes(node.child_state) ? node.child_state : null,
       };
       byId.set(node.id, entry);
       entry.children = walk(node.children || [], node.id, depth + 1);

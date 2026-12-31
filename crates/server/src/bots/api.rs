@@ -313,6 +313,15 @@ fn waiting_ticket_state(ticket: &WaitingTicket) -> Option<TreeState> {
     })
 }
 
+fn child_state_rank(state: &str) -> u8 {
+    match state {
+        "error" => 3,
+        "waiting" => 2,
+        "working" => 1,
+        _ => 0,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn node(
     name: &str,
@@ -340,10 +349,18 @@ fn node(
     let tickets_open: u64 = open.get(name).copied().unwrap_or(0) as u64
         + kids.iter().filter_map(|kid| kid["tickets_open"].as_u64()).sum::<u64>();
     let state = states.get(name).cloned().unwrap_or_else(|| TreeState::idle(None));
-    // A parent says that a child is active (working, waiting or stopped) even when folded.
-    let child_active = kids.iter().any(|kid| {
-        kid["child_active"] == json!(true) || matches!(kid["state"].as_str(), Some("working" | "waiting" | "error"))
-    });
+    // A parent says that a child is active (working, waiting or stopped) even when folded,
+    // with the strongest state of its subtree: error, then waiting, then working.
+    let mut child_state: Option<&str> = None;
+    for kid in &kids {
+        for candidate in [kid["state"].as_str(), kid["child_state"].as_str()].into_iter().flatten() {
+            let rank = child_state_rank(candidate);
+            if rank > child_state.map(child_state_rank).unwrap_or(0) {
+                child_state = Some(candidate);
+            }
+        }
+    }
+    let child_active = child_state.is_some();
     Some(json!({
         "id": name,
         "label": label_of(memory, account, name),
@@ -360,6 +377,7 @@ fn node(
         "waiting_for": state.waiting_for,
         "waiting_detail": state.waiting_detail,
         "last_activity_at": state.last_activity_at,
+        "child_state": child_state,
         "child_active": child_active,
         "children": kids,
     }))

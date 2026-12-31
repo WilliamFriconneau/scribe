@@ -124,8 +124,9 @@ Each node also carries the state of its bot (#337): `state` is `working`,
 began (`null` when idle); `task_title` is the beginning of the turn's request
 while working; `waiting_for` is `person`, `bot` or `build` with its detail in
 `waiting_detail`; `last_activity_at` is the time of the last message, run or
-acted approval; `child_active` is true when a folder below has a bot working,
-waiting or stopped on an error. The tree handler first marks stale runs as
+acted approval; `child_state` is the strongest state of the folders below the
+node (`error`, then `waiting`, then `working`, or `null`) and `child_active` is
+true when one of them is active. The tree handler first marks stale runs as
 failed, so after a server restart no bot stays `working`.
 
 ### `GET tree/events` (implemented, #336)

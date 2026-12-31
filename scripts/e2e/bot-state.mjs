@@ -136,7 +136,6 @@ try {
     await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
     await page.goto(`${url}/${route}`);
     await page.locator("#app .sidebar").first().waitFor({ state: "attached" });
-    await page.locator(".sidebar").waitFor({ state: "visible" });
     return { context, page };
   }
 
@@ -231,12 +230,19 @@ try {
     ok(waitRow.includes("Waiting for a person") && waitRow.includes("Read notes in the current scope"), `waiting on a person names the reason (${waitRow})`);
     ok(waitHead.includes("Waiting for a person") && waitHead.includes("Read notes in the current scope"), `waiting header names the reason (${waitHead})`);
     ok(await page.locator('.sidebar .trow[data-id="state-waiting"] .dot.warn').count() === 1, "waiting uses the triangle dot shape");
+    await page.waitForFunction(() => {
+      const badge = document.querySelector('a[data-page="approvals"] .badge');
+      return badge && !badge.hidden && badge.textContent === "1";
+    }, null, { timeout: 2000 });
+    ok(true, "the approvals badge shows a pending request within 2 s");
     await shoot(page, "1440-light-header-waiting");
 
     // Settle the approval, then wait on a build, then on another bot, all live without reload.
     await page.locator(".widget.w-approval").first().getByRole("button", { name: "Approve" }).click();
     await page.waitForFunction(() => document.querySelector('.sidebar .trow[data-id="state-waiting"] .state-block')?.dataset.botState === "idle", null, { timeout: 2000 });
     ok(true, "settling the approval brings the bot back to idle within 2 s");
+    await page.waitForFunction(() => document.querySelector('a[data-page="approvals"] .badge')?.hidden === true, null, { timeout: 2000 });
+    ok(true, "the approvals badge clears within 2 s");
     await ready(page);
 
     const build = (await api("/spaces/state-waiting/tickets", "POST", { title: "Compile the release build" })).ticket;
@@ -274,11 +280,11 @@ try {
     await page.waitForFunction(() => document.querySelector('.sidebar .trow[data-id="active-parent"]')?.getAttribute("aria-expanded") === "false", null, { timeout: 2000 });
     ok(!(await page.locator('.sidebar .trow[data-id="active-child"]').count()), "the active child is hidden under its collapsed parent");
     const collapsed = await parentRow.innerText();
-    ok(collapsed.includes("Subfolder active"), `the collapsed parent says a child is active (${collapsed})`);
-    ok(await parentRow.locator('.dot.info').count() === 1, "the child-active line has the ring shape");
+    ok(collapsed.includes("Subfolder waiting"), `the collapsed parent says its child waits (${collapsed})`);
+    ok(await parentRow.locator('.bot-line[data-bot-state="child"] .dot.warn').count() === 1, "the parent waiting line has the triangle shape");
     await shoot(page, "1440-light-collapsed");
     await openChat(page, "active-parent");
-    ok((await headerState(page).innerText()).includes("Subfolder active"), "the folder header of the parent says a child is active");
+    ok((await headerState(page).innerText()).includes("Subfolder waiting"), "the folder header of the parent says its child waits");
     ok(page.errors.length === 0, `no page error ${page.errors.slice(0, 2).join(" | ")}`);
     await context.close();
   });
@@ -288,13 +294,14 @@ try {
     const { context, page } = await openPage({ width: 1440, height: 1050, route: "#/" });
     await page.locator('.tnode[data-id="state-working"]').waitFor({ timeout: 8000 });
     const status = (folder) => page.locator(`.tnode[data-id="${folder}"] .status`).innerText();
-    ok(/Idle · \d\d:\d\d/.test(await status("state-idle")), `tree card idle shows last activity (${await status("state-idle")})`);
+    ok(/Idle · Last activity \d\d:\d\d/.test(await status("state-idle")), `tree card idle shows last activity (${await status("state-idle")})`);
     ok((await status("state-error")).includes("Stopped on an error"), `tree card error says stopped (${await status("state-error")})`);
     ok((await status("state-waiting")).includes("Waiting for another bot") && (await status("state-waiting")).includes("Water the garden"), `tree card waiting says what it waits for (${await status("state-waiting")})`);
     const parentCard = page.locator('.tnode[data-id="active-parent"]');
     if ((await parentCard.getAttribute("aria-expanded")) === "true") await parentCard.locator(".tog").click();
     await page.waitForFunction(() => document.querySelector('.tnode[data-id="active-parent"]')?.getAttribute("aria-expanded") === "false" && !document.querySelector('.tnode[data-id="active-child"]'));
-    ok((await parentCard.locator(".status").innerText()).includes("Subfolder active"), `collapsed tree card says a child is active (${await parentCard.locator(".status").innerText()})`);
+    ok((await parentCard.locator(".status").innerText()).includes("Subfolder waiting"), `collapsed tree card says its child waits (${await parentCard.locator(".status").innerText()})`);
+    ok(await parentCard.locator(".dot.warn").count() === 1, "the parent tree card uses the waiting triangle");
     const trigger = await openPage({ width: 900, height: 700, route: "#/f/state-working/chat" });
     await trigger.page.locator("#chat-input").waitFor();
     await trigger.page.waitForFunction(() => /^(Ready|No engine linked)/.test(document.querySelector(".chat-state")?.textContent.trim() ?? ""), null, { timeout: 8000 });
@@ -337,7 +344,7 @@ try {
         const parentRow = document.querySelector('.sidebar .trow[data-id="active-parent"]');
         return {
           states,
-          collapsed: parentRow?.getAttribute("aria-expanded") === "false" && (parentRow?.textContent.includes("Subfolder active") || parentRow?.textContent.includes("Sous-dossier actif")),
+          collapsed: parentRow?.getAttribute("aria-expanded") === "false" && (parentRow?.textContent.includes("Subfolder waiting") || parentRow?.textContent.includes("Sous-dossier en attente")),
           childHidden: !document.querySelector('.sidebar .trow[data-id="active-child"]'),
           overflow: document.documentElement.scrollWidth > innerWidth + 1,
           working: document.querySelector('.sidebar .trow[data-id="state-working"] .state-block')?.textContent ?? "",
@@ -345,10 +352,24 @@ try {
           error: document.querySelector('.sidebar .trow[data-id="state-error"] .state-block')?.textContent ?? "",
           idle: document.querySelector('.sidebar .trow[data-id="state-idle"] .state-block')?.textContent ?? "",
           header: document.querySelector(".chat-pane > .hb .folder-state")?.textContent ?? "",
+          parentShape: Boolean(parentRow?.querySelector('.bot-line[data-bot-state="child"] .dot.warn')),
+          aligned: (() => {
+            const row = document.querySelector('.sidebar .trow[data-id="state-waiting"]');
+            const tw = row?.querySelector(".tw")?.getBoundingClientRect();
+            const icon = row?.querySelector(".ficon")?.getBoundingClientRect();
+            const name = row?.querySelector(".tname")?.getBoundingClientRect();
+            if (!tw || !icon || !name) return false;
+            const middle = name.top + name.height / 2;
+            return Math.abs(tw.top + tw.height / 2 - middle) < 1.5 && Math.abs(icon.top + icon.height / 2 - middle) < 1.5;
+          })(),
+          footRows: new Set([...document.querySelectorAll(".side-foot .nav-item")].map((el) => Math.round(el.getBoundingClientRect().top))).size,
         };
       });
       ok(["working", "waiting", "error", "idle"].every((state) => shown.states.includes(state)), `${variant.name}: all four states are visible (${shown.states})`);
-      ok(shown.collapsed && shown.childHidden, `${variant.name}: parent is collapsed and says a child is active`);
+      ok(shown.collapsed && shown.childHidden, `${variant.name}: parent is collapsed and says its child waits`);
+      ok(shown.parentShape, `${variant.name}: the parent waiting line keeps its triangle shape`);
+      ok(shown.aligned, `${variant.name}: the chevron and folder icon centre on the folder name`);
+      ok(!variant.mobile || shown.footRows <= 2, `${variant.name}: the phone bottom bar stays on two rows (${shown.footRows})`);
       ok(!shown.overflow, `${variant.name}: no horizontal overflow`);
       const language = variant.lang === "fr"
         ? [shown.working.includes("En cours depuis"), shown.waiting.includes("En attente"), shown.error.includes("Arrêté sur une erreur"), shown.idle.includes("Dernière activité")]
@@ -362,6 +383,81 @@ try {
       await context.close();
     });
   }
+
+  // ---- extra screenshots: phone header, tree page variants and outline view --------------------
+  await section("shots phone header", async () => {
+    for (const variant of [
+      { name: "390-light-phone-header", largeText: 0 },
+      { name: "390-large-phone-header", largeText: 24 },
+    ]) {
+      const { context, page } = await openPage({
+        width: 390, height: 844, scheme: "light", lang: "en", mobile: true, largeText: variant.largeText,
+        route: "#/f/state-waiting/memory",
+      });
+      await page.locator(".phone-state").waitFor({ state: "visible", timeout: 8000 });
+      await page.waitForFunction(() => document.querySelector(".phone-state")?.textContent.includes("Waiting for another bot"), null, { timeout: 4000 });
+      const phone = await page.evaluate(() => ({
+        text: document.querySelector(".phone-state")?.textContent ?? "",
+        overflow: document.documentElement.scrollWidth > innerWidth + 1,
+      }));
+      ok(phone.text.includes("Water the garden"), `${variant.name}: phone header names the waiting bot and ticket (${phone.text})`);
+      ok(!phone.overflow, `${variant.name}: phone header has no horizontal overflow`);
+      ok(page.errors.length === 0, `${variant.name}: no page error ${page.errors.slice(0, 2).join(" | ")}`);
+      await shoot(page, variant.name);
+      await context.close();
+    }
+  });
+
+  await section("shots tree page variants", async () => {
+    for (const variant of [
+      { name: "1440-dark-tree-page", width: 1440, height: 1050, scheme: "dark", lang: "en", mobile: false, largeText: 0, route: "#/" },
+      { name: "1440-large-tree-page", width: 1440, height: 1500, scheme: "light", lang: "en", mobile: false, largeText: 24, route: "#/" },
+      { name: "390-light-tree-page", width: 390, height: 900, scheme: "light", lang: "en", mobile: true, largeText: 0, route: "#/tree" },
+      { name: "390-large-tree-page", width: 390, height: 1600, scheme: "light", lang: "en", mobile: true, largeText: 24, route: "#/tree" },
+    ]) {
+      const { context, page } = await openPage(variant);
+      const selector = variant.mobile ? '.prow[data-id="active-parent"]' : '.tnode[data-id="active-parent"]';
+      await page.locator(selector).waitFor({ timeout: 8000 });
+      await page.waitForFunction((sel) => document.querySelector(sel)?.textContent.includes("Subfolder waiting"), selector, { timeout: 4000 });
+      const trigger = await openPage({ width: 900, height: 700, route: "#/f/state-working/chat" });
+      await trigger.page.locator("#chat-input").waitFor();
+      await trigger.page.waitForFunction(() => /^(Ready|No engine linked)/.test(document.querySelector(".chat-state")?.textContent.trim() ?? ""), null, { timeout: 8000 });
+      await say(trigger.page, "slow");
+      await page.waitForFunction(() => {
+        const status = document.querySelector('.prow[data-id="state-working"] .status, .tnode[data-id="state-working"] .status');
+        return status?.textContent.includes("Working for") && status?.textContent.includes("slow");
+      }, null, { timeout: 2000 });
+      const tree = await page.evaluate(() => ({
+        text: document.querySelector('.prow[data-id="active-parent"], .tnode[data-id="active-parent"]')?.textContent ?? "",
+        overflow: document.documentElement.scrollWidth > innerWidth + 1,
+      }));
+      ok(tree.text.includes("Subfolder waiting"), `${variant.name}: the parent card names the waiting child (${tree.text})`);
+      ok(!tree.overflow, `${variant.name}: tree page has no horizontal overflow`);
+      ok(page.errors.length === 0, `${variant.name}: no page error ${page.errors.slice(0, 2).join(" | ")}`);
+      await shoot(page, variant.name);
+      await trigger.page.locator('button[aria-label="Stop the reply"], button[aria-label="Arrêter la réponse"]').click().catch(() => {});
+      await trigger.context.close();
+      await context.close();
+    }
+  });
+
+  await section("shots outline", async () => {
+    const { context, page } = await openPage({ width: 1440, height: 1050, route: "#/" });
+    await page.locator('.tnode[data-id="active-parent"]').waitFor({ timeout: 8000 });
+    await page.locator('.segmented [data-value="plan"]').click();
+    await page.locator('.prow[data-id="active-parent"]').waitFor({ state: "visible", timeout: 4000 });
+    await page.waitForFunction(() => document.querySelector('.prow[data-id="active-parent"]')?.textContent.includes("Subfolder waiting"), null, { timeout: 4000 });
+    const trigger = await openPage({ width: 900, height: 700, route: "#/f/state-working/chat" });
+    await trigger.page.locator("#chat-input").waitFor();
+    await trigger.page.waitForFunction(() => /^(Ready|No engine linked)/.test(document.querySelector(".chat-state")?.textContent.trim() ?? ""), null, { timeout: 8000 });
+    await say(trigger.page, "slow");
+    await page.waitForFunction(() => document.querySelector('.prow[data-id="state-working"] .status')?.textContent.includes("Working for"), null, { timeout: 2000 });
+    await shoot(page, "1440-light-outline");
+    ok(page.errors.length === 0, `outline page error ${page.errors.slice(0, 2).join(" | ")}`);
+    await trigger.page.locator('button[aria-label="Stop the reply"], button[aria-label="Arrêter la réponse"]').click().catch(() => {});
+    await trigger.context.close();
+    await context.close();
+  });
 
   // ---- server restart: no bot stays shown as working -------------------------------------------
   await section("restart", async () => {

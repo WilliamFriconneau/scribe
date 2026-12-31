@@ -7,7 +7,7 @@ import { createTree } from "../components/tree.js";
 import { iconButton } from "../components/button.js";
 import { statusPage, skeleton } from "../components/feedback.js";
 import { openNewFolder } from "./new-folder.js";
-import { botStateText, botStateOf } from "./bot-state.js";
+import { botStateText, botStateOf, childStateText } from "./bot-state.js";
 
 const PAGES = [["tree", "tree", "nav.tree"], ["veilleur", "eye", "nav.veilleur"], ["approvals", "shield", "nav.approvals"], ["connections", "plug", "nav.connections"], ["roles", "briefcase", "nav.roles"], ["files", "archive", "nav.files"], ["settings", "gear", "nav.settings"]];
 
@@ -22,28 +22,24 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
   let selectedId = null;
   let route = router.current;
 
+  const stateLine = (info, child = false) => h("span", { class: "bot-line", "data-bot-state": child ? "child" : info.state },
+    h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: `dot ${info.shape}` })),
+    h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, info.label), info.detail ? h("span", { class: "bot-detail" }, info.detail) : null));
+  // One state line per bot: shape and words (elapsed time and task, wait reason, last activity, error).
+  // A folded parent adds the strongest state of its children: error, then waiting, then working.
+  const stateBlock = (node) => {
+    const child = childStateText(node, t);
+    if (!node.hasBot && !child) return null;
+    const block = h("div", { class: "state-block", "data-id": node.id, "data-bot-state": node.hasBot ? botStateOf(node) : (child?.state || "child") });
+    if (node.hasBot) block.append(stateLine(botStateText(node, t, i18n.lang, Date.now() / 1000)));
+    if (child) block.append(stateLine(child, true));
+    return block;
+  };
   const tree = createTree({
     label: t("tree.label"),
     onSelect: (id) => router.go({ view: "folder", folder: id, tab: "chat" }),
     onExpandedChange: (set) => store.setJson("expanded", [...set]),
-    // One state line per bot: shape and words (elapsed time and task, wait reason, last activity, error).
-    renderSub: (node) => {
-      if (!node.hasBot && !node.childActive) return null;
-      const block = h("div", { class: "state-block", "data-id": node.id, "data-bot-state": node.hasBot ? botStateOf(node) : "child" });
-      if (node.hasBot) {
-        const info = botStateText(node, t, i18n.lang, Date.now() / 1000);
-        const line = h("span", { class: "bot-line", "data-bot-state": info.state },
-          h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: `dot ${info.shape}` })),
-          h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, info.label), info.detail ? h("span", { class: "bot-detail" }, info.detail) : null));
-        block.append(line);
-      }
-      if (node.childActive) {
-        block.append(h("span", { class: "bot-line", "data-bot-state": "child" },
-          h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: "dot info" })),
-          h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, t("tree.child.active")))));
-      }
-      return block;
-    },
+    renderSub: stateBlock,
   });
   const treeSlot = h("div", { class: "tree-slot", style: { flex: "1", minHeight: "0", display: "flex", flexDirection: "column" } });
 
@@ -130,17 +126,8 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
       for (const block of tree.el.querySelectorAll('.state-block[data-bot-state="working"]')) {
         const node = nodeIndex.get(block.dataset.id);
         if (!node) continue;
-        const fresh = h("div", { class: "state-block", "data-id": node.id, "data-bot-state": "working" });
-        const info = botStateText(node, t, i18n.lang, Date.now() / 1000);
-        fresh.append(h("span", { class: "bot-line", "data-bot-state": info.state },
-          h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: `dot ${info.shape}` })),
-          h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, info.label), info.detail ? h("span", { class: "bot-detail" }, info.detail) : null)));
-        if (node.childActive) {
-          fresh.append(h("span", { class: "bot-line", "data-bot-state": "child" },
-            h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: "dot info" })),
-            h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, t("tree.child.active")))));
-        }
-        block.replaceWith(fresh);
+        const fresh = stateBlock(node);
+        if (fresh) block.replaceWith(fresh);
       }
     },
     /** Count next to a global entry (0 or null hides it). The link gets the count in its accessible name. */

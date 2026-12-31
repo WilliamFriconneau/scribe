@@ -114,7 +114,7 @@ async fn send(socket: &mut WebSocket, text: String) -> bool {
 }
 
 async fn serve(mut socket: WebSocket, channel: Arc<Channel>, after: Option<u64>) {
-    let Attach { mut rx, backlog, resync } = channel.attach(after);
+    let Attach { mut rx, backlog, resync, .. } = channel.attach(after);
     if resync && !send(&mut socket, json!({ "type": "resync", "seq": channel.last_seq() }).to_string()).await {
         return;
     }

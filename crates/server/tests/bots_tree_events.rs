@@ -228,6 +228,7 @@ async fn bot_state_tells_working_waiting_error_and_collapsed_child_activity() {
     assert_eq!(house["state_since"], Value::Null);
     assert_eq!(house["last_activity_at"], Value::Null);
     assert_eq!(house["child_active"], json!(false));
+    assert_eq!(house["child_state"], Value::Null);
     let mut alice = connect(&rig, &rig.alice, None).await.expect("alice opens");
 
     // Working: since, task title, and an ancestor says a child is active.
@@ -246,7 +247,9 @@ async fn bot_state_tells_working_waiting_error_and_collapsed_child_activity() {
     assert_eq!(house["state_since"], json!(now));
     assert_eq!(house["task_title"], json!("Plan the spring sowing"));
     assert_eq!(find_node(&tree, "root")["child_active"], json!(true));
+    assert_eq!(find_node(&tree, "root")["child_state"], json!("working"));
     assert_eq!(house["child_active"], json!(false));
+    assert_eq!(house["child_state"], Value::Null);
 
     // Waiting for the owner: an approval widget stays pending after the run ends.
     let expires = now + 3600;
@@ -266,6 +269,20 @@ async fn bot_state_tells_working_waiting_error_and_collapsed_child_activity() {
     assert_eq!(house["waiting_for"], json!("person"));
     assert_eq!(house["waiting_detail"], json!("Read notes in the current scope (read only)."));
     assert_eq!(house["task_title"], Value::Null);
+    assert_eq!(find_node(&tree, "root")["child_state"], json!("waiting"));
+
+    // Waiting wins over working below: another folder working does not hide the waiting child.
+    let memory = rig.app.memory("alice").unwrap();
+    let other_run = memory.bot_run_start("alice", "projects", None, "demo", None, now + 2).unwrap();
+    drop(memory);
+    let _ = next(&mut alice).await;
+    let (_, tree) = web_get(&rig, &rig.alice, "/api/bots/v1/tree").await;
+    assert_eq!(find_node(&tree, "projects")["state"], json!("working"));
+    assert_eq!(find_node(&tree, "root")["child_state"], json!("waiting"));
+    let memory = rig.app.memory("alice").unwrap();
+    memory.bot_run_finish("alice", other_run, RunEnd::Succeeded, 1, 1, None, now + 2).unwrap();
+    drop(memory);
+    let _ = next(&mut alice).await;
 
     // Settling the approval brings the bot back to idle with its last activity time.
     let memory = rig.app.memory("alice").unwrap();
@@ -276,6 +293,7 @@ async fn bot_state_tells_working_waiting_error_and_collapsed_child_activity() {
     let house = find_node(&tree, "house");
     assert_eq!(house["state"], json!("idle"), "{house}");
     assert_eq!(house["last_activity_at"], json!(now + 3));
+    assert_eq!(find_node(&tree, "root")["child_state"], Value::Null);
 
     // Failure: the bot stopped on an error, with the time it stopped.
     let memory = rig.app.memory("alice").unwrap();
@@ -291,6 +309,7 @@ async fn bot_state_tells_working_waiting_error_and_collapsed_child_activity() {
     assert_eq!(house["state_since"], json!(now + 5));
     assert_eq!(house["task_title"], Value::Null);
     assert_eq!(find_node(&tree, "root")["child_active"], json!(true));
+    assert_eq!(find_node(&tree, "root")["child_state"], json!("error"));
 
     // Waiting tickets: a question for the owner, then a build another ticket waits on.
     let scope = vec!["root".to_string(), "house".to_string(), "projects".to_string()];
@@ -305,6 +324,8 @@ async fn bot_state_tells_working_waiting_error_and_collapsed_child_activity() {
     assert_eq!(projects["state"], json!("waiting"), "{projects}");
     assert_eq!(projects["waiting_for"], json!("person"));
     assert_eq!(projects["waiting_detail"], json!("Which colour should I use?"));
+    // Error wins over waiting below: an error in another folder stays the parent summary.
+    assert_eq!(find_node(&tree, "root")["child_state"], json!("error"));
 
     let memory = rig.app.memory("alice").unwrap();
     let build = memory.ticket_create("alice", &scope, "projects", "Compile the release build", "", None, &person, now + 8).unwrap();

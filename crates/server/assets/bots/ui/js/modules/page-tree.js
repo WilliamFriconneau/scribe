@@ -3,7 +3,7 @@
 // Plan (outline), with the assistant of each branch, inheritance, and assignment by drag and drop
 // or by menu. The data model is in tree/model.js, the live and fixture sources in tree/.
 
-import { modelName, shortDate } from "../core/text.js";
+import { modelName } from "../core/text.js";
 import strings from "./tree/strings.js";
 import { resolveBinding, resolveMode, resolveRoles, MODES, descendants, layout, search, defaultCollapsed, ancestors, setOwn, setMode, setRoles, isWorkerId, shorten, WORKER_PREFIX } from "./tree/model.js";
 import { groupByCreator, workerInfo, openWorkersDialog } from "./tree/workers.js";
@@ -13,7 +13,7 @@ import { createOutline } from "./tree/outline.js";
 import { openAssign, openPickBranch } from "./tree/assign.js";
 import { liveSource, loadStates, loadBudgets } from "./tree/source.js";
 import { fixtureSource } from "./tree/fixture.js";
-import { botStateText } from "../frame/bot-state.js";
+import { botStateText, childStateText } from "../frame/bot-state.js";
 
 const STORE_KEY = "scribe.tree.collapsed";
 const STATE_KEYS = { idle: "tree.state.idle", running: "tree.state.running", waiting: "tree.state.waiting", stuck: "tree.state.stuck", paused: "tree.state.paused" };
@@ -107,14 +107,14 @@ export default {
       const siblings = folder.parent ? model.byId.get(folder.parent).children : S.lay.roots;
       const binding = resolveBinding(model, id);
       const rich = folder.botState ? botStateText(folder, L, ctx.i18n.lang, Date.now() / 1000) : null;
-      const state = rich ? rich.state : (states.get(id) || "idle");
+      const child = childStateText(folder, L);
+      const ownState = rich ? rich.state : (states.get(id) || "idle");
+      // A card shows the strongest state of its subtree: error, then waiting, then working.
+      const state = ownState === "idle" && child ? child.state : ownState;
       const collapsed = S.collapsed.has(id);
       let detail = rich ? rich.detail : "";
-      if (rich?.state === "idle") {
-        const at = Number.isFinite(folder.lastActivityAt) ? folder.lastActivityAt : null;
-        detail = at ? shortDate(at, ctx.i18n.lang, Date.now()) : "";
-      }
-      if (folder.childActive) detail = [detail, L("tree.child.active")].filter(Boolean).join(" · ");
+      if (rich?.state === "idle" && !Number.isFinite(folder.lastActivityAt)) detail = "";
+      if (child) detail = [detail, child.label].filter(Boolean).join(" · ");
       const stateLabel = [rich ? rich.label : L(STATE_KEYS[state]), detail].filter(Boolean).join(" · ");
       let engineLabel = L("tree.engine.none");
       let engineTip = L("tree.engine.none.tip");
@@ -621,6 +621,7 @@ export default {
             entry.waitingDetail = node.waitingDetail || "";
             entry.lastActivityAt = node.lastActivityAt ?? null;
             entry.childActive = Boolean(node.childActive);
+            entry.childState = ["working", "waiting", "error"].includes(node.childState) ? node.childState : null;
           }
           walk(node.children || []);
         }

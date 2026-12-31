@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BOT_SHAPES, durationParts, botStateText, botStateAria, botStateOf } from "../../crates/server/assets/bots/ui/js/frame/bot-state.js";
+import { BOT_SHAPES, durationParts, botStateText, botStateAria, botStateOf, childStateText } from "../../crates/server/assets/bots/ui/js/frame/bot-state.js";
 
 function table(name) {
   const text = readFileSync(new URL(`../../crates/server/assets/bots/ui/locales/${name}.js`, import.meta.url), "utf8");
@@ -56,8 +56,18 @@ test("idle tells the time of the last activity, error says stopped, and French a
   assert.equal(botStateText({ botState: "idle" }, tEn, "en", now).detail, "No activity yet");
   assert.equal(botStateText({ botState: "error" }, tEn, "en", now).label, "Stopped on an error");
   assert.equal(botStateText({ botState: "error" }, tFr, "fr", now).label, "Arrêté sur une erreur");
-  for (const key of ["tree.working", "tree.waiting.person", "tree.waiting.bot", "tree.waiting.build", "tree.idle.last", "tree.idle.never", "tree.child.active", "tree.dur.s", "tree.dur.m", "tree.dur.h", "tree.dur.d", "tree.state.idle", "tree.state.error"]) {
+  for (const key of ["tree.working", "tree.waiting.person", "tree.waiting.bot", "tree.waiting.build", "tree.idle.last", "tree.idle.never", "tree.child.working", "tree.child.waiting", "tree.child.error", "tree.dur.s", "tree.dur.m", "tree.dur.h", "tree.dur.d", "tree.state.idle", "tree.state.error"]) {
     assert.ok(key in fr && key in en, key);
     assert.deepEqual([...fr[key].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), [...en[key].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), key);
   }
+});
+
+test("a parent summary names the strongest child state with its shape", () => {
+  const tEn = makeT(en);
+  const tFr = makeT(fr);
+  assert.equal(childStateText({}, tEn), null);
+  assert.deepEqual(childStateText({ childState: "error" }, tEn), { state: "error", shape: "danger", label: "Subfolder stopped on an error" });
+  assert.deepEqual(childStateText({ childState: "waiting" }, tFr), { state: "waiting", shape: "warn", label: "Sous-dossier en attente" });
+  assert.deepEqual(childStateText({ childState: "working" }, tEn), { state: "working", shape: "busy", label: "Subfolder working" });
+  assert.equal(childStateText({ childActive: true }, tEn).state, "working");
 });

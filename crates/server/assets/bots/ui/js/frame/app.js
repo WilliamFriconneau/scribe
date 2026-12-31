@@ -44,6 +44,7 @@ export function indexTree(apiNodes) {
       waitingDetail: node.waiting_detail || "",
       lastActivityAt: node.last_activity_at ?? null,
       childActive: Boolean(node.child_active),
+      childState: ["working", "waiting", "error"].includes(node.child_state) ? node.child_state : null,
       children: walk(node.children || [], here, node.id),
     };
   });
@@ -279,6 +280,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
           tree = { status: nodes.length ? "ready" : "empty", index, nodes, retry: loadTree };
           if (tree.status === "ready" && !approvalsWatch) approvalsWatch = watchApprovals({ api, onCount: (count) => setPageBadge("approvals", count) });
           sidebar?.setTree(tree, tree.nodes);
+          if (kind === "bots") approvalsWatch?.refresh();
           const route = router.current;
           if (kind === "bots" && route.view !== "folder") {
             // A bot state frame must not remount another page (an approval card would lose its

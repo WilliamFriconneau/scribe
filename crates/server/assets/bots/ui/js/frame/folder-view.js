@@ -13,7 +13,7 @@ import { iconButton, button } from "../components/button.js";
 import { openMenu, openDialog } from "../components/overlay.js";
 import { statusPage } from "../components/feedback.js";
 import { row, boxedList } from "../components/list.js";
-import { botStateText } from "./bot-state.js";
+import { botStateText, childStateText } from "./bot-state.js";
 
 export const PANEL_MIN = 340;
 export const PANEL_MAX = 720;
@@ -123,8 +123,13 @@ export function createFolderView({ services, registry, store, getMode, openSearc
   const panelHostRunner = createHost({ onError: drawError });
   const current = { folderId: null, panelKey: "", pathKey: "", node: null };
 
+  const stateLine = (info, child = false) => h("span", { class: "bot-line", "data-bot-state": child ? "child" : info.state },
+    h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: `dot ${info.shape}` })),
+    h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, info.label), info.detail ? h("span", { class: "bot-detail" }, info.detail) : null));
+
   function stateLines(node) {
-    if (!node || (!node.has_bot && !node.child_active)) return [];
+    const child = childStateText({ childState: node?.child_state, childActive: Boolean(node?.child_active) }, t);
+    if (!node || (!node.has_bot && !child)) return [];
     const parts = [];
     if (node.has_bot) {
       const mapped = {
@@ -135,16 +140,9 @@ export function createFolderView({ services, registry, store, getMode, openSearc
         waitingDetail: node.waiting_detail,
         lastActivityAt: node.last_activity_at,
       };
-      const info = botStateText(mapped, t, i18n.lang, Date.now() / 1000);
-      parts.push(h("span", { class: "bot-line", "data-bot-state": info.state },
-        h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: `dot ${info.shape}` })),
-        h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, info.label), info.detail ? h("span", { class: "bot-detail" }, info.detail) : null)));
+      parts.push(stateLine(botStateText(mapped, t, i18n.lang, Date.now() / 1000)));
     }
-    if (node.child_active) {
-      parts.push(h("span", { class: "bot-line", "data-bot-state": "child" },
-        h("span", { class: "dot-wrap", "aria-hidden": "true" }, h("span", { class: "dot info" })),
-        h("span", { class: "bot-text" }, h("span", { class: "bot-label" }, t("tree.child.active")))));
-    }
+    if (child) parts.push(stateLine(child, true));
     return parts;
   }
 
