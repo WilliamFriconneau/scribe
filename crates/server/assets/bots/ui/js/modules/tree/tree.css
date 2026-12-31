@@ -44,6 +44,10 @@
 .tnm { flex: none; width: 24px; min-height: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r1); background: transparent; color: var(--ink-2); }
 .tnm:hover { background: var(--hover); color: var(--ink); }
 .tn2, .tn2b { font-size: var(--t-caption); justify-content: space-between; }
+.tn2 { flex-wrap: wrap; row-gap: 2px; }
+.tn2 .status { flex: 1 1 auto; min-width: 0; white-space: normal; align-items: flex-start; overflow-wrap: anywhere; }
+.tn2 .status .dot { flex: none; margin-top: 4px; }
+.tn2 .mode { flex: 0 0 auto; }
 .tn2b { justify-content: flex-start; }
 .tn2b .eng { max-width: 7.4rem; }
 .tn2b .rolebadge { max-width: 6rem; }

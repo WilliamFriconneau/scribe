@@ -228,6 +228,8 @@ pub struct Store {
     key: Option<String>,
     /// Called once after each committed write that changes the folder tree.
     space_hook: Option<Arc<dyn Fn(EventKind) + Send + Sync>>,
+    /// Called after a bot run, approval or waiting ticket changes the bot state shown in the tree.
+    bot_hook: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 const STATE_CACHE_MAX: usize = 4;
@@ -830,6 +832,18 @@ impl Store {
         self.space_hook = Some(Arc::new(hook));
     }
 
+    /// Run `hook` after a write that can change the state of a bot in the folder tree.
+    pub fn watch_bots(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.bot_hook = Some(Arc::new(hook));
+    }
+
+    /// Tell the tree listeners that a turn, an approval or a waiting ticket changed.
+    pub(crate) fn bots_changed(&self) {
+        if let Some(hook) = &self.bot_hook {
+            hook();
+        }
+    }
+
     fn open_file(path: &Path, passphrase: Option<&str>) -> Result<Self> {
         let store = Self::retry_open(|timeout| Self::try_open_file(path, passphrase, timeout))?;
         store.conn.busy_timeout(BUSY_TIMEOUT)?;
@@ -887,7 +901,7 @@ impl Store {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         // Reads only: a reader that tried to write would queue behind the single writer.
         conn.execute_batch("PRAGMA query_only = ON;")?;
-        Ok(Some(Store { conn, key: self.key.clone(), space_hook: None }))
+        Ok(Some(Store { conn, key: self.key.clone(), space_hook: None, bot_hook: None }))
     }
 
     /// Whether the database at `path` is SQLCipher-encrypted. One place for the
@@ -1042,7 +1056,7 @@ impl Store {
         if needs_scope > 0 {
             conn.execute("UPDATE api_keys SET scope = 'admin' WHERE scope IS NULL OR scope = ''", [])?;
         }
-        Ok(Store { conn, key: None, space_hook: None })
+        Ok(Store { conn, key: None, space_hook: None, bot_hook: None })
     }
 
     pub fn create_account(&self, id: &str, email: Option<&str>) -> Result<()> {

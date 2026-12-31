@@ -611,6 +611,7 @@ impl Store {
             }
         }
         tx.commit()?;
+        self.bots_changed();
         Ok(rows.len())
     }
 
@@ -1069,6 +1070,7 @@ impl Store {
             release_waiting(&tx, account, id, now)?;
         }
         tx.commit()?;
+        self.bots_changed();
         self.ticket_read(account, scope, id, now)
     }
 

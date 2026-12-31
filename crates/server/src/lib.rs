@@ -516,8 +516,11 @@ impl App {
     #[cfg(feature = "bots")]
     fn watch_tree(&self, account: &str, store: &mut MemoryStore) {
         let hub = self.tree_events.clone();
-        let account = account.to_string();
-        store.watch_spaces(move |kind| hub.publish(&account, kind));
+        let folders_account = account.to_string();
+        store.watch_spaces(move |kind| hub.publish(&folders_account, kind));
+        let hub = self.tree_events.clone();
+        let bots_account = account.to_string();
+        store.watch_bots(move || hub.publish_bots(&bots_account));
     }
 
     #[cfg(not(feature = "bots"))]

@@ -33,7 +33,19 @@ export function indexTree(apiNodes) {
     const here = [...path, { id: node.id, label: node.label }];
     const entry = { id: node.id, label: node.label, path: here, parent, node };
     index.set(node.id, entry);
-    return { id: node.id, label: node.label, hasBot: Boolean(node.has_bot), botState: node.state || "idle", children: walk(node.children || [], here, node.id) };
+    return {
+      id: node.id,
+      label: node.label,
+      hasBot: Boolean(node.has_bot),
+      botState: node.state || "idle",
+      stateSince: node.state_since ?? null,
+      taskTitle: node.task_title || "",
+      waitingFor: node.waiting_for || "",
+      waitingDetail: node.waiting_detail || "",
+      lastActivityAt: node.last_activity_at ?? null,
+      childActive: Boolean(node.child_active),
+      children: walk(node.children || [], here, node.id),
+    };
   });
   return { index, nodes: walk(apiNodes, [], null) };
 }
@@ -70,6 +82,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
   let treeLive = null;
   let treeLiveOpened = false;
   let treeRefreshTimer = 0;
+  let treeRefreshKind = null;
   let treeRefreshPromise = null;
   let treeRefreshAgain = false;
   const formerCache = new Map();
@@ -216,7 +229,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     if (treeLive) return;
     treeLive = createTreeSocket({
       event: (frame) => {
-        if (frame.type === "folders") scheduleTreeRefresh();
+        if (frame.type === "folders" || frame.type === "bots") scheduleTreeRefresh(frame.type);
       },
       resync: () => scheduleTreeRefresh(),
       status: (status) => {
@@ -240,15 +253,18 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     doc.addEventListener("visibilitychange", visible);
   }
 
-  function scheduleTreeRefresh() {
+  function scheduleTreeRefresh(kind = null) {
+    if (kind === "folders" || !treeRefreshKind) treeRefreshKind = kind;
     if (treeRefreshTimer) return;
     treeRefreshTimer = win.setTimeout(() => {
       treeRefreshTimer = 0;
-      refreshTree();
+      const pending = treeRefreshKind;
+      treeRefreshKind = null;
+      refreshTree(pending);
     }, 40);
   }
 
-  async function refreshTree() {
+  async function refreshTree(kind = null) {
     if (treeRefreshPromise) {
       treeRefreshAgain = true;
       return treeRefreshPromise;
@@ -263,7 +279,16 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
           tree = { status: nodes.length ? "ready" : "empty", index, nodes, retry: loadTree };
           if (tree.status === "ready" && !approvalsWatch) approvalsWatch = watchApprovals({ api, onCount: (count) => setPageBadge("approvals", count) });
           sidebar?.setTree(tree, tree.nodes);
-          await render();
+          const route = router.current;
+          if (kind === "bots" && route.view !== "folder") {
+            // A bot state frame must not remount another page (an approval card would lose its
+            // answer): the tree page takes the new nodes in place, other pages keep their state.
+            if ((route.view === "home" || (route.view === "page" && route.page === "tree")) && pageHost.activeId === "tree") {
+              win.dispatchEvent(new win.CustomEvent("scribe:tree-bots", { detail: { nodes: tree.nodes } }));
+            }
+          } else {
+            await render();
+          }
         } catch (error) {
           if (error?.unauthenticated) {
             tree = { status: "unauthenticated", index: new Map(), nodes: [], loginUrl: error.auth?.login_url, retry: loadTree };
@@ -314,6 +339,10 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     render();
   });
   buildShell();
+  win.setInterval(() => {
+    sidebar?.tick();
+    folderView?.tick();
+  }, 1000);
   router.onChange(() => render());
   i18n.onChange((lang) => {
     store.set("lang", lang);

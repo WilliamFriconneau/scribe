@@ -5,7 +5,7 @@ import { icon } from "../icons.js";
 /**
  * Folder tree (WAI-ARIA tree with a roving tabindex).
  *
- *   const tree = createTree({ label, onSelect(id), onExpandedChange(Set), renderMeta(node) });
+ *   const tree = createTree({ label, onSelect(id), onExpandedChange(Set), renderMeta(node), renderSub(node) });
  *   tree.el                     // the role=tree element
  *   tree.setNodes(nodes)        // [{ id, label, iconName?, children: [] }]
  *   tree.setSelected(id)        // marks the row, expands its ancestors, keeps focus where it is
@@ -16,7 +16,7 @@ import { icon } from "../icons.js";
  * A row shows the whole name, on as many lines as it needs. Dragging, renaming and
  * menus are added by the caller through `onContextMenu(id, anchor, point)`.
  */
-export function createTree({ label, onSelect, onExpandedChange, onContextMenu, renderMeta, defaultIcon = "folder" } = {}) {
+export function createTree({ label, onSelect, onExpandedChange, onContextMenu, renderMeta, renderSub, defaultIcon = "folder" } = {}) {
   const labelId = uid("tree");
   const el = h("div", { class: "tree", role: "tree", "aria-label": label, id: labelId });
   let nodes = [];
@@ -54,6 +54,10 @@ export function createTree({ label, onSelect, onExpandedChange, onContextMenu, r
       const open = has && expanded.has(node.id);
       const toggle = h("span", { class: `tw${has ? "" : " leaf"}`, "aria-hidden": "true", "data-toggle": node.id }, icon("chevR"));
       if (has) toggle.setAttribute("aria-expanded", String(open));
+      const sub = renderSub?.(node);
+      const main = renderSub
+        ? h("div", { class: "tbody" }, h("span", { class: "tname" }, node.label), sub)
+        : h("span", { class: "tname" }, node.label);
       const row = h("div", {
         class: `trow${level === 1 ? " root" : ""}`,
         role: "treeitem",
@@ -67,7 +71,7 @@ export function createTree({ label, onSelect, onExpandedChange, onContextMenu, r
         "data-id": node.id,
         "data-tip": node.label,
         style: { paddingLeft: `${(level - 1) * 14 + 4}px` },
-      }, toggle, icon(node.iconName || defaultIcon, "ficon"), h("span", { class: "tname" }, node.label), h("span", { class: "tmeta" }, renderMeta?.(node)));
+      }, toggle, icon(node.iconName || defaultIcon, "ficon"), main, h("span", { class: "tmeta" }, renderMeta?.(node)));
       return row;
     }));
     if (hadFocus) rowEl(focusId)?.focus({ preventScroll: true });

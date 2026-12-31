@@ -50,6 +50,11 @@ impl TreeHub {
     pub fn publish(&self, account: &str, kind: EventKind) {
         self.channel(account).publish(json!({ "type": "folders", "change": kind.as_str() }));
     }
+
+    /// One frame when a bot starts, waits, ends or fails; the client reloads `GET tree`.
+    pub fn publish_bots(&self, account: &str) {
+        self.channel(account).publish(json!({ "type": "bots", "change": "state" }));
+    }
 }
 
 impl Default for TreeHub {
