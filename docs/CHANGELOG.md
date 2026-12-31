@@ -7,10 +7,16 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 - Phone: the todo board stacks its columns vertically instead of scrolling sideways, and its column pager stays hidden; filter chips, tree plan names, approval folder links, the all-files folder link, the files scope link and the chat laws chip now reach the 44 px touch target.
 - Tools: `scripts/e2e/perf-load.mjs` measures every API call (size, server time, sequential chains) at scale, and `scripts/e2e/perf-phone.mjs` walks the main screens at 390x844 touch with screenshots and touch checks.
+
+## 2.2.3
+
 - Folder bots of a root folder or of a folder with sub-folders have their memory, todo and ticket tools again.
 - A request beyond a bot's folder is filed as a ticket in the general folder, and the bot says where.
 - A folder with no model no longer answers with the demo text: the message is filed in its todo and the answer says so.
 - Folder tree: creating, moving, renaming or retiring a folder through any client updates open trees without reload, keeping expanded folders, selection and scroll; an open folder that is retired says so and offers its former parent.
+- Bots: built-in instructions tell every bot its environment: temporary files in `$TMPDIR` and not `/tmp`, headless Chromium works for page screenshots with `chromium --screenshot=FILE URL` (HTTPS only, no local server listening), only its working folder and folder memory, no project repository or deployment tool, and never claim code or a server exists without having read it.
+- Folder bots: package or toolchain caches downloaded in the session home no longer stop a run as memory kept outside Scribe.
+- Chat: a failed tool call shows its name and short reason while the trace stays folded, and an assistant message with no reply text says whether it was stopped, failed a tool, or finished empty.
 - Status roadmap on a parent folder: each step shows its project label, linked to the project folder, and progress is shown per project as well as overall when steps come from several projects; the label is hidden when there is only one project.
 
 ## 2.2.1

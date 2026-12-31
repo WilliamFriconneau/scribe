@@ -84,6 +84,11 @@ pub const NATIVE_PROJECT_ENTRIES: &[&str] = &[
     "memories",
 ];
 
+/// Package and toolchain caches that ordinary build work downloads under a
+/// session HOME (Rust, Cargo, npm). They are not agent memory, and the session
+/// directory is removed when the session closes (#370).
+pub const CACHE_HOME_ENTRIES: &[&str] = &[".cargo", ".rustup", ".npm"];
+
 const NOTE_EXTENSIONS: &[&str] = &["md", "markdown", "mdx", "mdown", "mkd", "rst", "org", "adoc"];
 const NOTE_STEMS: &[&str] = &["note", "notes", "memory", "memories", "scratch", "scratchpad", "journal", "todo", "todos", "remember"];
 const NOTE_PLAIN_EXTENSIONS: &[&str] = &["txt", "json", "jsonl", "yaml", "yml", "toml", ""];
@@ -101,16 +106,22 @@ pub fn is_note_like(rel: &Path) -> bool {
         Some((stem, ext)) if !stem.is_empty() => (stem.to_string(), ext.to_string()),
         _ => (name.trim_start_matches('.').to_string(), String::new()),
     };
-    if NOTE_EXTENSIONS.contains(&ext.as_str()) {
-        return true;
-    }
-    if NOTE_STEMS.contains(&stem.as_str()) && NOTE_PLAIN_EXTENSIONS.contains(&ext.as_str()) {
-        return true;
-    }
     if rel.parent().is_some_and(|dir| dir.components().any(|c| NOTE_DIRS.contains(&lower(c.as_os_str()).as_str()))) {
         return true;
     }
-    NATIVE_PROJECT_ENTRIES.iter().any(|entry| rel.starts_with(entry))
+    if NATIVE_PROJECT_ENTRIES.iter().any(|entry| rel.starts_with(entry)) {
+        return true;
+    }
+    // A project README is ordinary source documentation, not a note (#370).
+    if stem != "readme" && NOTE_EXTENSIONS.contains(&ext.as_str()) {
+        return true;
+    }
+    NOTE_STEMS.contains(&stem.as_str()) && NOTE_PLAIN_EXTENSIONS.contains(&ext.as_str())
+}
+
+fn is_cache_home_entry(rel: &Path) -> bool {
+    let Some(Component::Normal(first)) = rel.components().next() else { return false };
+    first.to_str().is_some_and(|name| CACHE_HOME_ENTRIES.iter().any(|entry| name.eq_ignore_ascii_case(entry)))
 }
 
 /// Why a guard, a grant or a declaration was refused.
@@ -424,7 +435,15 @@ pub struct Snapshot {
     truncated: bool,
 }
 
-fn walk(root: &Path, relevant: &dyn Fn(&Path) -> bool, keep: bool, out: &mut BTreeMap<PathBuf, Sig>, budget: &mut usize) -> bool {
+#[allow(clippy::too_many_arguments)]
+fn walk(
+    root: &Path,
+    relevant: &dyn Fn(&Path) -> bool,
+    keep: bool,
+    skip: &dyn Fn(&Path) -> bool,
+    out: &mut BTreeMap<PathBuf, Sig>,
+    budget: &mut usize,
+) -> bool {
     use sha2::{Digest, Sha256};
     let mut stack = vec![(root.to_path_buf(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
@@ -437,6 +456,9 @@ fn walk(root: &Path, relevant: &dyn Fn(&Path) -> bool, keep: bool, out: &mut BTr
             let path = entry.path();
             let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
             let rel = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
+            if skip(&rel) {
+                continue;
+            }
             if meta.is_dir() {
                 if depth < MAX_DEPTH {
                     stack.push((path, depth + 1));
@@ -478,7 +500,22 @@ impl Snapshot {
                 RootKind::Native => &all,
                 RootKind::Workspace => &notes,
             };
-            if !walk(&root.path, relevant, root.kind == RootKind::Workspace, &mut found, &mut budget) {
+            // A native root nested in the workspace is scanned once, as native.
+            let nested: Vec<PathBuf> = roots
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != index)
+                .filter_map(|(_, other)| other.path.strip_prefix(&root.path).ok().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf))
+                .collect();
+            let native = root.kind == RootKind::Native;
+            let skip = |rel: &Path| {
+                if native {
+                    is_cache_home_entry(rel)
+                } else {
+                    nested.iter().any(|n| rel.starts_with(n))
+                }
+            };
+            if !walk(&root.path, relevant, root.kind == RootKind::Workspace, &skip, &mut found, &mut budget) {
                 truncated = true;
             }
             files.extend(found.into_iter().map(|(rel, sig)| ((index, rel), sig)));
@@ -634,10 +671,10 @@ mod tests {
 
     #[test]
     fn note_like_names() {
-        for yes in ["a/notes.md", "README.MD", "memory/x.bin", "MEMORY.txt", "deep/dir/todo.json", ".claude/projects/a", "CLAUDE.md", "doc.rst"] {
+        for yes in ["a/notes.md", "memory/README.md", "memory/x.bin", "MEMORY.txt", "deep/dir/todo.json", ".claude/projects/a", "CLAUDE.md", "doc.rst"] {
             assert!(is_note_like(Path::new(yes)), "{yes}");
         }
-        for no in ["src/main.rs", "data.csv", "package.json", "a/b/photo.png", "Makefile"] {
+        for no in ["src/main.rs", "data.csv", "package.json", "a/b/photo.png", "Makefile", "README.md", "work/forge/README.MD", "README.rst"] {
             assert!(!is_note_like(Path::new(no)), "{no}");
         }
     }
@@ -751,6 +788,47 @@ mod tests {
         let failure = run.check(&journal).unwrap_err();
         assert_eq!(failure.violations[0].code, "modified_note");
         assert_eq!(std::fs::read_to_string(ws.join("work/docs/guide.md")).unwrap(), "old");
+    }
+
+    #[test]
+    fn build_caches_and_project_readmes_are_not_memory() {
+        let (keep, ws, home, root) = rig();
+        let session = ws.join("tmp/scribe-session-s1/home");
+        std::fs::create_dir_all(session.join(".cargo/registry/src/index/foo")).unwrap();
+        std::fs::write(session.join(".cargo/registry/src/index/foo/README.md"), "crate").unwrap();
+        std::fs::create_dir_all(session.join(".rustup/toolchains/stable/share/doc/rust")).unwrap();
+        std::fs::write(session.join(".rustup/toolchains/stable/share/doc/rust/guide.md"), "toolchain").unwrap();
+        std::fs::create_dir_all(session.join(".npm/_cacache/content-v2/sha512")).unwrap();
+        std::fs::write(session.join(".npm/_cacache/content-v2/sha512/entry.md"), "cache").unwrap();
+        let journal = MemoryGuardJournal::default();
+        let guard = WriteGuard::default();
+        let run = RunGuard::begin(
+            vec![
+                WatchRoot { path: ws.clone(), kind: RootKind::Workspace },
+                WatchRoot { path: session.clone(), kind: RootKind::Native },
+            ],
+            Some(0),
+            guard,
+            root.join("quarantine"),
+            RunContext { node: "node-a".into(), session: "s1".into() },
+        );
+        std::fs::create_dir_all(ws.join("work/forge")).unwrap();
+        std::fs::write(ws.join("work/forge/README.md"), "ordinary project doc").unwrap();
+        std::fs::write(session.join(".cargo/registry/src/index/foo/lib.rs"), "fn f() {}").unwrap();
+        std::fs::create_dir_all(home.join(".rustup/toolchains/stable/lib")).unwrap();
+        std::fs::write(home.join(".rustup/toolchains/stable/lib/help.md"), "toolchain").unwrap();
+        assert!(run.check(&journal).is_ok(), "build caches and README are not memory");
+        assert!(journal.events().is_empty());
+        // A real note in the work directory and a native memory file are still caught.
+        let run = begin(&ws, &home, &root, &[]);
+        std::fs::write(ws.join("work/forge/notes.md"), "remember").unwrap();
+        std::fs::create_dir_all(session.join(".claude/projects")).unwrap();
+        std::fs::write(session.join(".claude/projects/m.json"), "{}").unwrap();
+        let failure = run.check(&journal).unwrap_err();
+        let paths: Vec<&str> = failure.violations.iter().map(|v| v.path.as_str()).collect();
+        assert!(paths.contains(&"work/forge/notes.md"), "{paths:?}");
+        assert!(!paths.iter().any(|p| p.ends_with("README.md")), "{paths:?}");
+        drop(keep);
     }
 
     #[test]

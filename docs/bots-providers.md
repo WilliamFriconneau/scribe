@@ -45,8 +45,10 @@ and is replayed against transcripts in unit tests.
   kept) and `tmp/scribe-session-<uuid>/{config,home,tmp,xdg}` (removed when the
   session closes, with every transcript the CLI wrote). The config directory of
   the CLI (`PI_CODING_AGENT_DIR`, `CLAUDE_CONFIG_DIR`), `HOME`, `TMPDIR` and the
-  XDG variables point there. Home stays empty on purpose: the scanner treats a
-  file written there as a native memory file.
+  XDG variables point there. The scanner watches home for native memory files;
+  package and toolchain caches (`.cargo`, `.rustup`, `.npm`, #370) are ignored
+  because ordinary build work downloads them there, and the directory is
+  removed when the session closes.
 - **Credentials.** The registry holds a relative pointer (`credential_ref`) to
   a directory (or file) under the provider home (`ARCULA_BOTS_PROVIDERS_HOME`,
   for example `/var/lib/arcula/providers/`), owned by the server user and not
