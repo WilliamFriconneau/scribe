@@ -2762,8 +2762,12 @@ fn events_after_on(conn: &Connection, strict: bool, after: i64) -> Result<Vec<Ev
         let mut events = Vec::new();
         for row in rows {
             let (seq, id, account, space, kind, at, actor, payload, prev_hash, hash) = row?;
-            let kind = EventKind::parse(&kind)
-                .ok_or_else(|| Error::Invalid(format!("unknown event kind {kind}")))?;
+            // A later release may write kinds this one does not know. They stay in the journal,
+            // covered by the hash chain, and are left out of what is read here: going back to
+            // this release keeps the whole memory readable.
+            let Some(kind) = EventKind::parse(&kind) else {
+                continue;
+            };
             let payload: Value = match serde_json::from_str(&payload) {
                 Ok(payload) => payload,
                 Err(error) if !strict && kind == EventKind::DashboardImported => {
@@ -3313,6 +3317,54 @@ mod tests {
             }])
             .unwrap();
         assert_eq!(store.verify_chain().unwrap(), 1);
+    }
+
+    #[test]
+    fn an_unknown_event_kind_is_skipped_and_stays_in_the_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.db");
+        let mut store = Store::open(&path).unwrap();
+        let note = |id: &str| NewEvent {
+            account: "a".into(),
+            space: "s".into(),
+            kind: EventKind::NoteCreated,
+            at: 1,
+            actor: "t".into(),
+            payload: serde_json::json!({ "note_id": id, "title": id, "body": "text" }),
+        };
+        store.append_batch(vec![note("before")]).unwrap();
+        assert_eq!(store.state().unwrap().notes.len(), 1);
+
+        // What a later release would write.
+        let previous: String = store
+            .conn
+            .query_row("SELECT hash FROM events ORDER BY seq DESC LIMIT 1", [], |row| row.get(0))
+            .unwrap();
+        let payload = r#"{"title":"later"}"#;
+        let hash = chain_hash(&["later-1", "a", "s", "task_saved", "t"], 2, payload, &previous);
+        store
+            .conn
+            .execute(
+                "INSERT INTO events (id, account, space, kind, at, actor, payload, prev_hash, hash)
+                 VALUES ('later-1', 'a', 's', 'task_saved', 2, 't', ?1, ?2, ?3)",
+                params![payload, previous, hash],
+            )
+            .unwrap();
+
+        assert_eq!(store.events().unwrap().len(), 1);
+        assert_eq!(store.state().unwrap().notes.len(), 1);
+        assert_eq!(store.verify_chain().unwrap(), 2);
+
+        // Writing goes on after it, from a fresh connection too.
+        store.append_batch(vec![note("after")]).unwrap();
+        assert_eq!(store.state().unwrap().notes.len(), 2);
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.events().unwrap().len(), 2);
+        assert_eq!(reopened.verify_chain().unwrap(), 3);
+
+        // The skipped event is still protected.
+        reopened.conn.execute("UPDATE events SET payload = '{}' WHERE id = 'later-1'", []).unwrap();
+        assert!(matches!(reopened.verify_chain(), Err(Error::Integrity(2))));
     }
 
     fn payload(title: &str) -> Value {
