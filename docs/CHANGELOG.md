@@ -3,7 +3,7 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
-## Next
+## 2.2.3
 
 - Folder bots of a root folder or of a folder with sub-folders have their memory, todo and ticket tools again.
 - A request beyond a bot's folder is filed as a ticket in the general folder, and the bot says where.
