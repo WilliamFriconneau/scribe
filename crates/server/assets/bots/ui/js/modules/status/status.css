@@ -37,6 +37,9 @@
 .live-page .txt ul, .live-page .txt ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; max-width: 100%; }
 .live-page .txt li { min-width: 0; }
 .live-page .txt strong { font-weight: 650; }
+.live-page .txt blockquote { margin: 0; padding: 2px 0 2px var(--g2); border-left: 3px solid var(--line); color: var(--ink-2); min-width: 0; }
+.live-page .txt blockquote > * + * { margin-top: var(--g1); }
+.live-page .txt hr { border: 0; border-top: 1px solid var(--line); margin: var(--g1) 0; }
 .live-page .txt em { font-style: italic; }
 .live-page .txt code { font: .8125rem/1.5 var(--mono); background: var(--well); border-radius: 4px; padding: 1px 4px; }
 .live-page .txt pre.code { font: .8125rem/1.5 var(--mono); background: var(--well); border: 1px solid var(--line); border-radius: var(--r1); padding: 8px 10px; overflow-x: auto; white-space: pre; margin: 0; max-width: 100%; }

@@ -143,7 +143,7 @@ export async function mountStatus(container, ctx) {
       h("header", { class: "live-state-head" },
         h("h2", { id: "live-state", class: "live-state-title wrap" }, page.title || L("live.state.untitled")),
         h("time", { class: "live-dim live-small", datetime: updated.toISOString() }, L("live.state.updated", { date: longDate(note.updated_at, ctx.i18n.lang) }))),
-      page.text.trim() ? h("div", { class: "live-page" }, renderText(page.text)) : null);
+      page.text.trim() ? h("div", { class: "live-page" }, renderText(page.text, { headingOffset: 1 })) : null);
   }
 
   function approvalBanner() {

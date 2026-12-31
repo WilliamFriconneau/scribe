@@ -8,9 +8,8 @@ import { h } from "../../core/dom.js";
 import { icon } from "../../icons.js";
 import { createMessageView } from "./message.js";
 
-const ESTIMATE = 140; // px, before a message has been measured
 const OVERSCAN = 900; // px rendered beyond each edge
-const STICK = 72; // px from the bottom that still counts as "at the bottom"
+const STICK = 1; // px from the bottom that still counts as "at the bottom"
 const NEAR_TOP = 240; // px from the top that asks for older messages
 
 /**
@@ -28,15 +27,40 @@ export function createThread({ env, label, jumpLabel, onNearTop }) {
   const heights = new Map(); // message key to measured height
   const views = new Map(); // key to { el, update, message }
   let stuck = true;
-  let ignoreScroll = 0;
+  // Scroll positions written by this module, so their own scroll events do not change intent.
+  let programmatic = [];
   let frame = 0;
   let loadingOlder = false;
   let hasMore = false;
   let unseen = 0;
+  let touchY = null;
 
   const resizer = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule()) : null;
 
-  const heightOf = (message) => heights.get(message.key) ?? ESTIMATE;
+  /** Rough height of an undrawn message, so anchors need smaller corrections. */
+  function estimate(message) {
+    let chars = 0;
+    let blocks = 0;
+    const walk = (items = []) => {
+      for (const item of items) {
+        if (item.kind === "text") {
+          chars += item.text.length;
+          blocks += 1 + (item.text.match(/\n/g)?.length || 0);
+        } else if (item.kind === "agent") {
+          blocks += 2;
+          walk(item.items || []);
+        } else if (item.kind === "tools") blocks += 1;
+        else blocks += 4;
+      }
+    };
+    walk(message.items);
+    const width = scroller.clientWidth || 700;
+    const cols = Math.max(24, Math.floor((Math.min(width, 760) - 84) / 7.2));
+    const lines = Math.max(1, Math.ceil(chars / cols));
+    return Math.max(52, Math.round(lines * 21 + blocks * 8 + 32));
+  }
+
+  const heightOf = (message) => heights.get(message.key) ?? estimate(message);
 
   function offsets() {
     const out = new Array(messages.length + 1);
@@ -59,16 +83,26 @@ export function createThread({ env, label, jumpLabel, onNearTop }) {
   }
 
   function setScroll(top) {
-    ignoreScroll += 1;
-    scroller.scrollTop = top;
-    requestAnimationFrame(() => {
-      ignoreScroll = Math.max(0, ignoreScroll - 1);
-    });
+    const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const next = Math.max(0, Math.min(top, max));
+    if (Math.abs(scroller.scrollTop - next) <= 0.5) return;
+    scroller.scrollTop = next;
+    programmatic.push(scroller.scrollTop);
+    if (programmatic.length > 8) programmatic.shift();
   }
 
   function paintJump() {
     jump.hidden = stuck || messages.length === 0;
     if (!jump.hidden) jump.dataset.unseen = String(unseen);
+  }
+
+  /** The reader is leaving the bottom: stop following at once. */
+  function unstick() {
+    if (!stuck) return;
+    stuck = false;
+    unseen = 0;
+    paintJump();
+    schedule();
   }
 
   /** The first message that reaches into the viewport and where it sits relative to the top edge. */
@@ -136,12 +170,13 @@ export function createThread({ env, label, jumpLabel, onNearTop }) {
     inner.style.paddingTop = `${next[start]}px`;
     inner.style.paddingBottom = `${next[messages.length] - next[Math.min(end + 1, messages.length)]}px`;
 
-    if (stuck) setScroll(scroller.scrollHeight);
-    else if (anchorKey !== undefined) {
+    if (stuck) {
+      if (bottomGap() > 0.5) setScroll(scroller.scrollHeight - scroller.clientHeight);
+    } else if (anchorKey !== undefined) {
       const at = messages.findIndex((m) => m.key === anchorKey);
       if (at >= 0) {
         const target = next[at] - anchorShift;
-        if (Math.abs(target - scroller.scrollTop) > 0.5) setScroll(target);
+        if (Math.abs(target - scroller.scrollTop) > 1) setScroll(target);
       }
     }
     if (changed) schedule();
@@ -154,7 +189,11 @@ export function createThread({ env, label, jumpLabel, onNearTop }) {
   }
 
   scroller.addEventListener("scroll", () => {
-    if (!ignoreScroll) {
+    const top = scroller.scrollTop;
+    const at = programmatic.findIndex((value) => Math.abs(value - top) <= 1);
+    if (at >= 0) {
+      programmatic.splice(0, at + 1);
+    } else {
       stuck = bottomGap() < STICK;
       if (stuck) unseen = 0;
     }
@@ -166,9 +205,25 @@ export function createThread({ env, label, jumpLabel, onNearTop }) {
       });
     }
   }, { passive: true });
+  // Explicit reader intents unstick before the browser's own scroll event arrives.
+  scroller.addEventListener("wheel", (event) => {
+    if (event.deltaY < 0) unstick();
+  }, { passive: true });
+  scroller.addEventListener("touchstart", (event) => {
+    touchY = event.touches[0]?.clientY ?? null;
+  }, { passive: true });
+  scroller.addEventListener("touchmove", (event) => {
+    const y = event.touches[0]?.clientY;
+    if (touchY !== null && y !== undefined && y > touchY + 2) unstick();
+  }, { passive: true });
+  scroller.addEventListener("touchend", () => { touchY = null; }, { passive: true });
+  scroller.addEventListener("keydown", (event) => {
+    if (["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey)) unstick();
+  });
   jump.addEventListener("click", () => {
     stuck = true;
     unseen = 0;
+    programmatic = [];
     schedule();
     scroller.focus({ preventScroll: true });
   });
@@ -189,6 +244,7 @@ export function createThread({ env, label, jumpLabel, onNearTop }) {
       views.clear();
       stuck = true;
       unseen = 0;
+      programmatic = [];
       inner.style.paddingTop = "0px";
       inner.style.paddingBottom = "0px";
       setScroll(0);
@@ -230,6 +286,7 @@ export function createThread({ env, label, jumpLabel, onNearTop }) {
       const at = messages.indexOf(message);
       if (at < 0) return;
       stuck = false;
+      programmatic = [];
       const target = offsets()[at];
       setScroll(target);
       render();

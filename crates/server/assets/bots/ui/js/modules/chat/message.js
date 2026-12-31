@@ -22,158 +22,373 @@ function show(value) {
   }
 }
 
-const INLINE = /(\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*|`[^`\n]+`|\*[^\s*](?:[^*\n]*[^\s*])?\*)/g;
-const HEADING = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
-const BULLET = /^\s{0,3}[-*+]\s+(.*)$/;
-const NUMBERED = /^\s{0,3}(\d+)[.)]\s+(.*)$/;
-const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
-
-/** Inline text: emphasis and code, built from text nodes only. Everything else stays literal. */
-function inline(parent, text) {
-  const value = String(text ?? "");
-  let last = 0;
-  for (const match of value.matchAll(INLINE)) {
-    if (match.index > last) parent.append(value.slice(last, match.index));
-    const token = match[0];
-    if (token.startsWith("**")) parent.append(h("strong", null, token.slice(2, -2)));
-    else if (token.startsWith("`")) parent.append(h("code", null, token.slice(1, -1)));
-    else parent.append(h("em", null, token.slice(1, -1)));
-    last = match.index + token.length;
-  }
-  if (last < value.length) parent.append(value.slice(last));
-}
-
-function cellsOf(line) {
-  let row = line.trim();
-  if (row.startsWith("|")) row = row.slice(1);
-  if (row.endsWith("|")) row = row.slice(0, -1);
-  return row.split("|").map((cell) => cell.trim());
-}
-
-/** Column alignments of a Markdown table separator row, or null when the line is not one. */
-function separator(line) {
-  if (!line.includes("-")) return null;
-  const cells = cellsOf(line);
-  if (!cells.length || !cells.every((cell) => /^:?-+:?$/.test(cell))) return null;
-  return cells.map((cell) => (cell.startsWith(":") && cell.endsWith(":") ? "c" : cell.endsWith(":") ? "r" : ""));
-}
-
-function startsBlock(lines, at) {
-  const line = lines[at];
-  if (!line.trim()) return true;
-  if (FENCE.test(line) || HEADING.test(line) || BULLET.test(line) || NUMBERED.test(line)) return true;
-  return line.includes("|") && at + 1 < lines.length && Boolean(separator(lines[at + 1]));
-}
-
-/**
- * Text of a reply: headings, paragraphs, lists, tables and fenced code, built with `h` only.
- * Text reaches the page through text nodes only: no HTML, no links, no scripts.
- */
-export function renderText(text) {
+/** Text of a reply rendered safely from Markdown. Built with text nodes only: no innerHTML, no
+ * clickable links, no images. Headings, emphasis with asterisks only, inline code, lists (also
+ * after a sentence and nested), quotes, rules, simple tables and fenced code (also while
+ * streaming). */
+export function renderText(text, { headingOffset = 0 } = {}) {
   const root = h("div", { class: "txt" });
   const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n");
-  let at = 0;
-  while (at < lines.length) {
-    const line = lines[at];
-    if (!line.trim()) {
-      at += 1;
-      continue;
-    }
-    const fence = FENCE.exec(line);
-    if (fence) {
-      const mark = fence[1];
-      const char = mark[0] === "`" ? "`" : "~";
-      const close = new RegExp(`^\\s{0,3}${char === "`" ? "`" : "~"}{${mark.length},}\\s*$`);
-      const body = [];
-      at += 1;
-      while (at < lines.length && !close.test(lines[at])) {
-        body.push(lines[at]);
-        at += 1;
+
+  function parseInline(str, out, depth = 0) {
+    let i = 0;
+    let buffer = "";
+    const flush = () => {
+      if (buffer) {
+        out.push(document.createTextNode(buffer));
+        buffer = "";
       }
-      if (at < lines.length) at += 1;
-      root.append(h("pre", { class: "code", tabindex: "0" }, h("code", null, body.join("\n").replace(/\n+$/, ""))));
-      continue;
-    }
-    const heading = HEADING.exec(line);
-    if (heading) {
-      const level = Math.min(6, heading[1].length + 1);
-      const el = h(`h${level}`);
-      inline(el, heading[2]);
-      root.append(el);
-      at += 1;
-      continue;
-    }
-    if (line.includes("|") && at + 1 < lines.length) {
-      const align = separator(lines[at + 1]);
-      if (align) {
-        const head = cellsOf(line);
-        const rows = [];
-        at += 2;
-        while (at < lines.length && lines[at].trim() && lines[at].includes("|")) {
-          rows.push(cellsOf(lines[at]));
-          at += 1;
-        }
-        const cellClass = (index) => (align[index] === "r" ? "r" : align[index] === "c" ? "c" : "");
-        const wrap = h("div", { class: "tbl-wrap", tabindex: "0" });
-        wrap.append(h("table", { class: "tbl" },
-          h("thead", null, h("tr", null, head.map((cell, index) => {
-            const th = h("th", { scope: "col", class: cellClass(index) });
-            inline(th, cell);
-            return th;
-          }))),
-          h("tbody", null, rows.map((row) => h("tr", null, head.map((_, index) => {
-            const td = h("td", { class: cellClass(index) });
-            inline(td, row[index] ?? "");
-            return td;
-          }))))));
-        root.append(wrap);
+    };
+    while (i < str.length) {
+      const ch = str[i];
+      if (ch === "\\" && i + 1 < str.length && /[\\`*_[\]()#+\-.!>|~]/.test(str[i + 1])) {
+        buffer += str[i + 1];
+        i += 2;
         continue;
       }
-    }
-    if (BULLET.test(line)) {
-      const list = h("ul");
-      while (at < lines.length) {
-        const item = BULLET.exec(lines[at]);
-        if (!item) break;
-        const li = h("li");
-        inline(li, item[1]);
-        list.append(li);
-        at += 1;
+      if (ch === "`") {
+        let run = 1;
+        while (str[i + run] === "`") run += 1;
+        const marker = "`".repeat(run);
+        const end = str.indexOf(marker, i + run);
+        if (end >= 0) {
+          let content = str.slice(i + run, end).replace(/\n/g, " ");
+          if (content.length > 1 && content.startsWith(" ") && content.endsWith(" ") && content.trim()) content = content.slice(1, -1);
+          flush();
+          out.push(h("code", { class: "inline-code" }, content));
+          i = end + run;
+          continue;
+        }
+        buffer += marker;
+        i += run;
+        continue;
       }
-      root.append(list);
-      continue;
-    }
-    if (NUMBERED.test(line)) {
-      const first = NUMBERED.exec(line);
-      const start = Number.parseInt(first[1], 10);
-      const list = h("ol", start > 1 ? { start: String(start) } : null);
-      while (at < lines.length) {
-        const item = NUMBERED.exec(lines[at]);
-        if (!item) break;
-        const li = h("li");
-        inline(li, item[2]);
-        list.append(li);
-        at += 1;
+      if (ch === "*" && depth < 4) {
+        let run = 1;
+        while (str[i + run] === "*") run += 1;
+        if (run <= 3) {
+          const marker = "*".repeat(run);
+          let from = i + run;
+          let end = -1;
+          while (from < str.length) {
+            const found = str.indexOf(marker, from);
+            if (found < 0) break;
+            if (run === 1 && (str[found - 1] === "*" || str[found + 1] === "*")) {
+              let next = found + 1;
+              while (str[next] === "*") next += 1;
+              from = next;
+              continue;
+            }
+            let runLen = run;
+            while (str[found + runLen] === "*") runLen += 1;
+            const candidate = found + runLen - run;
+            const inner = str.slice(i + run, candidate);
+            if (candidate > i + run && inner.trim() && !/^\s|\s$/.test(inner)) {
+              end = candidate;
+              break;
+            }
+            from = found + runLen;
+          }
+          if (end > i + run) {
+            const inner = str.slice(i + run, end);
+            flush();
+            const el = h(run === 2 ? "strong" : run === 1 ? "em" : "strong");
+            const children = [];
+            parseInline(inner, children, depth + 1);
+            if (run === 3) {
+              const em = h("em");
+              children.forEach((node) => em.append(node));
+              el.append(em);
+            } else {
+              children.forEach((node) => el.append(node));
+            }
+            out.push(el);
+            i = end + run;
+            continue;
+          }
+        }
+        buffer += "*".repeat(run);
+        i += run;
+        continue;
       }
-      root.append(list);
-      continue;
+      buffer += ch;
+      i += 1;
     }
-    const paragraph = [];
-    while (at < lines.length && !startsBlock(lines, at)) {
-      paragraph.push(lines[at]);
-      at += 1;
-    }
-    if (!paragraph.length) {
-      paragraph.push(lines[at]);
-      at += 1;
-    }
-    const p = h("p");
-    paragraph.forEach((part, index) => {
-      if (index) p.append(h("br"));
-      inline(p, part);
-    });
-    root.append(p);
+    flush();
   }
+
+  function appendInline(el, value) {
+    const nodes = [];
+    parseInline(value, nodes, 0);
+    for (const node of nodes) el.append(node);
+  }
+
+  function splitRow(line) {
+    let value = line.trim();
+    if (value.startsWith("|")) value = value.slice(1);
+    if (value.endsWith("|")) value = value.slice(0, -1);
+    const cells = [];
+    let cell = "";
+    for (let i = 0; i < value.length; i += 1) {
+      if (value[i] === "\\" && value[i + 1] === "|") {
+        cell += "|";
+        i += 1;
+      } else if (value[i] === "|") {
+        cells.push(cell.trim());
+        cell = "";
+      } else cell += value[i];
+    }
+    cells.push(cell.trim());
+    return cells;
+  }
+
+  const isSeparator = (line) => {
+    if (!line.includes("|")) return false;
+    const cells = splitRow(line);
+    return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+  };
+
+  function isTableStart(blockLines, at) {
+    if (at + 1 >= blockLines.length) return false;
+    const head = blockLines[at];
+    if (!head.includes("|") || !isSeparator(blockLines[at + 1])) return false;
+    return splitRow(head).length === splitRow(blockLines[at + 1]).length;
+  }
+
+  function listMatch(line) {
+    const match = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:([ \t]+)(.*)|[ \t]*)$/.exec(line);
+    if (!match) return null;
+    const indent = match[1].replace(/\t/g, "    ").length;
+    const spaces = (match[3] || " ").replace(/\t/g, "    ").length;
+    const ordered = /\d/.test(match[2]);
+    return {
+      indent,
+      ordered,
+      number: ordered ? parseInt(match[2], 10) : null,
+      width: match[2].length + Math.max(1, spaces),
+      content: match[4] ?? "",
+    };
+  }
+
+  const indentOf = (line) => (line.match(/^[ \t]*/)?.[0] || "").replace(/\t/g, "    ").length;
+
+  function stripColumns(line, columns) {
+    let count = 0;
+    let i = 0;
+    while (i < line.length && count < columns) {
+      if (line[i] === " ") {
+        count += 1;
+        i += 1;
+      } else if (line[i] === "\t") {
+        count += 4;
+        i += 1;
+      } else break;
+    }
+    return line.slice(i);
+  }
+
+  const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+  const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+  const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
+  const RULE = /^ {0,3}((\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$/;
+  const QUOTE = /^ {0,3}>/;
+
+  function isBlockStart(blockLines, at) {
+    const line = blockLines[at];
+    if (!line.trim()) return true;
+    if (FENCE_OPEN.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line)) return true;
+    if (listMatch(line)) return true;
+    return isTableStart(blockLines, at);
+  }
+
+  function parseList(blockLines, start, baseIndent, ordered, list) {
+    let i = start;
+    while (i < blockLines.length) {
+      const item = listMatch(blockLines[i]);
+      if (!item || item.indent !== baseIndent || item.ordered !== ordered) break;
+      const contentIndent = item.indent + item.width;
+      const itemLines = [item.content];
+      i += 1;
+      while (i < blockLines.length) {
+        const line = blockLines[i];
+        if (!line.trim()) {
+          let next = i + 1;
+          while (next < blockLines.length && !blockLines[next].trim()) next += 1;
+          if (next >= blockLines.length) {
+            i = next;
+            break;
+          }
+          if (indentOf(blockLines[next]) >= contentIndent) {
+            itemLines.push("");
+            i += 1;
+            continue;
+          }
+          if (indentOf(blockLines[next]) > baseIndent) {
+            i += 1;
+            continue;
+          }
+          break;
+        }
+        const indent = indentOf(line);
+        if (indent >= contentIndent) {
+          itemLines.push(stripColumns(line, contentIndent));
+          i += 1;
+          continue;
+        }
+        const nextItem = listMatch(line);
+        if (nextItem && nextItem.indent === baseIndent) break;
+        if (indent > baseIndent) {
+          itemLines.push(stripColumns(line, Math.min(contentIndent, indent)));
+          i += 1;
+          continue;
+        }
+        if (!isBlockStart(blockLines, i)) {
+          itemLines.push(line.trim());
+          i += 1;
+          continue;
+        }
+        break;
+      }
+      const li = h("li");
+      const parsed = parseBlocks(itemLines);
+      if (parsed.length === 1 && parsed[0].tagName === "P") {
+        while (parsed[0].firstChild) li.append(parsed[0].firstChild);
+      } else {
+        for (const node of parsed) li.append(node);
+      }
+      list.append(li);
+      let look = i;
+      while (look < blockLines.length && !blockLines[look].trim()) look += 1;
+      const next = look < blockLines.length ? listMatch(blockLines[look]) : null;
+      if (next && next.indent === baseIndent && next.ordered === ordered) {
+        i = look;
+        continue;
+      }
+      break;
+    }
+    return i;
+  }
+
+  function parseBlocks(blockLines) {
+    const out = [];
+    let i = 0;
+    while (i < blockLines.length) {
+      const line = blockLines[i];
+      if (!line.trim()) {
+        i += 1;
+        continue;
+      }
+      const fence = FENCE_OPEN.exec(line);
+      if (fence) {
+        const marker = fence[1];
+        const ch = marker[0];
+        const len = marker.length;
+        const body = [];
+        i += 1;
+        let closed = false;
+        while (i < blockLines.length) {
+          const close = FENCE_CLOSE.exec(blockLines[i]);
+          if (close && close[1][0] === ch && close[1].length >= len) {
+            closed = true;
+            i += 1;
+            break;
+          }
+          body.push(blockLines[i]);
+          i += 1;
+        }
+        let value = body.join("\n");
+        if (closed) value = value.replace(/\n+$/, "");
+        out.push(h("pre", { class: "code", tabindex: "0" }, h("code", null, value)));
+        continue;
+      }
+      const heading = HEADING.exec(line);
+      if (heading) {
+        const content = (heading[2] || "").replace(/[ \t]+#+[ \t]*$/, "");
+        const el = h(`h${Math.min(6, Math.max(1, heading[1].length + headingOffset))}`);
+        appendInline(el, content);
+        out.push(el);
+        i += 1;
+        continue;
+      }
+      if (RULE.test(line)) {
+        out.push(h("hr"));
+        i += 1;
+        continue;
+      }
+      if (QUOTE.test(line)) {
+        const quoted = [];
+        while (i < blockLines.length && QUOTE.test(blockLines[i])) {
+          quoted.push(blockLines[i].replace(/^ {0,3}> ?/, ""));
+          i += 1;
+        }
+        const el = h("blockquote");
+        for (const node of parseBlocks(quoted)) el.append(node);
+        out.push(el);
+        continue;
+      }
+      if (isTableStart(blockLines, i)) {
+        const head = splitRow(blockLines[i]);
+        const aligns = splitRow(blockLines[i + 1]).map((cell) => (cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "right" : cell.startsWith(":") ? "left" : null));
+        i += 2;
+        const wrap = h("div", { class: "tbl-wrap" });
+        const table = h("table", { class: "tbl" });
+        const thead = h("thead");
+        const headRow = h("tr");
+        head.forEach((cell, col) => {
+          const th = h("th");
+          if (aligns[col] === "right") th.className = "r";
+          else if (aligns[col] === "center") th.style.textAlign = "center";
+          appendInline(th, cell);
+          headRow.append(th);
+        });
+        thead.append(headRow);
+        table.append(thead);
+        const tbody = h("tbody");
+        while (i < blockLines.length && blockLines[i].trim() && blockLines[i].includes("|")) {
+          const row = blockLines[i];
+          if (FENCE_OPEN.test(row) || HEADING.test(row) || RULE.test(row) || QUOTE.test(row) || !row.includes("|")) break;
+          const cells = splitRow(row);
+          const tr = h("tr");
+          for (let col = 0; col < head.length; col += 1) {
+            const td = h("td");
+            if (aligns[col] === "right") td.className = "r";
+            else if (aligns[col] === "center") td.style.textAlign = "center";
+            appendInline(td, cells[col] ?? "");
+            tr.append(td);
+          }
+          tbody.append(tr);
+          i += 1;
+        }
+        table.append(tbody);
+        wrap.append(table);
+        out.push(wrap);
+        continue;
+      }
+      const item = listMatch(line);
+      if (item) {
+        const list = h(item.ordered ? "ol" : "ul");
+        if (item.ordered && item.number !== 1) list.setAttribute("start", String(item.number));
+        i = parseList(blockLines, i, item.indent, item.ordered, list);
+        out.push(list);
+        continue;
+      }
+      const para = [line];
+      i += 1;
+      while (i < blockLines.length && blockLines[i].trim() && !isBlockStart(blockLines, i)) {
+        para.push(blockLines[i]);
+        i += 1;
+      }
+      const p = h("p");
+      para.forEach((part, at) => {
+        if (at) p.append(h("br"));
+        appendInline(p, part);
+      });
+      out.push(p);
+    }
+    return out;
+  }
+
+  for (const node of parseBlocks(lines)) root.append(node);
   return root;
 }
 
