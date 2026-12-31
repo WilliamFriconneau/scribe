@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- Status roadmap on a parent folder: each step shows its project label, linked to the project folder, and progress is shown per project as well as overall when steps come from several projects; the label is hidden when there is only one project.
+
 ## 2.2.0
 
 - Retiring a folder now retires its bot, keeping the bot's history; declaring the folder again brings the same bot back.

@@ -88,6 +88,12 @@
 .live-phase-title { flex: 1 1 min(11em, calc(100% - 24px)); min-width: 0; }
 .live-phase.current .live-phase-title { font-weight: 650; }
 .live-phase.done .live-phase-title { color: var(--ink-2); }
+.live-phase-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--g1); margin-left: auto; min-width: 0; max-width: 100%; }
+.live-phase-meta .live-tag { margin-left: 0; }
+.live-phase-project { display: inline-flex; align-items: center; min-width: var(--hit); min-height: var(--hit); max-width: 100%; overflow-wrap: anywhere; font-size: var(--t-caption); font-weight: 600; }
+.live-road-projects { display: grid; gap: var(--g1); }
+.live-road-project-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--g1); }
+.live-road-project { display: grid; gap: 2px; min-width: 0; }
 .live-tag { flex: none; margin-left: auto; font-size: var(--t-caption); color: var(--ink-2); padding: 1px 6px; border-radius: var(--r1); background: var(--ground); }
 .live-tag.cur { color: var(--accent); background: var(--select); font-weight: 600; }
 .live-tag.wait { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--view)); font-weight: 600; }

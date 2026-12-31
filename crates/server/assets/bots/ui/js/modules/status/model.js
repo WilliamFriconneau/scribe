@@ -335,10 +335,25 @@ export function roadmap(tickets, goals = [], skip = new Set()) {
   const current = steps.find((step) => !step.finished && step.working) || steps.find((step) => !step.finished && !step.blocked) || null;
   const allLeaves = steps.reduce((sum, step) => sum + step.total, 0);
   const allDone = steps.reduce((sum, step) => sum + step.done, 0);
+  const byProject = new Map();
+  for (const step of steps) {
+    const key = step.space ?? "";
+    const project = byProject.get(key) || { space: step.space ?? null, steps: 0, finished: 0, total: 0, done: 0 };
+    project.steps += 1;
+    if (step.finished) project.finished += 1;
+    project.total += step.total;
+    project.done += step.done;
+    byProject.set(key, project);
+  }
+  const projects = [...byProject.values()].map((project) => ({
+    ...project,
+    percent: project.total ? Math.round((project.done / project.total) * 100) : null,
+  }));
   return {
     phases: steps.map((step) => ({ ...step, current: step === current })),
     finished: steps.filter((step) => step.finished).length,
     percent: allLeaves ? Math.round((allDone / allLeaves) * 100) : null,
+    projects,
   };
 }
 
