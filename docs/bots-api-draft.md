@@ -119,6 +119,23 @@ tags) is `null` until templates (#219) exist; the front-end treats `null` as
 "base". `tickets_open` is the number of unfinished tickets of the space and of
 the spaces below it.
 
+### `GET tree/events` (implemented, #336)
+
+`GET /api/bots/v1/tree/events` upgrades to a WebSocket (`ws:` or `wss:` following
+the page) with the `scribe.v1` subprotocol, one stream per account. Every
+committed folder write (create, move, rename, retire), whatever its entry point,
+emits one frame: `{ "type": "folders", "change": "space_created" | "space_labeled" | "space_retired", "seq": 12 }`.
+The frame names no folder and carries no content; the client reloads `GET tree`.
+Reconnection follows the same `?after=<seq>` buffer and `resync` rules as the
+chat WebSocket. Only the account's own events are sent.
+
+### `GET spaces/{id}/former` (implemented, #336)
+
+For a retired folder of the signed-in account, returns
+`{ "retired": true, "label": "...", "parent": { "id": "...", "label": "..." } | null }`;
+`parent` is `null` when the former parent is no longer live. Any live folder,
+another account's folder or an unknown id answers `404 not_found`.
+
 ### `GET spaces/{id}/messages?before=<cursor>&limit=<n>` (implemented)
 
 ```json

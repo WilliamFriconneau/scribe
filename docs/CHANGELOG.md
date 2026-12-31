@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## Next
+
+- Folder tree: creating, moving, renaming or retiring a folder through any client updates open trees without reload, keeping expanded folders, selection and scroll; an open folder that is retired says so and offers its former parent.
+
 ## 2.2.0
 
 - Retiring a folder now retires its bot, keeping the bot's history; declaring the folder again brings the same bot back.

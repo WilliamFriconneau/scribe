@@ -226,6 +226,8 @@ pub struct Store {
     pub(crate) conn: Connection,
     /// SQLCipher passphrase, kept to open reader connections on the same database.
     key: Option<String>,
+    /// Called once after each committed write that changes the folder tree.
+    space_hook: Option<Arc<dyn Fn(EventKind) + Send + Sync>>,
 }
 
 const STATE_CACHE_MAX: usize = 4;
@@ -307,6 +309,10 @@ impl Slot {
         use std::sync::atomic::Ordering::{Acquire, Relaxed};
         self.building.compare_exchange(false, true, Acquire, Relaxed).ok().map(|_| Building(self))
     }
+}
+
+fn is_space_event(kind: EventKind) -> bool {
+    matches!(kind, EventKind::SpaceCreated | EventKind::SpaceLabeled | EventKind::SpaceRetired)
 }
 
 fn tick() -> u64 {
@@ -818,6 +824,12 @@ impl Store {
         Self::open_file(path.as_ref(), Some(passphrase))
     }
 
+    /// Run `hook` once after each committed write that creates, moves, renames or retires a folder.
+    /// A batch that changes several folders calls it once.
+    pub fn watch_spaces(&mut self, hook: impl Fn(EventKind) + Send + Sync + 'static) {
+        self.space_hook = Some(Arc::new(hook));
+    }
+
     fn open_file(path: &Path, passphrase: Option<&str>) -> Result<Self> {
         let store = Self::retry_open(|timeout| Self::try_open_file(path, passphrase, timeout))?;
         store.conn.busy_timeout(BUSY_TIMEOUT)?;
@@ -875,7 +887,7 @@ impl Store {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         // Reads only: a reader that tried to write would queue behind the single writer.
         conn.execute_batch("PRAGMA query_only = ON;")?;
-        Ok(Some(Store { conn, key: self.key.clone() }))
+        Ok(Some(Store { conn, key: self.key.clone(), space_hook: None }))
     }
 
     /// Whether the database at `path` is SQLCipher-encrypted. One place for the
@@ -1030,7 +1042,7 @@ impl Store {
         if needs_scope > 0 {
             conn.execute("UPDATE api_keys SET scope = 'admin' WHERE scope IS NULL OR scope = ''", [])?;
         }
-        Ok(Store { conn, key: None })
+        Ok(Store { conn, key: None, space_hook: None })
     }
 
     pub fn create_account(&self, id: &str, email: Option<&str>) -> Result<()> {
@@ -2407,6 +2419,11 @@ impl Store {
         #[cfg(feature = "bots")]
         crate::bots::lifecycle::follow_space(&tx, account, space, kind, event.seq, event.at)?;
         tx.commit()?;
+        if is_space_event(kind) {
+            if let Some(hook) = &self.space_hook {
+                hook(kind);
+            }
+        }
         Ok(event)
     }
 
@@ -2444,6 +2461,7 @@ impl Store {
             .optional()?
             .unwrap_or_default();
         let mut inserted = 0;
+        let mut space_change = None;
         for item in batch {
             let event = Event::new(
                 &item.account,
@@ -2471,10 +2489,20 @@ impl Store {
             )?;
             #[cfg(feature = "bots")]
             crate::bots::lifecycle::follow_space(&tx, &item.account, &item.space, item.kind, tx.last_insert_rowid(), now())?;
+            if item.kind == EventKind::SpaceCreated {
+                space_change = Some(EventKind::SpaceCreated);
+            } else if is_space_event(item.kind) && space_change != Some(EventKind::SpaceCreated) {
+                space_change = Some(item.kind);
+            }
             previous = event.hash;
             inserted += 1;
         }
         tx.commit()?;
+        if let Some(kind) = space_change {
+            if let Some(hook) = &self.space_hook {
+                hook(kind);
+            }
+        }
         Ok(inserted)
     }
 
