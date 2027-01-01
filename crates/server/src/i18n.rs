@@ -1625,8 +1625,8 @@ pub(crate) const OAUTH_SCOPE_DEPOSIT: Label = Label(
 pub(crate) const OAUTH_HEALTH_HEADING: Label =
     Label("Accès à un dossier", "Access to one folder");
 pub(crate) const OAUTH_HEALTH_TEXT: Label = Label(
-    "L'application pourra ajouter et mettre à jour des données dans le dossier choisi et lire les relevés qui y sont notés. Elle ne lit ni vos notes ni vos fichiers, ni rien dans vos autres dossiers.",
-    "The app will be able to add and update data in the folder you choose and read the records noted there. It cannot read your notes or files, or anything in your other folders.",
+    "L'application pourra ajouter et mettre à jour des données dans le dossier choisi et lire les relevés qui y sont notés. Elle ne lit ni vos notes ni vos fichiers, et rien hors de ce dossier.",
+    "The app will be able to add and update data in the folder you choose and read the records noted there. It cannot read your notes or files, or anything outside this folder.",
 );
 pub(crate) const OAUTH_HEALTH_SPACE: Label = Label("Dossier", "Folder");
 pub(crate) const OAUTH_HEALTH_ENTRIES: Label = Label(

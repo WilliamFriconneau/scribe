@@ -189,3 +189,18 @@ async fn nothing_exact_brings_back_the_closest_notes_with_a_percentage() {
         assert!(hits(&out).is_empty(), "{name}: {out}");
     }
 }
+
+#[tokio::test]
+async fn a_short_answer_comes_before_a_long_transcript_that_mentions_the_words() {
+    let (app, key, _) = setup().await;
+    let answer = note(&app, &key, "office", "Boiler\nThe boiler is serviced every year in October by the plumber.").await;
+    let other = "we talked about many other things and moved on to the next point of the day. ".repeat(100);
+    let passing = "Someone said the boiler was serviced, a plumber joke followed, then October holidays. ".repeat(6);
+    let transcript = note(&app, &key, "office", &format!("Meeting transcript\n{other}{passing}{other}")).await;
+    for text in ["Groceries\nBread and apples", "Car\nWinter tyres to fit", "Garden\nCut the hedge in spring"] {
+        note(&app, &key, "office", text).await;
+    }
+    let query = json!({ "query": "when is the boiler serviced by the plumber in October" });
+    let out = tool(&app, &key, "recall", query).await;
+    assert_eq!(hits(&out), [(answer, false), (transcript, false)]);
+}

@@ -20,6 +20,7 @@ in the **Transcription** screen (`/voice`), **Dictation keys** ("Clés de dicté
   `POST /voice/keys/{id}/deposit` with `{"deposit": true}` or `false`.
 - **Use**: `Authorization: Bearer lv_...` on
   `POST /v1/audio/transcriptions` (OpenAI format).
+- **List**: `GET /voice/keys`, with write access to the whole account, like every other key action.
 - **Revoke**: Revoke button, on the same page. A revoked or expired key
   is refused immediately.
 - The server keeps only the key's fingerprint (SHA-256).

@@ -131,6 +131,27 @@ async fn a_key_without_right_does_not_create_a_voice_key() {
 }
 
 #[tokio::test]
+async fn the_key_list_is_for_a_key_that_writes_the_whole_account() {
+    let f = fixture();
+    let list = |token: String| {
+        let app = f.app.clone();
+        async move {
+            let request = Request::get("/voice/keys")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap();
+            app.oneshot(request).await.unwrap().status()
+        }
+    };
+    for token in [&f.read, &f.deposit, &f.reads_journal, &f.writes_journal, &f.health] {
+        assert_eq!(list(token.clone()).await, StatusCode::FORBIDDEN);
+    }
+    for token in [&f.write, &f.key] {
+        assert_eq!(list(token.clone()).await, StatusCode::OK);
+    }
+}
+
+#[tokio::test]
 async fn space_limits_apply_to_deposit() {
     let f = fixture();
     let elsewhere = r#"{ "size_bytes": 10, "space": "prive" }"#;
