@@ -9,7 +9,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 
-## 2.2.12
+## 2.2.11
 
 - The sign-in page of a health app now says what the app adds and what it can read: symptoms, health statuses and noted moods, measurements, workouts and food. Access already granted does not change.
 
