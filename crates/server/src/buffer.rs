@@ -550,7 +550,9 @@ fn classify(path: &str, body: &[u8]) -> Kind {
             return Kind::Other;
         }
         let name = value.pointer("/params/name").and_then(Value::as_str).unwrap_or_default();
-        if crate::mcp::READ_ONLY.contains(&name) {
+        // The reads the command list adds, when it serves.
+        let listed = crate::api::enabled_from_env() && matches!(name, "folders" | "tasks");
+        if listed || crate::mcp::READ_ONLY.contains(&name) {
             return Kind::Other;
         }
         return Kind::Write(Some(value.get("id").cloned().unwrap_or(Value::Null)));

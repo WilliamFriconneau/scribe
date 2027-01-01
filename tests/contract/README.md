@@ -3,7 +3,11 @@
 ```sh
 cargo build --locked --features bots -p arcula-server --bin scribe
 python3 -I tests/contract/contract.py target/debug/scribe
+python3 -I tests/contract/contract.py target/debug/scribe --command-api
 ```
+
+The second run switches the command list on (`docs/command-api.md`): the same calls, by the same
+names, go through it.
 
 The suite starts a throwaway server on synthetic data and calls `/mcp` as clients do.
 `golden.json` was recorded from release 2.2.6; record again (`--record`) only when a change of

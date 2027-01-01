@@ -4,6 +4,8 @@
 
     python3 -I tests/contract/contract.py <scribe binary>            compare with golden.json
     python3 -I tests/contract/contract.py <scribe binary> --record   write golden.json
+    python3 -I tests/contract/contract.py <scribe binary> --command-api
+                                                     the same calls through the command list
 
 `golden.json` holds, from the release it was recorded on, the arguments of each tool and the
 shape of each answer. A later build may add arguments and answer fields; it may not remove or
@@ -92,11 +94,14 @@ class Scenario:
         self.server = server
         self.tools = {}
         self.steps = {}
+        self.called = set()
+        self.listed = set()
 
     def offered(self, key):
         status, answer = self.server.rpc(key, "tools/list")
         assert status == 200, status
         for tool in answer["result"]["tools"]:
+            self.listed.add(tool["name"])
             if tool["name"] in TOOLS:
                 schema = tool["inputSchema"]
                 self.tools.setdefault(tool["name"], {
@@ -107,6 +112,7 @@ class Scenario:
     def step(self, name, key, tool, arguments, error=None, headers=None):
         """One call, recorded under `name`. `error` is the expected error code, if any."""
         failed, content = self.server.call(key, tool, arguments, headers)
+        self.called.add(tool)
         if os.environ.get("CONTRACT_DEBUG"):
             print(name, "ERR" if failed else "ok", json.dumps(content)[:230])
         if error is None:
@@ -253,6 +259,8 @@ def scenario(server, admin, health, limited):
     step("space_retire not empty", admin, "space_retire", {"space": "shed"}, error="space_not_empty")
     step("space_create empty", admin, "space_create", {"name": "cellar", "label": "Cellar"})
     step("space_retire", admin, "space_retire", {"space": "cellar"})
+    # Health tools may be listed only once health data exists.
+    run.offered(admin)
     return run
 
 
@@ -261,7 +269,11 @@ def main():
         print(__doc__)
         return 2
     record = "--record" in sys.argv[2:]
-    server = Server(sys.argv[1])
+    command_api = "--command-api" in sys.argv[2:]
+    if record and command_api:
+        print("the contract is recorded from the current list only")
+        return 2
+    server = Server(sys.argv[1], {"ARCULA_COMMAND_API": "1"} if command_api else None)
     try:
         admin = server.key("--scope", "admin", "--label", "admin")
         server.start()
@@ -283,9 +295,15 @@ def main():
     with open(GOLDEN) as source:
         golden = json.load(source)
     problems = []
+    if command_api and ("folders" not in run.listed or "supersede" in run.listed):
+        problems.append("the command list is not the one served")
     for name, expected in golden["tools"].items():
         if name not in run.tools:
-            problems.append(f"tool {name}: no longer offered")
+            # An older name is answered without being listed: its calls below prove it.
+            if not command_api:
+                problems.append(f"tool {name}: no longer offered")
+            elif name not in run.called:
+                problems.append(f"tool {name}: not offered and not called")
         else:
             problems += schema_breaks(name, expected, run.tools[name])
     for name, expected in golden["steps"].items():

@@ -106,10 +106,16 @@ pub async fn handle(
     // write never is at 25 s: the work continues in the background and may succeed, so
     // answering "busy" would make the agent retry and create duplicates. We wait longer,
     // and past that delay we tell the truth: the result is unknown.
-    let read_only = is_read_only_request(&request);
+    let read_only = if app.command_api { crate::api::is_read_only(&request) } else { is_read_only_request(&request) };
     let limit = if read_only { REQUEST_LIMIT } else { WRITE_LIMIT };
     let id = request.get("id").cloned().unwrap_or(Value::Null);
-    let work = tokio::task::spawn_blocking(move || dispatch(&app, &auth, &request));
+    let work = tokio::task::spawn_blocking(move || {
+        if app.command_api {
+            crate::api::dispatch(&app, &auth, &request)
+        } else {
+            dispatch(&app, &auth, &request)
+        }
+    });
     match tokio::time::timeout(limit, work).await {
         Ok(Ok(Some(response))) => Json(response).into_response(),
         Ok(Ok(None)) => StatusCode::ACCEPTED.into_response(),
@@ -193,7 +199,7 @@ pub fn dispatch(app: &App, auth: &KeyAuth, request: &Value) -> Option<Value> {
     })
 }
 
-fn auth_from(app: &App, headers: &HeaderMap) -> Option<KeyAuth> {
+pub(crate) fn auth_from(app: &App, headers: &HeaderMap) -> Option<KeyAuth> {
     let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let key = value.strip_prefix("Bearer ").or_else(|| value.strip_prefix("bearer "))?;
     let store = app.store.read();
@@ -382,7 +388,7 @@ pub(crate) fn run_tool(app: &App, auth: &KeyAuth, name: &str, arguments: Value) 
     Ok(parsed)
 }
 
-fn call_tool(app: &App, auth: &KeyAuth, params: &Value) -> Value {
+pub(crate) fn call_tool(app: &App, auth: &KeyAuth, params: &Value) -> Value {
     let aliases = crate::daily::aliases_of(app, &auth.account);
     let (resolved_auth, resolved_params) = crate::vaults::canonical_request(&aliases, auth, params);
     let name = resolved_params.get("name").and_then(Value::as_str).unwrap_or("");

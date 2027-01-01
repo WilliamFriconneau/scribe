@@ -32,6 +32,7 @@ cargo build --locked --features bots
 (cd scripts/e2e && npm ci --no-audit --no-fund && npx playwright install ${CI:+--with-deps} chromium ${CI:+webkit})
 # Contract of the write calls that clients depend on (tests/contract).
 python3 -I tests/contract/contract.py "${CARGO_TARGET_DIR:-target}/debug/scribe"
+python3 -I tests/contract/contract.py "${CARGO_TARGET_DIR:-target}/debug/scribe" --command-api
 node scripts/e2e/dashboards.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/apps.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
 node scripts/e2e/charts.mjs "${CARGO_TARGET_DIR:-target}/debug/scribe"
