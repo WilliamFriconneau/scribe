@@ -10,7 +10,7 @@ it there is no `/api/v1` route and `/mcp` is unchanged.
 
 | Entry | Content |
 |---|---|
-| `/mcp`, `scribe mcp` | 19 commands, plus 4 health commands for a key that reaches health data. A health key keeps its own list |
+| `/mcp`, `scribe mcp` | 19 commands, plus 4 health and 3 Apple Health register commands for a key that reaches health data. A health key keeps its own list |
 | `GET /api/v1/commands` | The commands of the key, with their arguments, including those of the app |
 | `POST /api/v1/<command>` | Arguments as a JSON object; the value back, not shortened. Errors: `{"error":{"code","detail"}}` with 400, 401, 403, 404, 409, 503 |
 | Older tool names | Still answered over MCP with the same arguments and answers, no longer listed |
@@ -31,6 +31,7 @@ The folder bots keep the tool list they have today.
 | `base_list`, `base_rows`, `base_create`, `base_add`, `base_update` | same names; `base_create` also `view_set` |
 | `tasks`, `task_save`, `task_claim`, `task_comment` | the card tools and `todo` |
 | `health_ingest`, `health_day`, `health_statuses`, `health_status_set` | same names (`health_status_end` answered) |
+| `health_entry_add`, `health_entry_list`, `health_entry_cancel` | same names ([health-entries.md](health-entries.md)); `health_entry_state` stays on the app's token |
 
 ## Rights
 
@@ -38,9 +39,16 @@ The folder bots keep the tool list they have today.
 - The check covers key scope, administration, write right and the folder of everything the call
   names (folder, note, alias, table, row, file, task).
 - An object of a folder the key cannot read is "not found".
-- Laws and truths: one resolver reads what a folder inherits. Writing one needs the write grant
-  on the folder that owns it, and a folder cannot except or remove an inherited law. A key is
-  shown the inherited items of folders it reads; the others are only counted (`hidden`).
+- Setting or removing a note alias, and routing the daily page, take write access to the whole
+  account (no folder restriction, a real write right).
+- A health key keeps its own tools, with the same rights: the noted reads
+  ([health-reads.md](health-reads.md)) and, with the `entries` right, the register.
+- Laws and truths: one resolver reads what applies to a folder. A key that reads the folder is
+  shown that whole list, inherited items included (parent folders, the general folder, roles
+  worn, links): their text and folder of origin, read only. Nothing else of those folders opens
+  (notes, files, aliases, history), and writing one needs the write grant on the folder that owns
+  it. A folder cannot except or remove an inherited law. A link written where the key itself can
+  write, to a folder it cannot read, is only counted (`hidden`).
 
 ## Not in yet
 

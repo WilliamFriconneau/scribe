@@ -25,6 +25,12 @@ struct World {
     reader: String,
     /// A health key of `vitals`.
     health: String,
+    /// Memory key of the whole account, with a write right.
+    writer: String,
+    /// Admin key that only reads.
+    reading_admin: String,
+    /// Token of a health app of `vitals` the person gave the `entries` right.
+    register_app: String,
 }
 
 fn world(command_api: bool) -> World {
@@ -40,11 +46,15 @@ fn world(command_api: bool) -> World {
     let deposit = key("deposit", "memory", "inside:deposit");
     let reader = key("reader", "memory", "inside:read");
     let health = key("health", "health", "vitals");
+    let writer = store.create_key_full("alice", "writer", "memory", None, None).unwrap().0;
+    let reading_admin = key("reading admin", "admin", "inside:read,outside:read");
+    let client = store.oauth_add_client("app", &["https://example.invalid/back".to_string()], None).unwrap();
+    let register_app = store.oauth_issue_token(&client, "alice", "health:vitals entries", "access", 3600).unwrap();
     let mut app = arcula_server::app_at(store, false, path.clone());
     app.command_api = command_api;
     let app = arcula_server::router_with_app(app)
         .layer(axum::Extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 4242)))));
-    World { _dir: dir, path, app, admin, limited, deposit, reader, health }
+    World { _dir: dir, path, app, admin, limited, deposit, reader, health, writer, reading_admin, register_app }
 }
 
 async fn send(world: &World, method: &str, uri: &str, key: &str, body: Value) -> (u16, Value) {
@@ -94,7 +104,11 @@ fn set(names: &str) -> BTreeSet<String> {
 
 const COMMANDS: &str = "start folders folder_save recall read remember note_set retire file_put file_get \
     base_list base_rows base_create base_add base_update tasks task_save task_claim task_comment";
-const HEALTH: &str = "health_ingest health_day health_statuses health_status_set";
+const HEALTH: &str = "health_ingest health_day health_statuses health_status_set \
+    health_entry_add health_entry_list health_entry_cancel";
+/// What a health key lists, as today.
+const HEALTH_KEY: &str = "health_ingest health_targets health_status health_raw_put health_symptoms health_statuses \
+    health_moods health_measures health_workouts health_food whoami spaces_list";
 
 /// Marker of everything the limited keys must never see.
 const HIDDEN: &str = "zzhidden";
@@ -247,6 +261,16 @@ fn probes(o: &Outside) -> Vec<(&'static str, Value)> {
         ("health_status_set", json!({ "space": "outside" })),
         ("health_status_end", json!({ "space": "outside", "id": "00000000-0000-4000-8000-000000000009" })),
         ("voice_upload_start", json!({ "space": "outside", "size_bytes": 10 })),
+        ("health_moods", json!({ "space": "outside" })),
+        ("health_measures", json!({ "space": "outside" })),
+        ("health_workouts", json!({ "space": "outside" })),
+        ("health_food", json!({ "space": "outside" })),
+        ("health_entry_list", json!({ "space": "outside" })),
+        ("health_entry_list", json!({})),
+        ("health_entry_add", json!({ "space": "outside", "type": "HKQuantityTypeIdentifierBodyMass", "value": 70, "unit": "kg", "start": "2026-01-02" })),
+        ("health_entry_add", json!({ "space": "inside", "type": "HKQuantityTypeIdentifierBodyMass", "value": 71, "unit": "kg", "start": "2026-01-02", "note_id": note })),
+        ("health_entry_cancel", json!({ "space": "outside", "id": "11111111-0000-4000-8000-000000000001" })),
+        ("health_entry_state", json!({ "space": "outside", "id": "11111111-0000-4000-8000-000000000001", "version": 1, "status": "written" })),
     ]
 }
 
@@ -277,12 +301,12 @@ async fn without_the_switch_nothing_changes() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_list_is_short_and_health_shows_only_where_granted() {
     let world = world(true);
-    assert_eq!(names(&world, &world.admin).await, set(COMMANDS));
-    let health_key = names(&world, &world.health).await;
-    assert_eq!(
-        health_key,
-        set("health_ingest health_targets health_status health_raw_put health_symptoms health_statuses whoami spaces_list")
-    );
+    assert_eq!(names(&world, &world.limited).await, set(COMMANDS));
+    assert_eq!(names(&world, &world.health).await, set(HEALTH_KEY));
+    assert_eq!(names(&world, &world.register_app).await, set(&format!("{HEALTH_KEY} health_entry_list health_entry_state")));
+    // An app signed in with the right to the register is enough to offer the health commands.
+    assert_eq!(names(&world, &world.admin).await, set(&format!("{COMMANDS} {HEALTH}")));
+    assert_eq!(names(&world, &world.limited).await, set(COMMANDS), "the app reads another folder");
     ok(&world, &world.admin, "folder_save", json!({ "name": "vitals", "label": "Vitals" })).await;
     let records = json!([{ "kind": "vitals_day", "id": "2026-01-01", "data": { "date": "2026-01-01", "steps": 10 } }]);
     ok(&world, &world.health, "health_ingest", json!({ "space": "vitals", "source": "app", "records": records })).await;
@@ -395,8 +419,62 @@ async fn a_folder_inherits_laws_it_cannot_remove_or_weaken() {
     };
     let all = ok(&world, a, "read", json!({ "space": "inside" })).await;
     assert_eq!(texts(&all), ["general law", "parent law", "own law"]);
-    let few = ok(&world, &world.limited, "read", json!({ "space": "inside" })).await;
-    assert_eq!((texts(&few), few["hidden"].as_u64()), (vec!["own law".to_string()], Some(2)));
+    // What else the parent folder holds.
+    let note = ok(&world, a, "remember", json!({ "space": "parent", "text": "zzparent note\nbody", "tags": ["instructions", "todo"] })).await;
+    let note = note["fact"]["id"].as_str().unwrap().to_string();
+    ok(&world, a, "note_set", json!({ "id": note, "pinned": true })).await;
+    ok(&world, a, "folder_save", json!({ "alias": "above-note", "id": note })).await;
+    let file = ok(&world, a, "file_put", json!({ "space": "parent", "name": "zzparent.txt", "base64": "enpwYXJlbnQ=" })).await;
+    let file = file["id"].as_str().or_else(|| file["file"]["id"].as_str()).unwrap().to_string();
+
+    // A key limited to the folder is shown the same list, each item with its folder of origin,
+    // by MCP and by HTTP, whatever its grant.
+    let origins = |value: &Value| -> Vec<String> {
+        value["laws"].as_array().unwrap().iter().map(|item| item["space"].as_str().unwrap().to_string()).collect()
+    };
+    for key in [&world.limited, &world.reader] {
+        let by_mcp = ok(&world, key, "read", json!({ "space": "inside" })).await;
+        let (status, by_http) = http(&world, key, "read", json!({ "space": "inside" })).await;
+        assert_eq!(status, 200, "{by_http}");
+        for seen in [&by_mcp, &by_http] {
+            assert_eq!(texts(seen), ["general law", "parent law", "own law"], "{seen}");
+            assert_eq!(origins(seen), ["assistants", "parent", "inside"], "{seen}");
+            assert!(seen.get("hidden").is_none() && !seen.to_string().contains("zzparent"), "{seen}");
+        }
+    }
+    // Nothing else of the parent opens, and nothing is written there.
+    let refused = [
+        ("read", json!({ "space": "parent" })),
+        ("read", json!({ "id": note })),
+        ("read", json!({ "id": "@above-note" })),
+        ("read", json!({ "id": note, "history": true })),
+        ("read", json!({ "id": above })),
+        ("recall", json!({ "space": "parent" })),
+        ("file_get", json!({ "id": file })),
+        ("file_get", json!({ "space": "parent" })),
+        ("base_list", json!({ "space": "parent" })),
+        ("base_rows", json!({ "base": "laws-and-truths", "space": "parent" })),
+        ("remember", law("parent", "intrusion")),
+        ("remember", json!({ "space": "parent", "kind": "law", "id": above, "text": "intrusion" })),
+        ("retire", json!({ "id": above, "kind": "law", "space": "parent", "reason": "x" })),
+        ("folder_save", json!({ "alias": "above-note", "remove": true })),
+    ];
+    for (name, args) in &refused[..] {
+        if *name == "base_rows" {
+            // The tables of its own folder answer; the parent's are not among them.
+            let (_, value) = mcp(&world, &world.limited, name, args.clone()).await;
+            assert!(!value.to_string().contains("parent law"), "{value}");
+            continue;
+        }
+        let (refusal, value) = mcp(&world, &world.limited, name, args.clone()).await;
+        assert!(refusal && !value.to_string().contains("zzparent note"), "{name} {args}: {value}");
+        let (status, value) = http(&world, &world.limited, name, args.clone()).await;
+        assert!(status >= 400, "{name} {args}: {value}");
+    }
+    for (name, args) in [("recall", json!({ "query": "zzparent" })), ("start", json!({})), ("file_get", json!({}))] {
+        let value = ok(&world, &world.limited, name, args).await;
+        assert!(!value.to_string().contains("zzparent note") && !value.to_string().contains("zzparent.txt"), "{name}: {value}");
+    }
 
     // Neither from above, nor by naming its own folder, nor with a deposit or read grant.
     for args in [
@@ -420,7 +498,8 @@ async fn a_folder_inherits_laws_it_cannot_remove_or_weaken() {
     ]);
     ok(&world, &world.limited, "base_add", json!({ "base": table, "rows": rows })).await;
     let after = ok(&world, &world.limited, "read", json!({ "space": "inside" })).await;
-    assert_eq!(texts(&after), ["own law"], "{after}");
+    assert_eq!(texts(&after), ["general law", "parent law", "own law"], "{after}");
+    assert_eq!(after["hidden"], json!(1), "{after}");
     let all = ok(&world, a, "read", json!({ "space": "inside" })).await;
     assert!(texts(&all).contains(&"parent law".to_string()), "{all}");
 
@@ -464,4 +543,91 @@ async fn the_merged_commands_run_what_they_replace() {
     assert_eq!((status, answer["account"].as_str()), (200, Some("alice")), "{answer}");
     let (status, answer) = http(&world, key, "keys_list", json!({})).await;
     assert_eq!((status, answer["error"]["code"].as_str()), (403, Some("admin_scope_required")), "{answer}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_key_writing_the_whole_account_changes_aliases_through_the_commands() {
+    let world = world(true);
+    let a = &world.admin;
+    let mut ids = Vec::new();
+    for name in ["inside", "outside"] {
+        ok(&world, a, "folder_save", json!({ "name": name, "label": name })).await;
+        let written = ok(&world, a, "remember", json!({ "space": name, "text": format!("Rules kept in {name}") })).await;
+        ids.push(written["fact"]["id"].as_str().unwrap().to_string());
+    }
+    let (inside, outside) = (&ids[0], &ids[1]);
+    ok(&world, a, "folder_save", json!({ "alias": "house-rules", "id": outside })).await;
+
+    let changes = [
+        ("folder_save", json!({ "alias": "house-rules", "id": inside })),
+        ("folder_save", json!({ "alias": "house-rules", "remove": true })),
+        ("alias_set", json!({ "name": "new-name", "id": inside })),
+        ("folder_save", json!({ "journal_alias": "work", "space": "inside" })),
+    ];
+    for key in [&world.limited, &world.deposit, &world.reader, &world.reading_admin] {
+        for (name, args) in &changes {
+            // The older name is answered over MCP only.
+            let (refused, value) = mcp(&world, key, name, args.clone()).await;
+            let code = value["error"]["code"].as_str().unwrap_or("");
+            assert!(refused && matches!(code, "space_not_allowed" | "admin_scope_required"), "{name} {args}: {value}");
+            let (status, value) = http(&world, key, name, args.clone()).await;
+            assert!(status >= 400, "{name} {args}: {value}");
+        }
+    }
+    let followed = ok(&world, a, "read", json!({ "id": "@house-rules" })).await;
+    assert!(followed.to_string().contains("Rules kept in outside"), "{followed}");
+    assert!(mcp(&world, a, "read", json!({ "id": "@new-name" })).await.0);
+
+    ok(&world, &world.writer, "folder_save", json!({ "alias": "house-rules", "id": inside })).await;
+    let followed = ok(&world, a, "read", json!({ "id": "@house-rules" })).await;
+    assert!(followed.to_string().contains("Rules kept in inside"), "{followed}");
+    ok(&world, &world.writer, "folder_save", json!({ "alias": "house-rules", "remove": true })).await;
+    assert!(mcp(&world, a, "read", json!({ "id": "@house-rules" })).await.0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_register_and_the_noted_reads_keep_their_rights() {
+    let world = world(true);
+    let a = &world.admin;
+    for name in ["inside", "vitals"] {
+        ok(&world, a, "folder_save", json!({ "name": name, "label": name })).await;
+    }
+    let weight = json!({ "space": "vitals", "type": "HKQuantityTypeIdentifierBodyMass", "value": 70, "unit": "kg", "start": "2026-01-02" });
+    let added = ok(&world, a, "health_entry_add", weight.clone()).await;
+    assert_eq!(added["outcome"], "created", "{added}");
+    let id = added["id"].as_str().unwrap().to_string();
+
+    // The app with the right reads and reports, in its own folder; a plain health key does neither.
+    let (status, listed) = http(&world, &world.register_app, "health_entry_list", json!({})).await;
+    assert_eq!((status, listed["total"].as_u64()), (200, Some(1)), "{listed}");
+    let report = json!({ "id": id, "version": 1, "status": "written" });
+    let reported = ok(&world, &world.register_app, "health_entry_state", report.clone()).await;
+    assert_eq!(reported["entry"]["status"], "written", "{reported}");
+    for (name, args) in [("health_entry_list", json!({})), ("health_entry_state", report), ("health_entry_add", weight.clone())] {
+        let (refused, value) = mcp(&world, &world.health, name, args.clone()).await;
+        assert!(refused && value["error"]["code"] == "unknown_tool", "{name}: {value}");
+        assert_eq!(http(&world, &world.health, name, args).await.0, 404);
+    }
+    assert!(mcp(&world, &world.register_app, "health_entry_add", weight.clone()).await.0);
+
+    // The noted reads are the health keys'.
+    for name in ["health_moods", "health_measures", "health_workouts", "health_food"] {
+        let (status, value) = http(&world, &world.health, name, json!({})).await;
+        assert_eq!((status, value["space"].as_str()), (200, Some("vitals")), "{name}: {value}");
+        assert!(mcp(&world, &world.health, name, json!({ "space": "inside" })).await.0, "{name}");
+        assert!(mcp(&world, &world.limited, name, json!({ "space": "inside" })).await.0, "{name}");
+    }
+
+    // An assistant limited to a folder writes the register there only, with a write grant.
+    let mut inside = weight.clone();
+    inside["space"] = json!("inside");
+    assert_eq!(ok(&world, &world.limited, "health_entry_add", inside.clone()).await["outcome"], "created");
+    for key in [&world.deposit, &world.reader] {
+        for (name, args) in [("health_entry_add", inside.clone()), ("health_entry_list", json!({ "space": "inside" }))] {
+            assert!(mcp(&world, key, name, args).await.0, "{name}");
+        }
+    }
+    let (status, value) = http(&world, &world.limited, "health_entry_list", json!({ "space": "vitals" })).await;
+    assert_eq!((status, value["error"]["code"].as_str()), (403, Some("space_not_allowed")), "{value}");
+    assert!(mcp(&world, &world.limited, "health_entry_cancel", json!({ "space": "vitals", "id": id })).await.0);
 }

@@ -3,9 +3,12 @@
 //! a kind). One resolver reads what a folder inherits; the core writers keep a folder from
 //! removing or weakening what it inherits.
 //!
-//! An item is shown only when the key reads the folder that owns it; the others are counted.
+//! A key that reads a folder is shown the whole list that applies to it, inherited items
+//! included: their text and the folder they come from, and nothing else of that folder. The one
+//! exception is a link written where the key can write, to a folder it cannot read: such an item
+//! is only counted, so that a key cannot pull it in by itself.
 
-use arcula_core::laws::{self, Budget, Entry, ItemKind, NewItem, Tree, WriteError};
+use arcula_core::laws::{self, Budget, Entry, ItemKind, NewItem, Tree, Via, WriteError};
 use arcula_core::{KeyAuth, State};
 use serde_json::{json, Value};
 
@@ -86,9 +89,10 @@ fn read(app: &App, auth: &KeyAuth, arguments: &Value) -> Result<Value, Fail> {
     #[cfg(not(feature = "bots"))]
     let effective = laws::effective(&state, &auth.account, &tree, space, Budget::default());
 
-    let shown = |entries: &[Entry]| -> Vec<Value> {
-        entries.iter().filter(|entry| auth.allows_space(&entry.owner)).map(item).collect()
+    let visible = |entry: &&Entry| {
+        entry.via != Via::Linked || auth.allows_space(&entry.owner) || !auth.writes_space(&entry.shown_in)
     };
+    let shown = |entries: &[Entry]| -> Vec<Value> { entries.iter().filter(visible).map(item).collect() };
     let (laws, truths) = (shown(&effective.laws), shown(&effective.truths));
     let hidden = effective.laws.len() + effective.truths.len() - laws.len() - truths.len();
     let notices: Vec<&str> = effective

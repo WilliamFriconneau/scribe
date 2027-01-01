@@ -32,7 +32,6 @@ pub(crate) enum Kind {
     Row,
     File,
     Card,
-    Alias,
 }
 
 /// `path` is an argument name; `a.b` reads `b` in every object of `a`.
@@ -42,22 +41,29 @@ pub(crate) struct Rule {
     pub name: &'static str,
     pub writes: bool,
     pub admin: bool,
+    /// Takes write access to the whole account: no folder restriction, a real write right.
+    pub account: bool,
     pub targets: &'static [Target],
 }
 
 const fn read(name: &'static str, targets: &'static [Target]) -> Rule {
-    Rule { name, writes: false, admin: false, targets }
+    Rule { name, writes: false, admin: false, account: false, targets }
 }
 
 const fn write(name: &'static str, targets: &'static [Target]) -> Rule {
-    Rule { name, writes: true, admin: false, targets }
+    Rule { name, writes: true, admin: false, account: false, targets }
 }
 
 const fn admin(name: &'static str, writes: bool, targets: &'static [Target]) -> Rule {
-    Rule { name, writes, admin: true, targets }
+    Rule { name, writes, admin: true, account: false, targets }
 }
 
-use Kind::{Alias, Card, File, Folder, Note, Row, Table};
+/// A write on something the whole account shares, such as a note alias.
+const fn account_wide(name: &'static str, admin: bool) -> Rule {
+    Rule { name, writes: true, admin, account: true, targets: &[] }
+}
+
+use Kind::{Card, File, Folder, Note, Row, Table};
 use Need::{Add, Change, Own, Read};
 
 const IN_SPACE: &[Target] = &[("space", Folder, Read)];
@@ -87,8 +93,8 @@ pub(crate) const RULES: &[Rule] = &[
     write("space_create", &[("name", Folder, Own), ("parent", Folder, Own)]),
     write("space_move", &[("name", Folder, Own), ("parent", Folder, Own)]),
     write("space_retire", &[("space", Folder, Add)]),
-    write("alias_set", &[("id", Note, Change), ("name", Alias, Change)]),
-    write("alias_remove", &[("name", Alias, Change)]),
+    account_wide("alias_set", false),
+    account_wide("alias_remove", false),
     // Notes.
     read("recall", IN_SPACE),
     read("list", IN_SPACE),
@@ -113,7 +119,7 @@ pub(crate) const RULES: &[Rule] = &[
     // Journal and write rules.
     read("daily_read", &[]),
     write("daily_append", &[("row.base", Table, Add), ("rows.base", Table, Add)]),
-    admin("daily_alias_set", true, &[("space", Folder, Add)]),
+    account_wide("daily_alias_set", true),
     read("regles_lire", &[]),
     write("regles_modifier", &[("space", Folder, Own)]),
     write("regles_annuler", &[]),
@@ -160,6 +166,16 @@ pub(crate) const RULES: &[Rule] = &[
     write("health_raw_put", &[("space", Folder, Add)]),
     write("health_status_set", &[("space", Folder, Own)]),
     write("health_status_end", &[("space", Folder, Own)]),
+    // What was noted in the memory, read back by a health app.
+    read("health_moods", IN_SPACE),
+    read("health_measures", IN_SPACE),
+    read("health_workouts", IN_SPACE),
+    read("health_food", IN_SPACE),
+    // Apple Health register: every call takes a write grant on the folder.
+    read("health_entry_list", &[("space", Folder, Own)]),
+    write("health_entry_add", &[("space", Folder, Own), ("note_id", Note, Read)]),
+    write("health_entry_cancel", &[("space", Folder, Own)]),
+    write("health_entry_state", &[("space", Folder, Own)]),
     // Voice: its own handler checks the rights of a deposit.
     read("voice_tasks", &[]),
     read("voice_task", &[]),
@@ -170,8 +186,11 @@ pub(crate) const RULES: &[Rule] = &[
 /// The only operations a health key reaches, in the folders it was granted.
 const HEALTH_KEY: &[&str] = &[
     "health_ingest", "health_targets", "health_status", "health_raw_put", "health_symptoms",
-    "health_statuses", "whoami", "spaces_list",
+    "health_statuses", "health_moods", "health_measures", "health_workouts", "health_food", "whoami", "spaces_list",
 ];
+
+/// Added for a health token the person gave the `entries` right.
+const HEALTH_ENTRIES: &[&str] = &["health_entry_list", "health_entry_state"];
 
 pub(crate) fn rule(operation: &str) -> Option<&'static Rule> {
     RULES.iter().find(|rule| rule.name == operation)
@@ -199,7 +218,8 @@ fn journal(app: &App, auth: &KeyAuth, operation: &str, space: Option<&str>, writ
 
 pub(crate) fn check(app: &App, auth: &KeyAuth, operation: &str, arguments: &Value) -> Result<(), Refused> {
     let health = auth.scope == KeyScope::Health;
-    if health && (auth.spaces.is_none() || !HEALTH_KEY.contains(&operation)) {
+    let health_reaches = HEALTH_KEY.contains(&operation) || (auth.entries && HEALTH_ENTRIES.contains(&operation));
+    if health && (auth.spaces.is_none() || !health_reaches) {
         return Err(refused("unknown_tool", operation));
     }
     let Some(rule) = rule(operation) else {
@@ -207,6 +227,12 @@ pub(crate) fn check(app: &App, auth: &KeyAuth, operation: &str, arguments: &Valu
     };
     if rule.admin && !auth.is_admin() {
         return Err(refused("admin_scope_required", format!("key \"{}\" with memory scope", auth.name)));
+    }
+    if rule.account {
+        if let Err((code, detail)) = crate::compat::require_account_write(auth) {
+            journal(app, auth, operation, None, true);
+            return Err(refused(code, detail));
+        }
     }
     if rule.writes && !health && !auth.has_deposit_right() {
         journal(app, auth, operation, None, true);
@@ -257,7 +283,7 @@ pub(crate) fn check(app: &App, auth: &KeyAuth, operation: &str, arguments: &Valu
         }
         let readable = folders.iter().any(|folder| auth.allows_space(folder));
         let code = match kind {
-            Note | Alias if !readable => "note_not_found",
+            Note if !readable => "note_not_found",
             Table if !readable => "base_not_found",
             Row if !readable => "row_not_found",
             File if !readable => "file_not_found",
@@ -336,7 +362,6 @@ fn folders_of(store: &Store, state: &State, account: &str, kind: Kind, value: &s
             Some(name) => alias(name).map(notes).unwrap_or_default(),
             None => notes(value),
         },
-        Alias => alias(value).filter(|id| !id.is_empty()).map(notes).unwrap_or_default(),
         Table => {
             let by_name = crate::rules::norm(value.trim());
             state

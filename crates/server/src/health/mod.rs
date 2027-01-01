@@ -464,7 +464,7 @@ pub fn symptoms(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Fail> 
 
 /// Whether a table of that name holds health data.
 pub(crate) fn is_health_table(name: &str) -> bool {
-    [model::DAILY, model::ACTIVITIES, model::SYMPTOMS, model::STATUSES]
+    [model::DAILY, model::ACTIVITIES, model::SYMPTOMS, model::STATUSES, model::ENTRIES]
         .iter()
         .any(|known| known.to_lowercase() == name.to_lowercase())
 }

@@ -146,6 +146,10 @@ pub const COMMANDS: &[Command] = &[
     same("health_day", Audience::Health, &["health_day"]),
     same("health_statuses", Audience::Health, &["health_statuses"]),
     same("health_status_set", Audience::Health, &["health_status_set"]),
+    // Apple Health register. A health token keeps its own list, with the report of the app.
+    same("health_entry_add", Audience::Health, &["health_entry_add"]),
+    same("health_entry_list", Audience::Health, &["health_entry_list"]),
+    same("health_entry_cancel", Audience::Health, &["health_entry_cancel"]),
     // For the app and the command line.
     same("keys_list", Audience::App, &["keys_list"]),
     same("storage_list", Audience::App, &["storage_list"]),
@@ -372,8 +376,13 @@ pub(super) fn route(name: &str, args: &Value) -> Result<(String, Value), String>
 // ---------------------------------------------------------------------------------------------
 // Lists generated from the commands
 
-/// Whether the key reaches health data: a readable folder that holds a health table.
+/// Whether the key reaches health data: a readable folder that holds a health table, or one an
+/// app with the right to the Apple Health register is signed in to.
 fn reaches_health(app: &App, auth: &KeyAuth) -> bool {
+    // Read before the memory is held.
+    if crate::health::entries::read_spaces(app, &auth.account).iter().any(|space| auth.allows_space(space)) {
+        return true;
+    }
     let Some(store) = app.memory(&auth.account) else { return false };
     let Ok(state) = store.state() else { return false };
     let found = state
@@ -514,7 +523,7 @@ mod tests {
         let local = KeyAuth::local("someone");
         let mut names = mcp::tool_names_for(&local);
         names.extend(["spaces_list", "memory_search", "memory_read", "memory_write", "memory_retract"].map(String::from));
-        let health = KeyAuth { scope: KeyScope::Health, spaces: Some(Vec::new()), ..local };
+        let health = KeyAuth { scope: KeyScope::Health, spaces: Some(Vec::new()), entries: true, ..local };
         names.extend(mcp::tool_names_for(&health));
         for name in names {
             assert!(gate::rule(&name).is_some(), "{name} has no access rule");
