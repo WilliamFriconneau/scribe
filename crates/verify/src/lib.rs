@@ -11,7 +11,7 @@ pub mod export;
 pub mod synthetic;
 
 pub use copy::{copy_account, CopySummary};
-pub use export::{compare, export_copy, read_export, write_export, Difference, Object};
+pub use export::{compare, export_copy, export_copy_memory, memory_part, read_export, write_export, Difference, Object};
 
 /// File that marks a folder made by [`copy_account`] or [`synthetic::generate`]. The export
 /// opens its database read-write (the release runs its schema migrations on open), so it

@@ -2,7 +2,7 @@
 use std::path::Path;
 
 use arcula_core::{EventKind, NewEvent, Store};
-use scribe_verify::{compare, copy_account, export_copy, read_export, synthetic, write_export, Difference, DATABASE};
+use scribe_verify::{compare, copy_account, export_copy, export_copy_memory, memory_part, read_export, synthetic, write_export, Difference, DATABASE};
 use serde_json::json;
 
 fn exported(dir: &Path, key: Option<&str>) -> Vec<scribe_verify::Object> {
@@ -33,6 +33,21 @@ fn a_copy_exports_like_its_source_and_twice_alike() {
     write_export(&file, &first).unwrap();
     assert_eq!(compare(&first, &read_export(&file).unwrap()), []);
     assert!(write_export(&file, &first).is_err(), "an export is never overwritten");
+}
+
+#[test]
+fn the_memory_core_reads_like_the_replay() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("account");
+    synthetic::generate(&source, 20, None).unwrap();
+
+    let current = memory_part(&exported(&source, None));
+    let memory = export_copy_memory(&source, None).unwrap();
+    assert_eq!(compare(&current, &memory), []);
+    for kind in ["log", "space", "alias", "note", "note_version"] {
+        assert!(memory.iter().any(|object| object.kind == kind), "no {kind} read by the memory core");
+    }
+    assert!(export_copy_memory(tmp.path(), None).is_err(), "a folder without the mark is refused");
 }
 
 #[test]

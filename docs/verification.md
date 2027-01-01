@@ -9,6 +9,7 @@ scribe-verify copy    --db <data>/accounts/<id>/arcula.db --out copy
 scribe-verify export  --copy copy --out before.jsonl
 scribe-verify export  --copy copy --out after.jsonl     # with the build under test
 scribe-verify compare before.jsonl after.jsonl          # exit 0: identical, 1: differences
+scribe-verify check-memory --copy copy                  # memory core against the current replay
 scribe-verify generate --out sample                     # synthetic account for tests
 ```
 
@@ -22,6 +23,11 @@ scribe-verify generate --out sample                     # synthetic account for 
 - A line holds identifiers and fingerprints, never the content of a note, a row or a file.
   Identifiers and alias names can still be personal: keep copies and exports private, outside
   any repository or CI log, and delete them after use.
+
+`check-memory` reads the copy through the memory core (`arcula_core::Memory`, read-only, no
+schema migration) and compares its folders, aliases, notes and versions with the replay of the
+current release. Both rest on the same replay code: this proves the read path, not a second
+implementation.
 
 Contents of old file versions are freed by the server, so `missing` on a superseded file is
 expected; what matters is that two exports agree.
