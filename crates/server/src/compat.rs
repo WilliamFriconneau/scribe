@@ -10,6 +10,7 @@ use arcula_core::{
 };
 use serde_json::{json, Value};
 
+use crate::search::{Query, Score};
 use crate::App;
 
 type Fail = (&'static str, String);
@@ -98,7 +99,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "recall",
-            "Search the person's own notes. Call it first for any question about them or something of theirs (my car, our trip, what did I decide), even when they don't name Scribe; not for general knowledge. Every word of query must appear in the note. Filters: space, tags (tags_mode all or any), since, until (unix seconds), pinned. Best 10 by default (limit up to 200, then cursor). Each hit is a short excerpt, plus the snippet around the match when cut; read gives one whole note, full true gives full texts. Nothing found: use fewer or shorter words, or drop filters.",
+            "Search the person's own notes. Call it first for any question about them or something of theirs (my car, our trip, what did I decide), even when they don't name Scribe; not for general knowledge. Case, accents and filler words are ignored. Notes with every word of query come first, then close synonyms (French and English), then, when those are few, up to 5 approximate notes (some of the words, or, when nothing matches, words close to them), marked approximate: true with match_percent: how close the note is to the query, for ranking, not the chance that it is right. Filters: space, tags (tags_mode all or any), since, until (unix seconds), pinned. Best 10 by default (limit up to 200, then cursor). Each hit is a short excerpt, plus the snippet around the match when cut; read gives one whole note, full true gives full texts. Nothing found: use other words, or drop filters.",
             json!({
                 "query": { "type": "string" }, "space": { "type": "string" }, "pinned": { "type": "boolean" },
                 "tags": tags, "since": { "type": "integer" }, "until": { "type": "integer" }, "tags_mode": { "type": "string", "enum": ["all", "any"] }, "limit": { "type": "integer" },
@@ -443,22 +444,15 @@ fn annotated(note: &Note, compact: bool, now: i64, newer: Option<&str>) -> Value
     value
 }
 
-/// A short window of the text around the first matched word.
-fn snippet_of(text: &str, words: &[String]) -> String {
-    let lower = text.to_lowercase();
-    let mut best: Option<usize> = None;
-    for word in words {
-        if word.is_empty() {
-            continue;
-        }
-        if let Some(pos) = lower.find(word.as_str()) {
-            best = Some(match best {
-                Some(b) => b.min(pos),
-                None => pos,
-            });
-        }
-    }
-    let offset = best.unwrap_or(0);
+/// Marks a result that does not hold the whole search.
+pub(crate) fn mark_approximate(result: &mut Value, percent: u8) {
+    result["approximate"] = json!(true);
+    result["match_percent"] = json!(percent);
+}
+
+/// A short window of the text around the passage that holds the most of the search.
+pub(crate) fn snippet_of(text: &str, query: Option<&Query>) -> String {
+    let offset = query.map_or(0, |query| query.passage(text, SNIPPET_CHARS / 2));
     let start = text[..offset]
         .char_indices()
         .rev()
@@ -1083,11 +1077,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
-            let words: Vec<String> = query
-                .to_lowercase()
-                .split_whitespace()
-                .map(str::to_string)
-                .collect();
+            let search = Query::parse(&query);
             let scope = json!([query, space, tags, since, pinned, limit, until, tags_any]);
             let offset = match args.get("cursor").and_then(Value::as_str) {
                 Some(cursor) => cursor_read(cursor, &scope)
@@ -1095,7 +1085,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 None => 0,
             };
             let paged = args.get("cursor").and_then(Value::as_str).is_some();
-            let matched: Vec<(usize, &Note)> = state
+            let candidates = state
                 .notes
                 .values()
                 .filter(|n| n.account == account && auth.allows_space(&n.space))
@@ -1110,43 +1100,36 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 .filter(|n| {
                     tags.is_empty()
                         || if tags_any { tags.iter().any(|t| n.tags.contains(t)) } else { tags.iter().all(|t| n.tags.contains(t)) }
-                })
-                .filter_map(|n| {
-                    if words.is_empty() {
-                        return Some((0, n));
-                    }
-                    // The text is folded once: to filter and, for recall, to rank.
-                    let hay = format!("{} {} {} {}", n.title, n.body, n.tags.join(" "), n.space).to_lowercase();
-                    if !words.iter().all(|w| hay.contains(w)) {
-                        return None;
-                    }
-                    let occurrences: usize = if name == "recall" { words.iter().map(|w| hay.matches(w).count()).sum() } else { 0 };
-                    Some((occurrences, n))
-                })
-                .collect();
-            let found: Vec<&Note> = if name == "recall" {
-                // An exact title can be the intended note even when a long journal repeats
-                // the search terms. For all other matches, keep the existing relevance order.
-                let exact_title = |note: &Note| {
-                    !words.is_empty()
-                        && note.title.to_lowercase().split_whitespace().eq(words.iter().map(String::as_str))
-                };
-                let mut scored: Vec<_> = matched.into_iter().map(|(occurrences, n)| ((exact_title(n), occurrences), n)).collect();
-                scored.sort_by(|a, b| {
+                });
+            // Rights and filters come first: the search only ever sees these notes.
+            let mut matched: Vec<(Option<Score>, &Note)> = match &search {
+                None => candidates.map(|n| (None, n)).collect(),
+                Some(search) => search.rank(candidates, limit).into_iter().map(|(n, score)| (Some(score), n)).collect(),
+            };
+            // Best first: an exact title, every word, other words, then the approximate ones.
+            if name == "recall" {
+                matched.sort_by(|a, b| {
                     b.0.cmp(&a.0)
                         .then(b.1.pinned.cmp(&a.1.pinned))
                         .then(b.1.updated_at.cmp(&a.1.updated_at))
+                        .then(a.1.id.cmp(&b.1.id))
                 });
-                scored.into_iter().map(|(_, n)| n).collect()
             } else {
-                let mut found: Vec<&Note> = matched.into_iter().map(|(_, n)| n).collect();
-                if pinned == Some(true) {
-                    found.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-                } else {
-                    found.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
-                }
-                found
-            };
+                matched.sort_by(|a, b| {
+                    let group = |score: &Option<Score>| score.map(|score| score.group());
+                    let newest = if pinned == Some(true) {
+                        b.1.updated_at.cmp(&a.1.updated_at)
+                    } else {
+                        b.1.created_at.cmp(&a.1.created_at)
+                    };
+                    group(&b.0).cmp(&group(&a.0)).then(newest).then(a.1.id.cmp(&b.1.id))
+                });
+            }
+            let near: std::collections::HashMap<&str, u8> = matched
+                .iter()
+                .filter_map(|(score, n)| Some((n.id.as_str(), score.and_then(|score| score.approximate())?)))
+                .collect();
+            let found: Vec<&Note> = matched.into_iter().map(|(_, n)| n).collect();
             // A note is "newer" when an active version replaces it (anywhere in the account).
             let mut newer: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
             for n in state.notes.values() {
@@ -1176,19 +1159,27 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         let mut shown = json!({ "fact": annotated(n, compact, now, newer_id) });
                         // Only a passage that the text or the excerpt does not already show.
                         if shown["fact"]["truncated"] == json!(true) {
-                            let snippet = snippet_of(&n.body, &words);
+                            let snippet = snippet_of(&n.body, search.as_ref());
                             if shown["fact"]["excerpt"] != json!(snippet) {
                                 shown["snippet"] = json!(snippet);
                             }
                         }
-                        let fallback = json!({
+                        let mut fallback = json!({
                             "fact": fact_compact(n, now),
-                            "snippet": snippet_of(&n.body, &words),
+                            "snippet": snippet_of(&n.body, search.as_ref()),
                         });
+                        if let Some(percent) = near.get(n.id.as_str()) {
+                            mark_approximate(&mut shown, *percent);
+                            mark_approximate(&mut fallback, *percent);
+                        }
                         (shown, fallback)
                     } else {
-                        let fallback = fact_compact(n, now);
-                        let shown = if compact { fallback.clone() } else { annotated(n, false, now, newer_id) };
+                        let mut fallback = fact_compact(n, now);
+                        let mut shown = if compact { fallback.clone() } else { annotated(n, false, now, newer_id) };
+                        if let Some(percent) = near.get(n.id.as_str()) {
+                            mark_approximate(&mut shown, *percent);
+                            mark_approximate(&mut fallback, *percent);
+                        }
                         (shown, fallback)
                     }
                 })
