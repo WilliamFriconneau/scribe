@@ -11,7 +11,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## 2.2.11
 
-- The sign-in page of a health app now says what the app adds and what it can read: symptoms, health statuses and noted moods, measurements, workouts and food. Access already granted does not change.
+- The sign-in page of an app tied to one folder now says plainly that it adds data there and reads the records noted in it. Access already granted does not change.
 
 ## 2.2.10
 

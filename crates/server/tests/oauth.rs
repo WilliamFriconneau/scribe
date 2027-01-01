@@ -739,30 +739,40 @@ async fn sign_in(app: &axum::Router, scope: &str, tick: bool) -> (String, Value)
 }
 
 #[tokio::test]
-async fn the_health_consent_page_names_everything_the_token_reads() {
+async fn the_consent_page_of_a_folder_app_says_what_it_adds_and_reads() {
     let (app, _, _dir) = app_with_user();
     let (page, tokens) = sign_in(&app, "health", false).await;
     let token = tokens["access_token"].as_str().unwrap().to_string();
-    assert!(!page.contains("ne lit aucune valeur"), "{page}");
-    // What it writes: records and the raw files of the export.
-    for written in ["sommeil", "activité", "autres mesures", "symptômes et signes", "humeurs", "statuts de santé", "fichiers bruts"] {
-        assert!(page.contains(written), "{written}: {page}");
+    for said in [
+        "ajouter et mettre à jour des données dans le dossier choisi",
+        "lire les relevés qui y sont notés",
+        "ni vos notes ni vos fichiers",
+        "ni rien dans vos autres dossiers",
+    ] {
+        assert!(page.contains(said), "{said}: {page}");
+    }
+    // A folder like any other: the page lists no categories.
+    for word in ["santé", "bien-être", "sommeil", "symptôme", "humeur", "aucune valeur"] {
+        assert!(!page.to_lowercase().contains(word), "{word}: {page}");
     }
     for tool in tool_list(&app, &token).await {
-        // A new tool of the health token has to be sorted here, and said on the page if it reads.
-        let named = match tool.as_str() {
-            "health_symptoms" => "symptômes",
-            "health_statuses" => "statuts de santé",
-            "health_moods" => "humeurs",
-            "health_measures" => "mesures",
-            "health_workouts" => "séances",
-            "health_food" => "alimentation",
-            "health_ingest" | "health_raw_put" | "health_targets" | "health_status" | "whoami" | "spaces_list" => continue,
-            other => panic!("the consent page does not cover {other}"),
-        };
-        let read = page.split_once("Elle pourra aussi lire").expect("reading announced").1;
-        assert!(read.contains(named), "{tool}: {page}");
+        // A new tool of this token has to be sorted here: the page says "adds" and "reads records".
+        let covered = matches!(
+            tool.as_str(),
+            // adds
+            "health_ingest" | "health_raw_put"
+            // reads the records of the folder
+            | "health_symptoms" | "health_statuses" | "health_moods" | "health_measures"
+            | "health_workouts" | "health_food"
+            // the folder itself: its name, accepted kinds, dates and counts
+            | "health_targets" | "health_status" | "whoami" | "spaces_list"
+        );
+        assert!(covered, "the consent page may not cover {tool}");
     }
+    // The second box, in the same plain words.
+    let (page, _) = sign_in(&app, "health entries", false).await;
+    assert!(page.contains("la liste des saisies que vos assistants lui destinent"), "{page}");
+    assert!(!page.to_lowercase().contains("santé"), "{page}");
 }
 
 async fn app_token(app: &axum::Router) -> String {

@@ -1623,15 +1623,15 @@ pub(crate) const OAUTH_SCOPE_DEPOSIT: Label = Label(
     "Add new notes, without being able to read yours",
 );
 pub(crate) const OAUTH_HEALTH_HEADING: Label =
-    Label("Envoi des données de bien-être", "Health data upload");
+    Label("Accès à un dossier", "Access to one folder");
 pub(crate) const OAUTH_HEALTH_TEXT: Label = Label(
-    "Dans l'espace choisi, l'application pourra ajouter des relevés (sommeil, activité, séances, poids, cœur, tension et autres mesures, symptômes et signes, humeurs, statuts de santé) et les fichiers bruts de son export, et savoir jusqu'à quelle date ils sont arrivés. Elle pourra aussi lire les symptômes et les statuts de santé enregistrés, ainsi que les humeurs, mesures, séances et l'alimentation notées. Elle ne lit pas les notes de votre mémoire ni vos fichiers.",
-    "In the chosen space, the app will be able to add records (sleep, activity, workouts, weight, heart rate, blood pressure and other measurements, symptoms and signs, moods, health statuses) and the raw files of its export, and see up to which date they arrived. It will also be able to read the recorded symptoms and health statuses, and the noted moods, measurements, workouts and food. It does not read the notes of your memory or your files.",
+    "L'application pourra ajouter et mettre à jour des données dans le dossier choisi et lire les relevés qui y sont notés. Elle ne lit ni vos notes ni vos fichiers, ni rien dans vos autres dossiers.",
+    "The app will be able to add and update data in the folder you choose and read the records noted there. It cannot read your notes or files, or anything in your other folders.",
 );
-pub(crate) const OAUTH_HEALTH_SPACE: Label = Label("Espace", "Space");
+pub(crate) const OAUTH_HEALTH_SPACE: Label = Label("Dossier", "Folder");
 pub(crate) const OAUTH_HEALTH_ENTRIES: Label = Label(
-    "Laisser aussi cette application lire les saisies notées par vos assistants pour « Apple Santé », et indiquer ce qu'elle a écrit.",
-    "Also let this app read the entries your assistants noted for Apple Health, and report what it wrote.",
+    "Laisser aussi cette application lire la liste des saisies que vos assistants lui destinent, et indiquer ce qu'elle a écrit.",
+    "Also let this app read the list of entries your assistants prepared for it, and report what it wrote.",
 );
 pub(crate) const OAUTH_HEALTH_ENTRIES_HINT: Label = Label(
     "Éteint par défaut. Elle lit cette liste, pas vos notes.",

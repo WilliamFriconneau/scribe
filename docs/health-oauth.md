@@ -6,10 +6,9 @@ carries `health:<space>` and gives access to these tools only, in that space:
 
 | Tool | Access |
 |---|---|
-| `health_ingest`, `health_raw_put` | add records and the `raw__` files of an export |
-| `health_targets`, `health_status`, `whoami`, `spaces_list` | space, accepted kinds, dates and counts of what arrived |
-| `health_symptoms`, `health_statuses` | read the symptoms and health statuses |
-| `health_moods`, `health_measures`, `health_workouts`, `health_food` | read noted entries, see [health-reads.md](health-reads.md) |
+| `health_ingest`, `health_raw_put` | add and update records, and add the `raw__` files of an export |
+| `health_targets`, `health_status`, `whoami`, `spaces_list` | folder, accepted kinds, dates and counts of what arrived |
+| `health_symptoms`, `health_statuses`, `health_moods`, `health_measures`, `health_workouts`, `health_food` | read the records noted in the folder, see [health-reads.md](health-reads.md) |
 
 No note or file is readable with it, and no other base.
 

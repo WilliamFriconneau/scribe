@@ -455,9 +455,8 @@ pub enum KeyScope {
     Memory,
     /// Memory plus the administration tools.
     Admin,
-    /// Health apps, in the spaces the key is granted: deposit of wellbeing records, and reading
-    /// of symptoms, statuses and noted moods, measurements, workouts and food. No note, base
-    /// or file.
+    /// Apps tied to the spaces the key is granted: they add records there and read the records
+    /// noted there. No note, file or other base.
     Health,
 }
 
