@@ -21,8 +21,20 @@ const SYNONYMS: &str = include_str!("locales/search_synonyms.txt");
 /// Lower case, accents and ligatures removed: the form two texts are compared in.
 pub(crate) fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars().flat_map(char::to_lowercase) {
-        fold_char(c, &mut out);
+    let mut rest = text;
+    while !rest.is_empty() {
+        // Plain letters are copied run by run: this is read for every note of a search.
+        let plain = rest.bytes().position(|byte| !byte.is_ascii()).unwrap_or(rest.len());
+        let start = out.len();
+        out.push_str(&rest[..plain]);
+        out[start..].make_ascii_lowercase();
+        rest = &rest[plain..];
+        if let Some(c) = rest.chars().next() {
+            for small in c.to_lowercase() {
+                fold_char(small, &mut out);
+            }
+            rest = &rest[c.len_utf8()..];
+        }
     }
     out
 }
@@ -67,6 +79,47 @@ fn spaced(text: &str) -> String {
         out.push(' ');
     }
     out
+}
+
+/// Times the words appear in a row as whole words, whatever stands between them. `plural`
+/// accepts a final "s" on the last one, `number` wants a number after it.
+fn whole<W: AsRef<str>>(text: &str, words: &[W], plural: bool, number: bool) -> usize {
+    let Some((first, rest)) = words.split_first() else {
+        return 0;
+    };
+    let first = first.as_ref();
+    let edge = |next: Option<char>| !next.is_some_and(char::is_alphanumeric);
+    let gap = |c: char| !c.is_alphanumeric();
+    text.match_indices(first)
+        .filter(|(at, _)| {
+            if !edge(text[..*at].chars().next_back()) {
+                return false;
+            }
+            let mut end = at + first.len();
+            for word in rest {
+                let after = text[end..].trim_start_matches(gap);
+                if after.len() == text.len() - end || !after.starts_with(word.as_ref()) {
+                    return false;
+                }
+                end = text.len() - after.len() + word.as_ref().len();
+            }
+            if plural && text[end..].starts_with('s') && edge(text[end + 1..].chars().next()) {
+                end += 1;
+            }
+            edge(text[end..].chars().next())
+                && (!number || text[end..].trim_start_matches(gap).starts_with(|c: char| c.is_ascii_digit()))
+        })
+        .count()
+}
+
+/// The ways an accented word is capitalised.
+fn cases(word: &str) -> [String; 3] {
+    let mut letters = word.chars();
+    let capital = letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default();
+    [word.to_string(), capital, word.to_uppercase()]
 }
 
 fn is_stop(word: &str) -> bool {
@@ -151,25 +204,23 @@ impl Form {
         }
     }
 
-    /// Times the form appears in a `spaced` text (accented for an exact form).
-    fn count(&self, text: &str) -> usize {
+    /// Times the form appears in a note, given as typed and folded.
+    fn count(&self, text: &str, folded: &str) -> usize {
         if self.query_only {
             return 0;
         }
-        let joined = self.words().join(" ");
-        let singular = format!(" {joined} ");
-        if self.number {
-            return text
-                .match_indices(&singular)
-                .filter(|(at, found)| text[at + found.len()..].starts_with(|c: char| c.is_ascii_digit()))
-                .count();
+        let plural = !self.singular && !self.number;
+        if !self.exact {
+            return whole(folded, &self.folded, plural, self.number);
         }
-        let plural = if self.singular {
-            0
-        } else {
-            text.matches(&format!(" {joined}s ")).count()
-        };
-        text.matches(&singular).count() + plural
+        // Accents must match: read in the note as typed, whatever the capitals.
+        let typed: Vec<[String; 3]> = self.accented.iter().map(|word| cases(word)).collect();
+        (0..3)
+            .map(|case| {
+                let words: Vec<&str> = typed.iter().map(|word| word[case].as_str()).collect();
+                whole(text, &words, plural, self.number)
+            })
+            .sum()
     }
 }
 
@@ -368,11 +419,7 @@ impl Query {
     /// What a note holds of the query; `None` when it holds nothing of it.
     pub(crate) fn probe(&self, title: &str, text: &str) -> Option<Hit> {
         let folded = fold(text);
-        let words = OnceLock::new();
-        let words = || words.get_or_init(|| spaced(&folded)).as_str();
-        let accented = OnceLock::new();
-        let accented = || accented.get_or_init(|| spaced(&lower(text))).as_str();
-        let whole = |word: &str| words().matches(&format!(" {word} ")).count();
+        let alone = |word: &str, plural: bool| whole(&folded, &[word], plural, false);
 
         let mut occurrences = 0;
         let found: Vec<bool> = self
@@ -382,24 +429,19 @@ impl Query {
                 let mut count = 0;
                 if let Some(word) = &unit.word {
                     if short(word) {
-                        if folded.contains(word.as_str()) {
-                            count += whole(word);
-                        }
+                        count += alone(word, false);
                     } else {
                         count += folded.matches(word.as_str()).count();
                     }
                     if count == 0 {
-                        if let Some(stem) = stem(word).filter(|stem| folded.contains(stem)) {
-                            count += whole(stem);
+                        if let Some(stem) = stem(word) {
+                            count += alone(stem, false);
                         }
                     }
                 }
                 if let Some(group) = unit.group {
                     for form in &groups()[group] {
-                        // Cheap test before the word by word one.
-                        if form.folded.iter().all(|part| folded.contains(part.as_str())) {
-                            count += form.count(if form.exact { accented() } else { words() });
-                        }
+                        count += form.count(text, &folded);
                     }
                 }
                 occurrences += count;
@@ -410,24 +452,29 @@ impl Query {
         let every_word = !self.literal.is_empty()
             && self.literal.iter().all(|(word, mode)| match mode {
                 Mode::Inside => folded.contains(word.as_str()),
-                Mode::Word => folded.contains(word.as_str()) && (whole(word) > 0 || whole(&format!("{word}s")) > 0),
-                Mode::Accented => accented().contains(&format!(" {word} ")),
+                Mode::Word => alone(word, true) > 0,
+                Mode::Accented => cases(word).iter().any(|word| whole(text, &[word], false, false) > 0),
             });
         let all = found.iter().all(|found| *found);
         if !every_word && !found.iter().any(|found| *found) {
             return None;
         }
-        let heading = fold(title);
-        let in_title = self
-            .units
-            .iter()
-            .filter(|unit| unit.word.as_ref().is_some_and(|word| heading.contains(word.as_str())))
-            .count();
+        // Titles are read only where they can change the order.
+        let tier = if every_word { 2 } else { u8::from(all) };
+        let in_title = if tier > 0 {
+            0
+        } else {
+            let heading = fold(title);
+            self.units
+                .iter()
+                .filter(|unit| unit.word.as_ref().is_some_and(|word| heading.contains(word.as_str())))
+                .count()
+        };
         Some(Hit {
-            tier: if every_word { 2 } else { u8::from(all) },
+            tier,
             found,
             occurrences,
-            exact_title: !self.title.is_empty() && title_words(title) == self.title,
+            exact_title: every_word && !self.title.is_empty() && title_words(title) == self.title,
             in_title,
         })
     }
