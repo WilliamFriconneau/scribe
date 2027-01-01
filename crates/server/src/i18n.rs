@@ -1625,8 +1625,8 @@ pub(crate) const OAUTH_SCOPE_DEPOSIT: Label = Label(
 pub(crate) const OAUTH_HEALTH_HEADING: Label =
     Label("Envoi des données de bien-être", "Health data upload");
 pub(crate) const OAUTH_HEALTH_TEXT: Label = Label(
-    "Dans l'espace choisi, l'application pourra ajouter des relevés (sommeil, activité, séances, poids, symptômes, humeurs, statuts de santé) et savoir jusqu'à quelle date ils sont arrivés. Elle pourra aussi lire les symptômes et les statuts de santé enregistrés, ainsi que les humeurs, mesures, séances et repas notés. Elle ne lit pas les notes de votre mémoire ni vos fichiers.",
-    "In the chosen space, the app will be able to add records (sleep, activity, workouts, weight, symptoms, moods, health statuses) and see up to which date they arrived. It will also be able to read the recorded symptoms and health statuses, and the noted moods, measurements, workouts and meals. It does not read the notes of your memory or your files.",
+    "Dans l'espace choisi, l'application pourra ajouter des relevés (sommeil, activité, séances, poids, cœur, tension et autres mesures, symptômes et signes, humeurs, statuts de santé) et les fichiers bruts de son export, et savoir jusqu'à quelle date ils sont arrivés. Elle pourra aussi lire les symptômes et les statuts de santé enregistrés, ainsi que les humeurs, mesures, séances et l'alimentation notées. Elle ne lit pas les notes de votre mémoire ni vos fichiers.",
+    "In the chosen space, the app will be able to add records (sleep, activity, workouts, weight, heart rate, blood pressure and other measurements, symptoms and signs, moods, health statuses) and the raw files of its export, and see up to which date they arrived. It will also be able to read the recorded symptoms and health statuses, and the noted moods, measurements, workouts and food. It does not read the notes of your memory or your files.",
 );
 pub(crate) const OAUTH_HEALTH_SPACE: Label = Label("Espace", "Space");
 pub(crate) const OAUTH_HEALTH_ENTRIES: Label = Label(

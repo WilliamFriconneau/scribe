@@ -744,6 +744,10 @@ async fn the_health_consent_page_names_everything_the_token_reads() {
     let (page, tokens) = sign_in(&app, "health", false).await;
     let token = tokens["access_token"].as_str().unwrap().to_string();
     assert!(!page.contains("ne lit aucune valeur"), "{page}");
+    // What it writes: records and the raw files of the export.
+    for written in ["sommeil", "activité", "autres mesures", "symptômes et signes", "humeurs", "statuts de santé", "fichiers bruts"] {
+        assert!(page.contains(written), "{written}: {page}");
+    }
     for tool in tool_list(&app, &token).await {
         // A new tool of the health token has to be sorted here, and said on the page if it reads.
         let named = match tool.as_str() {
@@ -752,7 +756,7 @@ async fn the_health_consent_page_names_everything_the_token_reads() {
             "health_moods" => "humeurs",
             "health_measures" => "mesures",
             "health_workouts" => "séances",
-            "health_food" => "repas",
+            "health_food" => "alimentation",
             "health_ingest" | "health_raw_put" | "health_targets" | "health_status" | "whoami" | "spaces_list" => continue,
             other => panic!("the consent page does not cover {other}"),
         };
