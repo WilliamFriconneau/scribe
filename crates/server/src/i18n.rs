@@ -413,7 +413,7 @@ pub(crate) const TODO: Label = Label("À faire", "To do");
 pub(crate) const INSTRUCTIONS: Label = Label("Instructions", "Instructions");
 pub(crate) const STATES: Label = Label("États", "States");
 pub(crate) const DREAMS: Label = Label("Rêves", "Dreams");
-pub(crate) const HEALTH_DATA: Label = Label("Données de santé", "Health data");
+pub(crate) const HEALTH_DATA: Label = Label("Relevés", "Records");
 pub(crate) const PINNED_NOTES: Label = Label("Épinglées", "Pinned notes");
 pub(crate) const PIN: Label = Label("Épingler", "Pin");
 pub(crate) const UNPIN: Label = Label("Désépingler", "Unpin");
@@ -1471,7 +1471,7 @@ pub(crate) const KEYS_FORM_VALIDITY: Label =
 pub(crate) const KEYS_FORM_CREATE: Label = Label("Créer la clé", "Create the key");
 pub(crate) const KEYS_ADMINISTRATION: Label = Label("Administration", "Administration");
 pub(crate) const KEYS_HEALTH_DEPOSIT: Label =
-    Label("Dépôt de relevés de bien-être", "Health readings deposit");
+    Label("Dépôt de relevés", "Records deposit");
 pub(crate) const KEYS_AND_WORKOUTS: Label = Label(" et de séances", " and workouts");
 pub(crate) const KEYS_WHOLE_MEMORY: Label = Label("Toute la mémoire", "Whole memory");
 pub(crate) const KEYS_READ_ONLY: Label = Label("Lecture seule · {count}", "Read-only · {count}");
@@ -1481,11 +1481,11 @@ pub(crate) const KEYS_SCOPE_READ: Label = Label("lire", "read");
 pub(crate) const KEYS_SCOPE_WRITE: Label = Label("écrire", "write");
 pub(crate) const KEYS_SCOPE_DEPOSIT: Label = Label("déposer", "deposit");
 pub(crate) const KEYS_SCOPE_HEALTH: Label =
-    Label("déposer des relevés de bien-être", "deposit health readings");
+    Label("déposer des relevés", "deposit records");
 pub(crate) const KEYS_SCOPE_ENTRIES: Label =
-    Label("lire les saisies « Apple Santé »", "read Apple Health entries");
+    Label("lire les saisies destinées à l'application", "read the entries meant for the app");
 pub(crate) const KEYS_SCOPE_HEALTH_SPACE: Label =
-    Label("déposer des relevés de bien-être (espace {space})", "deposit health readings (space {space})");
+    Label("déposer des relevés (espace {space})", "deposit records (space {space})");
 
 // Transcription (/voice)
 pub(crate) const TRANSCRIPTION: Label = Label("Transcription", "Transcription");

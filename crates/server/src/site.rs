@@ -7493,7 +7493,7 @@ mod grant_label_tests {
         assert_eq!(grant_scopes_label("read write deposit", Language::French), "lire, écrire, déposer");
         assert_eq!(
             grant_scopes_label("read health:cible", Language::French),
-            "lire, déposer des relevés de bien-être (espace cible)"
+            "lire, déposer des relevés (espace cible)"
         );
         assert_eq!(grant_scopes_label("read read", Language::French), "lire");
         assert_eq!(grant_scopes_label("", Language::French), "—");
@@ -7505,7 +7505,7 @@ mod grant_label_tests {
         );
         assert_eq!(
             grant_scopes_label("health:cible", Language::English),
-            "deposit health readings (space cible)"
+            "deposit records (space cible)"
         );
     }
 }
@@ -8196,6 +8196,24 @@ mod landing_tests {
             assert_eq!(landing(&app, Some("/app/bases?x=1")), "/app/bases?x=1");
             for bad in ["//exemple.test", "https://exemple.test", "/\\exemple.test", "javascript:alert(1)", "/a\r\nb", "/a b", "app", &format!("/{}", "a".repeat(2100))] {
                 assert_eq!(landing(&app, Some(bad)), home, "{bad:?}");
+            }
+        }
+    }
+
+    /// A folder is a folder: the screens name no category and no product for what it holds.
+    #[test]
+    fn access_labels_name_no_category() {
+        for language in [Language::French, Language::English] {
+            let shown = [
+                grant_scopes_label("read write deposit health health:cible", language),
+                grant_scopes_label(arcula_core::ENTRIES_SCOPE, language),
+                key_access_label("health", None, false, language),
+                language.text(i18n::HEALTH_DATA).to_string(),
+            ]
+            .join(" ")
+            .to_lowercase();
+            for word in ["santé", "health", "bien-être", "apple"] {
+                assert!(!shown.contains(word), "{shown}");
             }
         }
     }
