@@ -1,0 +1,641 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Word search over notes, shared by `recall`, `list` with a query and `memory_search`.
+//!
+//! Case and accents are ignored. Filler words of a sentence are left out. Notes holding
+//! every word come first, then notes that say the same with other words
+//! (`locales/search_synonyms.txt`), then, when those are few, the best notes holding only some of
+//! the words. Only the notes the caller hands over are looked at: rights and filters are
+//! applied before, and rarity is counted among those notes alone.
+
+use std::sync::OnceLock;
+
+/// Most partial matches added after the full ones.
+const PARTIAL_MAX: usize = 5;
+
+/// Filler words of French and English sentences. Accents count in this list: with an accent
+/// a short word may be a different, meaningful one.
+const STOP_WORDS: &str = include_str!("locales/search_stop_words.txt");
+
+const SYNONYMS: &str = include_str!("locales/search_synonyms.txt");
+
+/// Lower case, accents and ligatures removed: the form two texts are compared in.
+pub(crate) fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars().flat_map(char::to_lowercase) {
+        fold_char(c, &mut out);
+    }
+    out
+}
+
+fn fold_char(c: char, out: &mut String) {
+    match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' => out.push('a'),
+        'ç' | 'ć' | 'č' => out.push('c'),
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ě' => out.push('e'),
+        'ì' | 'í' | 'î' | 'ï' | 'ī' => out.push('i'),
+        'ñ' | 'ń' => out.push('n'),
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' => out.push('o'),
+        'ù' | 'ú' | 'û' | 'ü' | 'ū' => out.push('u'),
+        'ý' | 'ÿ' => out.push('y'),
+        'š' | 'ś' => out.push('s'),
+        'ž' | 'ź' | 'ż' => out.push('z'),
+        'œ' => out.push_str("oe"),
+        'æ' => out.push_str("ae"),
+        'ß' => out.push_str("ss"),
+        '’' | '‘' => out.push('\''),
+        '\u{0300}'..='\u{036f}' => {}
+        other => out.push(other),
+    }
+}
+
+/// Lower case with accents kept, decomposed e-acute put back together.
+fn lower(text: &str) -> String {
+    text.to_lowercase()
+        .replace("e\u{301}", "é")
+        .replace('’', "'")
+}
+
+/// The runs of letters and digits, each between single spaces: " one two ".
+fn spaced(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push(' ');
+    for word in text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+    {
+        out.push_str(word);
+        out.push(' ');
+    }
+    out
+}
+
+fn is_stop(word: &str) -> bool {
+    STOP_WORDS.split_whitespace().any(|stop| stop == word)
+}
+
+/// A query word as typed: sentence punctuation and a leading elision (l', d', qu') removed.
+fn trim_word(raw: &str) -> &str {
+    let trim = |c: char| "?!.,;:«»\"'()[]{}…-–—".contains(c);
+    let mut word = raw.trim_matches(trim);
+    if let Some((before, after)) = word.split_once('\'') {
+        if matches!(
+            before,
+            "l" | "d" | "j" | "m" | "t" | "s" | "n" | "c" | "qu" | "jusqu" | "lorsqu" | "puisqu"
+        ) {
+            word = after.trim_matches(trim);
+        }
+    }
+    word
+}
+
+/// Words compared for the exact title rule.
+fn title_words(text: &str) -> Vec<String> {
+    lower(text)
+        .split_whitespace()
+        .map(|word| fold(word.trim_matches(|c: char| "?!.,;:«»\"()…".contains(c))))
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// One way of writing a concept.
+struct Form {
+    /// Words with accents as listed, and without.
+    accented: Vec<String>,
+    folded: Vec<String>,
+    /// The accents must match (`=né`).
+    exact: bool,
+    /// A number must follow (`ne le <n>`).
+    number: bool,
+    /// Means something else in the other language: read in a query, not in notes (`?car`).
+    query_only: bool,
+    /// Its plural is another word (`repo!`, "repos").
+    singular: bool,
+}
+
+impl Form {
+    fn parse(text: &str) -> Form {
+        let text = text.trim();
+        let (query_only, text) = match text.strip_prefix('?') {
+            Some(rest) => (true, rest),
+            None => (false, text),
+        };
+        let (singular, text) = match text.strip_suffix('!') {
+            Some(rest) => (true, rest),
+            None => (false, text),
+        };
+        let (exact, text) = match text.strip_prefix('=') {
+            Some(rest) => (true, rest),
+            None => (false, text),
+        };
+        let (number, text) = match text.strip_suffix("<n>") {
+            Some(rest) => (true, rest),
+            None => (false, text),
+        };
+        let words = |line: String| spaced(&line).split_whitespace().map(str::to_string).collect();
+        Form {
+            accented: words(lower(text)),
+            folded: words(fold(text)),
+            exact,
+            number,
+            query_only,
+            singular,
+        }
+    }
+
+    /// The words to find in `spaced` text.
+    fn words(&self) -> &[String] {
+        if self.exact {
+            &self.accented
+        } else {
+            &self.folded
+        }
+    }
+
+    /// Times the form appears in a `spaced` text (accented for an exact form).
+    fn count(&self, text: &str) -> usize {
+        if self.query_only {
+            return 0;
+        }
+        let joined = self.words().join(" ");
+        let singular = format!(" {joined} ");
+        if self.number {
+            return text
+                .match_indices(&singular)
+                .filter(|(at, found)| text[at + found.len()..].starts_with(|c: char| c.is_ascii_digit()))
+                .count();
+        }
+        let plural = if self.singular {
+            0
+        } else {
+            text.matches(&format!(" {joined}s ")).count()
+        };
+        text.matches(&singular).count() + plural
+    }
+}
+
+fn groups() -> &'static [Vec<Form>] {
+    static GROUPS: OnceLock<Vec<Vec<Form>>> = OnceLock::new();
+    GROUPS.get_or_init(|| {
+        SYNONYMS
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| line.split('|').map(Form::parse).collect())
+            .collect()
+    })
+}
+
+/// How a literal word must appear for "this note holds every word".
+#[derive(Clone, Copy)]
+enum Mode {
+    /// Anywhere, even inside a longer word.
+    Inside,
+    /// As a word of its own.
+    Word,
+    /// As a word of its own, accents included ("né").
+    Accented,
+}
+
+/// One thing the query asks for: a word, or a concept with its other forms.
+struct Unit {
+    /// The typed word (folded), when it is not one of a group.
+    word: Option<String>,
+    group: Option<usize>,
+}
+
+impl Unit {
+    /// Long enough, or a concept, to tell one note from another.
+    fn telling(&self) -> bool {
+        self.group.is_some() || self.word.as_ref().is_some_and(|word| word.chars().count() >= 3)
+    }
+}
+
+/// A short plain word only counts as a whole word: "ip" is not in "script".
+fn short(word: &str) -> bool {
+    word.chars().count() <= 3 && word.chars().all(char::is_alphanumeric)
+}
+
+/// The singular of a longer word typed in the plural.
+fn stem(word: &str) -> Option<&str> {
+    (word.chars().count() >= 5)
+        .then(|| word.strip_suffix('s').or_else(|| word.strip_suffix('x')))
+        .flatten()
+}
+
+pub(crate) struct Query {
+    units: Vec<Unit>,
+    literal: Vec<(String, Mode)>,
+    title: Vec<String>,
+}
+
+/// What one note holds of a query.
+pub(crate) struct Hit {
+    /// 2: every word as typed. 1: everything, some of it in other words. 0: a part only.
+    tier: u8,
+    /// Which units were found.
+    found: Vec<bool>,
+    occurrences: usize,
+    exact_title: bool,
+    in_title: usize,
+}
+
+/// Where a result stands. Greater is better.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Score {
+    exact_title: bool,
+    tier: u8,
+    /// For partial matches only: units found, then their rarity.
+    found: usize,
+    rarity: u64,
+    in_title: usize,
+    occurrences: usize,
+}
+
+impl Score {
+    /// True when the note holds only some of the words.
+    pub(crate) fn partial(&self) -> bool {
+        self.tier == 0
+    }
+
+    /// The order between a note holding every word, one using other words and a partial one,
+    /// for lists that are otherwise ordered by date.
+    pub(crate) fn group(&self) -> (u8, usize, u64) {
+        (self.tier, self.found, self.rarity)
+    }
+}
+
+impl Query {
+    /// `None` when the query holds no word.
+    pub(crate) fn parse(query: &str) -> Option<Query> {
+        let typed = lower(query);
+        let raw: Vec<&str> = typed.split_whitespace().collect();
+        let words: Vec<&str> = raw.iter().map(|word| trim_word(word)).collect();
+        // Every run of letters and digits with the typed word it comes from.
+        let parts: Vec<(&str, String, usize)> = raw
+            .iter()
+            .enumerate()
+            .flat_map(|(index, word)| {
+                word.split(|c: char| !c.is_alphanumeric())
+                    .filter(|part| !part.is_empty())
+                    .map(move |part| (part, fold(part), index))
+            })
+            .collect();
+
+        // Concepts first, the longest form winning.
+        let mut taken: Vec<Option<usize>> = vec![None; raw.len()];
+        let mut at = 0;
+        while at < parts.len() {
+            let mut best: Option<(usize, usize)> = None;
+            for (group, forms) in groups().iter().enumerate() {
+                for form in forms {
+                    let length = form.folded.len();
+                    if at + length > parts.len() || best.is_some_and(|(_, longest)| longest >= length) {
+                        continue;
+                    }
+                    let same = form.words().iter().enumerate().all(|(i, wanted)| {
+                        let (accented, folded, _) = &parts[at + i];
+                        let got = if form.exact { accented } else { folded.as_str() };
+                        got == wanted
+                            || (!form.singular && i + 1 == length && got.strip_suffix('s') == Some(wanted))
+                    });
+                    let numbered = !form.number
+                        || parts
+                            .get(at + length)
+                            .is_some_and(|(next, ..)| next.starts_with(|c: char| c.is_ascii_digit()));
+                    if same && numbered {
+                        best = Some((group, length));
+                    }
+                }
+            }
+            match best {
+                Some((group, length)) => {
+                    for (.., index) in &parts[at..at + length] {
+                        taken[*index] = Some(group);
+                    }
+                    at += length;
+                }
+                None => at += 1,
+            }
+        }
+
+        let mut units: Vec<Unit> = Vec::new();
+        let mut literal = Vec::new();
+        for (index, word) in words.iter().enumerate() {
+            let filler = word.is_empty()
+                || is_stop(word)
+                || (word.contains('-') && word.split('-').all(is_stop));
+            if filler {
+                continue;
+            }
+            let folded = fold(word);
+            match taken[index] {
+                Some(group) => {
+                    if !units.iter().any(|unit| unit.group == Some(group)) {
+                        units.push(Unit { word: None, group: Some(group) });
+                    }
+                }
+                None => units.push(Unit { word: Some(folded.clone()), group: None }),
+            }
+            literal.push(if is_stop(&folded) {
+                (word.to_string(), Mode::Accented)
+            } else if taken[index].is_some() {
+                (folded, Mode::Word)
+            } else {
+                (folded, Mode::Inside)
+            });
+        }
+        // A query made of filler words only is searched as typed.
+        if units.is_empty() {
+            for word in words.iter().filter(|word| !word.is_empty()) {
+                units.push(Unit { word: Some(fold(word)), group: None });
+                literal.push((fold(word), Mode::Inside));
+            }
+        }
+        // Punctuation alone is searched as typed too.
+        if units.is_empty() {
+            for word in &raw {
+                units.push(Unit { word: Some(fold(word)), group: None });
+                literal.push((fold(word), Mode::Inside));
+            }
+        }
+        (!units.is_empty()).then(|| Query {
+            units,
+            literal,
+            title: title_words(query),
+        })
+    }
+
+    /// What a note holds of the query; `None` when it holds nothing of it.
+    pub(crate) fn probe(&self, title: &str, text: &str) -> Option<Hit> {
+        let folded = fold(text);
+        let words = OnceLock::new();
+        let words = || words.get_or_init(|| spaced(&folded)).as_str();
+        let accented = OnceLock::new();
+        let accented = || accented.get_or_init(|| spaced(&lower(text))).as_str();
+        let whole = |word: &str| words().matches(&format!(" {word} ")).count();
+
+        let mut occurrences = 0;
+        let found: Vec<bool> = self
+            .units
+            .iter()
+            .map(|unit| {
+                let mut count = 0;
+                if let Some(word) = &unit.word {
+                    if short(word) {
+                        if folded.contains(word.as_str()) {
+                            count += whole(word);
+                        }
+                    } else {
+                        count += folded.matches(word.as_str()).count();
+                    }
+                    if count == 0 {
+                        if let Some(stem) = stem(word).filter(|stem| folded.contains(stem)) {
+                            count += whole(stem);
+                        }
+                    }
+                }
+                if let Some(group) = unit.group {
+                    for form in &groups()[group] {
+                        // Cheap test before the word by word one.
+                        if form.folded.iter().all(|part| folded.contains(part.as_str())) {
+                            count += form.count(if form.exact { accented() } else { words() });
+                        }
+                    }
+                }
+                occurrences += count;
+                count > 0
+            })
+            .collect();
+
+        let every_word = !self.literal.is_empty()
+            && self.literal.iter().all(|(word, mode)| match mode {
+                Mode::Inside => folded.contains(word.as_str()),
+                Mode::Word => folded.contains(word.as_str()) && (whole(word) > 0 || whole(&format!("{word}s")) > 0),
+                Mode::Accented => accented().contains(&format!(" {word} ")),
+            });
+        let all = found.iter().all(|found| *found);
+        if !every_word && !found.iter().any(|found| *found) {
+            return None;
+        }
+        let heading = fold(title);
+        let in_title = self
+            .units
+            .iter()
+            .filter(|unit| unit.word.as_ref().is_some_and(|word| heading.contains(word.as_str())))
+            .count();
+        Some(Hit {
+            tier: if every_word { 2 } else { u8::from(all) },
+            found,
+            occurrences,
+            exact_title: !self.title.is_empty() && title_words(title) == self.title,
+            in_title,
+        })
+    }
+
+    /// Scores the notes that hold something of the query. `looked` is the number of notes
+    /// probed, `page` the number of results asked for. Partial matches are kept only when
+    /// the full ones do not fill the page, and only those holding at least half of the
+    /// query (three words at most), one of them not common among the notes.
+    pub(crate) fn select<T>(&self, hits: Vec<(T, Hit)>, looked: usize, page: usize) -> Vec<(T, Score)> {
+        let mut spread = vec![0usize; self.units.len()];
+        for (_, hit) in &hits {
+            for (count, found) in spread.iter_mut().zip(&hit.found) {
+                *count += usize::from(*found);
+            }
+        }
+        let common = (looked / 4).max(3);
+        let need = self.units.len().div_ceil(2).min(3);
+        let mut full = Vec::new();
+        let mut partial = Vec::new();
+        for (item, hit) in hits {
+            let mut score = Score {
+                exact_title: hit.exact_title,
+                tier: hit.tier,
+                found: 0,
+                rarity: 0,
+                in_title: 0,
+                occurrences: hit.occurrences,
+            };
+            if hit.tier > 0 {
+                full.push((item, score));
+                continue;
+            }
+            let found = hit.found.iter().filter(|found| **found).count();
+            let telling = self
+                .units
+                .iter()
+                .enumerate()
+                .any(|(i, unit)| hit.found[i] && unit.telling() && spread[i] <= common);
+            if self.units.len() < 2 || found < need || !telling {
+                continue;
+            }
+            score.found = found;
+            score.in_title = hit.in_title;
+            score.rarity = (0..self.units.len())
+                .filter(|i| hit.found[*i])
+                .map(|i| (((looked + 1) as f64 / (spread[i] + 1) as f64).ln() * 1000.0) as u64)
+                .sum();
+            partial.push((item, score));
+        }
+        let room = page.saturating_sub(full.len()).min(PARTIAL_MAX);
+        let best = partial.iter().map(|(_, score)| score.found).max().unwrap_or(0);
+        partial.retain(|(_, score)| score.found + 1 >= best);
+        partial.sort_by_key(|(_, score)| std::cmp::Reverse(*score));
+        partial.truncate(room);
+        full.extend(partial);
+        full
+    }
+
+    /// Byte offset in `text` of the passage that holds the most of the query.
+    pub(crate) fn passage(&self, text: &str, width: usize) -> usize {
+        // Folded text, and the same reduced to words, each byte tied to its place in `text`.
+        let (mut folded, mut places) = (String::new(), Vec::new());
+        let (mut words, mut word_places) = (String::from(" "), vec![0]);
+        for (at, c) in text.char_indices() {
+            let start = folded.len();
+            for small in c.to_lowercase() {
+                fold_char(small, &mut folded);
+            }
+            places.resize(folded.len(), at);
+            let added = &folded[start..];
+            if added.chars().all(char::is_alphanumeric) {
+                words.push_str(added);
+            } else if !words.ends_with(' ') {
+                words.push(' ');
+            }
+            word_places.resize(words.len(), at);
+        }
+        words.push(' ');
+        word_places.push(text.len());
+
+        let mut found: Vec<(usize, usize)> = Vec::new();
+        for (index, unit) in self.units.iter().enumerate() {
+            if let Some(word) = unit.word.as_deref() {
+                let whole = |word: &str, found: &mut Vec<(usize, usize)>| {
+                    for (at, _) in words.match_indices(&format!(" {word} ")) {
+                        found.push((word_places[at + 1], index));
+                    }
+                };
+                if short(word) {
+                    whole(word, &mut found);
+                } else if folded.contains(word) {
+                    found.extend(folded.match_indices(word).map(|(at, _)| (places[at], index)));
+                } else if let Some(stem) = stem(word) {
+                    whole(stem, &mut found);
+                }
+            }
+            if let Some(group) = unit.group {
+                for form in groups()[group].iter().filter(|form| !form.query_only) {
+                    let joined = form.folded.join(" ");
+                    for end in [" ", "s "] {
+                        for (at, _) in words.match_indices(&format!(" {joined}{end}")) {
+                            found.push((word_places[at + 1], index));
+                        }
+                    }
+                }
+            }
+        }
+        found.sort_unstable();
+        let mut best = (0, 0);
+        for (i, (start, _)) in found.iter().enumerate() {
+            let mut seen: Vec<usize> = found[i..]
+                .iter()
+                .take_while(|(at, _)| *at < start + width)
+                .map(|(_, unit)| *unit)
+                .collect();
+            seen.sort_unstable();
+            seen.dedup();
+            if seen.len() > best.0 {
+                best = (seen.len(), *start);
+            }
+        }
+        best.1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tier(query: &str, text: &str) -> Option<u8> {
+        Query::parse(query)
+            .unwrap()
+            .probe(text, text)
+            .map(|hit| hit.tier)
+    }
+
+    #[test]
+    fn accents_and_case_are_ignored_both_ways() {
+        assert_eq!(tier("reunion", "Réunion du lundi"), Some(2));
+        assert_eq!(tier("RÉUNION", "reunion du lundi"), Some(2));
+        assert_eq!(tier("réunion", "re\u{301}union"), Some(2));
+    }
+
+    #[test]
+    fn a_sentence_drops_its_filler_words() {
+        assert_eq!(tier("où est rangé le toner de l'imprimante ?", "Imprimante : toner rangé au fond"), Some(2));
+        assert_eq!(tier("the toners", "Toner in stock"), Some(1));
+    }
+
+    #[test]
+    fn birth_date_and_born_on_find_each_other() {
+        for text in ["Alice, née le 3 mai", "Alice né le 3 mai", "Alice ne le 3 mai", "Alice, born on May 3", "Birthday of Alice: May 3", "Alice, né(e) le 3 mai"] {
+            assert_eq!(tier("date de naissance d'Alice", text), Some(1), "{text}");
+            assert_eq!(tier("Alice date of birth", text), Some(1), "{text}");
+        }
+        assert_eq!(tier("quand est née Alice", "Alice : date de naissance 3 mai"), Some(1));
+        assert_eq!(tier("né", "Alice, né le 3 mai"), Some(2));
+        // "ne le" as a negation is not a birth, and "née" is not part of "journée".
+        assert_eq!(tier("date de naissance", "Il ne le fera pas, dit la journée"), None);
+        assert_eq!(tier("né", "Il ne vient pas"), None);
+    }
+
+    #[test]
+    fn every_group_of_the_list_is_usable() {
+        assert!(groups().len() > 40);
+        for forms in groups() {
+            assert!(forms.len() > 1);
+            for form in forms {
+                assert!(!form.folded.is_empty());
+                assert!(form.exact || form.folded.iter().all(|word| word.is_ascii()), "{:?}", form.accented);
+            }
+        }
+    }
+
+    #[test]
+    fn every_form_of_a_group_finds_the_others() {
+        for (query, text) in [
+            ("printer", "imprimante"),
+            ("mot de passe", "password"),
+            ("numéro de téléphone", "phone: 00"),
+            ("plaque d'immatriculation", "license plate"),
+            ("my car", "La voiture"),
+        ] {
+            assert_eq!(tier(query, text), Some(1), "{query} / {text}");
+        }
+    }
+
+    #[test]
+    fn a_word_of_both_languages_does_not_stand_for_the_other_meaning() {
+        assert_eq!(tier("voiture", "Il reste car il pleut"), None);
+        assert_eq!(tier("fichier", "La file d'attente"), None);
+        assert_eq!(tier("dépôt", "Deux jours de repos"), None);
+        assert_eq!(tier("dépôt", "The repo is public"), Some(1));
+        assert_eq!(tier("my car", "La voiture"), Some(1));
+        assert_eq!(tier("car", "The car is blue"), Some(2));
+    }
+
+    #[test]
+    fn unrelated_words_do_not_match() {
+        assert_eq!(tier("date of birth", "a stubborn printer"), None);
+        assert_eq!(tier("voiture", "a scarf"), None);
+        assert_eq!(tier("toner", "stone"), None);
+    }
+
+    #[test]
+    fn the_passage_points_at_the_folded_match() {
+        let text = format!("{} la Réunion est déplacée", "blabla ".repeat(40));
+        let at = Query::parse("reunion").unwrap().passage(&text, 60);
+        assert!(text[at..].starts_with("Réunion"));
+    }
+}

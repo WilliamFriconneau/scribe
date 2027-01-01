@@ -784,11 +784,7 @@ fn memory_read(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failure
 }
 
 fn memory_search(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failure> {
-    let query = args
-        .get("query")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_lowercase();
+    let query = crate::search::Query::parse(args.get("query").and_then(Value::as_str).unwrap_or(""));
     let space_filter = args.get("space").and_then(Value::as_str);
     if let Some(space) = space_filter {
         require_space(auth, space)?;
@@ -803,42 +799,59 @@ fn memory_search(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failu
         .memory(&auth.account)
         .ok_or_else(|| Failure::new("store_unavailable", "store busy"))?;
     let state = store.state().map_err(Failure::internal)?;
-    let words: Vec<&str> = query.split_whitespace().collect();
     let subtree = space_filter.map(|space| state.subtree(&auth.account, space));
 
-    let mut hits: Vec<Value> = state
+    let candidates = state
         .notes
         .values()
         .filter(|note| note.account == auth.account)
         .filter(|note| !matches!(note.status, NoteStatus::Retracted | NoteStatus::Replaced))
         .filter(|note| auth.allows_space(&note.space))
-        .filter(|note| subtree.as_ref().is_none_or(|spaces| spaces.contains(&note.space)))
-        .filter(|note| {
-            let haystack = format!(
-                "{} {} {} {}",
-                note.title,
-                note.body,
-                note.tags.join(" "),
-                note.space
-            )
-            .to_lowercase();
-            words.iter().all(|word| haystack.contains(word))
-        })
-        .map(|note| {
-            json!({
+        .filter(|note| subtree.as_ref().is_none_or(|spaces| spaces.contains(&note.space)));
+    let mut looked = 0;
+    let mut hits = Vec::new();
+    let mut matched = Vec::new();
+    for note in candidates {
+        looked += 1;
+        let Some(query) = &query else {
+            matched.push((note, None));
+            continue;
+        };
+        let text = format!("{} {} {} {}", note.title, note.body, note.tags.join(" "), note.space);
+        if let Some(hit) = query.probe(&note.title, &text) {
+            hits.push((note, hit));
+        }
+    }
+    if let Some(query) = &query {
+        matched.extend(query.select(hits, looked, limit).into_iter().map(|(note, score)| (note, Some(score))));
+    }
+    matched.sort_by(|(a, first), (b, second)| {
+        let group = |score: &Option<crate::search::Score>| score.map(|score| score.group());
+        group(second)
+            .cmp(&group(first))
+            .then(b.updated_at.cmp(&a.updated_at))
+            .then(a.id.cmp(&b.id))
+    });
+
+    let hits: Vec<Value> = matched
+        .into_iter()
+        .take(limit)
+        .map(|(note, score)| {
+            let mut hit = json!({
                 "id": note.id,
                 "space": note.space,
                 "title": note.title,
                 "status": note.status,
                 "tags": note.tags,
                 "updated_at": note.updated_at,
-                "snippet": note.body.chars().take(120).collect::<String>(),
-            })
+                "snippet": crate::compat::snippet_of(&note.body, query.as_ref()),
+            });
+            if score.is_some_and(|score| score.partial()) {
+                hit["partial"] = json!(true);
+            }
+            hit
         })
-        .take(limit)
         .collect();
-
-    hits.sort_by(|a, b| b["updated_at"].as_i64().cmp(&a["updated_at"].as_i64()));
     Ok(json!({ "hits": hits, "count": hits.len() }))
 }
 
