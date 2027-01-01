@@ -140,7 +140,7 @@ async fn session(app: &axum::Router, client_id: &str, redirect: &str) -> (String
     let session = cookie_value(&response, "arcula_session").unwrap();
     let csrf = cookie_value(&response, "arcula_csrf").unwrap_or_else(|| "csrf1".into());
     let (_, html) = read_body(response).await;
-    assert!(html.contains("Envoi des données de bien-être"), "{html}");
+    assert!(html.contains("Accès à un dossier"), "{html}");
     assert!(
         html.contains("carnet-a") && html.contains("carnet-b"),
         "{html}"
