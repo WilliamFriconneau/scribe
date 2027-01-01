@@ -747,7 +747,7 @@ async fn the_consent_page_of_a_folder_app_says_what_it_adds_and_reads() {
         "ajouter et mettre à jour des données dans le dossier choisi",
         "lire les relevés qui y sont notés",
         "ni vos notes ni vos fichiers",
-        "ni rien dans vos autres dossiers",
+        "et rien hors de ce dossier",
     ] {
         assert!(page.contains(said), "{said}: {page}");
     }
