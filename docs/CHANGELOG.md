@@ -10,6 +10,10 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 
+## 2.2.15
+
+- The Connections and Keys pages and the filters of a folder now use plain words, records and entries, without naming a category or a product. Access already granted does not change.
+
 ## 2.2.14
 
 - A search written as a sentence now puts a short note that holds the answer before a long text, such as a meeting transcript, that only mentions the same words in passing.
