@@ -107,7 +107,7 @@ pub fn export_copy_memory(dir: &Path, key: Option<&str>) -> Result<Vec<Object>> 
 }
 
 /// The database of a folder made by this tool; any other folder is refused.
-fn copied_database(dir: &Path) -> Result<PathBuf> {
+pub(crate) fn copied_database(dir: &Path) -> Result<PathBuf> {
     if !dir.join(MARKER).is_file() {
         return Err(Error::Refused(format!("{} is not a copy made by this tool", dir.display())));
     }

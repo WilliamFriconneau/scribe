@@ -8,9 +8,11 @@
 
 pub mod copy;
 pub mod export;
+pub mod rehearse;
 pub mod synthetic;
 
 pub use copy::{copy_account, CopySummary};
+pub use rehearse::{rehearse, Rehearsal};
 pub use export::{compare, export_copy, export_copy_memory, memory_part, read_export, write_export, Difference, Object};
 
 /// File that marks a folder made by [`copy_account`] or [`synthetic::generate`]. The export

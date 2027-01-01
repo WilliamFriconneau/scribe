@@ -2,7 +2,7 @@
 use std::path::Path;
 
 use arcula_core::{EventKind, NewEvent, Store};
-use scribe_verify::{compare, copy_account, export_copy, export_copy_memory, memory_part, read_export, synthetic, write_export, Difference, DATABASE};
+use scribe_verify::{compare, copy_account, export_copy, export_copy_memory, memory_part, read_export, rehearse, synthetic, write_export, Difference, DATABASE};
 use serde_json::json;
 
 fn exported(dir: &Path, key: Option<&str>) -> Vec<scribe_verify::Object> {
@@ -144,4 +144,30 @@ fn a_copy_is_never_made_inside_the_source() {
     synthetic::generate(&source, 1, None).unwrap();
     assert!(copy_account(&source.join(DATABASE), &source.join("copy"), None).is_err());
     assert!(!source.join("copy").exists());
+}
+
+#[test]
+fn every_write_of_the_memory_core_reads_like_the_replay() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("account");
+    synthetic::generate(&source, 5, None).unwrap();
+    let before = exported(&source, None);
+
+    let done = rehearse(&source, None).unwrap();
+    assert!(done.after > done.before);
+    for kind in [
+        "space_labeled", "space_retired", "alias_defined", "note_created", "note_updated", "note_retracted",
+        "note_confirmed", "base_created", "rows_added", "row_superseded", "row_retired", "base_dropped",
+        "file_stored", "file_retired",
+    ] {
+        assert!(done.kinds.contains_key(kind), "{kind} was not written: {:?}", done.kinds);
+    }
+    let after = exported(&source, None);
+    assert_eq!(compare(&memory_part(&after), &export_copy_memory(&source, None).unwrap()), []);
+    // What was there before is untouched.
+    assert!(!compare(&before, &after)
+        .iter()
+        .any(|difference| matches!(difference, Difference::Missing { .. })
+            || matches!(difference, Difference::Different { kind, .. } if kind != "log" && kind != "space")));
+    assert!(rehearse(tmp.path(), None).is_err(), "a folder without the mark is refused");
 }
