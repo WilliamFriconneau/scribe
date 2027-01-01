@@ -5,10 +5,13 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
-- Searching the memory now works with a whole sentence, ignores accents and case, and knows close wordings in French and English ("date of birth" finds "born on"). Notes holding every word still come first; when they are few, the best partial ones follow, marked as such.
 - Next memory core: it can now write folders, notes, data tables, rows and files, with the same entries as today. Nothing changes in the app yet.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
+
+## 2.2.11
+
+- Searching the memory now works with a whole sentence, ignores accents and case, and knows close wordings in French and English ("date of birth" finds "born on"). Notes holding every word still come first; when they are few, the best partial ones follow, marked as such.
 
 ## 2.2.10
 
