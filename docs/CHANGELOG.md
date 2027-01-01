@@ -10,6 +10,22 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 
+## 2.2.14
+
+- A search written as a sentence now puts a short note that holds the answer before a long text, such as a meeting transcript, that only mentions the same words in passing.
+
+## 2.2.13
+
+- Listing transcription keys now asks for the same access as the other key actions. The sign-in page of a one-folder app says it reads nothing outside that folder.
+
+## 2.2.12
+
+- The sign-in page of an app tied to one folder now says plainly that it adds data there and reads the records noted in it. Access already granted does not change.
+
+## 2.2.11
+
+- Searching the memory now works with a whole sentence, ignores accents and case, and knows close wordings in French and English ("date of birth" finds "born on"). Notes holding every word still come first; when they are few, or when nothing matches, the closest notes follow, marked approximate with how close they are in percent.
+
 ## 2.2.10
 
 - Health facts noted by an assistant can be kept in a list for Apple Health. An app reads that list and says what it wrote only if you tick the new box when it signs in (off by default).

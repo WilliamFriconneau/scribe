@@ -225,7 +225,7 @@ opencode mcp list</pre>
     <li><strong>Écrire</strong> (<code>write</code>) : écrire, modifier et organiser.</li>
     <li><strong>Déposer</strong> (<code>deposit</code>) : ajouter des notes sans les relire.</li>
   </ul>
-  <p>Ne cochez que le nécessaire : pour de simples questions, <strong>Lire</strong> suffit. Un droit à part, réservé aux applications d'envoi santé, permet de déposer des relevés dans un seul espace sans lire aucune valeur.</p>
+  <p>Ne cochez que le nécessaire : pour de simples questions, <strong>Lire</strong> suffit. Un droit à part, réservé aux applications liées à un seul dossier, permet d'y ajouter des données et de lire les relevés qui y sont notés, sans lire vos notes ni vos fichiers.</p>
   <p class="muted">Ce que l'assistant lit lui est transmis : les règles de son éditeur s'appliquent alors à ces données.</p>
 </div>
 <div class="card">

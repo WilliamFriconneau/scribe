@@ -169,31 +169,7 @@ pub(super) fn parse<T: for<'de> Deserialize<'de>>(bytes: &Bytes) -> Result<T, Re
     })
 }
 
-/// Lower case, accents and ligatures removed: the form two texts are compared in.
-pub(super) fn fold(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars().flat_map(char::to_lowercase) {
-        match c {
-            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' => out.push('a'),
-            'ç' | 'ć' | 'č' => out.push('c'),
-            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ě' => out.push('e'),
-            'ì' | 'í' | 'î' | 'ï' | 'ī' => out.push('i'),
-            'ñ' | 'ń' => out.push('n'),
-            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' => out.push('o'),
-            'ù' | 'ú' | 'û' | 'ü' | 'ū' => out.push('u'),
-            'ý' | 'ÿ' => out.push('y'),
-            'š' | 'ś' => out.push('s'),
-            'ž' | 'ź' | 'ż' => out.push('z'),
-            'œ' => out.push_str("oe"),
-            'æ' => out.push_str("ae"),
-            'ß' => out.push_str("ss"),
-            '’' | '‘' => out.push('\''),
-            '\u{0300}'..='\u{036f}' => {}
-            other => out.push(other),
-        }
-    }
-    out
-}
+pub(super) use crate::search::fold;
 
 /// Every word of the query, folded, appears in the folded text.
 pub(super) fn matches(folded_text: &str, words: &[String]) -> bool {

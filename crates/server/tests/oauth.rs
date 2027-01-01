@@ -738,6 +738,43 @@ async fn sign_in(app: &axum::Router, scope: &str, tick: bool) -> (String, Value)
     (html, tokens)
 }
 
+#[tokio::test]
+async fn the_consent_page_of_a_folder_app_says_what_it_adds_and_reads() {
+    let (app, _, _dir) = app_with_user();
+    let (page, tokens) = sign_in(&app, "health", false).await;
+    let token = tokens["access_token"].as_str().unwrap().to_string();
+    for said in [
+        "ajouter et mettre à jour des données dans le dossier choisi",
+        "lire les relevés qui y sont notés",
+        "ni vos notes ni vos fichiers",
+        "et rien hors de ce dossier",
+    ] {
+        assert!(page.contains(said), "{said}: {page}");
+    }
+    // A folder like any other: the page lists no categories.
+    for word in ["santé", "bien-être", "sommeil", "symptôme", "humeur", "aucune valeur"] {
+        assert!(!page.to_lowercase().contains(word), "{word}: {page}");
+    }
+    for tool in tool_list(&app, &token).await {
+        // A new tool of this token has to be sorted here: the page says "adds" and "reads records".
+        let covered = matches!(
+            tool.as_str(),
+            // adds
+            "health_ingest" | "health_raw_put"
+            // reads the records of the folder
+            | "health_symptoms" | "health_statuses" | "health_moods" | "health_measures"
+            | "health_workouts" | "health_food"
+            // the folder itself: its name, accepted kinds, dates and counts
+            | "health_targets" | "health_status" | "whoami" | "spaces_list"
+        );
+        assert!(covered, "the consent page may not cover {tool}");
+    }
+    // The second box, in the same plain words.
+    let (page, _) = sign_in(&app, "health entries", false).await;
+    assert!(page.contains("la liste des saisies que vos assistants lui destinent"), "{page}");
+    assert!(!page.to_lowercase().contains("santé"), "{page}");
+}
+
 async fn app_token(app: &axum::Router) -> String {
     sign_in(app, "health entries", true).await.1["access_token"].as_str().unwrap().to_string()
 }

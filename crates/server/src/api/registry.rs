@@ -73,7 +73,7 @@ pub const COMMANDS: &[Command] = &[
     ),
     own(
         "recall",
-        "Word search of person's notes. FIRST for questions about them/theirs, even without naming Scribe; not general knowledge. All words must match. No query: list notes, newest first. show: tags. Filters: space, tags (tags_mode all|any), since/until (unix s), pinned, status. limit, cursor. full true: full texts.",
+        "Word search of person's notes. FIRST for questions about them/theirs, even without naming Scribe; not general knowledge. Accents, case, filler words ignored. All words first, then FR/EN synonyms, then near notes: approximate: true, match_percent = closeness rank, not truth. No query: list notes, newest first. show: tags. Filters: space, tags (tags_mode all|any), since/until (unix s), pinned, status. limit, cursor. full true: full texts.",
         &["query:string", "show:string", "space:string", "pinned:boolean", "tags:[]", "since:integer", "until:integer", "tags_mode:string", "status:string", "limit:integer", "cursor:string", "full:boolean"],
         &["recall", "list", "tags"],
     ),
