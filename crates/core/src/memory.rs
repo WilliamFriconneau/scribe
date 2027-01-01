@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Memory core (ADR 0002, #382): today's log, read as it is into folders and notes.
+//! Memory core (ADR 0002, #382 and #383): today's log, read as it is into folders, notes, data
+//! tables and files.
 //!
 //! Same database, same table, same event kinds, same hash chain. Reading opens the database
 //! read-only: no schema migration and no write.
 
+use std::fs::File;
 use std::path::Path;
 
+use sha2::{Digest, Sha256};
+
 use crate::error::Result;
-use crate::state::{Note, State};
+use crate::event::hex;
+use crate::state::{Base, FileRecord, Note, State};
 use crate::store::Store;
 
 /// A node of the tree (a `space` in the code and the log).
@@ -83,6 +88,46 @@ impl Memory {
     pub fn notes(&self) -> impl Iterator<Item = &Note> {
         self.state.notes.values()
     }
+
+    /// Every data table (a `base` in the code and the log), dropped ones included, sorted by
+    /// account, folder and identifier. A [`Base`] carries its columns, its active rows in order
+    /// and, in `row_log`, every row ever written, superseded and retired ones included.
+    pub fn tables(&self) -> impl Iterator<Item = &Base> {
+        self.state.bases.values()
+    }
+
+    /// Every file, whatever its status, sorted by account, folder and identifier. The record is
+    /// in the log and the content on disk: see [`file_content`].
+    pub fn files(&self) -> impl Iterator<Item = &FileRecord> {
+        self.state.files.values()
+    }
+}
+
+/// What the `blobs` folder of an account holds under the SHA-256 of a file or of its preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Content {
+    /// The stored bytes have this SHA-256.
+    Intact,
+    /// Nothing is stored, or this is not a SHA-256. The server frees the content of old replaced
+    /// versions.
+    Missing,
+    /// The stored bytes have another SHA-256.
+    Altered,
+}
+
+/// Hash the content stored in `blobs` under `sha256`.
+pub fn file_content(blobs: &Path, sha256: &str) -> Result<Content> {
+    if sha256.len() != 64 || !sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Ok(Content::Missing);
+    }
+    let mut file = match File::open(blobs.join(&sha256[..2]).join(sha256)) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Content::Missing),
+        Err(error) => return Err(error.into()),
+    };
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher)?;
+    Ok(if hex(&hasher.finalize()) == sha256 { Content::Intact } else { Content::Altered })
 }
 
 #[cfg(test)]
@@ -92,6 +137,7 @@ mod tests {
     use super::*;
     use crate::error::Error;
     use crate::event::EventKind;
+    use crate::state::{FileStatus, RowStatus};
     use crate::state::NoteStatus;
     use crate::store::NewEvent;
 
@@ -141,6 +187,63 @@ mod tests {
         assert_eq!(note.history.first().map(|version| version.body.as_str()), Some("one"));
         let store = Store::open(&path).unwrap();
         assert_eq!(memory.notes().collect::<Vec<_>>(), store.state().unwrap().notes.values().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn reading_gives_the_tables_with_every_row_ever_written() {
+        use EventKind::*;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("memory.db");
+        let row = |id: &str, n: i64| json!({ "id": id, "values": { "n": n } });
+        let columns = json!([{ "name": "n", "kind": "integer" }]);
+        write(&path, &[
+            ("garden", BaseCreated, json!({ "id": "t1", "name": "Harvest", "columns": columns })),
+            ("garden", RowsAdded, json!({ "base": "t1", "rows": [row("r1", 1), row("r2", 2)] })),
+            // The same row sent again changes nothing.
+            ("garden", RowsAdded, json!({ "base": "t1", "rows": [row("r1", 9)] })),
+            ("garden", RowSuperseded, json!({ "base": "t1", "row": "r1", "reason": "typo", "new": row("r3", 3) })),
+            ("garden", RowRetired, json!({ "base": "t1", "row": "r2", "reason": "done" })),
+            // A retired row stays retired.
+            ("garden", RowSuperseded, json!({ "base": "t1", "row": "r2", "new": row("r4", 4) })),
+            ("garden", BaseCreated, json!({ "id": "t2", "name": "Old", "columns": columns })),
+            ("garden", BaseDropped, json!({ "base": "t2", "reason": "unused" })),
+        ]);
+
+        let memory = Memory::read(&path, None).unwrap();
+        let tables: Vec<_> = memory.tables().collect();
+        assert_eq!(tables.iter().map(|t| (t.name.as_str(), t.dropped.as_deref())).collect::<Vec<_>>(), [("Harvest", None), ("Old", Some("unused"))]);
+        assert_eq!(tables[0].columns[0].name, "n");
+        assert_eq!(tables[0].rows, [["3"]]);
+        let rows: Vec<_> = tables[0].row_log.iter().map(|r| (r.id.as_str(), r.status)).collect();
+        assert_eq!(rows, [("r1", RowStatus::Superseded), ("r2", RowStatus::Retired), ("r3", RowStatus::Active)]);
+    }
+
+    #[test]
+    fn reading_gives_the_files_and_the_state_of_their_content() {
+        use EventKind::*;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("memory.db");
+        let blobs = dir.path().join("blobs");
+        let [kept, changed, gone] = ["kept", "changed", "gone"].map(|text| hex(&Sha256::digest(text)));
+        for (sha, bytes) in [(&kept, "kept"), (&changed, "something else")] {
+            std::fs::create_dir_all(blobs.join(&sha[..2])).unwrap();
+            std::fs::write(blobs.join(&sha[..2]).join(sha), bytes).unwrap();
+        }
+        write(&path, &[
+            ("garden", FileStored, json!({ "id": "f1", "name": "plan", "sha256": gone })),
+            ("garden", FileStored, json!({ "id": "f2", "name": "plan", "sha256": kept, "replaces": "f1" })),
+            ("garden", FileStored, json!({ "id": "f3", "name": "map", "sha256": changed })),
+            ("garden", FileRetired, json!({ "id": "f3", "reason": "old" })),
+        ]);
+
+        let memory = Memory::read(&path, None).unwrap();
+        let files: Vec<_> = memory.files().map(|f| (f.id.as_str(), f.status, file_content(&blobs, &f.sha256).unwrap())).collect();
+        assert_eq!(files, [
+            ("f1", FileStatus::Superseded, Content::Missing),
+            ("f2", FileStatus::Active, Content::Intact),
+            ("f3", FileStatus::Retired, Content::Altered),
+        ]);
+        assert_eq!(file_content(&blobs, "../../etc").unwrap(), Content::Missing);
     }
 
     #[test]

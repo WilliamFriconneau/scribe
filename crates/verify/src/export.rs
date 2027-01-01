@@ -6,10 +6,10 @@
 //! hashing: two readers that agree on the values agree on the fingerprints.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{BufRead, BufReader, BufWriter, Read, Write};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-use arcula_core::{FileRecord, Memory, Note, State, Store};
+use arcula_core::{file_content, Base, Content, FileRecord, Memory, Note, State, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -66,9 +66,9 @@ pub fn export_copy(dir: &Path, key: Option<&str>) -> Result<Vec<Object>> {
     Ok(objects)
 }
 
-/// Objects of an export that the memory core covers: the log, folders, aliases and notes.
+/// Objects of an export that the memory core covers: all of them but the dashboards.
 pub fn memory_part(objects: &[Object]) -> Vec<Object> {
-    let covered = ["log", "space", "alias", "note", "note_version"];
+    let covered = ["log", "space", "alias", "note", "note_version", "base", "row", "file"];
     objects.iter().filter(|object| covered.contains(&object.kind.as_str())).cloned().collect()
 }
 
@@ -93,6 +93,14 @@ pub fn export_copy_memory(dir: &Path, key: Option<&str>) -> Result<Vec<Object>> 
     }
     for note in memory.notes() {
         describe_note(note, &mut objects)?;
+    }
+    for table in memory.tables() {
+        describe_table(table, &mut objects)?;
+    }
+    let blobs = dir.join("blobs");
+    let mut contents = Contents { dir: &blobs, known: HashMap::new() };
+    for file in memory.files() {
+        describe_file(file, &mut contents, &mut objects)?;
     }
     objects.sort_by(|a, b| (&a.kind, &a.key).cmp(&(&b.kind, &b.key)));
     Ok(objects)
@@ -123,6 +131,28 @@ fn describe_note(note: &Note, objects: &mut Vec<Object>) -> Result<()> {
     Ok(())
 }
 
+fn describe_table(table: &Base, objects: &mut Vec<Object>) -> Result<()> {
+    let (account, space, id) = (&table.account, &table.space, &table.id);
+    let mut fields = fields_of(table, &["account", "space", "id"])?;
+    fields.insert("dropped".into(), serde_json::to_value(&table.dropped)?);
+    objects.push(object("base", &[account, space, id], Value::Object(fields))?);
+    for row in &table.row_log {
+        let fields = fields_of(row, &["id", "base"])?;
+        objects.push(object("row", &[account, space, id, &row.id], Value::Object(fields))?);
+    }
+    Ok(())
+}
+
+fn describe_file(file: &FileRecord, contents: &mut Contents<'_>, objects: &mut Vec<Object>) -> Result<()> {
+    let mut fields = fields_of(file, &["account", "space", "id"])?;
+    fields.insert("content".into(), Value::String(contents.check(&file.sha256)?.into()));
+    if let Some(preview) = &file.preview {
+        fields.insert("preview_content".into(), Value::String(contents.check(preview)?.into()));
+    }
+    objects.push(object("file", &[&file.account, &file.space, &file.id], Value::Object(fields))?);
+    Ok(())
+}
+
 fn describe(state: &State, blobs: &Path, objects: &mut Vec<Object>) -> Result<()> {
     let mut spaces: BTreeMap<(String, String), Map<String, Value>> = BTreeMap::new();
     for (key, space) in state.spaces.iter() {
@@ -142,14 +172,8 @@ fn describe(state: &State, blobs: &Path, objects: &mut Vec<Object>) -> Result<()
     for note in state.notes.values() {
         describe_note(note, objects)?;
     }
-    for ((account, space, id), base) in state.bases.iter() {
-        let mut fields = fields_of(base, &["account", "space", "id"])?;
-        fields.insert("dropped".into(), serde_json::to_value(&base.dropped)?);
-        objects.push(object("base", &[account, space, id], Value::Object(fields))?);
-        for row in &base.row_log {
-            let fields = fields_of(row, &["id", "base"])?;
-            objects.push(object("row", &[account, space, id, &row.id], Value::Object(fields))?);
-        }
+    for table in state.bases.values() {
+        describe_table(table, objects)?;
     }
     for ((account, space, id), dashboard) in state.dashboards.iter() {
         let fields = fields_of(dashboard, &["account", "space", "id"])?;
@@ -159,13 +183,8 @@ fn describe(state: &State, blobs: &Path, objects: &mut Vec<Object>) -> Result<()
         objects.push(object("broken_dashboard", &[account, space, id], json!({}))?);
     }
     let mut contents = Contents { dir: blobs, known: HashMap::new() };
-    for ((account, space, id), file) in state.files.iter() {
-        let mut fields = fields_of::<FileRecord>(file, &["account", "space", "id"])?;
-        fields.insert("content".into(), Value::String(contents.check(&file.sha256)?.into()));
-        if let Some(preview) = &file.preview {
-            fields.insert("preview_content".into(), Value::String(contents.check(preview)?.into()));
-        }
-        objects.push(object("file", &[account, space, id], Value::Object(fields))?);
+    for file in state.files.values() {
+        describe_file(file, &mut contents, objects)?;
     }
     Ok(())
 }
@@ -181,30 +200,10 @@ impl Contents<'_> {
         if let Some(state) = self.known.get(sha) {
             return Ok(state);
         }
-        let well_formed = sha.len() == 64 && sha.bytes().all(|byte| byte.is_ascii_hexdigit());
-        let state = if !well_formed {
-            "missing"
-        } else {
-            match std::fs::File::open(self.dir.join(&sha[..2]).join(sha)) {
-                Ok(mut file) => {
-                    let mut hasher = Sha256::new();
-                    let mut buffer = vec![0u8; 1 << 16];
-                    loop {
-                        let read = file.read(&mut buffer)?;
-                        if read == 0 {
-                            break;
-                        }
-                        hasher.update(&buffer[..read]);
-                    }
-                    if hex(&hasher.finalize()) == sha {
-                        "ok"
-                    } else {
-                        "mismatch"
-                    }
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => "missing",
-                Err(error) => return Err(error.into()),
-            }
+        let state = match file_content(self.dir, sha)? {
+            Content::Intact => "ok",
+            Content::Missing => "missing",
+            Content::Altered => "mismatch",
         };
         self.known.insert(sha.to_string(), state);
         Ok(state)

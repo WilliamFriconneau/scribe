@@ -44,7 +44,7 @@ fn the_memory_core_reads_like_the_replay() {
     let current = memory_part(&exported(&source, None));
     let memory = export_copy_memory(&source, None).unwrap();
     assert_eq!(compare(&current, &memory), []);
-    for kind in ["log", "space", "alias", "note", "note_version"] {
+    for kind in ["log", "space", "alias", "note", "note_version", "base", "row", "file"] {
         assert!(memory.iter().any(|object| object.kind == kind), "no {kind} read by the memory core");
     }
     assert!(export_copy_memory(tmp.path(), None).is_err(), "a folder without the mark is refused");
@@ -115,6 +115,7 @@ fn a_missing_or_changed_content_is_reported() {
     let differences = compare(&before, &exported(&source, None));
     assert!(!differences.is_empty());
     assert!(differences.iter().all(|difference| matches!(difference, Difference::Different { kind, .. } if kind == "file")));
+    assert_eq!(compare(&memory_part(&exported(&source, None)), &export_copy_memory(&source, None).unwrap()), []);
 }
 
 #[test]

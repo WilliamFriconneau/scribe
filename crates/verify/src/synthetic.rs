@@ -65,6 +65,11 @@ pub fn generate(dir: &Path, notes: usize, key: Option<&str>) -> Result<usize> {
     log.add("root", BaseImported, json!({ "id": "table-2", "name": "Imported", "columns": [{ "name": "word" }], "rows": [["a"], ["b"]], "created_at": START }));
     log.add("root", BaseCreated, json!({ "id": "table-3", "name": "Dropped", "columns": columns }));
     log.add("root", BaseDropped, json!({ "base": "table-3", "reason": "unused" }));
+    // A later import retires the rows it no longer holds, a row sent again changes nothing, and
+    // a table moved to another folder keeps its rows.
+    log.add("root", BaseImported, json!({ "id": "table-2", "name": "Imported", "columns": [{ "name": "word" }], "rows": [["b"], ["c"]], "created_at": START }));
+    log.add("garden", RowsAdded, json!({ "base": "table-1", "rows": [row("r3", 30)] }));
+    log.add("garden", BaseCreated, json!({ "id": "table-2", "name": "Imported", "columns": [{ "name": "word" }], "moved_from": "root" }));
     log.add("root", DashboardImported, json!({ "id": "board-1", "title": "Board", "definition": { "cards": [] } }));
 
     let preview = blob(dir, b"synthetic preview")?;
