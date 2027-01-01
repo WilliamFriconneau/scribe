@@ -23,6 +23,7 @@ pub fn run(store: Store, account: &str, db_path: PathBuf) -> std::io::Result<()>
             continue;
         }
         let response = match serde_json::from_str::<Value>(&line) {
+            Ok(request) if app.command_api => crate::api::dispatch(&app, &auth, &request),
             Ok(request) => mcp::dispatch(&app, &auth, &request),
             Err(error) => Some(json!({
                 "jsonrpc": "2.0",

@@ -12,7 +12,7 @@ import urllib.request
 
 
 class Server:
-    def __init__(self, binary):
+    def __init__(self, binary, env=None):
         self.binary = os.path.abspath(binary)
         self.tmp = tempfile.TemporaryDirectory(prefix="scribe-contract-")
         self.env = {
@@ -20,6 +20,7 @@ class Server:
             "HOME": self.tmp.name,
             "ARCULA_DB": os.path.join(self.tmp.name, "arcula.db"),
             "ARCULA_DATA_DIR": self.tmp.name,
+            **(env or {}),
         }
         self.run("init")
         self.run("account", "create", "contract")

@@ -16,6 +16,7 @@ mod card_repeat;
 mod card_table;
 pub mod civil;
 pub mod cli;
+pub mod api;
 pub mod apps;
 mod dash_web;
 mod home;
@@ -124,6 +125,8 @@ pub struct App {
     /// True when `/` is the bots workspace: it then is where a sign-in lands
     /// when no other page was asked for.
     pub workspace: bool,
+    /// True when the command list (ADR 0002 §4) serves `/mcp` and `/api/v1`. Off by default.
+    pub command_api: bool,
     /// Live folder-tree change events, one stream per account.
     #[cfg(feature = "bots")]
     pub tree_events: Arc<crate::bots::tree_events::TreeHub>,
@@ -185,6 +188,7 @@ impl App {
             #[cfg(feature = "bots")]
             tree_events: Arc::new(crate::bots::tree_events::TreeHub::new()),
             workspace: false,
+            command_api: api::enabled_from_env(),
         }
     }
 }
@@ -256,6 +260,7 @@ pub fn app_full(
         guard: crate::guard::ContentGuard::from_env(),
         replay: Arc::new(replay::Ledger::open(replay_path(&db_path_for_replay).as_deref())),
         workspace: false,
+        command_api: api::enabled_from_env(),
         #[cfg(feature = "bots")]
         tree_events: Arc::new(crate::bots::tree_events::TreeHub::new()),
     }
@@ -478,7 +483,13 @@ fn memory_pages() -> Router<App> {
 fn assemble(mut app: App, home: Router<App>, home_on: bool) -> Router {
     app.workspace = home_on;
     let pages = memory_pages();
-    let router = machine_routes()
+    let mut machines = machine_routes();
+    if app.command_api {
+        machines = machines
+            .route("/api/v1/commands", get(api::list))
+            .route("/api/v1/{command}", post(api::call).layer(axum::extract::DefaultBodyLimit::max(100 * 1024 * 1024)));
+    }
+    let router = machines
         .merge(home)
         .merge(pages.clone())
         .nest("/mem", pages.route("/", get(site::index)))

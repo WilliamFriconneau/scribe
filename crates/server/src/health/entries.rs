@@ -518,7 +518,7 @@ fn text_arg<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>, Fail> {
 }
 
 /// The spaces an app with the `entries` right is signed in to.
-fn read_spaces(app: &crate::App, account: &str) -> Vec<String> {
+pub(crate) fn read_spaces(app: &crate::App, account: &str) -> Vec<String> {
     let aliases = crate::daily::aliases_of(app, account);
     let Ok(store) = app.store.lock() else { return Vec::new() };
     let spaces = store.oauth_entry_spaces(account).unwrap_or_default();
