@@ -240,8 +240,11 @@ try {
     const upload = join(dir, "auth.json");
     writeFileSync(upload, JSON.stringify({ anthropic: { type: "api_key", key: IMPORTED } }));
     await page.setInputFiles('input[type="file"]', upload);
+    const beforeImport = await page.$("#main");
     await page.getByRole("button", { name: "Import the file" }).click();
     await page.waitForSelector("#hm-flash .hm-ok");
+    // The message shows before the page is redrawn: wait for the old page to be gone.
+    await beforeImport.waitForElementState("hidden");
     check("the auth file is imported and only the provider names are shown", /anthropic/.test(await text(page)) && !(await text(page)).includes(IMPORTED));
     // A file with a command is refused (the page was redrawn after the import: open the tab again).
     await page.getByLabel("For the harness").selectOption("pi");
