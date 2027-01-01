@@ -311,8 +311,8 @@ try {
   await app.getByText("Programme", { exact: true }).click();
   await app.getByRole("combobox", { name: "Ajouter à la séance A" }).selectOption("Curl d'exemple");
   await app.getByRole("button", { name: "Monter : Curl d'exemple" }).click();
-  await app.getByRole("button", { name: "Descendre : Presse d'exemple" }).waitFor();
-  await page.waitForTimeout(300);
+  // Moved first: its "up" button is disabled once the new order is drawn. The rows have new ids then.
+  await app.getByRole("button", { name: "Monter : Curl d'exemple", disabled: true }).waitFor();
   const order = async () => (await rowsOf("programme")).sort((a, b) => a.ordre - b.ordre).map((v) => v.exercice);
   assert.deepEqual(await order(), ["Curl d'exemple", "Presse d'exemple"]);
   await shoot("training-program");
