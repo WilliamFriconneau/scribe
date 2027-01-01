@@ -3,6 +3,10 @@
 One section per version, most recent at the top. One line per change visible to the person
 using Scribe. The GitHub release note links to this file instead of copying it.
 
+## 2.2.8
+
+- Changing or removing a note alias now takes an access that can write the whole memory.
+
 ## 2.2.7
 
 - The memory stays readable if a later version wrote kinds of entries this one does not know (needed to go back safely).
