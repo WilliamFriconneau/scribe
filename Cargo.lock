@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "arcula-core"
-version = "2.2.13"
+version = "2.2.14"
 dependencies = [
  "im",
  "rusqlite",
@@ -147,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "arcula-server"
-version = "2.2.13"
+version = "2.2.14"
 dependencies = [
  "arcula-core",
  "argon2 0.5.3",
@@ -2614,7 +2614,7 @@ dependencies = [
 
 [[package]]
 name = "scribe-verify"
-version = "2.2.13"
+version = "2.2.14"
 dependencies = [
  "arcula-core",
  "clap",

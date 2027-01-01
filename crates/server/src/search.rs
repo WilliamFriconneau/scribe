@@ -14,6 +14,10 @@ use arcula_core::Note;
 
 /// Most approximate matches added after the full ones.
 const NEAR_MAX: usize = 5;
+/// From this many words searched, a query is a sentence: see [`Query::rank`].
+const SENTENCE_UNITS: usize = 3;
+/// Past this many, repeating a word tells nothing more about a note.
+const REPEAT_MAX: usize = 3;
 /// Below this, a note is not close enough to be worth showing.
 const FLOOR_PERCENT: u8 = 20;
 
@@ -290,7 +294,8 @@ pub(crate) struct Hit {
     tier: u8,
     /// Which units were found.
     found: Vec<bool>,
-    occurrences: usize,
+    /// How often each unit was found.
+    counts: Vec<usize>,
     exact_title: bool,
     in_title: usize,
 }
@@ -303,7 +308,8 @@ pub(crate) struct Score {
     /// 100 for a full match; how close an approximate one is.
     percent: u8,
     in_title: usize,
-    occurrences: usize,
+    /// For key words, how often they appear; for a sentence, how densely the note holds them.
+    weight: u64,
 }
 
 impl Score {
@@ -450,8 +456,7 @@ impl Query {
         let folded = fold(text);
         let alone = |word: &str, plural: bool| whole(&folded, &[word], plural, false);
 
-        let mut occurrences = 0;
-        let found: Vec<bool> = self
+        let counts: Vec<usize> = self
             .units
             .iter()
             .map(|unit| {
@@ -473,10 +478,10 @@ impl Query {
                         count += form.count(text, &folded);
                     }
                 }
-                occurrences += count;
-                count > 0
+                count
             })
             .collect();
+        let found: Vec<bool> = counts.iter().map(|count| *count > 0).collect();
 
         let every_word = !self.literal.is_empty()
             && self.literal.iter().all(|(word, mode)| match mode {
@@ -502,7 +507,7 @@ impl Query {
         Some(Hit {
             tier,
             found,
-            occurrences,
+            counts,
             exact_title: every_word && !self.title.is_empty() && title_words(title) == self.title,
             in_title,
         })
@@ -532,20 +537,41 @@ impl Query {
             .collect();
         let total: f32 = weight.iter().sum();
 
+        // A long text repeats every word of a sentence in passing: there, each word counts
+        // little past a few times, and less the longer the note is against the others.
+        let lengths: Vec<usize> = notes.iter().map(|note| note.title.len() + note.body.len()).collect();
+        let mean = (lengths.iter().sum::<usize>() as f32 / notes.len().max(1) as f32).max(1.0);
+        let standing = |hit: &Hit, length: usize| -> u64 {
+            if self.units.len() < SENTENCE_UNITS {
+                return hit.counts.iter().sum::<usize>() as u64;
+            }
+            let long = 1.2 * (0.25 + 0.75 * length as f32 / mean);
+            let sum: f32 = hit
+                .counts
+                .iter()
+                .zip(&weight)
+                .map(|(count, weight)| {
+                    let count = (*count).min(REPEAT_MAX) as f32;
+                    weight * count / (count + long)
+                })
+                .sum();
+            (sum * 1000.0).round() as u64
+        };
+
         let none = !hits.iter().flatten().any(|hit| hit.tier > 0);
         let common = (notes.len() / 4).max(3);
         let need = self.units.len().div_ceil(2).min(3);
         let mut known = HashMap::new();
         let mut full = Vec::new();
         let mut near = Vec::new();
-        for (note, hit) in notes.into_iter().zip(hits) {
+        for ((note, hit), length) in notes.into_iter().zip(hits).zip(lengths) {
             if let Some(hit) = hit.as_ref().filter(|hit| hit.tier > 0) {
                 let score = Score {
                     exact_title: hit.exact_title,
                     tier: hit.tier,
                     percent: 100,
                     in_title: 0,
-                    occurrences: hit.occurrences,
+                    weight: standing(hit, length),
                 };
                 full.push((note, score));
                 continue;
@@ -576,7 +602,7 @@ impl Query {
                 tier: 0,
                 percent,
                 in_title: hit.as_ref().map_or(0, |hit| hit.in_title),
-                occurrences: hit.as_ref().map_or(0, |hit| hit.occurrences),
+                weight: hit.as_ref().map_or(0, |hit| standing(hit, length)),
             };
             near.push((note, score));
         }
