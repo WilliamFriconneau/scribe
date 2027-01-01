@@ -1,0 +1,64 @@
+# Words and phrases that mean the same thing in a search (French and English).
+# One group per line, forms separated by "|". A query that uses one form also finds
+# notes that use another one. Forms match whole words (an added final "s" is accepted),
+# case and accents ignored, except:
+#   =né       the accents must be exactly these
+#   ne le <n> only when a number follows
+#   ?car      read in a query only: in a note it may mean something else ("car" = because)
+#   repo!     no added "s" ("repos" is another word)
+# Keep groups narrow: a loose pair brings unrelated notes to every assistant.
+
+# identity and contact
+date de naissance | date of birth | birth date | birthday | anniversaire | naissance | =né | =née | nee | born | ne le <n> | ne en <n> | =âge | age
+adresse | address | domicile
+numéro de téléphone | numéro de portable | téléphone | phone number | phone | ?mobile
+adresse mail | adresse e-mail | e-mail | email | mail | courriel
+mot de passe | password | mdp
+
+# family
+enfant | child | children | kid
+fille | daughter
+mère | maman | mother | mom
+père | papa | father | dad
+frère | brother
+soeur | sister
+conjoint | conjointe | épouse | époux | compagne | compagnon | mari | spouse | wife | husband | partner
+
+# work, money, health
+travail | boulot | emploi | job
+employeur | entreprise | employer | company
+rendez-vous | rdv | appointment
+vacances | congés | holiday | vacation
+facture | invoice
+prix | coût | tarif | price | cost
+achat | acheté | achetée | purchase | bought
+banque | bank
+assurance | insurance
+médecin | docteur | doctor
+dentiste | dentist
+médicament | medication | medicine
+allergie | allergy
+poids | weight
+
+# things
+voiture | véhicule | ?car | vehicle
+plaque d'immatriculation | immatriculation | license plate | number plate
+imprimante | printer
+ordinateur | ordi | computer | laptop | pc
+clé | clef | key
+chien | dog
+logement | appartement | apartment
+wifi | wi-fi
+
+# computing and projects
+serveur | server
+sauvegarde | backup
+dépôt | repository | repo!
+déploiement | deployment | deploy
+mise à jour | update
+réunion | meeting
+tâche | task
+dossier | folder
+fichier | ?file
+règle | consigne | rule
+panne | outage | breakdown
