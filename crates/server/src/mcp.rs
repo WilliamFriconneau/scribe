@@ -233,7 +233,7 @@ pub const READ_ONLY: &[&str] = &[
     "keys_list", "storage_list", "import_status", "janitor_status", "janitor_review", "access",
     "start", "spaces", "list", "recall", "read", "tags", "history", "review", "anomalies",
     "dashboards", "daily_read", "base_rows", "base_list", "file_list", "file_get",
-    "dashboard_snapshot", "health_targets", "health_status", "health_symptoms", "health_statuses", "health_day", "regles_lire", "card_list", "card_read", "card_next",
+    "dashboard_snapshot", "health_targets", "health_status", "health_symptoms", "health_moods", "health_measures", "health_workouts", "health_food", "health_statuses", "health_day", "regles_lire", "card_list", "card_read", "card_next",
 ];
 const DESTRUCTIVE: &[&str] = &[
     "retire", "memory_retract", "space_retire", "base_drop", "base_retire", "file_retire",
@@ -284,6 +284,7 @@ fn tools_unannotated(auth: &KeyAuth) -> Vec<Value> {
             .chain(auth.spaces.is_some().then(crate::health::raw_put_tool))
             .chain(auth.spaces.is_some().then(crate::health::symptoms_tool))
             .chain(auth.spaces.is_some().then(crate::health::statuses::read_tool))
+            .chain(auth.spaces.is_some().then(crate::health::noted::tools).into_iter().flatten())
             .chain(
                 commands::COMMANDS
                     .iter()
@@ -450,10 +451,10 @@ fn call_tool_inner(app: &App, auth: &KeyAuth, params: &Value) -> Value {
 
     // A health key reaches a few tools only, and only in the spaces it was granted.
     if auth.scope == arcula_core::KeyScope::Health
-        && (!matches!(
+        && (!(matches!(
             name,
             "health_ingest" | "health_targets" | "health_status" | "health_raw_put" | "health_symptoms" | "health_statuses" | "whoami" | "spaces_list"
-        )
+        ) || crate::health::noted::NAMES.contains(&name))
             || auth.spaces.is_none())
     {
         return text(guides::payload("unknown_tool", Some(name)), true);
@@ -462,14 +463,14 @@ fn call_tool_inner(app: &App, auth: &KeyAuth, params: &Value) -> Value {
         // The spaces of the token, to pick the destination at pairing: names only.
         return text(crate::health::token_spaces(app, auth, name == "whoami"), false);
     }
-    if matches!(name, "health_raw_put" | "health_symptoms") {
+    if matches!(name, "health_raw_put" | "health_symptoms") || crate::health::noted::NAMES.contains(&name) {
         if auth.scope != arcula_core::KeyScope::Health {
             return text(guides::payload("unknown_tool", Some(name)), true);
         }
-        let outcome = if name == "health_raw_put" {
-            crate::health::raw_put(app, auth, &args)
-        } else {
-            crate::health::symptoms(app, auth, &args)
+        let outcome = match name {
+            "health_raw_put" => crate::health::raw_put(app, auth, &args),
+            "health_symptoms" => crate::health::symptoms(app, auth, &args),
+            _ => crate::health::noted::call(app, auth, name, &args),
         };
         return match outcome {
             Ok(value) => text(value, false),
