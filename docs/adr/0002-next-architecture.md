@@ -11,9 +11,10 @@ This record is design only. It changes no code and no running service.
 
 ## Decisions
 
-1. **Same server, same database, same log.** The new memory core is a separate
-   crate (#382) that reads and writes today's log, and the current server serves
-   the new API. There is no second database and no data rewrite.
+1. **Same server, same database, same log.** The new memory core lives in the
+   existing `arcula-core` library (#382), with no new crate. It reads and writes
+   today's log, and the current server serves the new API. There is no second
+   database and no data rewrite.
 2. **Every change to a folder, note, task or exchange is an event of the log.**
    The card and bot tables stay. Existing rows get one import event each.
 3. **Safety net first.** Today one unknown event kind makes the whole log
@@ -368,6 +369,10 @@ Each step ends on its check. Database changes are **additive only**.
 with code, no health, money or client data, where a failure costs nothing.
 
 ## 8. Open questions for the owner
+
+These three questions are still open. Until they are answered, the cautious
+default applies: nothing is erased or removed. The answers are required before
+#387, not before.
 
 1. Bot conversations: kept for good like notes (proposed), or must you be able to
    erase one completely? An append-only log cannot erase, so the answer is needed
