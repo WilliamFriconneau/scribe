@@ -251,6 +251,17 @@ fn require_write_space(auth: &KeyAuth, space: &str) -> Result<(), Fail> {
     }
 }
 
+/// An alias is a name shared by the whole account, which every connection may follow:
+/// changing one takes write access to all of it. A key limited to some spaces, read only
+/// or deposit only cannot.
+pub(crate) fn require_account_write(auth: &KeyAuth) -> Result<(), Fail> {
+    if auth.spaces.is_none() && auth.has_write_right() {
+        Ok(())
+    } else {
+        fail("space_not_allowed", "aliases need write access to the whole memory (write)")
+    }
+}
+
 fn require_tree_right(auth: &KeyAuth, space: &str) -> Result<(), Fail> {
     if auth.write_grant(space) {
         Ok(())
@@ -592,7 +603,7 @@ fn best_copy<'a>(copies: impl Iterator<Item = &'a Note>) -> Option<&'a Note> {
     copies.max_by_key(|n| (n.status != NoteStatus::Retracted, n.updated_at, n.last_seq))
 }
 
-fn resolve<'a>(state: &'a State, auth: &KeyAuth, wanted: &str) -> Result<&'a Note, Fail> {
+pub(crate) fn resolve<'a>(state: &'a State, auth: &KeyAuth, wanted: &str) -> Result<&'a Note, Fail> {
     let visible = |note: &&Note| note.account == auth.account && auth.allows_space(&note.space);
     if let Some(alias) = wanted.strip_prefix('@') {
         let target = state
@@ -1837,6 +1848,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             Ok(json!({ "retired": space }))
         }
         "alias_set" => {
+            require_account_write(auth)?;
             let alias = str_arg(args, "name")?;
             let valid = (3..=64).contains(&alias.len())
                 && alias.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
@@ -1857,6 +1869,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             Ok(json!({ "name": alias.to_lowercase(), "id": note.id, "replaced": replaced }))
         }
         "alias_remove" => {
+            require_account_write(auth)?;
             let alias = str_arg(args, "name")?.to_lowercase();
             if !state.aliases.contains_key(&alias) {
                 return fail("alias_not_found", alias);

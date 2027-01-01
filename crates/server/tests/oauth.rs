@@ -606,7 +606,7 @@ async fn a_native_health_sender_gets_one_space_and_can_revoke() {
     let call = |name: &str, arguments: Value| json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": arguments } });
     let (_, reply) = rpc(&app, access, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await;
     let names: Vec<&str> = reply["result"]["tools"].as_array().unwrap().iter().filter_map(|tool| tool["name"].as_str()).collect();
-    assert_eq!(names, vec!["health_ingest", "health_targets", "health_status", "health_raw_put", "health_symptoms", "health_statuses", "whoami", "spaces_list"]);
+    assert_eq!(names, vec!["health_ingest", "health_targets", "health_status", "health_raw_put", "health_symptoms", "health_statuses", "health_moods", "health_measures", "health_workouts", "health_food", "whoami", "spaces_list"]);
     // Every health kind passes with a signed-in sender, workouts included.
     let record = json!({ "kind": "workout", "id": "w1", "data": { "date": "2026-01-02", "type": "running", "duration_min": 10 } });
     let (_, reply) = rpc(&app, access, call("health_ingest", json!({ "space": "health", "source": "apple-sante", "records": [record] }))).await;
@@ -639,4 +639,343 @@ async fn asking_for_every_scope_offers_the_memory_rights() {
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("read write deposit"), "{html}");
     assert!(!html.contains("health"), "{html}");
+}
+
+// ---- the Apple Health register ---------------------------------------------------------------
+// All names, values and dates below are made up.
+
+struct Register {
+    app: axum::Router,
+    /// Memory key with write on "health": an assistant.
+    agent: String,
+    /// Memory key, read only on "health".
+    reader: String,
+    /// Memory key, deposit only on "health".
+    deposit: String,
+    /// Memory key limited to the folder "other".
+    folder: String,
+    /// Health API key on "health": never has the register.
+    health_key: String,
+    _dir: tempfile::TempDir,
+}
+
+const BEFORE: [&str; 12] = [
+    "health_ingest", "health_targets", "health_status", "health_raw_put", "health_symptoms",
+    "health_statuses", "health_moods", "health_measures", "health_workouts", "health_food", "whoami",
+    "spaces_list",
+];
+const WEIGHT: &str = "HKQuantityTypeIdentifierBodyMass";
+const SENDER: &str = "org.example.sender:/oauth";
+
+async fn register() -> Register {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("arcula.db");
+    let store = arcula_core::Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    let hashed = arcula_server::site::hash_password("correct-horse").unwrap();
+    store.set_password("alice", &hashed).unwrap();
+    let key = |name: &str, scope: &str, grants: Option<&str>| store.create_key_full("alice", name, scope, None, grants).unwrap().0;
+    let admin = key("desk", "admin", None);
+    let agent = key("assistant", "memory", Some("health"));
+    let reader = key("reader", "memory", Some("health:read"));
+    let deposit = key("depositor", "memory", Some("health:deposit"));
+    let folder = key("elsewhere", "memory", Some("other"));
+    let health_key = key("sender", "health", Some("health"));
+    let app = arcula_server::router_at(store, true, path);
+    for space in ["health", "other"] {
+        let (error, reply) = tool(&app, &admin, "space_create", json!({ "name": space })).await;
+        assert!(!error, "{reply}");
+    }
+    Register { app, agent, reader, deposit, folder, health_key, _dir: dir }
+}
+
+async fn tool(app: &axum::Router, token: &str, name: &str, arguments: Value) -> (bool, Value) {
+    let (_, reply) = rpc(app, token, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": arguments } })).await;
+    let text = reply["result"]["content"][0]["text"].as_str().unwrap_or("");
+    (reply["result"]["isError"] == json!(true), serde_json::from_str(text).unwrap_or(Value::Null))
+}
+
+async fn done(app: &axum::Router, token: &str, name: &str, arguments: Value) -> Value {
+    let (error, reply) = tool(app, token, name, arguments).await;
+    assert!(!error, "{name}: {reply}");
+    reply
+}
+
+async fn tool_list(app: &axum::Router, token: &str) -> Vec<String> {
+    let (_, reply) = rpc(app, token, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await;
+    reply["result"]["tools"].as_array().unwrap().iter().filter_map(|tool| tool["name"].as_str().map(str::to_string)).collect()
+}
+
+/// Signs an app in with `scope`, ticking the register box or not; the consent page is returned
+/// with the token reply.
+async fn sign_in(app: &axum::Router, scope: &str, tick: bool) -> (String, Value) {
+    let (status, registered) = post_json(app, "/register", json!({ "client_name": "Sender", "redirect_uris": [SENDER] })).await;
+    assert_eq!(status, StatusCode::CREATED, "{registered}");
+    let client_id = registered["client_id"].as_str().unwrap().to_string();
+    let mut request = authorize_pairs(&client_id, "state-r");
+    request.retain(|(name, _)| !matches!(*name, "scope" | "redirect_uri"));
+    request.extend([("scope", scope), ("redirect_uri", SENDER)]);
+    let login = vec![("_csrf", "csrf1"), ("account", "alice"), ("password", "correct-horse"), ("code", "")];
+    let response = post_form(app, "/authorize", "arcula_csrf=csrf1", &[request.clone(), login].concat()).await;
+    let session = cookie_value(&response, "arcula_session").unwrap();
+    let csrf = cookie_value(&response, "arcula_csrf").unwrap();
+    let (_, html) = read_body(response).await;
+    let cookie = format!("arcula_session={session}; arcula_csrf={csrf}");
+    let mut consent = vec![("_csrf", csrf.as_str()), ("decision", "allow"), ("space", "health")];
+    if tick {
+        consent.push(("scope_entries", "yes"));
+    }
+    let response = post_form(app, "/authorize/consent", &cookie, &[request, consent].concat()).await;
+    let location = response.headers().get("location").unwrap().to_str().unwrap().to_string();
+    let code = location.split("code=").nth(1).unwrap().split('&').next().unwrap().to_string();
+    let response = post_form(app, "/token", "", &[
+        ("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", SENDER),
+        ("client_id", &client_id), ("code_verifier", CODE_VERIFIER),
+    ]).await;
+    let (_, text) = read_body(response).await;
+    let mut tokens: Value = serde_json::from_str(&text).unwrap();
+    tokens["client_id"] = client_id.into();
+    (html, tokens)
+}
+
+async fn app_token(app: &axum::Router) -> String {
+    sign_in(app, "health entries", true).await.1["access_token"].as_str().unwrap().to_string()
+}
+
+fn weight(value: f64, start: &str) -> Value {
+    json!({ "type": WEIGHT, "value": value, "unit": "kg", "start": start, "label": "weighed" })
+}
+
+#[tokio::test]
+async fn the_register_right_is_asked_off_by_default_and_changes_no_other_token() {
+    let r = register().await;
+    // An app that does not ask for it sees no box and gets the same token and tools as before.
+    let (page, plain) = sign_in(&r.app, "health", true).await;
+    assert!(!page.contains("scope_entries"), "{page}");
+    assert_eq!(plain["scope"], "health:health");
+    let plain = plain["access_token"].as_str().unwrap();
+    assert_eq!(tool_list(&r.app, plain).await, BEFORE);
+    for name in ["health_entry_list", "health_entry_state", "health_entry_add", "health_entry_cancel"] {
+        let (error, reply) = tool(&r.app, plain, name, json!({})).await;
+        assert!(error && reply.to_string().contains("unknown_tool"), "{name}: {reply}");
+    }
+    // Asked: the box is there and not ticked. Left so, nothing more is granted.
+    let (page, unticked) = sign_in(&r.app, "health entries", false).await;
+    let line = page.lines().find(|line| line.contains("scope_entries")).expect("the box");
+    assert!(!line.contains("checked"), "{line}");
+    assert_eq!(unticked["scope"], "health:health");
+    let unticked = unticked["access_token"].as_str().unwrap();
+    assert_eq!(tool_list(&r.app, unticked).await, BEFORE);
+    let (error, _) = tool(&r.app, unticked, "health_entry_list", json!({})).await;
+    assert!(error);
+    // Ticked: two tools more, and the refresh keeps the right.
+    let (_, tokens) = sign_in(&r.app, "health entries", true).await;
+    assert_eq!(tokens["scope"], "health:health entries", "{tokens}");
+    assert_eq!(tokens["space"], "health");
+    let response = post_form(&r.app, "/token", "", &[
+        ("grant_type", "refresh_token"), ("refresh_token", tokens["refresh_token"].as_str().unwrap()),
+        ("client_id", tokens["client_id"].as_str().unwrap()),
+    ]).await;
+    let (_, text) = read_body(response).await;
+    let renewed: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!((renewed["scope"].as_str(), renewed["space"].as_str()), (Some("health:health entries"), Some("health")), "{renewed}");
+    let access = renewed["access_token"].as_str().unwrap();
+    let mut wanted = BEFORE.to_vec();
+    wanted.splice(10..10, ["health_entry_list", "health_entry_state"]);
+    assert_eq!(tool_list(&r.app, access).await, wanted);
+    // The right opens the register and nothing else.
+    for name in ["health_entry_add", "health_entry_cancel", "read", "recall", "base_rows", "health_day"] {
+        let (error, reply) = tool(&r.app, access, name, json!({})).await;
+        assert!(error, "{name}: {reply}");
+    }
+    let (error, _) = tool(&r.app, access, "health_entry_list", json!({ "space": "other" })).await;
+    assert!(error);
+    assert!(tool_list(&r.app, &r.health_key).await == BEFORE);
+    let (error, _) = tool(&r.app, &r.health_key, "health_entry_list", json!({})).await;
+    assert!(error);
+}
+
+#[tokio::test]
+async fn an_entry_goes_from_the_assistant_to_the_app_and_back() {
+    let r = register().await;
+    let sender = app_token(&r.app).await;
+    // Without a space, the entry goes where the app reads.
+    let added = done(&r.app, &r.agent, "health_entry_add", weight(70.5, "2026-01-05")).await;
+    assert_eq!((added["outcome"].as_str(), added["space"].as_str()), (Some("created"), Some("health")), "{added}");
+    let id = added["id"].as_str().unwrap().to_string();
+    assert_eq!(added["entry"]["status"], "proposed");
+    assert_eq!(added["entry"]["author"], "assistant");
+    assert_eq!((added["entry"]["start"].as_str(), added["entry"]["end"].as_str()), (Some("2026-01-05"), Some("2026-01-05")));
+    // The same fact again adds nothing.
+    let again = done(&r.app, &r.agent, "health_entry_add", weight(70.5, "2026-01-05")).await;
+    assert_eq!((again["outcome"].as_str(), again["id"].as_str()), (Some("unchanged"), Some(id.as_str())), "{again}");
+    let listed = done(&r.app, &sender, "health_entry_list", json!({ "status": ["proposed"] })).await;
+    assert_eq!(listed["total"], 1);
+    assert_eq!(listed["items"][0]["value"], 70.5);
+    let written = done(&r.app, &sender, "health_entry_state", json!({ "id": id, "version": 1, "status": "written" })).await;
+    assert_eq!((written["outcome"].as_str(), written["entry"]["written_version"].as_u64()), (Some("updated"), Some(1)), "{written}");
+    let replay = done(&r.app, &sender, "health_entry_state", json!({ "id": id, "version": 1, "status": "written" })).await;
+    assert_eq!(replay["outcome"], "unchanged");
+    // A correction is a new version to accept; the type cannot change.
+    let mut corrected = weight(71.0, "2026-01-05");
+    corrected["id"] = id.clone().into();
+    let corrected = done(&r.app, &r.agent, "health_entry_add", corrected).await;
+    assert_eq!((corrected["version"].as_u64(), corrected["entry"]["status"].as_str()), (Some(2), Some("proposed")), "{corrected}");
+    assert_eq!(corrected["entry"]["written_version"], 1);
+    let (error, _) = tool(&r.app, &r.agent, "health_entry_add", json!({ "id": id, "type": "HKQuantityTypeIdentifierHeight", "value": 1.7, "unit": "m", "start": "2026-01-05" })).await;
+    assert!(error);
+    // The person refuses the correction: the first version stays in Apple Health, and
+    // cancelling the entry asks for its removal.
+    let refused = done(&r.app, &sender, "health_entry_state", json!({ "id": id, "version": 2, "status": "refused" })).await;
+    assert_eq!((refused["entry"]["status"].as_str(), refused["entry"]["written_version"].as_u64()), (Some("refused"), Some(1)));
+    let cancelled = done(&r.app, &r.agent, "health_entry_cancel", json!({ "id": id })).await;
+    assert_eq!(cancelled["entry"]["status"], "delete_requested", "{cancelled}");
+    let failed = done(&r.app, &sender, "health_entry_state", json!({ "id": id, "version": 2, "status": "failed", "reason": { "code": "health_unavailable" } })).await;
+    assert_eq!((failed["entry"]["status"].as_str(), failed["entry"]["reason"]["code"].as_str()), (Some("delete_requested"), Some("health_unavailable")));
+    let deleted = done(&r.app, &sender, "health_entry_state", json!({ "id": id, "version": 2, "status": "deleted" })).await;
+    assert_eq!(deleted["entry"]["status"], "deleted", "{deleted}");
+    assert_eq!(deleted["entry"]["written_version"], Value::Null);
+    // A report on a version that does not exist, a failure without reason, a type that is a
+    // symptom: refused.
+    for (token, name, args) in [
+        (&sender, "health_entry_state", json!({ "id": id, "version": 9, "status": "written" })),
+        (&sender, "health_entry_state", json!({ "id": id, "version": 2, "status": "failed" })),
+        (&sender, "health_entry_state", json!({ "id": "none", "version": 1, "status": "written" })),
+        (&r.agent, "health_entry_add", json!({ "type": "HKCategoryTypeIdentifierHeadache", "start": "2026-01-05" })),
+        (&r.agent, "health_entry_add", json!({ "type": WEIGHT, "value": 70, "unit": "kg" })),
+    ] {
+        let (error, reply) = tool(&r.app, token, name, args.clone()).await;
+        assert!(error, "{args}: {reply}");
+    }
+}
+
+#[tokio::test]
+async fn a_refused_cancelled_or_undone_entry_is_never_proposed_again() {
+    let r = register().await;
+    let sender = app_token(&r.app).await;
+    for (day, end) in [("2026-01-01", "refused"), ("2026-01-02", "cancelled"), ("2026-01-03", "undone")] {
+        let added = done(&r.app, &r.agent, "health_entry_add", weight(70.0, day)).await;
+        let id = added["id"].as_str().unwrap().to_string();
+        match end {
+            "cancelled" => {
+                done(&r.app, &r.agent, "health_entry_cancel", json!({ "id": id })).await;
+            }
+            status => {
+                if status == "undone" {
+                    done(&r.app, &sender, "health_entry_state", json!({ "id": id, "version": 1, "status": "written" })).await;
+                }
+                done(&r.app, &sender, "health_entry_state", json!({ "id": id, "version": 1, "status": status })).await;
+            }
+        }
+        // Without the id, with the same id, corrected under the same id: nothing comes back.
+        let mut same = weight(70.0, day);
+        for (case, value) in [("new", 70.0), ("same", 70.0), ("changed", 69.0)] {
+            if case != "new" {
+                same["id"] = id.clone().into();
+            }
+            same["value"] = value.into();
+            let reply = done(&r.app, &r.agent, "health_entry_add", same.clone()).await;
+            assert_eq!((reply["outcome"].as_str(), reply["reason"].as_str()), (Some("ignored"), Some(end)), "{case}: {reply}");
+        }
+        // A late "written" from the app does not bring an undone entry back.
+        if end == "undone" {
+            let late = done(&r.app, &sender, "health_entry_state", json!({ "id": id, "version": 1, "status": "written" })).await;
+            assert_eq!(late["outcome"], "ignored");
+        }
+    }
+    let open = done(&r.app, &sender, "health_entry_list", json!({ "status": ["proposed", "failed"] })).await;
+    assert_eq!(open["total"], 0, "{open}");
+    assert_eq!(done(&r.app, &sender, "health_entry_list", json!({})).await["total"], 3);
+    // Cancelled while the app was writing it: it has to be removed.
+    let added = done(&r.app, &r.agent, "health_entry_add", weight(72.0, "2026-01-04")).await;
+    let id = added["id"].as_str().unwrap().to_string();
+    done(&r.app, &r.agent, "health_entry_cancel", json!({ "id": id })).await;
+    let late = done(&r.app, &sender, "health_entry_state", json!({ "id": id, "version": 1, "status": "written" })).await;
+    assert_eq!(late["entry"]["status"], "delete_requested", "{late}");
+}
+
+#[tokio::test]
+async fn a_retired_source_note_withdraws_the_entry_for_good() {
+    let r = register().await;
+    let sender = app_token(&r.app).await;
+    let mut ids = Vec::new();
+    for (text, day) in [("Weighed on a made up day", "2026-01-01"), ("Weighed again, also made up", "2026-01-02")] {
+        let note = done(&r.app, &r.agent, "remember", json!({ "space": "health", "text": text })).await;
+        let note = note["fact"]["id"].as_str().unwrap_or_else(|| note["id"].as_str().unwrap()).to_string();
+        let mut entry = weight(70.0, day);
+        entry["note_id"] = note.clone().into();
+        let added = done(&r.app, &r.agent, "health_entry_add", entry).await;
+        assert_eq!(added["entry"]["note_id"], note.as_str(), "{added}");
+        ids.push((added["id"].as_str().unwrap().to_string(), note));
+    }
+    let (pending, written) = (ids[0].clone(), ids[1].clone());
+    done(&r.app, &sender, "health_entry_state", json!({ "id": written.0, "version": 1, "status": "written" })).await;
+    for (_, note) in [&pending, &written] {
+        done(&r.app, &r.agent, "retire", json!({ "id": note })).await;
+    }
+    let status = |list: &Value, id: &str| {
+        let item = list["items"].as_array().unwrap().iter().find(|item| item["id"] == id).unwrap().clone();
+        (item["status"].as_str().unwrap().to_string(), item["reason"]["code"].as_str().unwrap_or("").to_string())
+    };
+    let listed = done(&r.app, &sender, "health_entry_list", json!({})).await;
+    assert_eq!(status(&listed, &pending.0), ("cancelled".into(), "note_retired".into()));
+    assert_eq!(status(&listed, &written.0), ("delete_requested".into(), "note_retired".into()));
+    // Restoring the note does not bring the entry back.
+    done(&r.app, &r.agent, "restore", json!({ "id": pending.1 })).await;
+    let listed = done(&r.app, &sender, "health_entry_list", json!({ "since": "2026-01-01" })).await;
+    assert_eq!(status(&listed, &pending.0).0, "cancelled", "{listed}");
+    let removed = done(&r.app, &sender, "health_entry_state", json!({ "id": written.0, "version": 1, "status": "deleted" })).await;
+    assert_eq!(removed["entry"]["status"], "deleted", "{removed}");
+}
+
+#[tokio::test]
+async fn a_key_cannot_write_the_register_outside_its_right() {
+    let r = register().await;
+    let sender = app_token(&r.app).await;
+    let added = done(&r.app, &r.agent, "health_entry_add", weight(70.0, "2026-01-01")).await;
+    let id = added["id"].as_str().unwrap().to_string();
+    for (key, who) in [(&r.reader, "read only"), (&r.deposit, "deposit"), (&r.folder, "other folder")] {
+        let mut entry = weight(80.0, "2026-01-02");
+        entry["space"] = "health".into();
+        for (name, args) in [
+            ("health_entry_add", entry),
+            ("health_entry_cancel", json!({ "space": "health", "id": id })),
+            ("health_entry_list", json!({ "space": "health" })),
+            ("health_entry_state", json!({ "space": "health", "id": id, "version": 1, "status": "written" })),
+        ] {
+            let (error, reply) = tool(&r.app, key, name, args).await;
+            assert!(error, "{who} {name}: {reply}");
+        }
+    }
+    // The key of the other folder writes there only: the app on "health" does not see it.
+    let elsewhere = done(&r.app, &r.folder, "health_entry_add", weight(80.0, "2026-01-02")).await;
+    assert_eq!(elsewhere["space"], "other");
+    let (error, _) = tool(&r.app, &r.folder, "health_entry_cancel", json!({ "id": id })).await;
+    assert!(error);
+    let listed = done(&r.app, &sender, "health_entry_list", json!({})).await;
+    assert_eq!((listed["total"].as_u64(), listed["items"][0]["status"].as_str()), (Some(1), Some("proposed")), "{listed}");
+}
+
+#[tokio::test]
+async fn a_noted_row_covered_by_an_entry_is_not_listed_twice_to_the_app() {
+    let r = register().await;
+    let (_, plain) = sign_in(&r.app, "health", false).await;
+    let plain = plain["access_token"].as_str().unwrap().to_string();
+    let sender = app_token(&r.app).await;
+    let base = done(&r.app, &r.agent, "base_create", json!({ "space": "health", "name": "Sant\u{e9} quotidienne", "columns": [
+        { "name": "date", "kind": "date" }, { "name": "poids_kg", "kind": "number" }, { "name": "source", "kind": "text" },
+    ] })).await;
+    let base = base["id"].as_str().or_else(|| base["base"]["id"].as_str()).unwrap().to_string();
+    let added = done(&r.app, &r.agent, "base_add", json!({ "base": base, "rows": [
+        { "values": { "date": "2026-01-05", "poids_kg": 70.5, "source": "assistant" } },
+    ] })).await;
+    let row = added[0]["row"]["id"].as_str().expect("row id").to_string();
+    for token in [&plain, &sender] {
+        assert_eq!(done(&r.app, token, "health_measures", json!({})).await["total"], 1);
+    }
+    let mut entry = weight(70.5, "2026-01-05");
+    entry["source_row_id"] = row.into();
+    done(&r.app, &r.agent, "health_entry_add", entry).await;
+    assert_eq!(done(&r.app, &sender, "health_measures", json!({})).await["total"], 0);
+    assert_eq!(done(&r.app, &plain, "health_measures", json!({})).await["total"], 1);
 }

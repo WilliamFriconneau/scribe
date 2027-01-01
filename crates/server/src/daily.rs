@@ -110,6 +110,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             if !auth.is_admin() {
                 return fail("unknown_tool", name);
             }
+            crate::compat::require_account_write(auth)?;
             let alias = args.get("alias").and_then(Value::as_str).unwrap_or("").trim().to_lowercase();
             let space = args.get("space").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
             set_alias(app, auth, &alias, space)

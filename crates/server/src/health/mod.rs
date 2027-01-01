@@ -4,12 +4,14 @@
 //! They answer like the same tools of the reference memory server: same parameters, same
 //! counters, same refusals. Rows live in ordinary bases of the space, created when missing.
 
+pub mod entries;
 mod ingest;
 mod journal;
 pub(crate) mod legacy;
 pub mod migrate;
 mod model;
 mod normalize;
+pub mod noted;
 mod notes;
 pub mod statuses;
 mod table;

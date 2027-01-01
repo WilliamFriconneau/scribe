@@ -188,6 +188,7 @@ Tools offered to an assistant or a bot:
 | `messages` | new |
 | `form_save`, `widget_show`, `widget_read` | new |
 | Health, only where granted: `health_ingest`, `health_day`, `health_statuses`, `health_status_set` | same names, plus `health_status_end` |
+| Apple Health register, only where granted: `health_entry_add`, `health_entry_list`, `health_entry_cancel`, `health_entry_state` ([health-entries.md](../health-entries.md)) | same names, same rights |
 
 Not in the new list, but still answered as today:
 

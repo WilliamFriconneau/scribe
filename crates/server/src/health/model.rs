@@ -8,6 +8,8 @@ pub(super) const ACTIVITIES: &str = "Activit\u{e9}s";
 /// The distinct workouts, derived from [`ACTIVITIES`].
 pub(super) const ACTIVITIES_VIEW: &str = "Activit\u{e9}s (priorit\u{e9})";
 pub(super) const STATUSES: &str = "Statuts";
+/// The register of what assistants noted for Apple Health (see `entries`).
+pub(super) const ENTRIES: &str = "Apple Health entries";
 pub(super) const SYMPTOMS: &str = "Sympt\u{f4}mes";
 /// The two journals kept by hand: they exist before any deposit and are never created here.
 pub(super) const SIGNS_V2: &str = "Journal des signes v2";
@@ -116,6 +118,27 @@ pub(super) const STATUS_COLUMNS: &ColumnTable = &[
     ("modifie_le", Text, true),
     ("retire", Bool, true),
     ("fhir_json", Text, true),
+];
+
+/// One row per entry of the Apple Health register. `value` is JSON text.
+pub(super) const ENTRY_COLUMNS: &ColumnTable = &[
+    ("id", Text, true),
+    ("version", Integer, true),
+    ("type", Text, true),
+    ("value", Text, false),
+    ("unit", Text, false),
+    ("start", Text, true),
+    ("end", Text, false),
+    ("label", Text, false),
+    ("note_id", Text, false),
+    ("source_row_id", Text, false),
+    ("author", Text, true),
+    ("created_at", Text, true),
+    ("status", Text, true),
+    ("reason_code", Text, false),
+    ("reason_text", Text, false),
+    ("changed_at", Text, true),
+    ("written_version", Integer, false),
 ];
 
 pub(super) fn columns(table: &ColumnTable) -> Vec<BaseColumn> {
