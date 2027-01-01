@@ -603,7 +603,7 @@ fn best_copy<'a>(copies: impl Iterator<Item = &'a Note>) -> Option<&'a Note> {
     copies.max_by_key(|n| (n.status != NoteStatus::Retracted, n.updated_at, n.last_seq))
 }
 
-fn resolve<'a>(state: &'a State, auth: &KeyAuth, wanted: &str) -> Result<&'a Note, Fail> {
+pub(crate) fn resolve<'a>(state: &'a State, auth: &KeyAuth, wanted: &str) -> Result<&'a Note, Fail> {
     let visible = |note: &&Note| note.account == auth.account && auth.allows_space(&note.space);
     if let Some(alias) = wanted.strip_prefix('@') {
         let target = state

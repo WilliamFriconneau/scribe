@@ -1482,6 +1482,8 @@ pub(crate) const KEYS_SCOPE_WRITE: Label = Label("écrire", "write");
 pub(crate) const KEYS_SCOPE_DEPOSIT: Label = Label("déposer", "deposit");
 pub(crate) const KEYS_SCOPE_HEALTH: Label =
     Label("déposer des relevés de bien-être", "deposit health readings");
+pub(crate) const KEYS_SCOPE_ENTRIES: Label =
+    Label("lire les saisies « Apple Santé »", "read Apple Health entries");
 pub(crate) const KEYS_SCOPE_HEALTH_SPACE: Label =
     Label("déposer des relevés de bien-être (espace {space})", "deposit health readings (space {space})");
 
@@ -1627,6 +1629,14 @@ pub(crate) const OAUTH_HEALTH_TEXT: Label = Label(
     "The app will add records (sleep, activity, workouts, weight, symptoms) to the chosen space and know the date of the most recent one. It cannot read any values.",
 );
 pub(crate) const OAUTH_HEALTH_SPACE: Label = Label("Espace", "Space");
+pub(crate) const OAUTH_HEALTH_ENTRIES: Label = Label(
+    "Laisser aussi cette application lire les saisies notées par vos assistants pour « Apple Santé », et indiquer ce qu'elle a écrit.",
+    "Also let this app read the entries your assistants noted for Apple Health, and report what it wrote.",
+);
+pub(crate) const OAUTH_HEALTH_ENTRIES_HINT: Label = Label(
+    "Éteint par défaut. Elle lit cette liste, pas vos notes.",
+    "Off by default. It reads this list, not your notes.",
+);
 pub(crate) const OAUTH_ALLOW: Label = Label("Autoriser", "Allow");
 pub(crate) const OAUTH_DENY: Label = Label("Refuser", "Deny");
 pub(crate) const OAUTH_REVOKE_HINT: Label = Label(

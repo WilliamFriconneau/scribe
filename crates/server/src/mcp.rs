@@ -233,7 +233,7 @@ pub const READ_ONLY: &[&str] = &[
     "keys_list", "storage_list", "import_status", "janitor_status", "janitor_review", "access",
     "start", "spaces", "list", "recall", "read", "tags", "history", "review", "anomalies",
     "dashboards", "daily_read", "base_rows", "base_list", "file_list", "file_get",
-    "dashboard_snapshot", "health_targets", "health_status", "health_symptoms", "health_moods", "health_measures", "health_workouts", "health_food", "health_statuses", "health_day", "regles_lire", "card_list", "card_read", "card_next",
+    "dashboard_snapshot", "health_targets", "health_status", "health_symptoms", "health_moods", "health_measures", "health_workouts", "health_food", "health_entry_list", "health_statuses", "health_day", "regles_lire", "card_list", "card_read", "card_next",
 ];
 const DESTRUCTIVE: &[&str] = &[
     "retire", "memory_retract", "space_retire", "base_drop", "base_retire", "file_retire",
@@ -242,7 +242,8 @@ const DESTRUCTIVE: &[&str] = &[
 const IDEMPOTENT: &[&str] = &[
     "pin", "tags_set", "restore", "confirm", "alias_set", "alias_remove", "move", "retire",
     "daily_alias_set", "space_move", "memory_retract", "space_retire", "base_retire", "file_retire",
-    "regles_modifier", "regles_annuler", "view_set",
+    "regles_modifier", "regles_annuler", "view_set", "health_entry_add", "health_entry_cancel",
+    "health_entry_state",
 ];
 
 /// MCP hints on every tool, so a client can tell reads from writes and
@@ -285,6 +286,7 @@ fn tools_unannotated(auth: &KeyAuth) -> Vec<Value> {
             .chain(auth.spaces.is_some().then(crate::health::symptoms_tool))
             .chain(auth.spaces.is_some().then(crate::health::statuses::read_tool))
             .chain(auth.spaces.is_some().then(crate::health::noted::tools).into_iter().flatten())
+            .chain((auth.spaces.is_some() && auth.entries).then(crate::health::entries::app_tools).into_iter().flatten())
             .chain(
                 commands::COMMANDS
                     .iter()
@@ -306,6 +308,7 @@ fn tools_unannotated(auth: &KeyAuth) -> Vec<Value> {
         .chain(crate::bases::tools())
         .chain(crate::dashboards::tools())
         .chain(crate::health::statuses::agent_tools())
+        .chain(crate::health::entries::agent_tools())
         .collect()
 }
 
@@ -394,6 +397,7 @@ fn call_tool(app: &App, auth: &KeyAuth, params: &Value) -> Value {
         || crate::bases::is_write(name)
         || crate::rules::is_write(name)
         || crate::health::statuses::is_write(name)
+        || crate::health::entries::is_write(name)
         || matches!(name, "memory_write" | "memory_retract" | "health_ingest" | "health_ingest_notes" | "janitor_run");
     let result = if writes {
         app.with_account_lock(&resolved_auth.account, || call_tool_inner(app, &resolved_auth, &resolved_params)).unwrap_or_else(|| {
@@ -448,6 +452,23 @@ fn record_refusal(app: &App, auth: &KeyAuth, params: &Value, result: &Value) {
 fn call_tool_inner(app: &App, auth: &KeyAuth, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params.get("arguments").cloned().unwrap_or(json!({}));
+
+    // The Apple Health register has its own rule: assistants add, list and cancel; a health token
+    // lists and reports, and only with the `entries` right. Anything else does not exist for it.
+    if crate::health::entries::handles_tool(name) {
+        if !crate::health::entries::allowed(auth, name) {
+            return text(guides::payload("unknown_tool", Some(name)), true);
+        }
+        if crate::health::entries::is_write(name) {
+            if let Ok(meta) = app.store.lock() {
+                let _ = meta.set_setting("janitor_last_activity", &arcula_core::now().to_string());
+            }
+        }
+        return match crate::health::entries::call(app, auth, name, &args) {
+            Ok(value) => text(value, false),
+            Err((code, detail)) => text(guides::payload(code, Some(&detail)), true),
+        };
+    }
 
     // A health key reaches a few tools only, and only in the spaces it was granted.
     if auth.scope == arcula_core::KeyScope::Health

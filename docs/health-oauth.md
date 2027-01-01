@@ -5,6 +5,12 @@ the single scope `health`. The consent screen makes the person choose ONE space;
 carries `health:<space>` and gives access to these tools only: `health_ingest`, `health_targets`,
 `health_status`, `whoami`, `spaces_list`. No note, base or file is readable or writable with it.
 
+## Apple Health register
+
+An app that asks `scope=health entries` may be granted one more right, off by default, ticked on the consent
+page: list the entries assistants noted for Apple Health and report their state. See
+[health-entries.md](health-entries.md).
+
 ## Return address
 
 - A native app registers a private-use scheme written as a reversed domain name (RFC 8252 section 7.1),

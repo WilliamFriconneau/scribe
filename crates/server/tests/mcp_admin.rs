@@ -45,6 +45,7 @@ fn registry_matches_both_surfaces() {
 
     let auth = KeyAuth::local("alice");
     let statuses = arcula_server::health::statuses::agent_tools();
+    let entries = arcula_server::health::entries::agent_tools();
     let compat: BTreeSet<String> = arcula_server::compat::tools()
         .iter()
         .chain(arcula_server::files::tools().iter())
@@ -53,6 +54,7 @@ fn registry_matches_both_surfaces() {
         .chain(arcula_server::voice::tools().iter())
         .chain(arcula_server::cards::tools().iter())
         .chain(statuses.iter())
+        .chain(entries.iter())
         .chain(arcula_server::daily::tools(&auth).iter())
         .chain(arcula_server::rules::tools(&auth).iter())
         .filter_map(|tool| tool["name"].as_str().map(str::to_string))
