@@ -455,8 +455,9 @@ pub enum KeyScope {
     Memory,
     /// Memory plus the administration tools.
     Admin,
-    /// Health ingestion only: the `health_ingest` tool, `vitals_day` records, in the
-    /// spaces the key is granted. Nothing else, no reading.
+    /// Health apps, in the spaces the key is granted: deposit of wellbeing records, and reading
+    /// of symptoms, statuses and noted moods, measurements, workouts and food. No note, base
+    /// or file.
     Health,
 }
 

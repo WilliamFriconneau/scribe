@@ -2,8 +2,16 @@
 
 An app that only deposits wellbeing records pairs with the server through OAuth 2.1 (PKCE), asking
 the single scope `health`. The consent screen makes the person choose ONE space; the token then
-carries `health:<space>` and gives access to these tools only: `health_ingest`, `health_targets`,
-`health_status`, `whoami`, `spaces_list`. No note, base or file is readable or writable with it.
+carries `health:<space>` and gives access to these tools only, in that space:
+
+| Tool | Access |
+|---|---|
+| `health_ingest`, `health_raw_put` | add records and the `raw__` files of an export |
+| `health_targets`, `health_status`, `whoami`, `spaces_list` | space, accepted kinds, dates and counts of what arrived |
+| `health_symptoms`, `health_statuses` | read the symptoms and health statuses |
+| `health_moods`, `health_measures`, `health_workouts`, `health_food` | read noted entries, see [health-reads.md](health-reads.md) |
+
+No note or file is readable with it, and no other base.
 
 ## Apple Health register
 

@@ -475,6 +475,10 @@ pub async fn keys_list(State(app): State<App>, headers: HeaderMap) -> Response {
     if bearer(&headers).as_deref().map(|k| k.starts_with("lv_")) == Some(true) {
         return err(StatusCode::FORBIDDEN, "forbidden", "a voice key transcribes, it does not manage keys");
     }
+    // A health key reads health entries only, never the keys of the account.
+    if auth.scope == arcula_core::KeyScope::Health {
+        return err(StatusCode::FORBIDDEN, "forbidden_scope", "a health key has no access to voice keys");
+    }
     let keys = {
         let store = app.store.read();
         match store.voice_keys_list(&auth.account) {

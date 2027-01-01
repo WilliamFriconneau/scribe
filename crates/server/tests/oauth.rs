@@ -738,6 +738,36 @@ async fn sign_in(app: &axum::Router, scope: &str, tick: bool) -> (String, Value)
     (html, tokens)
 }
 
+#[tokio::test]
+async fn the_health_consent_page_names_everything_the_token_reads() {
+    let (app, _, _dir) = app_with_user();
+    let (page, tokens) = sign_in(&app, "health", false).await;
+    let token = tokens["access_token"].as_str().unwrap().to_string();
+    assert!(!page.contains("ne lit aucune valeur"), "{page}");
+    for tool in tool_list(&app, &token).await {
+        // A new tool of the health token has to be sorted here, and said on the page if it reads.
+        let named = match tool.as_str() {
+            "health_symptoms" => "symptômes",
+            "health_statuses" => "statuts de santé",
+            "health_moods" => "humeurs",
+            "health_measures" => "mesures",
+            "health_workouts" => "séances",
+            "health_food" => "repas",
+            "health_ingest" | "health_raw_put" | "health_targets" | "health_status" | "whoami" | "spaces_list" => continue,
+            other => panic!("the consent page does not cover {other}"),
+        };
+        let read = page.split_once("Elle pourra aussi lire").expect("reading announced").1;
+        assert!(read.contains(named), "{tool}: {page}");
+    }
+    // Nothing of the account outside health: the list of its keys is refused.
+    let request = axum::http::Request::get("/voice/keys")
+        .header("authorization", format!("Bearer {token}"))
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
 async fn app_token(app: &axum::Router) -> String {
     sign_in(app, "health entries", true).await.1["access_token"].as_str().unwrap().to_string()
 }
