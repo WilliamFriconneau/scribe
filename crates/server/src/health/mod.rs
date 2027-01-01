@@ -10,6 +10,7 @@ pub(crate) mod legacy;
 pub mod migrate;
 mod model;
 mod normalize;
+pub mod noted;
 mod notes;
 pub mod statuses;
 mod table;

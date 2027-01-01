@@ -2940,7 +2940,7 @@ async fn a_health_key_deposits_vitals_days_only_in_its_space() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    assert_eq!(names, vec!["health_ingest", "health_targets", "health_status", "health_raw_put", "health_symptoms", "health_statuses", "whoami", "spaces_list"]);
+    assert_eq!(names, vec!["health_ingest", "health_targets", "health_status", "health_raw_put", "health_symptoms", "health_statuses", "health_moods", "health_measures", "health_workouts", "health_food", "whoami", "spaces_list"]);
     // The targets list names the granted spaces and the accepted kinds, nothing stored.
     let (error, reply) = tool(&h.app, &key, "health_targets", json!({})).await;
     assert!(!error, "{reply}");
@@ -3127,6 +3127,94 @@ async fn health_raw_put_and_symptoms_stay_in_the_space_of_the_key() {
 }
 
 #[tokio::test]
+async fn a_health_key_reads_noted_entries_but_nothing_from_a_device() {
+    let h = health_setup().await;
+    let meta = arcula_core::Store::open(h.dir.join("arcula.db")).unwrap();
+    let (key, _) = meta.create_key_full("alice", "client-sante", "health", None, Some("health")).unwrap();
+    for name in ["health_moods", "health_measures", "health_workouts", "health_food"] {
+        let (error, reply) = tool(&h.app, &key, name, json!({})).await;
+        assert!(!error, "{reply}");
+        assert_eq!(reply, json!({ "space": "health", "total": 0, "items": [] }));
+        // A memory key does not have these tools.
+        let (error, reply) = tool(&h.app, &h.admin, name, json!({})).await;
+        assert!(error);
+        assert_eq!(reply["error"]["code"], "unknown_tool");
+        for bad in [json!({ "since": "hier" }), json!({ "limit": 201 }), json!({ "x": 1 })] {
+            let (error, _) = tool(&h.app, &key, name, bad).await;
+            assert!(error);
+        }
+    }
+
+    let wrap = |rows: Value| rows.as_array().unwrap().iter().map(|row| json!({ "values": row })).collect::<Vec<_>>();
+    let column = |name: &str, kind: &str| json!({ "name": name, "kind": kind });
+    let texts = |names: &[&str]| names.iter().map(|name| column(name, "text")).collect::<Vec<_>>();
+    let mut mood = texts(&["heure", "type", "valence_apple", "emotions_apple", "associations_apple", "remarque", "source"]);
+    mood.extend([column("date", "date"), column("valence", "integer")]);
+    make_base(&h, "Humeur (\u{e9}tat d'esprit)", json!(mood)).await;
+    let rows = json!([
+        { "date": "2026-01-05", "heure": "09:00", "type": "moment", "valence": 2, "emotions_apple": "sad", "remarque": "prive", "source": "chat" },
+        { "date": "2026-01-05", "heure": "21:00", "type": "moment", "valence": 6, "source": "sedentarius" },
+        { "date": "2026-01-06", "heure": "10:00", "type": "moment", "valence": 4, "source": "apple-sante" },
+    ]);
+    let (error, added) = tool(&h.app, &h.admin, "base_add", json!({ "base": "Humeur (\u{e9}tat d'esprit)", "rows": wrap(rows) })).await;
+    assert!(!error, "{added}");
+    let (error, reply) = tool(&h.app, &key, "health_moods", json!({})).await;
+    assert!(!error, "{reply}");
+    assert_eq!(reply["total"], 2);
+    assert_eq!(reply["items"][0]["valence"], 6);
+    assert_eq!(reply["items"][1]["emotions_apple"], "sad");
+    assert!(!reply.to_string().contains("prive"));
+    // A correction keeps the id.
+    let id = reply["items"][1]["id"].as_str().unwrap().to_owned();
+    let (error, changed) = tool(&h.app, &h.admin, "base_update", json!({ "row": id, "values": { "date": "2026-01-05", "heure": "09:00", "type": "moment", "valence": 3, "emotions_apple": "sad", "source": "chat" }, "reason": "correction" })).await;
+    assert!(!error, "{changed}");
+    let (_, after) = tool(&h.app, &key, "health_moods", json!({ "since": "2026-01-05" })).await;
+    assert_eq!(after["items"][1]["id"], id.as_str());
+    assert_eq!(after["items"][1]["valence"], 3);
+
+    let mut daily = texts(&["source"]);
+    daily.extend([column("date", "date"), column("poids_kg", "number")]);
+    make_base(&h, "Sant\u{e9} quotidienne", json!(daily)).await;
+    let rows = json!([{ "date": "2026-01-05", "poids_kg": 70.5, "source": "chat" }, { "date": "2026-01-05", "poids_kg": 71, "source": "apple-sante" }, { "date": "2026-01-04", "poids_kg": 72, "source": "kalios" }]);
+    let (error, added) = tool(&h.app, &h.admin, "base_add", json!({ "base": "Sant\u{e9} quotidienne", "rows": wrap(rows) })).await;
+    assert!(!error, "{added}");
+    let (_, reply) = tool(&h.app, &key, "health_measures", json!({})).await;
+    assert_eq!(reply["total"], 1, "{reply}");
+    assert_eq!(reply["items"][0]["values"], json!({ "poids_kg": 70.5 }));
+
+    let mut log = texts(&["seance", "exercice", "type", "statut", "source", "heure_debut"]);
+    log.extend([column("date", "date"), column("duree_min", "number")]);
+    make_base(&h, "Carnet d'entra\u{ee}nement v2", json!(log)).await;
+    let set = |exercise: &str, status: &str| json!({ "date": "2026-01-05", "seance": "B", "exercice": exercise, "type": "Musculation", "statut": status, "source": "chat", "duree_min": 40 });
+    let rows = json!([set("a", "fait"), set("b", "fait"), set("c", "annul\u{e9}")]);
+    let (error, added) = tool(&h.app, &h.admin, "base_add", json!({ "base": "Carnet d'entra\u{ee}nement v2", "rows": wrap(rows) })).await;
+    assert!(!error, "{added}");
+    let (_, reply) = tool(&h.app, &key, "health_workouts", json!({})).await;
+    assert_eq!(reply["total"], 1, "{reply}");
+    let session = &reply["items"][0];
+    assert_eq!(session["id"], "carnet:2026-01-05:B:Musculation");
+    assert_eq!(session["series"], 2);
+    assert_eq!(session["duree_min"].as_f64(), Some(40.0));
+    assert_eq!(session["heure_debut"], "");
+
+    let mut food = texts(&["note", "source"]);
+    food.extend([column("date", "date"), column("kcal", "number"), column("proteines_g", "number"), column("fibres_g", "number"), column("poids_kg", "number")]);
+    make_base(&h, "Registre alimentaire", json!(food)).await;
+    let rows = json!([{ "date": "2026-01-05", "kcal": 500, "fibres_g": 7, "poids_kg": 70, "note": "repas-essai", "source": "chat" }, { "date": "2026-01-04", "kcal": 900, "source": "apple-sante" }]);
+    let (error, added) = tool(&h.app, &h.admin, "base_add", json!({ "base": "Registre alimentaire", "rows": wrap(rows) })).await;
+    assert!(!error, "{added}");
+    let (_, reply) = tool(&h.app, &key, "health_food", json!({})).await;
+    assert_eq!(reply["total"], 1, "{reply}");
+    let day = &reply["items"][0];
+    assert_eq!(day["libelle"], "repas-essai");
+    assert_eq!(day["heure"], "");
+    assert_eq!(day["kcal"].as_f64(), Some(500.0));
+    assert_eq!(day["fibres_g"].as_f64(), Some(7.0));
+    assert!(day["proteines_g"].is_null() && day["glucides_g"].is_null());
+    assert!(day.get("poids_kg").is_none());
+}
+
+#[tokio::test]
 async fn health_status_gives_ranges_and_counts_never_a_value() {
     let h = health_setup().await;
     let meta = arcula_core::Store::open(h.dir.join("arcula.db")).unwrap();
@@ -3192,7 +3280,7 @@ async fn health_status_gives_ranges_and_counts_never_a_value() {
     assert_eq!(reply["error"]["code"], "unknown_tool");
     let (_, listed) = call(h.app.clone(), &key, json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/list" })).await;
     let names: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().filter_map(|tool| tool["name"].as_str()).collect();
-    assert_eq!(names, vec!["health_ingest", "health_targets", "health_status", "health_raw_put", "health_symptoms", "health_statuses", "whoami", "spaces_list"]);
+    assert_eq!(names, vec!["health_ingest", "health_targets", "health_status", "health_raw_put", "health_symptoms", "health_statuses", "health_moods", "health_measures", "health_workouts", "health_food", "whoami", "spaces_list"]);
 }
 
 #[tokio::test]
