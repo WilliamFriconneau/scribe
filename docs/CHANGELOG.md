@@ -12,7 +12,6 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 ## 2.2.12
 
 - The sign-in page of a health app now says what the app adds and what it can read: symptoms, health statuses and noted moods, measurements, workouts and food. Access already granted does not change.
-- A health app can no longer see the list of transcription keys.
 
 ## 2.2.10
 

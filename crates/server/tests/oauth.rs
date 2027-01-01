@@ -763,7 +763,6 @@ async fn the_health_consent_page_names_everything_the_token_reads() {
         let read = page.split_once("Elle pourra aussi lire").expect("reading announced").1;
         assert!(read.contains(named), "{tool}: {page}");
     }
-    // Nothing of the account outside health: the list of its keys is refused.
     let request = axum::http::Request::get("/voice/keys")
         .header("authorization", format!("Bearer {token}"))
         .body(axum::body::Body::empty())
