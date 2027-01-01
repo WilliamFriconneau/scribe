@@ -7,9 +7,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use arcula_core::{FileRecord, State, Store};
+use arcula_core::{FileRecord, Memory, Note, State, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -49,13 +49,7 @@ impl std::fmt::Display for Difference {
 
 /// Verify the hash chain of the copy in `dir`, replay its whole log and describe every object.
 pub fn export_copy(dir: &Path, key: Option<&str>) -> Result<Vec<Object>> {
-    if !dir.join(MARKER).is_file() {
-        return Err(Error::Refused(format!("{} is not a copy made by this tool", dir.display())));
-    }
-    let path = dir.join(DATABASE);
-    if !path.is_file() {
-        return Err(Error::Refused(format!("no database in {}", dir.display())));
-    }
+    let path = copied_database(dir)?;
     let store = match key {
         Some(key) => Store::open_with_key(&path, key)?,
         None => Store::open(&path)?,
@@ -70,6 +64,63 @@ pub fn export_copy(dir: &Path, key: Option<&str>) -> Result<Vec<Object>> {
     describe(&state, &dir.join("blobs"), &mut objects)?;
     objects.sort_by(|a, b| (&a.kind, &a.key).cmp(&(&b.kind, &b.key)));
     Ok(objects)
+}
+
+/// Objects of an export that the memory core covers: the log, folders, aliases and notes.
+pub fn memory_part(objects: &[Object]) -> Vec<Object> {
+    let covered = ["log", "space", "alias", "note", "note_version"];
+    objects.iter().filter(|object| covered.contains(&object.kind.as_str())).cloned().collect()
+}
+
+/// The same export as [`export_copy`], limited to [`memory_part`] and read by the memory core.
+pub fn export_copy_memory(dir: &Path, key: Option<&str>) -> Result<Vec<Object>> {
+    let path = copied_database(dir)?;
+    let memory = Memory::read(&path, key)?;
+
+    let mut objects = vec![object("log", &[], json!({ "events": memory.events(), "head": memory.head() }))?];
+    for folder in memory.folders() {
+        let mut fields = Map::new();
+        if let Some(created_at) = folder.created_at {
+            fields.insert("created_at".into(), json!(created_at));
+            fields.insert("label".into(), json!(folder.label));
+            fields.insert("parent".into(), json!(folder.parent));
+        }
+        fields.insert("retired".into(), Value::Bool(folder.retired));
+        objects.push(object("space", &[&folder.account.to_string(), &folder.name.to_string()], Value::Object(fields))?);
+    }
+    for (name, target) in memory.aliases() {
+        objects.push(object("alias", &[&name.to_string()], json!({ "space": target }))?);
+    }
+    for note in memory.notes() {
+        describe_note(note, &mut objects)?;
+    }
+    objects.sort_by(|a, b| (&a.kind, &a.key).cmp(&(&b.kind, &b.key)));
+    Ok(objects)
+}
+
+/// The database of a folder made by this tool; any other folder is refused.
+fn copied_database(dir: &Path) -> Result<PathBuf> {
+    if !dir.join(MARKER).is_file() {
+        return Err(Error::Refused(format!("{} is not a copy made by this tool", dir.display())));
+    }
+    let path = dir.join(DATABASE);
+    if !path.is_file() {
+        return Err(Error::Refused(format!("no database in {}", dir.display())));
+    }
+    Ok(path)
+}
+
+fn describe_note(note: &Note, objects: &mut Vec<Object>) -> Result<()> {
+    let (account, space, id) = (&note.account, &note.space, &note.id);
+    // `last_seq` is a position inside the replay, not something a reader can ask for.
+    let fields = fields_of(note, &["account", "space", "id", "history", "last_seq"])?;
+    objects.push(object("note", &[account, space, id], Value::Object(fields))?);
+    for (index, version) in note.history.iter().enumerate() {
+        let position = format!("{index:06}");
+        let fields = fields_of(version, &[])?;
+        objects.push(object("note_version", &[account, space, id, &position], Value::Object(fields))?);
+    }
+    Ok(())
 }
 
 fn describe(state: &State, blobs: &Path, objects: &mut Vec<Object>) -> Result<()> {
@@ -88,15 +139,8 @@ fn describe(state: &State, blobs: &Path, objects: &mut Vec<Object>) -> Result<()
     for (name, target) in state.aliases.iter() {
         objects.push(object("alias", &[name], json!({ "space": target }))?);
     }
-    for ((account, space, id), note) in state.notes.iter() {
-        // `last_seq` is a position inside the replay, not something a reader can ask for.
-        let fields = fields_of(note, &["account", "space", "id", "history", "last_seq"])?;
-        objects.push(object("note", &[account, space, id], Value::Object(fields))?);
-        for (index, version) in note.history.iter().enumerate() {
-            let position = format!("{index:06}");
-            let fields = fields_of(version, &[])?;
-            objects.push(object("note_version", &[account, space, id, &position], Value::Object(fields))?);
-        }
+    for note in state.notes.values() {
+        describe_note(note, objects)?;
     }
     for ((account, space, id), base) in state.bases.iter() {
         let mut fields = fields_of(base, &["account", "space", "id"])?;

@@ -824,6 +824,26 @@ impl Store {
         Self::open_file(path.as_ref(), Some(passphrase))
     }
 
+    /// Open an existing database for reading only: no schema migration, no write.
+    pub(crate) fn open_read_only(path: impl AsRef<Path>, passphrase: Option<&str>) -> Result<Self> {
+        let conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        if let Some(key) = passphrase {
+            apply_key(&conn, key)?;
+        }
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        Ok(Store { conn, key: passphrase.map(str::to_owned), space_hook: None })
+    }
+
+    /// The whole log, its hash chain verified, both read on the same snapshot.
+    pub(crate) fn checked_events(&self) -> Result<Vec<Event>> {
+        let _snapshot = self.conn.unchecked_transaction()?;
+        self.verify_chain()?;
+        self.events_inner(false)
+    }
+
     /// Run `hook` once after each committed write that creates, moves, renames or retires a folder.
     /// A batch that changes several folders calls it once.
     pub fn watch_spaces(&mut self, hook: impl Fn(EventKind) + Send + Sync + 'static) {

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use scribe_verify::{compare, copy_account, export_copy, read_export, synthetic, write_export, Result};
+use scribe_verify::{compare, copy_account, export_copy, export_copy_memory, memory_part, read_export, synthetic, write_export, Result};
 
 /// Prove that a memory core reads an account exactly like the current release.
 #[derive(Parser)]
@@ -34,6 +34,12 @@ enum Command {
         /// New file for the export.
         #[arg(long)]
         out: PathBuf,
+    },
+    /// Compare what the memory core reads with the replay of the current release: folders,
+    /// aliases, notes and their versions. Exit code 1 when there is a difference.
+    CheckMemory {
+        #[arg(long)]
+        copy: PathBuf,
     },
     /// List every missing, extra or different object. Exit code 1 when there is one.
     Compare { first: PathBuf, second: PathBuf },
@@ -69,6 +75,16 @@ fn run(cli: Cli) -> Result<bool> {
                 *kinds.entry(object.kind.as_str()).or_insert(0usize) += 1;
             }
             println!("chain ok; {} objects: {kinds:?}", objects.len());
+        }
+        Command::CheckMemory { copy } => {
+            let current = memory_part(&export_copy(&copy, key)?);
+            let memory = export_copy_memory(&copy, key)?;
+            let differences = compare(&current, &memory);
+            for difference in &differences {
+                println!("{difference}");
+            }
+            println!("{} objects, {} difference(s)", current.len(), differences.len());
+            return Ok(differences.is_empty());
         }
         Command::Compare { first, second } => {
             let differences = compare(&read_export(&first)?, &read_export(&second)?);
