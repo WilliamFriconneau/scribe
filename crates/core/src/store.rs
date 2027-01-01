@@ -547,6 +547,9 @@ pub fn normalize_space_grants(list: &str) -> std::result::Result<Option<String>,
     })
 }
 
+/// The right added to a health grant, stored with its scopes: `health:<space> entries`.
+pub const ENTRIES_SCOPE: &str = "entries";
+
 /// What a valid key may do: its account, its scope and its allowed spaces.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct KeyAuth {
@@ -563,6 +566,9 @@ pub struct KeyAuth {
     pub rights: Option<String>,
     /// A health key that may also deposit workouts. Off unless granted to that very key.
     pub workouts: bool,
+    /// A health token that may read the Apple Health register and report what was written.
+    /// Off unless the person ticked it when the application signed in.
+    pub entries: bool,
 }
 
 /// A session as the "My devices" page shows it. The token is not there
@@ -669,6 +675,7 @@ impl KeyAuth {
             spaces: None,
             rights: None,
             workouts: false,
+            entries: false,
         }
     }
 
@@ -1771,6 +1778,7 @@ impl Store {
             }),
             rights: None,
             workouts: workouts && scope == KeyScope::Health,
+            entries: false,
         }))
     }
 
@@ -2196,6 +2204,7 @@ impl Store {
             .split_whitespace()
             .find_map(|scope| scope.strip_prefix("health:"))
             .filter(|space| !space.is_empty());
+        let entries = health_space.is_some() && scopes.split_whitespace().any(|scope| scope == ENTRIES_SCOPE);
         let (scope, spaces, rights) = match health_space {
             Some(space) => (KeyScope::Health, SpaceGrant::parse(space).map(|grant| vec![grant]), None),
             None => (KeyScope::Memory, None, Some(scopes)),
@@ -2209,7 +2218,29 @@ impl Store {
             spaces,
             rights,
             workouts: false,
+            entries,
         }))
+    }
+
+    /// The spaces of the health grants of an account that carry the `entries` right and are
+    /// still alive.
+    pub fn oauth_entry_spaces(&self, account: &str) -> Result<Vec<String>> {
+        let mut statement = self.conn.prepare(
+            "SELECT DISTINCT scopes FROM oauth_tokens
+             WHERE account = ?1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)",
+        )?;
+        let rows = statement.query_map(params![account, now()], |row| row.get::<_, String>(0))?;
+        let mut spaces = Vec::new();
+        for scopes in rows {
+            let scopes = scopes?;
+            let words = || scopes.split_whitespace();
+            if words().any(|scope| scope == ENTRIES_SCOPE) {
+                spaces.extend(words().filter_map(|scope| scope.strip_prefix("health:")).map(str::to_string));
+            }
+        }
+        spaces.sort_unstable();
+        spaces.dedup();
+        Ok(spaces)
     }
 
     /// End the grant a token belongs to, when that token was issued to this client.

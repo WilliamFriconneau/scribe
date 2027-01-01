@@ -273,6 +273,7 @@ impl ScopedMemory {
             spaces: Some(grants),
             rights: Some(rights.to_string()),
             workouts: false,
+            entries: false,
         };
         let mut default: BTreeSet<String> = READ_TOOLS.iter().map(|s| s.to_string()).collect();
         // Tickets are not notes: a bot works its tickets inside its perimeter in either mode.

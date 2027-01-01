@@ -16,7 +16,7 @@ use base64::Engine;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use arcula_core::EventKind;
+use arcula_core::{EventKind, ENTRIES_SCOPE};
 use crate::i18n::{self, Language};
 use crate::site::{self, csrf_ok, csrf_token, current_account, escape, oauth_base};
 use crate::App;
@@ -489,8 +489,13 @@ fn parse(params: &HashMap<String, String>) -> Result<Request, String> {
         && params
             .get("scope")
             .is_some_and(|raw| raw.split_whitespace().any(|scope| scope == HEALTH_SCOPE));
+    // The right to the Apple Health register is asked with `health`, and only shown then.
+    let entries = health
+        && params
+            .get("scope")
+            .is_some_and(|raw| raw.split_whitespace().any(|scope| scope == ENTRIES_SCOPE));
     let scopes = if health {
-        vec![HEALTH_SCOPE.to_string()]
+        std::iter::once(HEALTH_SCOPE).chain(entries.then_some(ENTRIES_SCOPE)).map(str::to_string).collect()
     } else if requested.is_empty() {
         SCOPES.iter().map(|scope| scope.to_string()).collect()
     } else {
@@ -625,7 +630,9 @@ fn health_space(app: &App, account: &str, space: &str) -> bool {
             .is_ok()
 }
 
-fn health_choice(app: &App, account: &str, language: Language) -> String {
+/// `entries` is `None` when the application did not ask for the right, else whether its box is
+/// ticked: never by default.
+fn health_choice(app: &App, account: &str, language: Language, entries: Option<bool>) -> String {
     let mut names = live_spaces(app, account);
     if !names.iter().any(|name| name == HEALTH_SCOPE) {
         names.insert(0, HEALTH_SCOPE.to_string());
@@ -641,12 +648,29 @@ fn health_choice(app: &App, account: &str, language: Language) -> String {
     format!(
         r#"<h2>{}</h2>
 <p>{}</p>
-<p><label for="space">{}</label> <select id="space" name="space">{options}</select></p>"#,
+<p><label for="space">{}</label> <select id="space" name="space">{options}</select></p>{entries}"#,
         language.text(i18n::OAUTH_HEALTH_HEADING),
         language.text(i18n::OAUTH_HEALTH_TEXT),
         language.text(i18n::OAUTH_HEALTH_SPACE),
+        entries = entries.map_or_else(String::new, |ticked| format!(
+            r#"
+<p><label style="font-weight:400"><input type="checkbox" name="scope_{ENTRIES_SCOPE}" value="yes" {}> {}</label></p>
+<p class="muted">{}</p>"#,
+            if ticked { "checked" } else { "" },
+            language.text(i18n::OAUTH_HEALTH_ENTRIES),
+            language.text(i18n::OAUTH_HEALTH_ENTRIES_HINT),
+        )),
     )
 }
+
+/// A health request comes first with `health`, alone or with the right to the register.
+fn is_health(scopes: &[String]) -> bool {
+    scopes.first().is_some_and(|scope| scope == HEALTH_SCOPE)
+}
+
+/// What a page shown again keeps of a ticked box: not a scope, so that the request itself, shown
+/// the first time, never ticks it.
+const TICKED_ENTRIES: &str = "entries:ticked";
 
 fn consent_page(
     app: &App,
@@ -657,7 +681,7 @@ fn consent_page(
     csrf: &str,
     language: Language,
 ) -> Response {
-    let health = request.scopes == [HEALTH_SCOPE];
+    let health = is_health(&request.scopes);
     let client = escape(&request.client_name);
     let mut boxes = String::new();
     for (scope, label) in [
@@ -677,7 +701,12 @@ fn consent_page(
         ));
     }
     let rights = if health {
-        health_choice(app, account, language)
+        let entries = request
+            .scopes
+            .iter()
+            .any(|asked| asked == ENTRIES_SCOPE)
+            .then(|| kept.iter().any(|kept| kept == TICKED_ENTRIES));
+        health_choice(app, account, language, entries)
     } else {
         // Read and write have no space limit: say so where the boxes are ticked.
         let whole = if request.scopes.iter().any(|scope| scope == "read" || scope == "write") {
@@ -883,13 +912,22 @@ pub async fn consent(
         .copied()
         .filter(|scope| form.get(&format!("scope_{scope}")).is_some())
         .collect();
-    let scopes = kept_scopes(&request.scopes, &ticked);
-    let scopes = if request.scopes == [HEALTH_SCOPE] {
+    let mut scopes = kept_scopes(&request.scopes, &ticked);
+    let entries = request.scopes.iter().any(|asked| asked == ENTRIES_SCOPE)
+        && form.contains_key(&format!("scope_{ENTRIES_SCOPE}"));
+    if entries {
+        scopes.push(TICKED_ENTRIES.to_string());
+    }
+    let scopes = if is_health(&request.scopes) {
         let space = form.get("space").map(String::as_str).unwrap_or(HEALTH_SCOPE);
         if !health_space(&app, &account, space) {
             return consent_page(&app, &account, &request, "Choisissez un autre espace.", &scopes, &csrf_token(&headers), language);
         }
-        format!("{HEALTH_SCOPE}:{space}")
+        if entries {
+            format!("{HEALTH_SCOPE}:{space} {ENTRIES_SCOPE}")
+        } else {
+            format!("{HEALTH_SCOPE}:{space}")
+        }
     } else if scopes.is_empty() {
         return consent_page(&app, &account, &request, "Choisissez au moins un droit, ou Refuser.", &scopes, &csrf_token(&headers), language);
     } else {
@@ -1012,7 +1050,7 @@ fn pair_reply(access: &str, refresh: &str, scopes: &str) -> Value {
         "refresh_token": refresh,
         "scope": scopes
     });
-    if let Some(space) = scopes.strip_prefix("health:") {
+    if let Some(space) = scopes.split_whitespace().next().and_then(|first| first.strip_prefix("health:")) {
         reply["space"] = json!(space);
     }
     reply

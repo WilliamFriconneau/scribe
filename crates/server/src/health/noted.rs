@@ -218,6 +218,23 @@ pub fn call(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value
             items
         }
     };
+    // An app that reads the register gets there what an entry covers: the row is not listed too.
+    // Without the `entries` right the answer does not change.
+    if auth.entries {
+        let bases: Vec<&Base> = [model::MOOD, model::DAILY, FOOD_LOG, model::ACTIVITIES, legacy::TRAINING_V2]
+            .iter()
+            .filter_map(|name| base(name))
+            .collect();
+        // An entry may name any version of a row: the item carries the id of the first one.
+        let covered: Vec<String> = super::entries::covered_rows(&state, &auth.account, &space)
+            .into_iter()
+            .map(|id| {
+                let found = bases.iter().find_map(|base| base.row_by_id(&id).map(|row| first_id(base, row)));
+                found.map(str::to_owned).unwrap_or(id)
+            })
+            .collect();
+        items.retain(|item| !covered.iter().any(|id| item["id"] == id.as_str()));
+    }
     if let Some(since) = &since {
         items.retain(|item| item["date"].as_str().unwrap_or("") >= since.as_str());
     }

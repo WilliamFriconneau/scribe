@@ -9,6 +9,10 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 
+## 2.2.10
+
+- Health facts noted by an assistant can be kept in a list for Apple Health. An app reads that list and says what it wrote only if you tick the new box when it signs in (off by default).
+
 ## 2.2.9
 
 - A health app connected with a health key can now read the moods, measurements, workouts and food noted in the memory, never the entries that came from Apple Health or a device.

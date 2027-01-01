@@ -3705,6 +3705,7 @@ pub(crate) fn grant_scopes_label(scopes: &str, language: Language) -> String {
             "write" => language.text(i18n::KEYS_SCOPE_WRITE).to_string(),
             "deposit" => language.text(i18n::KEYS_SCOPE_DEPOSIT).to_string(),
             "health" => language.text(i18n::KEYS_SCOPE_HEALTH).to_string(),
+            arcula_core::ENTRIES_SCOPE => language.text(i18n::KEYS_SCOPE_ENTRIES).to_string(),
             other => match other.strip_prefix("health:") {
                 Some(space) if !space.is_empty() => {
                     language.format(i18n::KEYS_SCOPE_HEALTH_SPACE, &[("space", space)])
