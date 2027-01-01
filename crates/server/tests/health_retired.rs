@@ -4,6 +4,7 @@
 #[path = "common/scratch.rs"]
 mod scratch;
 
+use arcula_core::{Memory, RowStatus};
 use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
@@ -33,6 +34,8 @@ struct Fixture {
     /// Memory scope, write on "health": sees the full summary of a call.
     agent: String,
     admin: String,
+    /// The database of the account, where its writes go.
+    db: std::path::PathBuf,
 }
 
 impl Fixture {
@@ -80,7 +83,8 @@ async fn fixture() -> Fixture {
     let admin = key("poste", "admin", None);
     let agent = key("assistant", "memory", Some("health"));
     let app = scratch::keep(arcula_server::router_at(store, false, path), guard);
-    let fixture = Fixture { app, agent, admin };
+    let db = dir.join("accounts/alice/arcula.db");
+    let fixture = Fixture { app, agent, admin, db };
     fixture.tool(&fixture.admin, "space_create", json!({ "name": "health" })).await;
     fixture
 }
@@ -95,6 +99,28 @@ fn workout(id: &str, kind: &str) -> Value {
 
 fn sign(id: &str, severity: &str) -> Value {
     json!({ "kind": "sign_v2", "id": id, "data": { "date": "2026-01-05", "heure": "21:00", "signe": "fatigue", "severite": severity } })
+}
+
+/// The memory core reads what the ingest rules leave: one active row per source and date, nothing
+/// new on a replay, and a retired entry with no active row.
+#[tokio::test]
+async fn the_memory_core_reads_the_rows_the_ingest_rules_leave() {
+    let f = fixture().await;
+    let day = |steps: i64| json!({ "kind": "vitals_day", "id": "2026-01-05", "data": { "date": "2026-01-05", "steps": steps } });
+    f.ingest(json!([day(7000), symptom("e-1", "leger")])).await;
+    f.retire_all("Symptômes").await;
+    f.ingest(json!([day(7100)])).await;
+    let before = Memory::read(&f.db, None).unwrap();
+
+    f.ingest(json!([day(7100), symptom("e-1", "leger")])).await;
+    let memory = Memory::read(&f.db, None).unwrap();
+    assert_eq!(memory.head(), before.head(), "a replay writes nothing");
+    let statuses = |name: &str| {
+        let table = memory.tables().find(|table| table.name == name).unwrap();
+        table.row_log.iter().map(|row| row.status).collect::<Vec<_>>()
+    };
+    assert_eq!(statuses("Santé quotidienne"), [RowStatus::Superseded, RowStatus::Active]);
+    assert_eq!(statuses("Symptômes"), [RowStatus::Retired]);
 }
 
 #[tokio::test]

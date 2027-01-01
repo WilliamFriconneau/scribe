@@ -25,9 +25,15 @@ scribe-verify generate --out sample                     # synthetic account for 
   any repository or CI log, and delete them after use.
 
 `check-memory` reads the copy through the memory core (`arcula_core::Memory`, read-only, no
-schema migration) and compares its folders, aliases, notes and versions with the replay of the
-current release. Both rest on the same replay code: this proves the read path, not a second
-implementation.
+schema migration) and compares its folders, aliases, notes and versions, tables, rows (superseded
+and retired ones included) and files, with the SHA-256 of each stored content, with the replay of
+the current release. Both rest on the same replay code: this proves the read path, not a second
+implementation. To compare with the binary in service, run `export` with a `scribe-verify` built
+from its commit and again with the build under test, then `compare`.
+
+The health ingest rules (one row per source and date, a replay changes nothing, a retired entry
+stays retired) belong to the writer, which is unchanged; a server test reads their result through
+the memory core.
 
 Contents of old file versions are freed by the server, so `missing` on a superseded file is
 expected; what matters is that two exports agree.

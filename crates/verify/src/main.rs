@@ -36,7 +36,8 @@ enum Command {
         out: PathBuf,
     },
     /// Compare what the memory core reads with the replay of the current release: folders,
-    /// aliases, notes and their versions. Exit code 1 when there is a difference.
+    /// aliases, notes and their versions, tables, rows and files. Exit code 1 when there is a
+    /// difference.
     CheckMemory {
         #[arg(long)]
         copy: PathBuf,
