@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use scribe_verify::{compare, copy_account, export_copy, export_copy_memory, memory_part, read_export, synthetic, write_export, Result};
+use scribe_verify::{compare, copy_account, export_copy, export_copy_memory, memory_part, read_export, rehearse, synthetic, write_export, Result};
 
 /// Prove that a memory core reads an account exactly like the current release.
 #[derive(Parser)]
@@ -39,6 +39,12 @@ enum Command {
     /// aliases, notes and their versions, tables, rows and files. Exit code 1 when there is a
     /// difference.
     CheckMemory {
+        #[arg(long)]
+        copy: PathBuf,
+    },
+    /// Write through every command of the memory core, on made-up folders of a copy. The copy
+    /// must then be read alike by the release to go back to.
+    RehearseWrites {
         #[arg(long)]
         copy: PathBuf,
     },
@@ -86,6 +92,10 @@ fn run(cli: Cli) -> Result<bool> {
             }
             println!("{} objects, {} difference(s)", current.len(), differences.len());
             return Ok(differences.is_empty());
+        }
+        Command::RehearseWrites { copy } => {
+            let done = rehearse(&copy, key)?;
+            println!("chain ok; {} events before, {} after; appended: {:?}", done.before, done.after, done.kinds);
         }
         Command::Compare { first, second } => {
             let differences = compare(&read_export(&first)?, &read_export(&second)?);

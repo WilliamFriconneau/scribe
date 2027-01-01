@@ -10,6 +10,7 @@ scribe-verify export  --copy copy --out before.jsonl
 scribe-verify export  --copy copy --out after.jsonl     # with the build under test
 scribe-verify compare before.jsonl after.jsonl          # exit 0: identical, 1: differences
 scribe-verify check-memory --copy copy                  # memory core against the current replay
+scribe-verify rehearse-writes --copy copy               # write through the memory core
 scribe-verify generate --out sample                     # synthetic account for tests
 ```
 
@@ -34,6 +35,12 @@ from its commit and again with the build under test, then `compare`.
 The health ingest rules (one row per source and date, a replay changes nothing, a retired entry
 stays retired) belong to the writer, which is unchanged; a server test reads their result through
 the memory core.
+
+`rehearse-writes` applies every command of the memory core (`arcula_core::Memory::write`) to the
+copy, on made-up folders, and checks the chain. To prove that going back stays possible, export
+the rehearsed copy twice, with the build under test and with the `scribe-verify` built from the
+release to go back to (the one that skips unknown event kinds, 2.2.7 or later), then `compare`:
+both exports verify the chain and must be identical.
 
 Contents of old file versions are freed by the server, so `missing` on a superseded file is
 expected; what matters is that two exports agree.

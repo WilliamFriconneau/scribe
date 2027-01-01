@@ -2856,19 +2856,25 @@ fn insert_note_event(
     at: i64,
     payload: &NotePayload,
 ) -> Result<Event> {
+    insert_event(conn, account, space, kind, actor, at, serde_json::to_value(payload)?)
+}
+
+/// Inserts one event on `conn` (inside the caller's open transaction), chained to the current tip
+/// of the journal.
+fn insert_event(
+    conn: &Connection,
+    account: &str,
+    space: &str,
+    kind: EventKind,
+    actor: &str,
+    at: i64,
+    payload: Value,
+) -> Result<Event> {
     let prev_hash: String = conn
         .query_row("SELECT hash FROM events ORDER BY seq DESC LIMIT 1", [], |row| row.get(0))
         .optional()?
         .unwrap_or_default();
-    let mut event = Event::new(
-        account,
-        space,
-        kind,
-        actor,
-        serde_json::to_value(payload)?,
-        at,
-        &prev_hash,
-    );
+    let mut event = Event::new(account, space, kind, actor, payload, at, &prev_hash);
     conn.execute(
         "INSERT INTO events (id, account, space, kind, at, actor, payload, prev_hash, hash)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
@@ -2886,6 +2892,116 @@ fn insert_note_event(
     )?;
     event.seq = conn.last_insert_rowid();
     Ok(event)
+}
+
+/// The state of the log as `conn` sees it, from the shared copy when that copy still belongs to
+/// this log, replayed otherwise.
+fn state_on(conn: &Connection, known: Option<CachedState>) -> Result<State> {
+    if let Some(known) = known {
+        let at: Option<String> = conn
+            .query_row("SELECT hash FROM events WHERE seq = ?1", [known.seq], |row| row.get(0))
+            .optional()?;
+        if (known.seq == 0 && at.is_none()) || at.as_deref() == Some(known.hash.as_str()) {
+            let mut state = State::clone(&known.state);
+            for event in events_after_on(conn, false, known.seq)? {
+                state.apply(&event)?;
+            }
+            return Ok(state);
+        }
+    }
+    State::replay(&events_after_on(conn, false, 0)?)
+}
+
+/// An open write on the log: the write lock is held, `state` includes what this write appended,
+/// and nothing is visible to others before the commit.
+pub(crate) struct Draft<'c> {
+    conn: &'c Connection,
+    state: State,
+    appended: usize,
+    folder_event: Option<EventKind>,
+}
+
+impl Draft<'_> {
+    pub(crate) fn state(&self) -> &State {
+        &self.state
+    }
+
+    /// Number of events appended so far.
+    pub(crate) fn appended(&self) -> usize {
+        self.appended
+    }
+
+    /// Unfinished tasks of a folder, read under the same lock.
+    pub(crate) fn open_cards(&self, account: &str, space: &str) -> Result<usize> {
+        crate::cards::open_count(self.conn, account, space)
+    }
+
+    /// Append one event and what is projected from it. The event is replayed at once: a payload
+    /// the replay refuses aborts the whole write.
+    pub(crate) fn append(
+        &mut self,
+        account: &str,
+        space: &str,
+        kind: EventKind,
+        actor: &str,
+        at: i64,
+        payload: Value,
+    ) -> Result<()> {
+        let event = insert_event(self.conn, account, space, kind, actor, at, payload)?;
+        #[cfg(feature = "bots")]
+        crate::bots::lifecycle::follow_space(self.conn, account, space, kind, event.seq, now())?;
+        self.state.apply(&event)?;
+        self.appended += 1;
+        if is_space_event(kind) {
+            self.folder_event = Some(kind);
+        }
+        Ok(())
+    }
+}
+
+impl Store {
+    /// Run `body` under the write lock on the current state, and commit what it appended. An
+    /// error leaves the log and its projections untouched.
+    pub(crate) fn draft<T>(&mut self, body: impl Fn(&mut Draft<'_>) -> Result<T>) -> Result<T> {
+        // Bring the shared copy up to date before taking the lock: only the last events are then
+        // applied while other writers wait.
+        self.state()?;
+        const ATTEMPTS: u32 = 3;
+        for attempt in 0..ATTEMPTS {
+            let result = self.draft_once(&body);
+            match result {
+                Err(Error::Sqlite(ref err))
+                    if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)
+                        && attempt + 1 < ATTEMPTS =>
+                {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                _ => return result,
+            }
+        }
+        unreachable!("every attempt returns")
+    }
+
+    fn draft_once<T>(&mut self, body: &impl Fn(&mut Draft<'_>) -> Result<T>) -> Result<T> {
+        let known = self.cached();
+        let tx = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let state = state_on(&tx, known)?;
+        let mut draft = Draft { conn: &tx, state, appended: 0, folder_event: None };
+        let answer = body(&mut draft)?;
+        let folder_event = draft.folder_event;
+        tx.commit()?;
+        if let (Some(kind), Some(hook)) = (folder_event, &self.space_hook) {
+            hook(kind);
+        }
+        Ok(answer)
+    }
+
+    /// The shared copy of the state of this database file, if there is one.
+    fn cached(&self) -> Option<CachedState> {
+        let path = self.conn.path().filter(|path| !path.is_empty())?;
+        let slot = state_cache().lock().unwrap_or_else(|e| e.into_inner()).get(path).map(|(_, slot)| slot.clone())?;
+        slot.get()
+    }
 }
 
 impl Store {

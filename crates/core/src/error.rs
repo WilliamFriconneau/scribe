@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use thiserror::Error;
 
+use crate::memory::Refusal;
 use crate::store::{RestoreConflict, SupersedeConflict, UpdateConflict};
 
 #[derive(Debug, Error)]
@@ -23,6 +24,8 @@ pub enum Error {
     Restore(RestoreConflict),
     #[error("update conflict: {0:?}")]
     Update(UpdateConflict),
+    #[error("refused: {0}")]
+    Refused(Refusal),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

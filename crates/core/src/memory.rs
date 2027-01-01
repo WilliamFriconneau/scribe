@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Memory core (ADR 0002, #382 and #383): today's log, read as it is into folders, notes, data
-//! tables and files.
+//! Memory core (ADR 0002, #382 to #384): today's log, read as it is into folders, notes, data
+//! tables and files, and written back through [`Command`]s.
 //!
 //! Same database, same table, same event kinds, same hash chain. Reading opens the database
 //! read-only: no schema migration and no write.
+
+pub mod values;
+mod write;
+
+pub use write::{Command, NewFile, NewRow, NoteEdit, NoteText, Receipt, Refusal};
 
 use std::fs::File;
 use std::path::Path;

@@ -380,6 +380,17 @@ fn live_card(tx: &Transaction<'_>, account: &str, id: &str) -> Result<(String, O
     .ok_or_else(|| Error::NotFound(format!("card {id}")))
 }
 
+/// Cards of a folder that are neither done nor retired.
+pub(crate) fn open_count(conn: &rusqlite::Connection, account: &str, space: &str) -> Result<usize> {
+    let count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM cards
+         WHERE account = ?1 AND space = ?2 AND retired_reason IS NULL AND state <> 'fait'",
+        params![account, space],
+        |row| row.get(0),
+    )?;
+    Ok(count as usize)
+}
+
 impl Store {
     /// A transaction that immediately takes the write lock: what it reads can no longer
     /// change before it writes, even from another connection.
@@ -463,13 +474,7 @@ impl Store {
 
     /// The number of unfinished cards in a space: they prevent removing it.
     pub fn card_open_count(&self, account: &str, space: &str) -> Result<usize> {
-        let count: i64 = self.conn().query_row(
-            "SELECT COUNT(*) FROM cards
-             WHERE account = ?1 AND space = ?2 AND retired_reason IS NULL AND state <> 'fait'",
-            params![account, space],
-            |row| row.get(0),
-        )?;
-        Ok(count as usize)
+        open_count(self.conn(), account, space)
     }
 
     pub fn card(&self, account: &str, id: &str, now: i64) -> Result<Option<Card>> {
