@@ -808,23 +808,10 @@ fn memory_search(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failu
         .filter(|note| !matches!(note.status, NoteStatus::Retracted | NoteStatus::Replaced))
         .filter(|note| auth.allows_space(&note.space))
         .filter(|note| subtree.as_ref().is_none_or(|spaces| spaces.contains(&note.space)));
-    let mut looked = 0;
-    let mut hits = Vec::new();
-    let mut matched = Vec::new();
-    for note in candidates {
-        looked += 1;
-        let Some(query) = &query else {
-            matched.push((note, None));
-            continue;
-        };
-        let text = format!("{} {} {} {}", note.title, note.body, note.tags.join(" "), note.space);
-        if let Some(hit) = query.probe(&note.title, &text) {
-            hits.push((note, hit));
-        }
-    }
-    if let Some(query) = &query {
-        matched.extend(query.select(hits, looked, limit).into_iter().map(|(note, score)| (note, Some(score))));
-    }
+    let mut matched: Vec<(&arcula_core::Note, Option<crate::search::Score>)> = match &query {
+        None => candidates.map(|note| (note, None)).collect(),
+        Some(query) => query.rank(candidates, limit).into_iter().map(|(note, score)| (note, Some(score))).collect(),
+    };
     matched.sort_by(|(a, first), (b, second)| {
         let group = |score: &Option<crate::search::Score>| score.map(|score| score.group());
         group(second)
@@ -846,8 +833,8 @@ fn memory_search(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Failu
                 "updated_at": note.updated_at,
                 "snippet": crate::compat::snippet_of(&note.body, query.as_ref()),
             });
-            if score.is_some_and(|score| score.partial()) {
-                hit["partial"] = json!(true);
+            if let Some(percent) = score.and_then(|score| score.approximate()) {
+                crate::compat::mark_approximate(&mut hit, percent);
             }
             hit
         })

@@ -53,14 +53,19 @@ async fn note(app: &axum::Router, key: &str, space: &str, text: &str) -> String 
     made["fact"]["id"].as_str().unwrap().to_string()
 }
 
-/// Ids of the hits, in order, with the partial mark.
+/// Ids of the hits, in order, with the approximate mark.
 fn hits(out: &Value) -> Vec<(String, bool)> {
     let items = out.as_array().or_else(|| out["items"].as_array()).or_else(|| out["hits"].as_array()).unwrap();
     items
         .iter()
         .map(|hit| {
             let id = hit["fact"]["id"].as_str().or_else(|| hit["id"].as_str()).unwrap();
-            (id.to_string(), hit["partial"] == json!(true))
+            (id.to_string(), {
+                let near = hit["approximate"] == json!(true);
+                // A percentage comes with the mark, and only with it.
+                assert_eq!(near, hit["match_percent"].is_u64(), "{hit}");
+                near
+            })
         })
         .collect()
 }
@@ -152,5 +157,35 @@ async fn a_folder_access_finds_nothing_outside_even_partially() {
         assert_eq!(hits(&out)[0], (outside.clone(), false), "{name}");
         let out = tool(&app, &admin, name, json!({ "query": "date de naissance Camille" })).await;
         assert_eq!(hits(&out), vec![(hidden.clone(), false)], "{name}");
+    }
+}
+
+#[tokio::test]
+async fn nothing_exact_brings_back_the_closest_notes_with_a_percentage() {
+    let (app, admin, limited) = setup().await;
+    let inside = note(&app, &admin, "office", "Office printer: toner in the storage room").await;
+    let closer = note(&app, &admin, "private", "Invoice of the dishwasher repair").await;
+    note(&app, &admin, "office", "Coffee beans are ordered on Monday").await;
+    let percent = |out: &Value| {
+        let items = out.as_array().or_else(|| out["items"].as_array()).or_else(|| out["hits"].as_array()).unwrap();
+        items[0]["match_percent"].as_u64().unwrap()
+    };
+    for name in ["recall", "list", "memory_search"] {
+        // A typing slip: no note holds the word as typed.
+        let out = tool(&app, &admin, name, json!({ "query": "tonner" })).await;
+        assert_eq!(hits(&out), vec![(inside.clone(), true)], "{name}");
+        assert!((50..100).contains(&percent(&out)), "{out}");
+        // A shared root.
+        let out = tool(&app, &admin, name, json!({ "query": "dishwashing invoices" })).await;
+        assert_eq!(hits(&out)[0], (closer.clone(), true), "{name}");
+        // The more of the query a note holds, the higher its percentage.
+        let one = percent(&tool(&app, &admin, name, json!({ "query": "toner zebra giraffe" })).await);
+        let two = percent(&tool(&app, &admin, name, json!({ "query": "toner storage giraffe" })).await);
+        assert!(one < two, "{name}: {one} {two}");
+        // Nothing close: still nothing. Never a note outside the folders of the access.
+        let out = tool(&app, &admin, name, json!({ "query": "zebra giraffe" })).await;
+        assert!(hits(&out).is_empty(), "{name}: {out}");
+        let out = tool(&app, &limited, name, json!({ "query": "dishwashing invoices" })).await;
+        assert!(hits(&out).is_empty(), "{name}: {out}");
     }
 }

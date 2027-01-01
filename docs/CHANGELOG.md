@@ -11,7 +11,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## 2.2.11
 
-- Searching the memory now works with a whole sentence, ignores accents and case, and knows close wordings in French and English ("date of birth" finds "born on"). Notes holding every word still come first; when they are few, the best partial ones follow, marked as such.
+- Searching the memory now works with a whole sentence, ignores accents and case, and knows close wordings in French and English ("date of birth" finds "born on"). Notes holding every word still come first; when they are few, or when nothing matches, the closest notes follow, marked approximate with how close they are in percent.
 
 ## 2.2.10
 

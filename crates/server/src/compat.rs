@@ -99,7 +99,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "recall",
-            "Search the person's own notes. Call it first for any question about them or something of theirs (my car, our trip, what did I decide), even when they don't name Scribe; not for general knowledge. Case, accents and filler words are ignored. Notes with every word of query come first, then close synonyms (French and English), then, when those are few, notes with only some of the words, marked partial: true. Filters: space, tags (tags_mode all or any), since, until (unix seconds), pinned. Best 10 by default (limit up to 200, then cursor). Each hit is a short excerpt, plus the snippet around the match when cut; read gives one whole note, full true gives full texts. Nothing found: use other words, or drop filters.",
+            "Search the person's own notes. Call it first for any question about them or something of theirs (my car, our trip, what did I decide), even when they don't name Scribe; not for general knowledge. Case, accents and filler words are ignored. Notes with every word of query come first, then close synonyms (French and English), then, when those are few, up to 5 approximate notes (some of the words, or, when nothing matches, words close to them), marked approximate: true with match_percent: how close the note is to the query, for ranking, not the chance that it is right. Filters: space, tags (tags_mode all or any), since, until (unix seconds), pinned. Best 10 by default (limit up to 200, then cursor). Each hit is a short excerpt, plus the snippet around the match when cut; read gives one whole note, full true gives full texts. Nothing found: use other words, or drop filters.",
             json!({
                 "query": { "type": "string" }, "space": { "type": "string" }, "pinned": { "type": "boolean" },
                 "tags": tags, "since": { "type": "integer" }, "until": { "type": "integer" }, "tags_mode": { "type": "string", "enum": ["all", "any"] }, "limit": { "type": "integer" },
@@ -442,6 +442,12 @@ fn annotated(note: &Note, compact: bool, now: i64, newer: Option<&str>) -> Value
         value["newer"] = json!(newer);
     }
     value
+}
+
+/// Marks a result that does not hold the whole search.
+pub(crate) fn mark_approximate(result: &mut Value, percent: u8) {
+    result["approximate"] = json!(true);
+    result["match_percent"] = json!(percent);
 }
 
 /// A short window of the text around the passage that holds the most of the search.
@@ -1096,24 +1102,11 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                         || if tags_any { tags.iter().any(|t| n.tags.contains(t)) } else { tags.iter().all(|t| n.tags.contains(t)) }
                 });
             // Rights and filters come first: the search only ever sees these notes.
-            let mut looked = 0;
-            let mut hits = Vec::new();
-            let mut matched: Vec<(Option<Score>, &Note)> = Vec::new();
-            for n in candidates {
-                looked += 1;
-                let Some(search) = &search else {
-                    matched.push((None, n));
-                    continue;
-                };
-                let text = format!("{} {} {} {}", n.title, n.body, n.tags.join(" "), n.space);
-                if let Some(hit) = search.probe(&n.title, &text) {
-                    hits.push((n, hit));
-                }
-            }
-            if let Some(search) = &search {
-                matched.extend(search.select(hits, looked, limit).into_iter().map(|(n, score)| (Some(score), n)));
-            }
-            // Best first: an exact title, every word, other words, then a part of them.
+            let mut matched: Vec<(Option<Score>, &Note)> = match &search {
+                None => candidates.map(|n| (None, n)).collect(),
+                Some(search) => search.rank(candidates, limit).into_iter().map(|(n, score)| (Some(score), n)).collect(),
+            };
+            // Best first: an exact title, every word, other words, then the approximate ones.
             if name == "recall" {
                 matched.sort_by(|a, b| {
                     b.0.cmp(&a.0)
@@ -1132,10 +1125,9 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     group(&b.0).cmp(&group(&a.0)).then(newest).then(a.1.id.cmp(&b.1.id))
                 });
             }
-            let partial: std::collections::HashSet<&str> = matched
+            let near: std::collections::HashMap<&str, u8> = matched
                 .iter()
-                .filter(|(score, _)| score.is_some_and(|score| score.partial()))
-                .map(|(_, n)| n.id.as_str())
+                .filter_map(|(score, n)| Some((n.id.as_str(), score.and_then(|score| score.approximate())?)))
                 .collect();
             let found: Vec<&Note> = matched.into_iter().map(|(_, n)| n).collect();
             // A note is "newer" when an active version replaces it (anywhere in the account).
@@ -1176,17 +1168,17 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                             "fact": fact_compact(n, now),
                             "snippet": snippet_of(&n.body, search.as_ref()),
                         });
-                        if partial.contains(n.id.as_str()) {
-                            shown["partial"] = json!(true);
-                            fallback["partial"] = json!(true);
+                        if let Some(percent) = near.get(n.id.as_str()) {
+                            mark_approximate(&mut shown, *percent);
+                            mark_approximate(&mut fallback, *percent);
                         }
                         (shown, fallback)
                     } else {
                         let mut fallback = fact_compact(n, now);
                         let mut shown = if compact { fallback.clone() } else { annotated(n, false, now, newer_id) };
-                        if partial.contains(n.id.as_str()) {
-                            shown["partial"] = json!(true);
-                            fallback["partial"] = json!(true);
+                        if let Some(percent) = near.get(n.id.as_str()) {
+                            mark_approximate(&mut shown, *percent);
+                            mark_approximate(&mut fallback, *percent);
                         }
                         (shown, fallback)
                     }

@@ -3,14 +3,19 @@
 //!
 //! Case and accents are ignored. Filler words of a sentence are left out. Notes holding
 //! every word come first, then notes that say the same with other words
-//! (`locales/search_synonyms.txt`), then, when those are few, the best notes holding only some of
-//! the words. Only the notes the caller hands over are looked at: rights and filters are
+//! (`locales/search_synonyms.txt`), then, when those are few, approximate ones with how
+//! close they are, in percent. Only the notes the caller hands over are looked at: rights and filters are
 //! applied before, and rarity is counted among those notes alone.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
-/// Most partial matches added after the full ones.
-const PARTIAL_MAX: usize = 5;
+use arcula_core::Note;
+
+/// Most approximate matches added after the full ones.
+const NEAR_MAX: usize = 5;
+/// Below this, a note is not close enough to be worth showing.
+const FLOOR_PERCENT: u8 = 20;
 
 /// Filler words of French and English sentences. Accents count in this list: with an accent
 /// a short word may be a different, meaningful one.
@@ -295,24 +300,48 @@ pub(crate) struct Hit {
 pub(crate) struct Score {
     exact_title: bool,
     tier: u8,
-    /// For partial matches only: units found, then their rarity.
-    found: usize,
-    rarity: u64,
+    /// 100 for a full match; how close an approximate one is.
+    percent: u8,
     in_title: usize,
     occurrences: usize,
 }
 
 impl Score {
-    /// True when the note holds only some of the words.
-    pub(crate) fn partial(&self) -> bool {
-        self.tier == 0
+    /// How close a note that does not hold the whole query is, from 1 to 99. It ranks the
+    /// results against the query; it says nothing of whether the note is right.
+    pub(crate) fn approximate(&self) -> Option<u8> {
+        (self.tier == 0).then_some(self.percent)
     }
 
-    /// The order between a note holding every word, one using other words and a partial one,
-    /// for lists that are otherwise ordered by date.
-    pub(crate) fn group(&self) -> (u8, usize, u64) {
-        (self.tier, self.found, self.rarity)
+    /// The order between a note holding every word, one using other words and an
+    /// approximate one, for lists that are otherwise ordered by date.
+    pub(crate) fn group(&self) -> (u8, u8) {
+        (self.tier, self.percent)
     }
+}
+
+/// How alike two words are when they are not the same: a typing slip or a shared root.
+/// Numbers are never alike: another year is another fact.
+fn likeness(wanted: &str, word: &str) -> f32 {
+    let (long, short) = (wanted.chars().count(), word.chars().count());
+    if long < 4 || short < 4 || wanted.chars().chain(word.chars()).any(|c| c.is_ascii_digit()) {
+        return 0.0;
+    }
+    let common = wanted.chars().zip(word.chars()).take_while(|(a, b)| a == b).count();
+    let shortest = long.min(short);
+    let mut best: f32 = if common >= 4 && common * 10 >= shortest * 7 {
+        0.4 + 0.4 * common as f32 / long.max(short) as f32
+    } else {
+        0.0
+    };
+    if long.abs_diff(short) <= 2 {
+        match crate::dedup::distance(wanted, word) {
+            1 => best = best.max(0.8),
+            2 if shortest >= 7 => best = best.max(0.6),
+            _ => {}
+        }
+    }
+    best
 }
 
 impl Query {
@@ -479,58 +508,110 @@ impl Query {
         })
     }
 
-    /// Scores the notes that hold something of the query. `looked` is the number of notes
-    /// probed, `page` the number of results asked for. Partial matches are kept only when
-    /// the full ones do not fill the page, and only those holding at least half of the
-    /// query (three words at most), one of them not common among the notes.
-    pub(crate) fn select<T>(&self, hits: Vec<(T, Hit)>, looked: usize, page: usize) -> Vec<(T, Score)> {
+    /// The results among `notes`, which the caller has already limited to what the access
+    /// may see, for a page of `page` results. Notes holding the whole query are all
+    /// returned. When they do not fill the page, up to five approximate ones follow: with
+    /// full matches, those holding at least half of the query (three words at most), one
+    /// of them not common; without any, the closest ones, typing slips included.
+    pub(crate) fn rank<'a>(&self, notes: impl Iterator<Item = &'a Note>, page: usize) -> Vec<(&'a Note, Score)> {
+        let read = |note: &Note| format!("{} {} {} {}", note.title, note.body, note.tags.join(" "), note.space);
+        let notes: Vec<&Note> = notes.collect();
+        let hits: Vec<Option<Hit>> = notes.iter().map(|note| self.probe(&note.title, &read(note))).collect();
+
         let mut spread = vec![0usize; self.units.len()];
-        for (_, hit) in &hits {
+        for hit in hits.iter().flatten() {
             for (count, found) in spread.iter_mut().zip(&hit.found) {
                 *count += usize::from(*found);
             }
         }
-        let common = (looked / 4).max(3);
+        // A word weighs from 1, everywhere, to 2, nowhere.
+        let all = ((notes.len() + 1) as f32).ln().max(f32::EPSILON);
+        let weight: Vec<f32> = spread
+            .iter()
+            .map(|count| 1.0 + ((notes.len() + 1) as f32 / (*count + 1) as f32).ln() / all)
+            .collect();
+        let total: f32 = weight.iter().sum();
+
+        let none = !hits.iter().flatten().any(|hit| hit.tier > 0);
+        let common = (notes.len() / 4).max(3);
         let need = self.units.len().div_ceil(2).min(3);
+        let mut known = HashMap::new();
         let mut full = Vec::new();
-        let mut partial = Vec::new();
-        for (item, hit) in hits {
-            let mut score = Score {
-                exact_title: hit.exact_title,
-                tier: hit.tier,
-                found: 0,
-                rarity: 0,
-                in_title: 0,
-                occurrences: hit.occurrences,
+        let mut near = Vec::new();
+        for (note, hit) in notes.into_iter().zip(hits) {
+            if let Some(hit) = hit.as_ref().filter(|hit| hit.tier > 0) {
+                let score = Score {
+                    exact_title: hit.exact_title,
+                    tier: hit.tier,
+                    percent: 100,
+                    in_title: 0,
+                    occurrences: hit.occurrences,
+                };
+                full.push((note, score));
+                continue;
+            }
+            let mut held = vec![0.0f32; self.units.len()];
+            if let Some(hit) = &hit {
+                for (share, found) in held.iter_mut().zip(&hit.found) {
+                    *share = f32::from(u8::from(*found));
+                }
+            }
+            if none {
+                self.alike(&fold(&read(note)), &mut held, &mut known);
+            } else {
+                let found = held.iter().filter(|share| **share > 0.0).count();
+                let telling = (0..self.units.len())
+                    .any(|i| held[i] > 0.0 && self.units[i].telling() && spread[i] <= common);
+                if self.units.len() < 2 || found < need || !telling {
+                    continue;
+                }
+            }
+            let sum: f32 = held.iter().zip(&weight).map(|(share, weight)| share * weight).sum();
+            let percent = (100.0 * sum / total).round().min(99.0) as u8;
+            if percent < FLOOR_PERCENT {
+                continue;
+            }
+            let score = Score {
+                exact_title: false,
+                tier: 0,
+                percent,
+                in_title: hit.as_ref().map_or(0, |hit| hit.in_title),
+                occurrences: hit.as_ref().map_or(0, |hit| hit.occurrences),
             };
-            if hit.tier > 0 {
-                full.push((item, score));
-                continue;
-            }
-            let found = hit.found.iter().filter(|found| **found).count();
-            let telling = self
-                .units
-                .iter()
-                .enumerate()
-                .any(|(i, unit)| hit.found[i] && unit.telling() && spread[i] <= common);
-            if self.units.len() < 2 || found < need || !telling {
-                continue;
-            }
-            score.found = found;
-            score.in_title = hit.in_title;
-            score.rarity = (0..self.units.len())
-                .filter(|i| hit.found[*i])
-                .map(|i| (((looked + 1) as f64 / (spread[i] + 1) as f64).ln() * 1000.0) as u64)
-                .sum();
-            partial.push((item, score));
+            near.push((note, score));
         }
-        let room = page.saturating_sub(full.len()).min(PARTIAL_MAX);
-        let best = partial.iter().map(|(_, score)| score.found).max().unwrap_or(0);
-        partial.retain(|(_, score)| score.found + 1 >= best);
-        partial.sort_by_key(|(_, score)| std::cmp::Reverse(*score));
-        partial.truncate(room);
-        full.extend(partial);
+        let room = page.saturating_sub(full.len()).min(NEAR_MAX);
+        near.sort_by(|(a, first), (b, second)| {
+            second
+                .cmp(first)
+                .then(b.updated_at.cmp(&a.updated_at))
+                .then(a.id.cmp(&b.id))
+        });
+        near.truncate(room);
+        full.extend(near);
         full
+    }
+
+    /// Fills the units a note does not hold with its most alike word.
+    fn alike(&self, folded: &str, held: &mut [f32], known: &mut HashMap<(usize, String), f32>) {
+        for word in folded.split(|c: char| !c.is_alphanumeric()).filter(|word| word.len() >= 4) {
+            for (index, unit) in self.units.iter().enumerate() {
+                if held[index] >= 1.0 {
+                    continue;
+                }
+                let share = *known.entry((index, word.to_string())).or_insert_with(|| {
+                    if let Some(wanted) = &unit.word {
+                        return likeness(wanted, word);
+                    }
+                    let forms = unit.group.into_iter().flat_map(|group| &groups()[group]);
+                    forms
+                        .filter(|form| !form.exact && !form.query_only && form.folded.len() == 1)
+                        .map(|form| likeness(&form.folded[0], word))
+                        .fold(0.0, f32::max)
+                });
+                held[index] = held[index].max(share);
+            }
+        }
     }
 
     /// Byte offset in `text` of the passage that holds the most of the query.
