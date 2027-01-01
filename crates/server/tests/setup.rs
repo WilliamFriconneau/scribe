@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Single "Validate the proposed setup" page: prefilled, flat, applied once.
+//! Single "Validate the proposed setup" page: flat, accepted once, creates nothing.
 #[path = "common/scratch.rs"]
 mod scratch;
 use std::net::SocketAddr;
@@ -59,50 +59,61 @@ async fn out(r: axum::response::Response) -> (u16, Option<String>, String) {
 }
 
 #[tokio::test]
-async fn the_page_is_one_flat_prefilled_window_with_validate_and_adjust() {
+async fn the_page_is_one_flat_window_with_a_single_button_and_no_choice() {
     let f = fixture();
-    let (status, _, html) = f.get("/app/validate").await;
-    assert_eq!(status, 200, "{html}");
-    assert!(html.contains("Validate the proposed setup"), "{html}");
-    assert!(html.contains(">Validate<") && html.contains(">Adjust<"), "{html}");
-    assert!(html.contains("A Health vault") && html.contains("Apple Health sync"), "{html}");
-    assert!(!html[html.find("<main").unwrap_or(0)..].contains("<details") && !html[html.find("<main").unwrap_or(0)..].contains("<summary"), "nothing folds: {html}");
+    for uri in ["/app/validate", "/app/validate?adjust=1"] {
+        let (status, _, html) = f.get(uri).await;
+        assert_eq!(status, 200, "{html}");
+        assert!(html.contains("Validate the proposed setup") && html.contains(">Validate<"), "{html}");
+        let main = html[html.find("<main").unwrap_or(0)..].to_lowercase();
+        for absent in ["<details", "<summary", "checkbox", "radio", "adjust", "health", "apple", "symptom"] {
+            assert!(!main.contains(absent), "{absent} in {main}");
+        }
+    }
 }
 
 #[tokio::test]
-async fn adjust_makes_the_choices_editable_with_both_sync_targets() {
-    let f = fixture();
-    let (_, _, html) = f.get("/app/validate?adjust=1").await;
-    assert!(html.contains("type=\"checkbox\" name=\"daily_health\"") && html.contains("value=\"local\"") && html.contains("value=\"arcula\""), "{html}");
-}
-
-#[tokio::test]
-async fn validate_applies_the_proposal_once_then_goes_to_the_app() {
+async fn validate_is_accepted_once_then_goes_to_the_app_and_creates_nothing() {
     let f = fixture();
     let (status, location, _) = f.post("csrf=c").await;
     assert_eq!((status, location.as_deref()), (303, Some("/app")));
-    let saved = f.setting("setup:alice").unwrap();
-    assert!(saved.contains("\"validated\":true") && saved.contains("\"apple_health\":\"arcula\""), "{saved}");
+    assert_eq!(f.setting("setup:alice").as_deref(), Some(r#"{"validated":true}"#));
+    assert!(f.setting("vaults:alice").is_none());
     let (status, location, _) = f.get("/app/validate").await;
     assert_eq!((status, location.as_deref()), (303, Some("/app")), "already validated: no more window");
 }
 
 #[tokio::test]
-async fn adjusted_choices_are_kept_and_a_bad_csrf_changes_nothing() {
+async fn a_bad_csrf_changes_nothing() {
     let f = fixture();
-    let (status, _, _) = f.post("csrf=nope&apple_health=local").await;
+    let (status, _, _) = f.post("csrf=nope").await;
     assert_eq!(status, 403);
     assert!(f.setting("setup:alice").is_none());
-    f.post("csrf=c&daily_health=1&apple_health=local").await;
-    let saved = f.setting("setup:alice").unwrap();
-    assert!(saved.contains("\"apple_health\":\"local\"") && saved.contains("\"health_vault\":false") && saved.contains("\"daily_health\":true"), "{saved}");
 }
 
 #[tokio::test]
-async fn validating_adds_the_health_vault_to_a_configured_list_only() {
+async fn validating_leaves_vaults_and_earlier_settings_as_they_are() {
     let f = fixture();
-    arcula_core::Store::open(f.dir.join("arcula.db")).unwrap().set_setting("vaults:alice", r#"[{"space":"maison"}]"#).unwrap();
-    f.post("csrf=c").await;
-    let vaults = f.setting("vaults:alice").unwrap();
-    assert!(vaults.contains("maison") && vaults.contains("health"), "{vaults}");
+    let store = arcula_core::Store::open(f.dir.join("arcula.db")).unwrap();
+    let vaults = r#"[{"space":"maison"},{"space":"health"}]"#;
+    store.set_setting("vaults:alice", vaults).unwrap();
+    store.set_setting("setup:alice", r#"{"validated":false,"health_vault":true,"apple_health":"local"}"#).unwrap();
+    drop(store);
+    // A page opened before this version still posts its choices: they are ignored.
+    let (status, _, _) = f.post("csrf=c&health_vault=1&apple_health=arcula").await;
+    assert_eq!(status, 303);
+    assert_eq!(f.setting("vaults:alice").as_deref(), Some(vaults));
+    let saved: serde_json::Value = serde_json::from_str(&f.setting("setup:alice").unwrap()).unwrap();
+    assert_eq!(saved, serde_json::json!({ "validated": true, "health_vault": true, "apple_health": "local" }));
+}
+
+#[tokio::test]
+async fn an_account_validated_earlier_goes_straight_to_the_app() {
+    let f = fixture();
+    arcula_core::Store::open(f.dir.join("arcula.db"))
+        .unwrap()
+        .set_setting("setup:alice", r#"{"validated":true,"health_vault":true,"daily_health":true,"symptom_frequency":true,"apple_health":"arcula"}"#)
+        .unwrap();
+    let (status, location, _) = f.get("/app/validate").await;
+    assert_eq!((status, location.as_deref()), (303, Some("/app")));
 }
