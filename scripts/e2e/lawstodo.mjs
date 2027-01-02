@@ -468,7 +468,7 @@ try {
     ok((await page.locator(".plan").count()) === 0 && (await page.locator(".todo-board, .todo-list").count()) >= 1, "another folder keeps its own chosen view");
     // plan view: the same todo on a timeline, dates edited in the sheet, choice remembered per folder
     await openTab(page, "#/f/tasks/todo");
-    await page.getByRole("button", { name: "Plan" }).click();
+    await page.locator('.todo-views [data-view="plan"]').click();
     await page.locator(".todo-plan .todo-timeline").waitFor();
     ok((await page.locator(".todo-timeline .todo-bar").count()) >= 1, "plan view draws a bar for a ticket with a period");
     ok((await page.locator(".todo-timeline .todo-milestone").count()) >= 1, "plan view draws a milestone for a due date alone");
@@ -484,12 +484,12 @@ try {
     await axe(page, "todo plan");
     await page.reload();
     await page.locator(".todo-plan .todo-timeline").waitFor();
-    ok((await page.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")) === "true", "the plan view is remembered for this folder");
+    ok((await page.locator('.todo-views [data-view="plan"]').getAttribute("aria-pressed")) === "true", "the plan view is remembered for this folder");
     // date sheet: edit the due date of a dated ticket, then clear it
     await page.locator(".todo-timeline .todo-bar").first().click();
     await page.locator(".todo-period").waitFor();
-    ok((await page.getByLabel("Début").inputValue()) === PERIOD.start && (await page.getByLabel("Échéance").inputValue()) === PERIOD.due, "the sheet shows the ticket period");
-    await page.getByLabel("Échéance").fill(day(12));
+    ok((await page.locator(".todo-period").getByLabel("Début").inputValue()) === PERIOD.start && (await page.locator(".todo-period").getByLabel("Échéance").inputValue()) === PERIOD.due, "the sheet shows the ticket period");
+    await page.locator(".todo-period").getByLabel("Échéance").fill(day(12));
     await page.getByRole("button", { name: "Enregistrer les dates" }).click();
     await page.locator(".toast", { hasText: "Dates enregistrées" }).waitFor();
     let periodTickets = (await api("GET", "spaces/tasks/tickets")).tickets;
@@ -522,7 +522,7 @@ try {
     const subTickets = (await api("GET", "spaces/tasks-sub/tickets")).tickets;
     const created = subTickets.find((t) => t.title === "A task made by the test");
     ok(created && created.start_date === day(3) && created.due_date === day(8), "creating a task sends its period");
-    await page.getByRole("button", { name: "Plan" }).click();
+    await page.locator('.todo-views [data-view="plan"]').click();
     await page.locator(".todo-tl-row", { hasText: "A task made by the test" }).first().waitFor();
     ok((await page.locator(".todo-timeline .todo-bar").count()) >= 1, "a dated task created in the dialog appears on the plan");
     // badge
@@ -565,7 +565,7 @@ try {
     await mp.goto(`${url}/#token=${SECRET}`);
     await mp.locator("#app .sidebar").first().waitFor({ state: "attached" });
     await openTab(mp, "#/f/tasks/todo");
-    await mp.getByRole("button", { name: "Plan" }).click();
+    await mp.locator('.todo-views [data-view="plan"]').click();
     await mp.locator(".todo-plan-mobile").waitFor();
     ok(await mp.locator(".todo-plan-mobile").isVisible(), "plan view on a phone shows the weekly list");
     ok(!(await mp.locator(".todo-timeline").isVisible()), "the six-week grid is hidden on a phone");

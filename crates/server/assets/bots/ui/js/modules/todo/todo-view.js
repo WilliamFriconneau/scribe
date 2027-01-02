@@ -538,13 +538,15 @@ export function mountTodo(container, ctx) {
       const nextMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
       const segEnd = nextMonth > rangeEnd ? rangeEnd : addDays(nextMonth, -1);
       const segDays = dayOf(segEnd) - dayOf(cursor) + 1;
-      const label = formatUtcDay(cursor, segDays < 6 ? { month: "short" } : { month: "long", year: "numeric" });
-      months.push({ label: label.charAt(0).toUpperCase() + label.slice(1), days: segDays });
+      const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+      const shortLabel = capital(formatUtcDay(cursor, { month: "short" }));
+      const longLabel = capital(formatUtcDay(cursor, { month: "long", year: "numeric" }));
+      months.push({ shortLabel, longLabel, days: segDays, partial: segDays < 7 });
       cursor = addDays(segEnd, 1);
     }
     const weeks = Array.from({ length: 6 }, (_, at) => {
       const day = addDays(start, at * 7);
-      return { label: formatUtcDay(day, { weekday: "short", day: "numeric", month: "short" }), day };
+      return { label: formatUtcDay(day, { day: "numeric" }), title: formatUtcDay(day, { weekday: "short", day: "numeric", month: "short" }), day };
     });
     const total = visible.length;
     const done = visible.filter(isFinished).length;
@@ -612,8 +614,10 @@ export function mountTodo(container, ctx) {
         h("div", { class: "todo-tl-head" },
           h("div", { class: "todo-tl-corner caption" }, tr("todo.plan.corner", { done, n: done, total })),
           h("div", { class: "todo-tl-axis" },
-            h("div", { class: "todo-tl-months" }, months.map((month) => h("div", { class: "todo-tl-month", style: `width:${((month.days / days) * 100).toFixed(3)}%` }, month.label))),
-            h("div", { class: "todo-tl-weeks" }, weeks.map((week) => h("div", { class: "todo-tl-week", style: `width:${((7 / days) * 100).toFixed(3)}%`, title: week.label }, week.label))))),
+            h("div", { class: "todo-tl-months" }, months.map((month) => h("div", { class: `todo-tl-month${month.partial ? " partial" : ""}`, style: `width:${((month.days / days) * 100).toFixed(3)}%`, title: month.longLabel },
+              h("span", { class: "todo-tl-m-short" }, month.shortLabel),
+              h("span", { class: "todo-tl-m-long" }, month.longLabel)))),
+            h("div", { class: "todo-tl-weeks" }, weeks.map((week) => h("div", { class: "todo-tl-week", style: `width:${((7 / days) * 100).toFixed(3)}%`, title: week.title }, week.label))))),
         h("div", { class: "todo-tl-body" }, rows.map(rowOf)))
       : statusPage({ icon: "calendar", title: tr("todo.plan.empty.title"), text: tr("todo.plan.empty.text"), compact: true });
 
