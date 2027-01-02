@@ -1004,6 +1004,8 @@ impl State {
                 self.retired_spaces.insert((event.account.clone(), event.space.clone()));
             }
             EventKind::TaskSaved | EventKind::TaskCommented => crate::tasks::apply(&mut self.tasks, event),
+            // Exchanges are read from the chat tables: they are not held in memory (ADR 0002 §2).
+            EventKind::MessagePosted | EventKind::RunChanged | EventKind::ApprovalDecided | EventKind::WidgetAnswered => {}
             EventKind::NoteConfirmed => {
                 let payload: NotePayload = serde_json::from_value(event.payload.clone())
                     .map_err(|error| Error::Invalid(format!("note payload: {error}")))?;

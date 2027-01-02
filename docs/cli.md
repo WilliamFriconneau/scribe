@@ -49,7 +49,7 @@ scribe janitor_run
 scribe janitor_review
 ```
 
-### Tasks in the log
+### Tasks and chat in the log
 
 ```sh
 scribe reconcile --account alice --check   # compares the log with the card tables, writes nothing
@@ -60,6 +60,11 @@ The first run without `--check` imports every card, with its history and comment
 (`task_saved`, `task_commented`). From then on each card change writes the tables and the log in one
 transaction. Claims are never logged. After a rollback to a release that does not log tasks, run it
 again. A task found in the log only is reported, never removed.
+
+On a build with the bots module, the same command does the same for the chat: messages, run results
+and decisions (`message_posted`, `run_changed`, `approval_decided`, `widget_answered`). The log
+holds no text, only a salted fingerprint of each; the text stays in the chat tables and its salt in
+`exchange_salts`. Token streams and tool traces are not logged.
 
 ## Service and rescue
 

@@ -26,6 +26,8 @@ pub mod store;
 pub mod tasks;
 
 pub use anomaly::{Anomaly, AnomalyKind, AnomalyReport};
+#[cfg(feature = "bots")]
+pub use bots::exchanges::{Exchange, ExchangeDifference, ExchangeReport};
 pub use cards::{Card, CardComment, CardEntry, CardHolder, CardState, Claim, Dependency, Moved, NewCard, Writer, CLAIM_SECONDS};
 pub use commands::{CommandSpec, ParamKind, ParamSpec, COMMANDS, STRICT_TOOLS};
 pub use error::{Error, Result};

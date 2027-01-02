@@ -162,6 +162,10 @@ fn every_write_of_the_memory_core_reads_like_the_replay() {
     ] {
         assert!(done.kinds.contains_key(kind), "{kind} was not written: {:?}", done.kinds);
     }
+    #[cfg(feature = "bots")]
+    for kind in ["message_posted", "run_changed", "approval_decided"] {
+        assert!(done.kinds.contains_key(kind), "{kind} was not written: {:?}", done.kinds);
+    }
     let after = exported(&source, None);
     assert_eq!(compare(&memory_part(&after), &export_copy_memory(&source, None).unwrap()), []);
     // What was there before is untouched.

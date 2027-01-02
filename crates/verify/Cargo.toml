@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# Rehearse the exchange commands too (the chat tables of the bots module).
+bots = ["arcula-core/bots"]
+
 [dependencies]
 arcula-core = { path = "../core" }
 clap = { workspace = true }
