@@ -256,10 +256,16 @@ try {
     const text = await page.locator(".laws-root").innerText();
     ok(text.includes("Une loi est permanente"), "definition text of a law");
     ok(/\d+ ici, \d+ héritées/.test(text), `counter tells own and inherited apart: ${text.slice(0, 220)}`);
-    ok(/\d+ lignes?, \d+ % de la place/.test(text), `size line present: ${text.slice(0, 220)}`);
+    ok(/\d+ % de la place/.test(text), `size line present: ${text.slice(0, 220)}`);
     ok(await page.locator(".law-list").first().locator("li.law-row[data-id]").count() === 5, "five own laws, including the former truth");
-    ok((await page.locator(".law-collapse-head").count()) === 2, "inherited and legacy sections");
+    ok((await page.locator(".law-collapse-head").count()) === 3, "subfolders, inherited and legacy sections");
     ok((await page.locator(".law-collapse-head", { hasText: "Anciennes notes" }).count()) === 1, "legacy section present once");
+    const childrenHead = page.locator(".law-collapse-head", { hasText: "sous-dossiers" });
+    await childrenHead.waitFor();
+    ok((await childrenHead.getAttribute("aria-expanded")) === "false", "laws of subfolders are collapsed at first");
+    await childrenHead.click();
+    ok((await page.locator(".laws-root").innerText()).includes("Cover the bed when frost is announced."), "the parent reads the laws of its subfolders");
+    await childrenHead.click();
     const inheritedHead = page.locator(".law-collapse-head", { hasText: "Hérité" });
     await inheritedHead.waitFor();
     ok((await inheritedHead.getAttribute("aria-expanded")) === "false", "inherited laws are collapsed at first");
@@ -334,8 +340,10 @@ try {
     ok(gardenLaws.effective.laws.some((entry) => entry.text === "Always water in the evening."), "promote created the law");
     ok(!("truths" in gardenLaws.effective), "the effective list has no separate truth list");
     await page.locator(".scrim").getByRole("button", { name: "Fermer" }).click();
-    // an inherited law can be set aside here with a reason
-    await page.getByRole("button", { name: "Ne vaut pas ici" }).first().click({ timeout: 5000 });
+    // an inherited law can be set aside here with a reason, from the "..." menu
+    const inheritedRow = page.locator(".law-source").first().locator("li[data-id]").first();
+    await inheritedRow.getByRole("button", { name: "Autres actions" }).click();
+    await page.getByRole("menuitem", { name: "Retirer pour ce dossier" }).click();
     await page.getByRole("button", { name: "Écarter" }).click();
     ok(await page.locator(".scrim .err").innerText().then((value) => value.includes("pourquoi")), "an exception needs a reason");
     await page.locator(".scrim textarea").fill("Pas de chauffage dans la serre.");

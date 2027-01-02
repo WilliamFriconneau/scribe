@@ -75,12 +75,16 @@ export function mountLaws(container, ctx) {
     const notes = legacyNotes(effective);
     const kids = [];
     kids.push(headBlock(arranged, effective));
-    const nothing = !arranged.own.length && !arranged.linked.length && !arranged.groups.length && !arranged.general;
+    const nothing = !arranged.own.length && !arranged.linked.length && !arranged.children.length && !arranged.groups.length && !arranged.general;
     if (nothing && !notes.length && !hasExcepted()) {
       kids.push(emptyState());
     } else {
       kids.push(ownGroup(arranged));
       if (arranged.linked.length) kids.push(linkedGroup(arranged.linked));
+      if (arranged.children.length) {
+        const count = arranged.children.reduce((n, g) => n + g.items.length, 0);
+        kids.push(collapsible("children", tr("laws.children"), count, h("div", { class: "law-stack" }, arranged.children.map((g) => childrenGroup(g)))));
+      }
       const inherited = [...(arranged.general ? [arranged.general] : []), ...arranged.groups];
       if (inherited.length) {
         const count = inherited.reduce((n, g) => n + g.items.length, 0);
@@ -106,7 +110,8 @@ export function mountLaws(container, ctx) {
     const size = budgetOf(effective.size);
     const here = arranged.own.length + arranged.linked.length;
     const inherited = [...arranged.groups, arranged.general].flatMap((group) => group?.items || []).length;
-    const counter = tr("laws.count", { n: inherited, here, inherited });
+    const child = arranged.children.flatMap((group) => group.items).length;
+    const counter = tr(child ? "laws.count.child" : "laws.count", { n: inherited + child, here, inherited, child });
     const text = tr("laws.size", { n: size.lines, lines: size.lines, percent: size.budget ? Math.round((size.tokens / size.budget) * 100) : 0 });
     wrap.append(h("div", { class: "law-size" },
       h("p", { class: "num law-counter", "data-role": "counter" }, counter),
@@ -488,7 +493,13 @@ export function mountLaws(container, ctx) {
   function readOnlyRow(entry, { general = false } = {}) {
     const row = h("li", { class: "law-row locked", "data-id": entry.id }, h("span", { class: "law-lock", "data-tip": tr("laws.locked") }, icon("lock")), lineBody(entry));
     const actions = h("div", { class: "law-actions" }, iconButton({ icon: "info", label: tr("laws.why"), size: "sm", ariaHasPopup: "dialog", onClick: (event) => showWhy(entry, event.currentTarget) }));
-    if (entry.via === "inherited") actions.append(button({ label: tr("laws.except"), variant: "flat", size: "sm", onClick: () => openExceptionDialog(entry) }));
+    if (entry.via === "inherited") {
+      actions.append(iconButton({ icon: "more", label: tr("laws.more"), size: "sm", ariaHasPopup: "menu", onClick: (event) => {
+        openMenu(event.currentTarget, [
+          { label: tr("laws.except.menu"), icon: "x", onSelect: () => openExceptionDialog(entry) },
+        ], { label: tr("laws.more"), align: "end" });
+      } }));
+    }
     row.append(actions);
     return row;
   }
@@ -497,6 +508,14 @@ export function mountLaws(container, ctx) {
     const name = labelOf(group.owner);
     const head = h("header", { class: "law-subhead" },
       h("h4", { class: "wrap" }, general ? tr("laws.general.from", { name }) : tr("laws.from", { name })),
+      h("a", { class: "caption", href: folderHref(group.owner), "aria-label": tr("laws.modify.label", { name }) }, tr("laws.modify")));
+    return h("div", { class: "law-source" }, head, h("ul", { class: "boxed law-list" }, group.items.map((entry) => readOnlyRow(entry))));
+  }
+
+  function childrenGroup(group) {
+    const name = labelOf(group.owner);
+    const head = h("header", { class: "law-subhead" },
+      h("h4", { class: "wrap" }, tr("laws.child.from", { name })),
       h("a", { class: "caption", href: folderHref(group.owner), "aria-label": tr("laws.modify.label", { name }) }, tr("laws.modify")));
     return h("div", { class: "law-source" }, head, h("ul", { class: "boxed law-list" }, group.items.map((entry) => readOnlyRow(entry))));
   }
@@ -600,7 +619,7 @@ export function mountLaws(container, ctx) {
     closePopover();
     if (same) return;
     const src = entry.source ? data.sources?.[entry.source] : null;
-    const via = entry.owner === data.general && !data.is_general ? "general" : entry.via === "own" ? "own" : entry.via === "linked" ? "linked" : "inherited";
+    const via = entry.owner === data.general && !data.is_general ? "general" : entry.via === "own" ? "own" : entry.via === "linked" ? "linked" : entry.via === "child" ? "child" : "inherited";
     const el = h("div", { class: "law-pop", role: "dialog", "aria-label": tr("laws.why.title"), tabindex: "-1" },
       h("h4", null, tr("laws.why.title")),
       h("p", { class: "wrap" }, tr("laws.why.owner", { name: labelOf(entry.owner) })),

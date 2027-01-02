@@ -50,6 +50,7 @@ export function shortTitle(text, max = 120) {
  * Split the effective list of one kind into what the tab shows.
  *   own:       items of this folder, in their order
  *   linked:    items of other folders that this folder links
+ *   children:  laws written in subfolders, grouped by owner folder
  *   groups:    inherited items grouped by owner folder, root first, the general folder first
  *   general:   the group of the general scope, or null
  *   omitted:   entries that did not fit in the budget
@@ -57,15 +58,22 @@ export function shortTitle(text, max = 120) {
 export function arrange(entries, { chain = [], general = null, space } = {}) {
   const own = [];
   const linked = [];
+  const childByOwner = new Map();
   const byOwner = new Map();
   for (const entry of entries || []) {
     if (entry.via === "own" || entry.owner === space) own.push(entry);
     else if (entry.via === "linked") linked.push(entry);
-    else {
+    else if (entry.via === "child") {
+      if (!childByOwner.has(entry.owner)) childByOwner.set(entry.owner, []);
+      childByOwner.get(entry.owner).push(entry);
+    } else {
       if (!byOwner.has(entry.owner)) byOwner.set(entry.owner, []);
       byOwner.get(entry.owner).push(entry);
     }
   }
+  const children = [...childByOwner.entries()]
+    .map(([owner, items]) => ({ owner, items: items.slice().sort((a, b) => a.order - b.order) }))
+    .sort((a, b) => a.owner.localeCompare(b.owner));
   const rank = (owner) => {
     const at = chain.findIndex((link) => link.space === owner);
     return at < 0 ? Number.MAX_SAFE_INTEGER : at;
@@ -77,6 +85,7 @@ export function arrange(entries, { chain = [], general = null, space } = {}) {
   return {
     own,
     linked,
+    children,
     groups: groups.filter((group) => !group.general),
     general: groups.find((group) => group.general) || null,
     omitted: (entries || []).filter((entry) => entry.included === false),

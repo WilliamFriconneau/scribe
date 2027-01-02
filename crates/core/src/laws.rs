@@ -331,6 +331,8 @@ pub enum Via {
     Linked,
     /// Brought by a permanent role worn by the folder (docs/bots-roles.md).
     Role,
+    /// Written in a subfolder: a parent folder reads the laws of its children.
+    Child,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -659,6 +661,58 @@ pub fn effective_with(
             todo: todos,
         });
         links_seen.push(held.exceptions.len());
+    }
+
+    // A parent folder reads the laws of its children: every descendant's own items and links
+    // are added after the chain, marked `child`. They stay owned by the descendant folder and
+    // are read-only here; exceptions of a descendant do not remove them from its parent. The
+    // descendants are visited depth first, siblings by folder name, so a child's own branch
+    // stays together before the next child.
+    let mut children: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (folder, parent) in &tree.parents {
+        if let Some(parent) = parent {
+            children.entry(parent.clone()).or_default().push(folder.clone());
+        }
+    }
+    let mut descendants = Vec::new();
+    let mut seen_tree = BTreeSet::from([space.to_string()]);
+    let mut stack: Vec<(String, usize)> = vec![(space.to_string(), 0)];
+    while let Some((current, index)) = stack.pop() {
+        if let Some(kids) = children.get(&current) {
+            if index < kids.len() {
+                stack.push((current, index + 1));
+                let kid = kids[index].clone();
+                if seen_tree.insert(kid.clone()) {
+                    descendants.push(kid.clone());
+                    stack.push((kid, 0));
+                }
+            }
+        }
+    }
+    for folder in descendants {
+        let held = own(state, account, &folder);
+        let mut entries: Vec<(f64, Entry)> = Vec::new();
+        for item in &held.items {
+            if seen.insert((item.space.clone(), item.id.clone())) {
+                let mut entry = entry_of(item, &folder, space, None);
+                entry.via = Via::Child;
+                entries.push((item.order, entry));
+            }
+        }
+        for link in &held.links {
+            let target = find_item(state, account, &link.target_space, &link.target_item);
+            if let Some(item) = target {
+                if link.target_space != folder && seen.insert((item.space.clone(), item.id.clone())) {
+                    let mut entry = entry_of(&item, &folder, space, Some(link));
+                    entry.via = Via::Child;
+                    entries.push((link.order, entry));
+                }
+            }
+        }
+        entries.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        for (_, entry) in entries {
+            laws.push(entry);
+        }
     }
 
     // Exceptions: they remove an inherited law at their folder and below, never its own item.

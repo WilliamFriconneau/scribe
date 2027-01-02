@@ -39,7 +39,12 @@ The effective list of a folder is the concatenation, root to leaf, of:
 
 1. the **general** items, then
 2. the items of each ancestor, then
-3. the folder's own items.
+3. the folder's own items, then
+4. the own items and links of its subfolders, depth first, siblings by folder name.
+
+Step 4 is the reverse reading: a parent folder shows the laws written in its subfolders, read-only
+and owned by the subfolder (`via: "child"` in the API). An exception declared in a subfolder does
+not remove its laws from the parent; the parent reads them as written there.
 
 The **general folder** is the Assistants root (configured, see below). Its own top-level items
 apply to every folder of every root, itself and its subfolders included. The items of its
@@ -157,15 +162,16 @@ Example fixture for the tests (synthetic):
 
 ## Workspace
 
-Each folder has one **Laws** tab (not in Config). It shows its own laws first, then the inherited
-ones, collapsed and grouped by the folder they come from, general first. A counter tells them apart
-("6 here, 24 inherited"). Inherited laws are read-only with a link to their folder; an inherited law
-has **Does not apply here**, which asks for a reason. Own laws can be added, edited, retired and
-reordered; an item of another folder can be linked. Excepted laws are listed separately with their
-reason and can be restored. The empty state says "No laws here; this folder follows those of
-<parent>". The general folder is tagged in the tree; its tab says that its items apply everywhere.
-Legacy notes are listed collapsed below, with the promote action. The French and English labels
-live in the i18n tables.
+Each folder has one **Laws** tab (not in Config). It shows its own laws first, then the ones linked
+from another folder, then the laws of its subfolders, collapsed and grouped by the folder they come
+from, then the inherited ones, collapsed and grouped by ancestor, general first. A counter tells
+them apart ("6 here, 24 inherited, 2 from a subfolder"). Inherited and subfolder laws are read-only
+with a link to their folder; an inherited law has **Set aside for this folder** in its "..." menu,
+which asks for a reason. Own laws can be added, edited, retired and reordered; an item of another
+folder can be linked. Excepted laws are listed separately with their reason and can be restored.
+The empty state says "No laws here; this folder follows those of <parent>". The general folder is
+tagged in the tree; its tab says that its items apply everywhere. Legacy notes are listed collapsed
+below, with the promote action. The French and English labels live in the i18n tables.
 
 ## Migration of existing truth rows
 

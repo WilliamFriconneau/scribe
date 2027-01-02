@@ -72,6 +72,31 @@ fn general_then_root_to_leaf_with_sources() {
 }
 
 #[test]
+fn a_parent_folder_reads_the_laws_of_its_children() {
+    let mut fx = tree_fixture();
+    add(&mut fx, Some("assistants"), "dev", ItemKind::Law, "dev law");
+    add(&mut fx, Some("assistants"), "app", ItemKind::Law, "app law");
+    add(&mut fx, Some("assistants"), "deep", ItemKind::Law, "deep law");
+    add(&mut fx, Some("assistants"), "side", ItemKind::Law, "side law");
+    let (state, tree) = load(&fx, Some("assistants"));
+    let dev = effective(&state, ACCOUNT, &tree, "dev", Budget::default());
+    assert_eq!(texts(&dev.laws), ["dev law", "app law", "deep law", "side law"]);
+    assert_eq!(dev.laws[0].via, Via::Own);
+    assert_eq!(dev.laws[1].via, Via::Child);
+    assert_eq!(dev.laws[1].owner, "app");
+    assert_eq!(dev.laws[2].via, Via::Child);
+    assert_eq!(dev.laws[2].owner, "deep");
+    // A child still reads its parents, never its siblings or its own children's siblings.
+    let app = effective(&state, ACCOUNT, &tree, "app", Budget::default());
+    assert_eq!(texts(&app.laws), ["dev law", "app law", "deep law"]);
+    let deep = effective(&state, ACCOUNT, &tree, "deep", Budget::default());
+    assert_eq!(texts(&deep.laws), ["dev law", "app law", "deep law"]);
+    assert!(deep.laws.iter().all(|entry| entry.via != Via::Child));
+    let side = effective(&state, ACCOUNT, &tree, "side", Budget::default());
+    assert_eq!(texts(&side.laws), ["dev law", "side law"]);
+}
+
+#[test]
 fn empty_folder_inherits_and_says_from_where() {
     let mut fx = tree_fixture();
     add(&mut fx, Some("assistants"), "dev", ItemKind::Law, "dev law");
