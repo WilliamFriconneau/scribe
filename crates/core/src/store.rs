@@ -1132,8 +1132,10 @@ impl Store {
         let mut store = Store { conn, key: None, space_hook: None };
         // Truths and laws are one concept: active truth rows become law rows, additively. The
         // journal stays append-only and readable by older binaries; the marker makes it run once.
-        if !merged && has_truth_rows(&store.conn)? {
-            crate::laws::migrate_truths(&mut store)?;
+        if !merged {
+            if has_truth_rows(&store.conn)? {
+                crate::laws::migrate_truths(&mut store)?;
+            }
             store.conn.execute(
                 "INSERT OR REPLACE INTO laws_migration (id, merged) VALUES (1, 1)",
                 [],
