@@ -93,15 +93,15 @@ fn read(app: &App, auth: &KeyAuth, arguments: &Value) -> Result<Value, Fail> {
         entry.via != Via::Linked || auth.allows_space(&entry.owner) || !auth.writes_space(&entry.shown_in)
     };
     let shown = |entries: &[Entry]| -> Vec<Value> { entries.iter().filter(visible).map(item).collect() };
-    let (laws, truths) = (shown(&effective.laws), shown(&effective.truths));
-    let hidden = effective.laws.len() + effective.truths.len() - laws.len() - truths.len();
+    let laws = shown(&effective.laws);
+    let hidden = effective.laws.len() - laws.len();
     let notices: Vec<&str> = effective
         .notices
         .iter()
         .filter(|notice| notice.space.is_empty() || auth.allows_space(&notice.space))
         .map(|notice| notice.message.as_str())
         .collect();
-    let mut value = json!({ "space": space, "laws": laws, "truths": truths });
+    let mut value = json!({ "space": space, "laws": laws });
     if hidden > 0 {
         value["hidden"] = json!(hidden);
     }
