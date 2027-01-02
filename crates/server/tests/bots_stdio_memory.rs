@@ -614,7 +614,8 @@ fn laws_are_read_through_the_resolver_inside_the_perimeter() {
     assert!(!names.iter().any(|n| n == "laws_and_truths"), "the old name is an alias, not listed twice");
     let own = text(&ask(&mut ro, call_json("laws", json!({}))));
     assert!(own.contains("law of the root"), "the inherited law is read: {own}");
-    assert!(!own.contains("law of the garden") && !own.contains("law of projects"), "only the chain: {own}");
+    assert!(own.contains("law of the garden"), "a parent folder reads the laws of its children: {own}");
+    assert!(!own.contains("law of projects"), "an unrelated branch is not read: {own}");
     let below = text(&ask(&mut ro, call_json("laws", json!({ "space": "garden" }))));
     assert!(below.contains("law of the root") && below.contains("law of the garden"), "{below}");
     let legacy = text(&ask(&mut ro, call_json("laws_and_truths", json!({}))));
