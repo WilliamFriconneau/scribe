@@ -30,6 +30,25 @@ fn store_meta_done(conn: &Connection, table: &str) -> Result<bool> {
     Ok(done.is_some())
 }
 
+/// Whether the journal holds any row event that mentions a truth kind, checked without
+/// replaying the state so opening a database without truths never waits for a replay.
+fn has_truth_rows(conn: &Connection) -> Result<bool> {
+    let present: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'events'",
+        [],
+        |row| row.get(0),
+    )?;
+    if present == 0 {
+        return Ok(false);
+    }
+    let found: i64 = conn.query_row(
+        "SELECT count(*) FROM events WHERE payload LIKE '%\"kind\":\"truth\"%'",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(found > 0)
+}
+
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -1113,7 +1132,7 @@ impl Store {
         let mut store = Store { conn, key: None, space_hook: None };
         // Truths and laws are one concept: active truth rows become law rows, additively. The
         // journal stays append-only and readable by older binaries; the marker makes it run once.
-        if !merged {
+        if !merged && has_truth_rows(&store.conn)? {
             crate::laws::migrate_truths(&mut store)?;
             store.conn.execute(
                 "INSERT OR REPLACE INTO laws_migration (id, merged) VALUES (1, 1)",
