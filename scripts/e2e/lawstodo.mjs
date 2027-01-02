@@ -320,8 +320,8 @@ try {
     await shot(page, "laws-garden-inherited-collapsed-light");
     await axe(page, "laws garden");
     await inheritedHead.click();
-    await page.locator(".law-source").first().waitFor();
-    ok((await page.locator(".law-source").count()) >= 2, "inherited laws are grouped by source folder");
+    await page.locator(".law-source:visible").first().waitFor();
+    ok((await page.locator(".law-source:visible").count()) >= 2, "inherited laws are grouped by source folder");
     // legacy: open a note, select a passage, promote to a law
     await page.locator(".law-collapse-head", { hasText: "Anciennes notes" }).click();
     await page.getByRole("button", { name: /Trier la note/ }).first().click();
@@ -346,7 +346,7 @@ try {
     ok(!("truths" in gardenLaws.effective), "the effective list has no separate truth list");
     await page.locator(".scrim").getByRole("button", { name: "Fermer" }).click();
     // an inherited law can be set aside here with a reason, from the "..." menu
-    const inheritedRow = page.locator(".law-source").first().locator("li[data-id]").first();
+    const inheritedRow = page.locator(".law-source:visible").first().locator("li[data-id]").first();
     await inheritedRow.getByRole("button", { name: "Autres actions" }).click();
     await page.getByRole("menuitem", { name: "Retirer pour ce dossier" }).click();
     await page.locator(".scrim").waitFor();

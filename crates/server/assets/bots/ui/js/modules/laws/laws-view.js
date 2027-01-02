@@ -23,7 +23,7 @@ export function mountLaws(container, ctx) {
 
   let data = null;
   let loadError = null;
-  const open = { inherited: false, legacy: false };
+  const open = { children: false, inherited: false, legacy: false };
   const pending = new Map();
   let editing = null;
   let grabbed = null;
