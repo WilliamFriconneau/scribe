@@ -2892,7 +2892,7 @@ fn insert_note_event(
 
 /// Inserts one event on `conn` (inside the caller's open transaction), chained to the current tip
 /// of the journal.
-fn insert_event(
+pub(crate) fn insert_event(
     conn: &Connection,
     account: &str,
     space: &str,
@@ -2952,9 +2952,14 @@ pub(crate) struct Draft<'c> {
     folder_event: Option<EventKind>,
 }
 
-impl Draft<'_> {
+impl<'c> Draft<'c> {
     pub(crate) fn state(&self) -> &State {
         &self.state
+    }
+
+    /// The open transaction, for the tables written along with the log.
+    pub(crate) fn conn(&self) -> &'c Connection {
+        self.conn
     }
 
     /// Number of events appended so far.
@@ -3508,12 +3513,12 @@ mod tests {
             .query_row("SELECT hash FROM events ORDER BY seq DESC LIMIT 1", [], |row| row.get(0))
             .unwrap();
         let payload = r#"{"title":"later"}"#;
-        let hash = chain_hash(&["later-1", "a", "s", "task_saved", "t"], 2, payload, &previous);
+        let hash = chain_hash(&["later-1", "a", "s", "later_kind", "t"], 2, payload, &previous);
         store
             .conn
             .execute(
                 "INSERT INTO events (id, account, space, kind, at, actor, payload, prev_hash, hash)
-                 VALUES ('later-1', 'a', 's', 'task_saved', 2, 't', ?1, ?2, ?3)",
+                 VALUES ('later-1', 'a', 's', 'later_kind', 2, 't', ?1, ?2, ?3)",
                 params![payload, previous, hash],
             )
             .unwrap();

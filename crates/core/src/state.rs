@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use serde_json::{Map, Value};
 
 use crate::error::{Error, Result};
+use crate::tasks::Task;
 use crate::event::{Event, EventKind, NotePayload};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -639,6 +640,8 @@ pub struct State {
     pub aliases: im::OrdMap<String, String>,
     pub files: SharedMap<(String, String, String), FileRecord>,
     file_seq: u64,
+    /// Tasks, by account and identifier (a task is a card of the current tables).
+    pub tasks: SharedMap<(String, String), Task>,
     /// Retired spaces, hidden from listings but not erased: a `space_created` or
     /// `space_labeled` event on the same name brings the space back.
     pub retired_spaces: std::collections::BTreeSet<(String, String)>,
@@ -1000,6 +1003,7 @@ impl State {
             EventKind::SpaceRetired => {
                 self.retired_spaces.insert((event.account.clone(), event.space.clone()));
             }
+            EventKind::TaskSaved | EventKind::TaskCommented => crate::tasks::apply(&mut self.tasks, event),
             EventKind::NoteConfirmed => {
                 let payload: NotePayload = serde_json::from_value(event.payload.clone())
                     .map_err(|error| Error::Invalid(format!("note payload: {error}")))?;

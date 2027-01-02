@@ -49,6 +49,18 @@ scribe janitor_run
 scribe janitor_review
 ```
 
+### Tasks in the log
+
+```sh
+scribe reconcile --account alice --check   # compares the log with the card tables, writes nothing
+scribe reconcile --account alice           # adds to the log what it lacks
+```
+
+The first run without `--check` imports every card, with its history and comments, into the log
+(`task_saved`, `task_commented`). From then on each card change writes the tables and the log in one
+transaction. Claims are never logged. After a rollback to a release that does not log tasks, run it
+again. A task found in the log only is reported, never removed.
+
 ## Service and rescue
 
 ```sh

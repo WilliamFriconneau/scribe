@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Task cards: separate tables from the journal, inside the account database.
+//! Task cards: tables of the account database, which every page reads. Once the tasks of an account
+//! are kept in the journal too (see [`crate::tasks`]), each write below also appends its events.
 //!
-//! The journal refuses an unknown event type: writing cards there would prevent going back to the
-//! previous version. The `card*` tables are ignored by it. They live in the same file
+//! The tables live in the same file
 //! as the journal, so backup, encryption and export carry them; only
 //! replacement by a fresh import has to copy them ([`Store::copy_cards_from`]).
 //!
 //! A card has only one claim at a time. An expired claim no longer counts. History and
 //! comments are neither modified nor erased.
 
+use std::collections::BTreeSet;
+use std::ops::Deref;
 use std::path::Path;
 
-use rusqlite::{params, OptionalExtension, Row, Transaction, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior};
 use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
 use crate::store::{hash_key, Store};
+use crate::tasks;
 
 /// Duration of a claim, in seconds.
 pub const CLAIM_SECONDS: i64 = 30 * 60;
@@ -297,7 +300,7 @@ pub(crate) fn required<'a>(value: &'a str, what: &str, max: usize) -> Result<&'a
 }
 
 pub(crate) fn record(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     account: &str,
     card_id: &str,
     at: i64,
@@ -318,7 +321,7 @@ const WAITING_ON: &str = "SELECT o.id FROM card_deps d JOIN cards o ON o.id = d.
      ORDER BY o.created_at, o.id";
 
 /// Why this agent cannot write on the card, or `None`. The account person always passes.
-fn refusal(tx: &Transaction<'_>, id: &str, writer: Writer<'_>, now: i64) -> Result<Option<Moved>> {
+fn refusal(tx: &Connection, id: &str, writer: Writer<'_>, now: i64) -> Result<Option<Moved>> {
     let Writer::Agent { token, .. } = writer else {
         return Ok(None);
     };
@@ -340,7 +343,7 @@ fn refusal(tx: &Transaction<'_>, id: &str, writer: Writer<'_>, now: i64) -> Resu
 
 /// Inserts a card at the end of its space and returns its id. Fields are already checked.
 pub(crate) fn insert_card(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     account: &str,
     space: &str,
     title: &str,
@@ -369,7 +372,7 @@ pub enum Dependency {
 }
 
 /// State and block reason of a card of the account, not removed.
-fn live_card(tx: &Transaction<'_>, account: &str, id: &str) -> Result<(String, Option<String>)> {
+fn live_card(tx: &Connection, account: &str, id: &str) -> Result<(String, Option<String>)> {
     tx.query_row(
         "SELECT state, blocked_reason FROM cards
          WHERE account = ?1 AND id = ?2 AND retired_reason IS NULL",
@@ -378,6 +381,35 @@ fn live_card(tx: &Transaction<'_>, account: &str, id: &str) -> Result<(String, O
     )
     .optional()?
     .ok_or_else(|| Error::NotFound(format!("card {id}")))
+}
+
+/// A write on the card tables. Committing it also appends the events of what it wrote.
+pub(crate) struct CardTx<'c> {
+    tx: Transaction<'c>,
+    mark: tasks::Mark,
+    /// Cards changed without a history line, as (account, card).
+    touched: BTreeSet<(String, String)>,
+}
+
+impl<'c> Deref for CardTx<'c> {
+    type Target = Transaction<'c>;
+
+    fn deref(&self) -> &Transaction<'c> {
+        &self.tx
+    }
+}
+
+impl CardTx<'_> {
+    #[cfg(feature = "bots")]
+    pub(crate) fn touch(&mut self, account: &str, id: &str) {
+        self.touched.insert((account.to_string(), id.to_string()));
+    }
+
+    pub(crate) fn commit(self) -> Result<()> {
+        tasks::write_through(&self.tx, self.mark, &self.touched)?;
+        self.tx.commit()?;
+        Ok(())
+    }
 }
 
 /// Cards of a folder that are neither done nor retired.
@@ -391,11 +423,167 @@ pub(crate) fn open_count(conn: &rusqlite::Connection, account: &str, space: &str
     Ok(count as usize)
 }
 
+/// The body of [`Store::card_add_many`], inside an open write.
+pub(crate) fn add_in(
+    conn: &Connection,
+    account: &str,
+    cards: &[(NewCard<'_>, Vec<Dependency>)],
+    actor: &str,
+    now: i64,
+) -> Result<Vec<String>> {
+    let mut ids: Vec<String> = Vec::with_capacity(cards.len());
+    for (new, deps) in cards {
+        let space = required(new.space, "space", TITLE_MAX)?;
+        let title = required(new.title, "title", TITLE_MAX)?;
+        if new.body.len() > BODY_MAX {
+            return Err(Error::Invalid(format!("body is too long (max {BODY_MAX} bytes)")));
+        }
+        let id = insert_card(conn, account, space, title, new, now)?;
+        for dep in deps {
+            let on = match dep {
+                Dependency::Earlier(index) => ids
+                    .get(*index)
+                    .cloned()
+                    .ok_or_else(|| Error::Invalid("a card depends on an earlier one only".into()))?,
+                Dependency::Card(other) => {
+                    live_card(conn, account, other)?;
+                    other.clone()
+                }
+            };
+            conn.execute(
+                "INSERT OR IGNORE INTO card_deps (account, card_id, depends_on) VALUES (?1, ?2, ?3)",
+                params![account, id, on],
+            )?;
+        }
+        record(conn, account, &id, now, actor, "created", json!({ "space": space, "title": title }))?;
+        ids.push(id);
+    }
+    Ok(ids)
+}
+
+/// The body of [`Store::card_move`], inside an open write.
+pub(crate) fn move_in(
+    conn: &Connection,
+    account: &str,
+    id: &str,
+    to: CardState,
+    writer: Writer<'_>,
+    now: i64,
+) -> Result<Moved> {
+    let actor = required(writer.name(), "actor", TITLE_MAX)?;
+    let (from, _) = live_card(conn, account, id)?;
+    if let Some(refused) = refusal(conn, id, writer, now)? {
+        return Ok(refused);
+    }
+    if from == to.as_str() {
+        return Ok(Moved::Done);
+    }
+    conn.execute(
+        "UPDATE cards SET state = ?3, updated_at = ?4 WHERE account = ?1 AND id = ?2",
+        params![account, id, to.as_str(), now],
+    )?;
+    if to != CardState::InProgress {
+        conn.execute("DELETE FROM card_claims WHERE card_id = ?1", params![id])?;
+    }
+    record(conn, account, id, now, actor, "moved", json!({ "from": from, "to": to.as_str() }))?;
+    Ok(Moved::Done)
+}
+
+pub(crate) fn block_in(
+    conn: &Connection,
+    account: &str,
+    id: &str,
+    reason: Option<&str>,
+    writer: Writer<'_>,
+    now: i64,
+) -> Result<Moved> {
+    let reason = reason.map(|text| required(text, "reason", COMMENT_MAX)).transpose()?;
+    let action = if reason.is_some() { "blocked" } else { "unblocked" };
+    change_in(conn, account, id, writer, now, action, json!({ "reason": reason }), |conn| {
+        conn.execute("UPDATE cards SET blocked_reason = ?2 WHERE id = ?1", params![id, reason])
+    })
+}
+
+pub(crate) fn assign_in(
+    conn: &Connection,
+    account: &str,
+    id: &str,
+    assignee: Option<&str>,
+    writer: Writer<'_>,
+    now: i64,
+) -> Result<Moved> {
+    let assignee = assignee.map(|text| required(text, "assignee", TITLE_MAX)).transpose()?;
+    change_in(conn, account, id, writer, now, "assigned", json!({ "to": assignee }), |conn| {
+        conn.execute("UPDATE cards SET assignee = ?2 WHERE id = ?1", params![id, assignee])
+    })
+}
+
+pub(crate) fn retire_in(
+    conn: &Connection,
+    account: &str,
+    id: &str,
+    reason: &str,
+    writer: Writer<'_>,
+    now: i64,
+) -> Result<Moved> {
+    let reason = required(reason, "reason", COMMENT_MAX)?;
+    change_in(conn, account, id, writer, now, "retired", json!({ "reason": reason }), |conn| {
+        conn.execute("DELETE FROM card_claims WHERE card_id = ?1", params![id])?;
+        conn.execute("UPDATE cards SET retired_reason = ?2 WHERE id = ?1", params![id, reason])
+    })
+}
+
+pub(crate) fn comment_in(conn: &Connection, account: &str, id: &str, author: &str, body: &str, now: i64) -> Result<()> {
+    let author = required(author, "author", TITLE_MAX)?;
+    let body = required(body, "comment", COMMENT_MAX)?;
+    live_card(conn, account, id)?;
+    conn.execute(
+        "INSERT INTO card_comments (account, card_id, at, author, body)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![account, id, now, author, body],
+    )?;
+    conn.execute("UPDATE cards SET updated_at = ?2 WHERE id = ?1", params![id, now])?;
+    record(conn, account, id, now, author, "commented", json!({}))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn change_in(
+    conn: &Connection,
+    account: &str,
+    id: &str,
+    writer: Writer<'_>,
+    now: i64,
+    action: &str,
+    detail: Value,
+    change: impl FnOnce(&Connection) -> rusqlite::Result<usize>,
+) -> Result<Moved> {
+    let actor = required(writer.name(), "actor", TITLE_MAX)?;
+    live_card(conn, account, id)?;
+    if let Some(refused) = refusal(conn, id, writer, now)? {
+        return Ok(refused);
+    }
+    change(conn)?;
+    conn.execute("UPDATE cards SET updated_at = ?2 WHERE id = ?1", params![id, now])?;
+    record(conn, account, id, now, actor, action, detail)?;
+    Ok(Moved::Done)
+}
+
 impl Store {
     /// A transaction that immediately takes the write lock: what it reads can no longer
     /// change before it writes, even from another connection.
-    pub(crate) fn card_tx(&self) -> Result<Transaction<'_>> {
-        Ok(Transaction::new_unchecked(self.conn(), TransactionBehavior::Immediate)?)
+    pub(crate) fn card_tx(&self) -> Result<CardTx<'_>> {
+        let tx = Transaction::new_unchecked(self.conn(), TransactionBehavior::Immediate)?;
+        let mark = tasks::mark(&tx)?;
+        Ok(CardTx { tx, mark, touched: BTreeSet::new() })
+    }
+
+    /// Sets the priority of a card without a history line.
+    #[cfg(feature = "bots")]
+    pub(crate) fn card_set_priority(&self, account: &str, id: &str, priority: i64) -> Result<()> {
+        let mut tx = self.card_tx()?;
+        tx.execute("UPDATE cards SET priority = ?3 WHERE account = ?1 AND id = ?2", params![account, id, priority])?;
+        tx.touch(account, id);
+        tx.commit()
     }
 
     pub fn card_add(&self, account: &str, new: &NewCard<'_>, actor: &str, now: i64) -> Result<String> {
@@ -413,33 +601,7 @@ impl Store {
         now: i64,
     ) -> Result<Vec<String>> {
         let tx = self.card_tx()?;
-        let mut ids: Vec<String> = Vec::with_capacity(cards.len());
-        for (new, deps) in cards {
-            let space = required(new.space, "space", TITLE_MAX)?;
-            let title = required(new.title, "title", TITLE_MAX)?;
-            if new.body.len() > BODY_MAX {
-                return Err(Error::Invalid(format!("body is too long (max {BODY_MAX} bytes)")));
-            }
-            let id = insert_card(&tx, account, space, title, new, now)?;
-            for dep in deps {
-                let on = match dep {
-                    Dependency::Earlier(index) => ids
-                        .get(*index)
-                        .cloned()
-                        .ok_or_else(|| Error::Invalid("a card depends on an earlier one only".into()))?,
-                    Dependency::Card(other) => {
-                        live_card(&tx, account, other)?;
-                        other.clone()
-                    }
-                };
-                tx.execute(
-                    "INSERT OR IGNORE INTO card_deps (account, card_id, depends_on) VALUES (?1, ?2, ?3)",
-                    params![account, id, on],
-                )?;
-            }
-            record(&tx, account, &id, now, actor, "created", json!({ "space": space, "title": title }))?;
-            ids.push(id);
-        }
+        let ids = add_in(&tx, account, cards, actor, now)?;
         tx.commit()?;
         Ok(ids)
     }
@@ -625,25 +787,10 @@ impl Store {
         writer: Writer<'_>,
         now: i64,
     ) -> Result<Moved> {
-        let actor = required(writer.name(), "actor", TITLE_MAX)?;
         let tx = self.card_tx()?;
-        let (from, _) = live_card(&tx, account, id)?;
-        if let Some(refused) = refusal(&tx, id, writer, now)? {
-            return Ok(refused);
-        }
-        if from == to.as_str() {
-            return Ok(Moved::Done);
-        }
-        tx.execute(
-            "UPDATE cards SET state = ?3, updated_at = ?4 WHERE account = ?1 AND id = ?2",
-            params![account, id, to.as_str(), now],
-        )?;
-        if to != CardState::InProgress {
-            tx.execute("DELETE FROM card_claims WHERE card_id = ?1", params![id])?;
-        }
-        record(&tx, account, id, now, actor, "moved", json!({ "from": from, "to": to.as_str() }))?;
+        let moved = move_in(&tx, account, id, to, writer, now)?;
         tx.commit()?;
-        Ok(Moved::Done)
+        Ok(moved)
     }
 
     /// Blocks with a reason, or unblocks with `None`.
@@ -655,11 +802,10 @@ impl Store {
         writer: Writer<'_>,
         now: i64,
     ) -> Result<Moved> {
-        let reason = reason.map(|text| required(text, "reason", COMMENT_MAX)).transpose()?;
-        let action = if reason.is_some() { "blocked" } else { "unblocked" };
-        self.card_change(account, id, writer, now, action, json!({ "reason": reason }), |tx| {
-            tx.execute("UPDATE cards SET blocked_reason = ?2 WHERE id = ?1", params![id, reason])
-        })
+        let tx = self.card_tx()?;
+        let moved = block_in(&tx, account, id, reason, writer, now)?;
+        tx.commit()?;
+        Ok(moved)
     }
 
     pub fn card_assign(
@@ -670,10 +816,10 @@ impl Store {
         writer: Writer<'_>,
         now: i64,
     ) -> Result<Moved> {
-        let assignee = assignee.map(|text| required(text, "assignee", TITLE_MAX)).transpose()?;
-        self.card_change(account, id, writer, now, "assigned", json!({ "to": assignee }), |tx| {
-            tx.execute("UPDATE cards SET assignee = ?2 WHERE id = ?1", params![id, assignee])
-        })
+        let tx = self.card_tx()?;
+        let moved = assign_in(&tx, account, id, assignee, writer, now)?;
+        tx.commit()?;
+        Ok(moved)
     }
 
     /// Records a card result, and for a delivery its version and proof.
@@ -692,15 +838,18 @@ impl Store {
             required(text, "result", COMMENT_MAX)?;
         }
         let detail = json!({ "result": result, "version": version, "proof": proof });
-        self.card_change(account, id, writer, now, "result", detail, |tx| {
-            tx.execute(
+        let tx = self.card_tx()?;
+        let moved = change_in(&tx, account, id, writer, now, "result", detail, |conn| {
+            conn.execute(
                 "UPDATE cards SET result = COALESCE(?2, result),
                     delivered_version = COALESCE(?3, delivered_version),
                     delivered_proof = COALESCE(?4, delivered_proof)
                  WHERE id = ?1",
                 params![id, result, version, proof],
             )
-        })
+        })?;
+        tx.commit()?;
+        Ok(moved)
     }
 
     /// Removes a card with its reason: it disappears from lists, its history stays.
@@ -712,35 +861,10 @@ impl Store {
         writer: Writer<'_>,
         now: i64,
     ) -> Result<Moved> {
-        let reason = required(reason, "reason", COMMENT_MAX)?;
-        self.card_change(account, id, writer, now, "retired", json!({ "reason": reason }), |tx| {
-            tx.execute("DELETE FROM card_claims WHERE card_id = ?1", params![id])?;
-            tx.execute("UPDATE cards SET retired_reason = ?2 WHERE id = ?1", params![id, reason])
-        })
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn card_change(
-        &self,
-        account: &str,
-        id: &str,
-        writer: Writer<'_>,
-        now: i64,
-        action: &str,
-        detail: Value,
-        change: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<usize>,
-    ) -> Result<Moved> {
-        let actor = required(writer.name(), "actor", TITLE_MAX)?;
         let tx = self.card_tx()?;
-        live_card(&tx, account, id)?;
-        if let Some(refused) = refusal(&tx, id, writer, now)? {
-            return Ok(refused);
-        }
-        change(&tx)?;
-        tx.execute("UPDATE cards SET updated_at = ?2 WHERE id = ?1", params![id, now])?;
-        record(&tx, account, id, now, actor, action, detail)?;
+        let moved = retire_in(&tx, account, id, reason, writer, now)?;
         tx.commit()?;
-        Ok(Moved::Done)
+        Ok(moved)
     }
 
     pub fn card_comment(
@@ -751,17 +875,8 @@ impl Store {
         body: &str,
         now: i64,
     ) -> Result<()> {
-        let author = required(author, "author", TITLE_MAX)?;
-        let body = required(body, "comment", COMMENT_MAX)?;
         let tx = self.card_tx()?;
-        live_card(&tx, account, id)?;
-        tx.execute(
-            "INSERT INTO card_comments (account, card_id, at, author, body)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![account, id, now, author, body],
-        )?;
-        tx.execute("UPDATE cards SET updated_at = ?2 WHERE id = ?1", params![id, now])?;
-        record(&tx, account, id, now, author, "commented", json!({}))?;
+        comment_in(&tx, account, id, author, body, now)?;
         tx.commit()?;
         Ok(())
     }

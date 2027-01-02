@@ -8,14 +8,17 @@
 //!
 //! Keys, perimeters, write rules and the guards on text stay with the caller.
 
+use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
 use super::values::{check_columns, check_name, check_time, check_values, fold};
 use super::Memory;
+use crate::cards::{self, CardState, Moved, NewCard, Writer as CardWriter};
 use crate::error::{Error, Result};
 use crate::event::{EventKind, NotePayload};
 use crate::state::{Base, BaseColumn, BaseRow, FileStatus, Note, NoteStatus, RowStatus, State};
 use crate::store::{now, Draft, Store};
+use crate::tasks;
 
 /// Longest name of a table.
 const TABLE_NAME_MAX: usize = 80;
@@ -68,6 +71,16 @@ pub struct NewFile {
     pub replaces: Option<String>,
 }
 
+/// Who changes a task.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum TaskBy {
+    /// The person of the account: never stopped by a claim.
+    #[default]
+    Person,
+    /// An agent, with the token of its claim if it has one: stopped by the claim of another.
+    Agent { token: Option<String> },
+}
+
 /// One change to the memory. Folders are named. A note is addressed by folder and identifier (a
 /// moved note keeps its identifier), a table, a row or a file by identifier.
 #[derive(Clone, Debug, PartialEq)]
@@ -103,6 +116,15 @@ pub enum Command {
     DropTable { table: String, reason: String },
     StoreFile { folder: String, file: NewFile },
     RetireFile { file: String, reason: String },
+    /// A task at the end of the list of its folder. Claims are not memory: they stay with
+    /// [`Store::card_claim`], and what a repeat brings back is the caller's.
+    AddTask { folder: String, title: String, body: String, priority: i64, due: Option<String>, repeats: Option<String> },
+    MoveTask { task: String, state: CardState, by: TaskBy },
+    AssignTask { task: String, assignee: Option<String>, by: TaskBy },
+    /// `reason: None` unblocks.
+    BlockTask { task: String, reason: Option<String>, by: TaskBy },
+    CommentTask { task: String, body: String },
+    RetireTask { task: String, reason: String, by: TaskBy },
 }
 
 /// What one command did.
@@ -157,6 +179,12 @@ pub enum Refusal {
     UnknownFile(String),
     #[error("the file \"{0}\" is no longer active")]
     FileNotActive(String),
+    #[error("unknown task \"{0}\"")]
+    UnknownTask(String),
+    #[error("\"{0}\" holds the task")]
+    TaskHeld(String),
+    #[error("the claim on the task \"{0}\" is lost")]
+    TaskClaimLost(String),
     #[error("{0}")]
     Invalid(String),
 }
@@ -344,6 +372,75 @@ impl Writer<'_, '_> {
                 self.append(&space, EventKind::FileRetired, json!({ "id": file, "reason": reason }))?;
                 Ok(vec![file.clone()])
             }
+            Command::AddTask { folder, title, body, priority, due, repeats } => {
+                self.open_folder(folder)?;
+                if repeats.as_deref().is_some_and(|every| !matches!(every, "day" | "week" | "month")) {
+                    return Err(invalid("A task repeats every day, week or month".into()));
+                }
+                let new = NewCard {
+                    space: folder,
+                    title,
+                    body,
+                    priority: *priority,
+                    due: due.as_deref(),
+                    repeats: repeats.as_deref(),
+                };
+                let (account, actor) = (self.account, self.actor);
+                self.task(|conn| cards::add_in(conn, account, &[(new, Vec::new())], actor, now()))
+            }
+            Command::MoveTask { task, state, by } => {
+                self.change_task(task, by, |conn, account, writer| cards::move_in(conn, account, task, *state, writer, now()))
+            }
+            Command::AssignTask { task, assignee, by } => self.change_task(task, by, |conn, account, writer| {
+                cards::assign_in(conn, account, task, assignee.as_deref(), writer, now())
+            }),
+            Command::BlockTask { task, reason, by } => self.change_task(task, by, |conn, account, writer| {
+                cards::block_in(conn, account, task, reason.as_deref(), writer, now())
+            }),
+            Command::RetireTask { task, reason, by } => self.change_task(task, by, |conn, account, writer| {
+                cards::retire_in(conn, account, task, reason, writer, now())
+            }),
+            Command::CommentTask { task, body } => {
+                let (account, actor) = (self.account, self.actor);
+                self.task(|conn| cards::comment_in(conn, account, task, actor, body, now()))
+                    .map_err(|error| task_error(task, error))?;
+                Ok(vec![task.clone()])
+            }
+        }
+    }
+
+    // Tasks
+
+    /// Run `write` on the card tables and append the events of what it wrote, in this write.
+    fn task<T>(&mut self, write: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        tasks::ensure_logged(self.draft, self.account)?;
+        let conn = self.draft.conn();
+        let mark = tasks::mark(conn)?;
+        let answer = write(conn).map_err(|error| match error {
+            Error::Invalid(message) => invalid(message),
+            other => other,
+        })?;
+        for event in tasks::changes(conn, mark, &Default::default())? {
+            self.append(&event.folder, event.kind, event.payload)?;
+        }
+        Ok(answer)
+    }
+
+    fn change_task(
+        &mut self,
+        task: &str,
+        by: &TaskBy,
+        change: impl FnOnce(&Connection, &str, CardWriter<'_>) -> Result<Moved>,
+    ) -> Result<Vec<String>> {
+        let (account, actor) = (self.account, self.actor);
+        let writer = match by {
+            TaskBy::Person => CardWriter::Person(actor),
+            TaskBy::Agent { token } => CardWriter::Agent { name: actor, token: Option::as_deref(token) },
+        };
+        match self.task(|conn| change(conn, account, writer)).map_err(|error| task_error(task, error))? {
+            Moved::Done => Ok(vec![task.to_string()]),
+            Moved::Held(holder) => refused(Refusal::TaskHeld(holder.agent)),
+            Moved::Lost => refused(Refusal::TaskClaimLost(task.to_string())),
         }
     }
 
@@ -673,6 +770,14 @@ impl Writer<'_, '_> {
         }
         self.append(folder, EventKind::FileStored, payload)?;
         Ok(vec![id])
+    }
+}
+
+/// The card tables answer "not found" for a task that is absent or retired.
+fn task_error(task: &str, error: Error) -> Error {
+    match error {
+        Error::NotFound(_) => Error::Refused(Refusal::UnknownTask(task.to_string())),
+        other => other,
     }
 }
 

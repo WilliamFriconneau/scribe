@@ -8,7 +8,7 @@
 pub mod values;
 mod write;
 
-pub use write::{Command, NewFile, NewRow, NoteEdit, NoteText, Receipt, Refusal};
+pub use write::{Command, NewFile, NewRow, NoteEdit, NoteText, Receipt, Refusal, TaskBy};
 
 use std::fs::File;
 use std::path::Path;
@@ -19,6 +19,7 @@ use crate::error::Result;
 use crate::event::hex;
 use crate::state::{Base, FileRecord, Note, State};
 use crate::store::Store;
+use crate::tasks::Task;
 
 /// A node of the tree (a `space` in the code and the log).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +100,12 @@ impl Memory {
     /// and, in `row_log`, every row ever written, superseded and retired ones included.
     pub fn tables(&self) -> impl Iterator<Item = &Base> {
         self.state.bases.values()
+    }
+
+    /// Every task, retired ones included, sorted by account and identifier. Empty until the tasks
+    /// of the account are kept in the log.
+    pub fn tasks(&self) -> impl Iterator<Item = &Task> {
+        self.state.tasks.values()
     }
 
     /// Every file, whatever its status, sorted by account, folder and identifier. The record is

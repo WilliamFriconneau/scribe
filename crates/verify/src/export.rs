@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-use arcula_core::{file_content, Base, Content, FileRecord, Memory, Note, State, Store};
+use arcula_core::{file_content, Base, Content, FileRecord, Memory, Note, State, Store, Task};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -66,9 +66,22 @@ pub fn export_copy(dir: &Path, key: Option<&str>) -> Result<Vec<Object>> {
     Ok(objects)
 }
 
+fn describe_task(task: &Task, objects: &mut Vec<Object>) -> Result<()> {
+    let history = serde_json::to_value(&task.history)?;
+    let fields = json!({
+        "folder": task.folder, "card": task.card, "ticket": task.ticket, "depends_on": task.depends_on, "history": history,
+    });
+    objects.push(object("task", &[&task.account, &task.id], fields)?);
+    for comment in &task.comments {
+        let row = comment.row.to_string();
+        objects.push(object("task_comment", &[&task.account, &task.id, &row], serde_json::to_value(comment)?)?);
+    }
+    Ok(())
+}
+
 /// Objects of an export that the memory core covers: all of them but the dashboards.
 pub fn memory_part(objects: &[Object]) -> Vec<Object> {
-    let covered = ["log", "space", "alias", "note", "note_version", "base", "row", "file"];
+    let covered = ["log", "space", "alias", "note", "note_version", "base", "row", "file", "task", "task_comment"];
     objects.iter().filter(|object| covered.contains(&object.kind.as_str())).cloned().collect()
 }
 
@@ -96,6 +109,9 @@ pub fn export_copy_memory(dir: &Path, key: Option<&str>) -> Result<Vec<Object>> 
     }
     for table in memory.tables() {
         describe_table(table, &mut objects)?;
+    }
+    for task in memory.tasks() {
+        describe_task(task, &mut objects)?;
     }
     let blobs = dir.join("blobs");
     let mut contents = Contents { dir: &blobs, known: HashMap::new() };
@@ -174,6 +190,9 @@ fn describe(state: &State, blobs: &Path, objects: &mut Vec<Object>) -> Result<()
     }
     for table in state.bases.values() {
         describe_table(table, objects)?;
+    }
+    for task in state.tasks.values() {
+        describe_task(task, objects)?;
     }
     for ((account, space, id), dashboard) in state.dashboards.iter() {
         let fields = fields_of(dashboard, &["account", "space", "id"])?;
