@@ -1211,8 +1211,29 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 report.differences.len(),
                 report.appended
             );
-            if check && !report.differences.is_empty() {
-                return Err("the log and the card tables differ".into());
+            #[cfg_attr(not(feature = "bots"), allow(unused_mut))]
+            let mut differs = !report.differences.is_empty();
+            #[cfg(feature = "bots")]
+            {
+                let report = store.reconcile_exchanges(&account, !check)?;
+                for difference in &report.differences {
+                    let side = if difference.log_only { "log only" } else { "differs" };
+                    let (kind, row) = (difference.exchange.name(), difference.row);
+                    println!("{side}  {kind} {row}  {}", difference.what.join(", "));
+                }
+                println!(
+                    "{} messages, {} runs, {} decisions, {} erased, {} difference(s), {} event(s) appended",
+                    report.messages,
+                    report.runs,
+                    report.decisions,
+                    report.erased,
+                    report.differences.len(),
+                    report.appended
+                );
+                differs |= !report.differences.is_empty();
+            }
+            if check && differs {
+                return Err("the log and the tables differ".into());
             }
         }
         Command::Verify => {

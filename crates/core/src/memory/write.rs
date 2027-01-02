@@ -13,6 +13,10 @@ use serde_json::{json, Map, Value};
 
 use super::values::{check_columns, check_name, check_time, check_values, fold};
 use super::Memory;
+#[cfg(feature = "bots")]
+use crate::bots::exchanges::{self, Exchange};
+#[cfg(feature = "bots")]
+use crate::bots::write::{self as chat, RunEnd};
 use crate::cards::{self, CardState, Moved, NewCard, Writer as CardWriter};
 use crate::error::{Error, Result};
 use crate::event::{EventKind, NotePayload};
@@ -125,6 +129,17 @@ pub enum Command {
     BlockTask { task: String, reason: Option<String>, by: TaskBy },
     CommentTask { task: String, body: String },
     RetireTask { task: String, reason: String, by: TaskBy },
+    /// A chat message of a folder; `role` is `user`, `assistant`, `system` or `tool`.
+    #[cfg(feature = "bots")]
+    PostMessage { folder: String, role: String, text: String, run: Option<i64> },
+    /// A run of the bot of a folder, open until [`Command::FinishRun`].
+    #[cfg(feature = "bots")]
+    StartRun { folder: String, provider: String, model: Option<String>, parent: Option<i64> },
+    #[cfg(feature = "bots")]
+    FinishRun { run: i64, end: RunEnd, input_tokens: u64, output_tokens: u64, error: Option<String> },
+    /// The answer to an approval or to a widget, taken once: sent again, it writes nothing.
+    #[cfg(feature = "bots")]
+    AnswerWidget { folder: String, widget: String, kind: String, action: String },
 }
 
 /// What one command did.
@@ -406,7 +421,96 @@ impl Writer<'_, '_> {
                     .map_err(|error| task_error(task, error))?;
                 Ok(vec![task.clone()])
             }
+            #[cfg(feature = "bots")]
+            Command::PostMessage { folder, role, text, run } => {
+                if !["user", "assistant", "system", "tool"].contains(&role.as_str()) {
+                    return Err(invalid("A message comes from the user, the assistant, the system or a tool".into()));
+                }
+                let account = self.account;
+                self.open_chat(folder)?;
+                if let Some(run) = run {
+                    self.run_of(*run, Some(folder))?;
+                }
+                let id = chat::add_message_in(self.draft.conn(), account, folder, *run, role, text, "[]", now())?;
+                self.exchange(Exchange::Message, id)
+            }
+            #[cfg(feature = "bots")]
+            Command::StartRun { folder, provider, model, parent } => {
+                if provider.is_empty() {
+                    return Err(invalid("A run names its provider".into()));
+                }
+                let account = self.account;
+                self.open_chat(folder)?;
+                if let Some(parent) = parent {
+                    self.run_of(*parent, None)?;
+                }
+                let model = model.as_deref();
+                let id = chat::run_start_in(self.draft.conn(), account, folder, *parent, provider, model, now())?;
+                self.exchange(Exchange::Run, id)
+            }
+            #[cfg(feature = "bots")]
+            Command::FinishRun { run, end, input_tokens, output_tokens, error } => {
+                let account = self.account;
+                exchanges::ensure_logged(self.draft, account)?;
+                self.run_of(*run, None)?;
+                let error = error.as_deref();
+                chat::run_finish_in(self.draft.conn(), account, *run, *end, *input_tokens, *output_tokens, error, now())?;
+                self.exchange(Exchange::Run, *run)
+            }
+            #[cfg(feature = "bots")]
+            Command::AnswerWidget { folder, widget, kind, action } => {
+                let account = self.account;
+                self.open_chat(folder)?;
+                let detail = json!({ "action": action, "kind": kind });
+                match chat::widget_settle_in(self.draft.conn(), account, folder, widget, &detail, now())? {
+                    Some(id) => self.exchange(Exchange::Decision, id),
+                    None => Ok(Vec::new()),
+                }
+            }
         }
+    }
+
+    // Exchanges
+
+    /// An open folder with a live bot, in a log that holds the exchanges of the account.
+    #[cfg(feature = "bots")]
+    fn open_chat(&mut self, folder: &str) -> Result<()> {
+        self.open_folder(folder)?;
+        let account = self.account;
+        exchanges::ensure_logged(self.draft, account)?;
+        let conn = self.draft.conn();
+        crate::bots::lifecycle::insert_bot(conn, account, folder, now())?;
+        let retired: Option<i64> = conn.query_row(
+            "SELECT retired_at FROM bots WHERE account = ?1 AND space = ?2",
+            rusqlite::params![account, folder],
+            |row| row.get(0),
+        )?;
+        if retired.is_some() {
+            return refused(Refusal::RetiredFolder(folder.into()));
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "bots")]
+    fn run_of(&self, run: i64, folder: Option<&str>) -> Result<()> {
+        let found: bool = self.draft.conn().query_row(
+            "SELECT EXISTS (SELECT 1 FROM bot_runs WHERE id = ?1 AND account = ?2 AND (?3 IS NULL OR space = ?3))",
+            rusqlite::params![run, self.account, folder],
+            |row| row.get(0),
+        )?;
+        if !found {
+            return Err(invalid(format!("unknown run {run}")));
+        }
+        Ok(())
+    }
+
+    /// Append the event of the row just written.
+    #[cfg(feature = "bots")]
+    fn exchange(&mut self, exchange: Exchange, row: i64) -> Result<Vec<String>> {
+        if let Some(event) = exchanges::event_of(self.draft.conn(), self.account, exchange, row)? {
+            self.append(&event.folder, event.kind, event.payload)?;
+        }
+        Ok(vec![row.to_string()])
     }
 
     // Tasks

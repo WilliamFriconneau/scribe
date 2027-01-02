@@ -187,6 +187,10 @@ pub fn rehearse(dir: &Path, key: Option<&str>) -> Result<Rehearsal> {
         return Err(Error::Refused(format!("{} tasks differ between the log and the tables", tasks.differences.len())));
     }
 
+    // The first exchange command brings the chat of the account into the log.
+    #[cfg(feature = "bots")]
+    exchanges(&mut writer, &first)?;
+
     let leaf = format!("rehearsal-{run}-c");
     writer.run(&[folder(&leaf, "Empty", Some(&first))])?;
     writer.one(Command::RetireFolder { folder: leaf })?;
@@ -198,4 +202,40 @@ pub fn rehearse(dir: &Path, key: Option<&str>) -> Result<Rehearsal> {
     }
     let after = Memory::read(&path, key)?.events();
     Ok(Rehearsal { before, after, kinds })
+}
+
+/// A made-up turn of a bot: a question, a run, its answer and an approval.
+#[cfg(feature = "bots")]
+fn exchanges(writer: &mut Writer, folder: &str) -> Result<()> {
+    let post = |role: &str, text: &str, run: Option<i64>| Command::PostMessage {
+        folder: folder.into(),
+        role: role.into(),
+        text: text.into(),
+        run,
+    };
+    writer.one(post("user", "Made-up question", None))?;
+    let start = Command::StartRun { folder: folder.into(), provider: ACTOR.into(), model: None, parent: None };
+    let run: i64 = writer.one(start)?.parse().map_err(|_| Error::Refused("a run without a number".into()))?;
+    writer.one(post("assistant", "Made-up answer, accents: é è ç", Some(run)))?;
+    writer.run(&[
+        Command::FinishRun {
+            run,
+            end: arcula_core::bots::write::RunEnd::Failed,
+            input_tokens: 3,
+            output_tokens: 2,
+            error: Some("Made-up failure".into()),
+        },
+        Command::AnswerWidget {
+            folder: folder.into(),
+            widget: format!("r{run}-rehearsal"),
+            kind: "approval".into(),
+            action: "allow".into(),
+        },
+    ])?;
+    // Log and chat tables say the same, field by field and text by text.
+    let report = writer.store.reconcile_exchanges(writer.account, false)?;
+    if !report.differences.is_empty() {
+        return Err(Error::Refused(format!("{} exchanges differ between the log and the tables", report.differences.len())));
+    }
+    Ok(())
 }

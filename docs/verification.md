@@ -40,10 +40,12 @@ the memory core.
 copy, on made-up folders, and checks the chain. To prove that going back stays possible, export
 the rehearsed copy twice, with the build under test and with the `scribe-verify` built from the
 release to go back to (the one that skips unknown event kinds, 2.2.7 or later), then `compare`:
-both exports verify the chain and must be identical.
+both exports verify the chain and must be identical, apart from the `log` line once the rehearsal
+wrote kinds the older release does not know: it counts only the events a release reads.
 
 Contents of old file versions are freed by the server, so `missing` on a superseded file is
 expected; what matters is that two exports agree.
 
-Cards, chat and bot tables are not part of the export yet. They get their own comparison when
-tasks and exchanges move into the log.
+Card and chat tables are not compared by `compare` with the log: `scribe reconcile --check` does it,
+field by field, and `rehearse-writes` ends on the same comparison (build `scribe-verify` with
+`--features bots` to rehearse the chat too).

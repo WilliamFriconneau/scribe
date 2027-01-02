@@ -5,8 +5,9 @@
 //! so a caller can only change rows of the bot it names. Text and JSON written
 //! here is bounded by the caller; the limits below are a second line of defence.
 
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
+use crate::bots::exchanges::{self, Exchange};
 use crate::error::Result;
 use crate::store::Store;
 
@@ -55,7 +56,96 @@ impl RunEnd {
     }
 }
 
+pub(crate) fn add_message_in(
+    conn: &Connection,
+    account: &str,
+    space: &str,
+    run_id: Option<i64>,
+    role: &str,
+    content: &str,
+    events: &str,
+    now: i64,
+) -> Result<i64> {
+    let events = if events.len() > MAX_EVENTS_BYTES { "[]" } else { events };
+    conn.execute(
+        "INSERT INTO bot_messages (account, space, run_id, role, content, events, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![account, space, run_id, role, clip(content, MAX_CONTENT_BYTES), events, now],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub(crate) fn run_start_in(
+    conn: &Connection,
+    account: &str,
+    space: &str,
+    parent: Option<i64>,
+    provider: &str,
+    model: Option<&str>,
+    now: i64,
+) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO bot_runs (account, space, parent_run_id, state, provider, model, created_at, started_at)
+         VALUES (?1, ?2, ?3, 'running', ?4, ?5, ?6, ?6)",
+        params![account, space, parent, provider, model, now],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+/// Returns whether the account has this run.
+pub(crate) fn run_finish_in(
+    conn: &Connection,
+    account: &str,
+    run: i64,
+    end: RunEnd,
+    input_tokens: u64,
+    output_tokens: u64,
+    error: Option<&str>,
+    now: i64,
+) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE bot_runs SET state = ?1, input_tokens = ?2, output_tokens = ?3, error = ?4,
+                finished_at = max(?5, coalesce(started_at, ?5))
+         WHERE id = ?6 AND account = ?7",
+        params![
+            end.state(),
+            input_tokens.min(i64::MAX as u64) as i64,
+            output_tokens.min(i64::MAX as u64) as i64,
+            error.map(|text| clip(text, 500)),
+            now,
+            run,
+            account
+        ],
+    )?;
+    Ok(changed == 1)
+}
+
+/// Returns the id of the decision, or `None` when one was already recorded for this widget.
+pub(crate) fn widget_settle_in(
+    conn: &Connection,
+    account: &str,
+    space: &str,
+    widget: &str,
+    detail: &serde_json::Value,
+    now: i64,
+) -> Result<Option<i64>> {
+    let changed = conn.execute(
+        "INSERT OR IGNORE INTO bot_audit (account, space, kind, subject, detail, created_at)
+         VALUES (?1, ?2, 'widget_settled', ?3, ?4, ?5)",
+        params![account, space, clip(widget, 200), clip(&detail.to_string(), MAX_AUDIT_DETAIL_BYTES), now],
+    )?;
+    Ok((changed == 1).then(|| conn.last_insert_rowid()))
+}
+
 impl Store {
+    /// One chat write and the events of what it wrote, in one transaction.
+    fn chat_write<T>(&self, body: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let tx = Transaction::new_unchecked(self.conn(), TransactionBehavior::Immediate)?;
+        let answer = body(&tx)?;
+        tx.commit()?;
+        Ok(answer)
+    }
+
     /// Make sure a live bot exists for the space. Returns false when the bot
     /// was retired (it is never revived here).
     pub fn bot_ensure(&self, account: &str, space: &str, now: i64) -> Result<bool> {
@@ -144,13 +234,11 @@ impl Store {
         events: &str,
         now: i64,
     ) -> Result<i64> {
-        let events = if events.len() > MAX_EVENTS_BYTES { "[]" } else { events };
-        self.conn.execute(
-            "INSERT INTO bot_messages (account, space, run_id, role, content, events, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![account, space, run_id, role, clip(content, MAX_CONTENT_BYTES), events, now],
-        )?;
-        Ok(self.conn.last_insert_rowid())
+        self.chat_write(|conn| {
+            let id = add_message_in(conn, account, space, run_id, role, content, events, now)?;
+            exchanges::write_through(conn, account, Exchange::Message, id)?;
+            Ok(id)
+        })
     }
 
     /// Replace the text and events of a message of the bot.
@@ -163,11 +251,17 @@ impl Store {
         events: &str,
     ) -> Result<()> {
         let events = if events.len() > MAX_EVENTS_BYTES { "[]" } else { events };
-        self.conn.execute(
-            "UPDATE bot_messages SET content = ?1, events = ?2 WHERE id = ?3 AND account = ?4 AND space = ?5",
-            params![clip(content, MAX_CONTENT_BYTES), events, id, account, space],
-        )?;
-        Ok(())
+        self.chat_write(|conn| {
+            let changed = conn.execute(
+                "UPDATE bot_messages SET content = ?1, events = ?2
+                 WHERE id = ?3 AND account = ?4 AND space = ?5 AND (content IS NOT ?1 OR events IS NOT ?2)",
+                params![clip(content, MAX_CONTENT_BYTES), events, id, account, space],
+            )?;
+            if changed == 1 {
+                exchanges::write_through(conn, account, Exchange::Message, id)?;
+            }
+            Ok(())
+        })
     }
 
     /// Open a run in the `running` state.
@@ -181,12 +275,11 @@ impl Store {
         model: Option<&str>,
         now: i64,
     ) -> Result<i64> {
-        self.conn.execute(
-            "INSERT INTO bot_runs (account, space, parent_run_id, state, provider, model, created_at, started_at)
-             VALUES (?1, ?2, ?3, 'running', ?4, ?5, ?6, ?6)",
-            params![account, space, parent, provider, model, now],
-        )?;
-        Ok(self.conn.last_insert_rowid())
+        self.chat_write(|conn| {
+            let id = run_start_in(conn, account, space, parent, provider, model, now)?;
+            exchanges::write_through(conn, account, Exchange::Run, id)?;
+            Ok(id)
+        })
     }
 
     /// Close a run.
@@ -201,21 +294,12 @@ impl Store {
         error: Option<&str>,
         now: i64,
     ) -> Result<()> {
-        self.conn.execute(
-            "UPDATE bot_runs SET state = ?1, input_tokens = ?2, output_tokens = ?3, error = ?4,
-                    finished_at = max(?5, coalesce(started_at, ?5))
-             WHERE id = ?6 AND account = ?7",
-            params![
-                end.state(),
-                input_tokens.min(i64::MAX as u64) as i64,
-                output_tokens.min(i64::MAX as u64) as i64,
-                error.map(|text| clip(text, 500)),
-                now,
-                run,
-                account
-            ],
-        )?;
-        Ok(())
+        self.chat_write(|conn| {
+            if run_finish_in(conn, account, run, end, input_tokens, output_tokens, error, now)? {
+                exchanges::write_through(conn, account, Exchange::Run, run)?;
+            }
+            Ok(())
+        })
     }
 
     /// State of a run (`queued`, `running`, ...).
@@ -233,11 +317,21 @@ impl Store {
     /// Runs that were left `running` by a process that no longer exists are
     /// marked failed. Called once at start-up of the chat.
     pub fn bot_runs_fail_stale(&self, account: &str, now: i64) -> Result<usize> {
-        Ok(self.conn.execute(
-            "UPDATE bot_runs SET state = 'failed', error = 'interrupted', finished_at = max(?2, started_at)
-             WHERE account = ?1 AND state IN ('queued', 'running')",
-            params![account, now],
-        )?)
+        self.chat_write(|conn| {
+            let stale: Vec<i64> = conn
+                .prepare("SELECT id FROM bot_runs WHERE account = ?1 AND state IN ('queued', 'running') ORDER BY id")?
+                .query_map(params![account], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            conn.execute(
+                "UPDATE bot_runs SET state = 'failed', error = 'interrupted', finished_at = max(?2, started_at)
+                 WHERE account = ?1 AND state IN ('queued', 'running')",
+                params![account, now],
+            )?;
+            for run in &stale {
+                exchanges::write_through(conn, account, Exchange::Run, *run)?;
+            }
+            Ok(stale.len())
+        })
     }
 
     /// Append an audit row. `detail` must be a JSON document; it is bounded.
@@ -275,22 +369,33 @@ impl Store {
         detail: &serde_json::Value,
         now: i64,
     ) -> Result<bool> {
-        let changed = self.conn.execute(
-            "INSERT OR IGNORE INTO bot_audit (account, space, kind, subject, detail, created_at)
-             VALUES (?1, ?2, 'widget_settled', ?3, ?4, ?5)",
-            params![account, space, clip(widget, 200), clip(&detail.to_string(), MAX_AUDIT_DETAIL_BYTES), now],
-        )?;
-        Ok(changed == 1)
+        self.chat_write(|conn| {
+            let Some(id) = widget_settle_in(conn, account, space, widget, detail, now)? else { return Ok(false) };
+            exchanges::write_through(conn, account, Exchange::Decision, id)?;
+            Ok(true)
+        })
     }
 
     /// Undo [`Store::bot_widget_settle`] when the action failed after the
     /// claim (the widget stays usable).
     pub fn bot_widget_unsettle(&self, account: &str, space: &str, widget: &str) -> Result<()> {
-        self.conn.execute(
-            "DELETE FROM bot_audit WHERE account = ?1 AND space = ?2 AND kind = 'widget_settled' AND subject = ?3",
-            params![account, space, widget],
-        )?;
-        Ok(())
+        const SETTLED: &str = "account = ?1 AND space = ?2 AND kind = 'widget_settled' AND subject = ?3";
+        self.chat_write(|conn| {
+            if exchanges::logged(conn, account)? {
+                let id: Option<i64> = conn
+                    .query_row(&format!("SELECT id FROM bot_audit WHERE {SETTLED}"), params![account, space, widget], |row| {
+                        row.get(0)
+                    })
+                    .optional()?;
+                if let Some(id) = id {
+                    if let Some(pending) = exchanges::withdrawal_of(conn, account, id)? {
+                        exchanges::append(conn, pending)?;
+                    }
+                }
+            }
+            conn.execute(&format!("DELETE FROM bot_audit WHERE {SETTLED}"), params![account, space, widget])?;
+            Ok(())
+        })
     }
 
     /// Whether a settling action was already taken on the widget.

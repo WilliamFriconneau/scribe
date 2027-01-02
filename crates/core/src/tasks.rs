@@ -351,7 +351,7 @@ pub struct TaskReport {
 }
 
 /// Names of the columns that differ; an absent column reads as null.
-fn differing(prefix: &str, first: &Map<String, Value>, second: &Map<String, Value>) -> Vec<String> {
+pub(crate) fn differing(prefix: &str, first: &Map<String, Value>, second: &Map<String, Value>) -> Vec<String> {
     let names: BTreeSet<&String> = first.keys().chain(second.keys()).collect();
     names
         .into_iter()

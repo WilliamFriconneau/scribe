@@ -28,6 +28,10 @@ pub enum EventKind {
     BaseDropped,
     TaskSaved,
     TaskCommented,
+    MessagePosted,
+    RunChanged,
+    ApprovalDecided,
+    WidgetAnswered,
 }
 
 impl EventKind {
@@ -55,6 +59,10 @@ impl EventKind {
             EventKind::BaseDropped => "base_dropped",
             EventKind::TaskSaved => "task_saved",
             EventKind::TaskCommented => "task_commented",
+            EventKind::MessagePosted => "message_posted",
+            EventKind::RunChanged => "run_changed",
+            EventKind::ApprovalDecided => "approval_decided",
+            EventKind::WidgetAnswered => "widget_answered",
         }
     }
 
@@ -82,6 +90,10 @@ impl EventKind {
             "base_dropped" => EventKind::BaseDropped,
             "task_saved" => EventKind::TaskSaved,
             "task_commented" => EventKind::TaskCommented,
+            "message_posted" => EventKind::MessagePosted,
+            "run_changed" => EventKind::RunChanged,
+            "approval_decided" => EventKind::ApprovalDecided,
+            "widget_answered" => EventKind::WidgetAnswered,
             _ => return None,
         })
     }

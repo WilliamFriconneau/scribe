@@ -65,7 +65,7 @@ In the code and the log, a folder is a `space` and a data table is a `base`.
 | Folder | A node of the tree. It is a bot: settings, job profiles, forms, state panel | `space_created`, `space_labeled`, `space_retired`, `alias_defined`, `dashboard_imported` | `folder_configured`, `form_saved`, `form_retired` | `bots`, `bot_settings` |
 | Note | A fact or a law, inherited down the tree. Files are attached to it. Tables are its structured form | `note_created`, `note_updated`, `note_retracted`, `note_confirmed`, `file_stored`, `file_retired`, `base_created`, `base_imported`, `rows_added`, `row_superseded`, `row_retired`, `base_dropped` | none | none, replayed from the log |
 | Task | One list per folder (#334) | none | `task_saved`, `task_commented` (#386) | `cards`, `ticket_meta`, `card_comments`, `card_deps` |
-| Exchange | Chat messages, delegations, runs, approvals, widget answers | none | `message_posted`, `run_changed`, `approval_decided`, `widget_posted`, `widget_answered` (#387) | `bot_messages`, `bot_runs` |
+| Exchange | Chat messages, delegations, runs, approvals, widget answers | none | `message_posted`, `run_changed`, `approval_decided`, `widget_answered` (#387) | `bot_messages`, `bot_runs`, settled widgets of `bot_audit` |
 
 `key_created`, `key_revoked` and `key_rotated` are access events. They belong to
 none of the four objects and are kept.
@@ -92,16 +92,26 @@ Rules:
   current depth limit of 4 stays. A mention is an `ask`.
 - **Exchanges (#387).** Kept in the log: messages, decisions (approvals, widget
   answers) and run results (outcome, usage). Disposable: traces (token streams,
-  tool call arguments and results). Messages are projected to SQL only and are not
-  loaded into the in-memory state. Until #387 ships, chat and runs stay in their
-  tables, which the new app reads.
+  tool call arguments and results). Messages are read from their tables and are
+  not loaded into the in-memory state. A widget posted in the chat is part of its
+  message.
+- **Message texts stay outside the log.** An exchange event holds identifiers and,
+  for each text (message, its attached events, run error), a SHA-256 fingerprint
+  salted with a random value per row. The text stays in the chat tables and the
+  salt in `exchange_salts`; both can be removed, and the chain, which covers only
+  what the log holds, still verifies. Without its salt a fingerprint cannot be matched
+  against a guess, short texts included. Nothing is removed by default, and no
+  button or command removes anything today. Limits: backups, exports and copies
+  made before a removal keep the text and the salt, and so do the traces and the
+  database pages and search index until they are rewritten.
 - **Write order and rollback.** One transaction appends the event and updates the
   current tables. While the current release is a rollback target, the task and
   exchange commands keep those tables up to date, so nothing written by the new
   core disappears when going back. Once these commands ship, every write to those
   tables goes through them, current pages included. A `reconcile` command compares
   log and tables by content, not only presence: every field of every task,
-  comment, message and run. It lists each difference. After a rollback, when old
+  comment, message, run and decision (texts of the chat through their
+  fingerprints). It lists each difference. After a rollback, when old
   code wrote a table without an event, it appends an event carrying the current
   value of the row. A row found only in the log is reported, never removed.
 - **Imports.** The payload of an import event carries the source table and row id
@@ -319,8 +329,9 @@ ships, and kept.
 | `card_history` | **Keep**, append only; still written while the current release is a rollback target |
 | `autonomy_tickets`, `autonomy_goals` | Merge into **Task** (wait-until, failures, parent task); idle |
 | `bot_messages`, `bot_runs` | **Exchange**: imported into the log (#387), kept up to date |
+| `exchange_salts` | **Exchange**: salts of the text fingerprints, made with the first import |
 | `bot_messages_fts`, `bot_messages_fts_data`, `bot_messages_fts_idx`, `bot_messages_fts_docsize`, `bot_messages_fts_config` | **Keep.** Search index, rebuildable |
-| `bot_audit`, `mcp_calls`, `autonomy_runs`, `autonomy_workers`, `autonomy_events`, `autonomy_journal`, `autonomy_ledger` | Traces and history of **Exchange**; not copied into the log; idle |
+| `bot_audit`, `mcp_calls`, `autonomy_runs`, `autonomy_workers`, `autonomy_events`, `autonomy_journal`, `autonomy_ledger` | Traces and history of **Exchange**; not copied into the log, except the settled widgets of `bot_audit` (the decisions); idle |
 | `autonomy_limits`, `autonomy_pools`, `autonomy_pool_flags` | Replaced by one inherited spending cap per folder; idle |
 | `autonomy_rates`, `autonomy_quota`, `autonomy_harness_state`, `bot_providers` | **Runner** configuration and state; idle |
 | `bots_schema_version` | **Keep** |
@@ -369,19 +380,18 @@ Each step ends on its check. Database changes are **additive only**.
 **Pilot.** First a new folder with a throwaway repository, then one real folder
 with code, no health, money or client data, where a failure costs nothing.
 
-## 8. Open questions for the owner
+## 8. Questions for the owner
 
-These three questions are still open. Until they are answered, the cautious
-default applies: nothing is erased or removed. The answers are required before
-#387, not before.
+Working answers, cautious and open to change by the owner. Only the first was
+needed before #387.
 
-1. Bot conversations: kept for good like notes (proposed), or must you be able to
-   erase one completely? An append-only log cannot erase, so the answer is needed
-   before #387.
-2. Some of your own pages draw things that forms and simple charts cannot. Once a
-   replacement exists, may such a page be switched off and its drawings lost?
-   Until you say so, it stays.
-3. After the test folder, which real folder should the first bot work in?
+1. **Can a bot conversation be erased?** It must stay possible. The texts are
+   therefore kept outside the log (§2). Nothing is erased by default and there is
+   no erase button or command yet.
+2. **May a page that draws things forms and charts cannot be switched off once it
+   has a replacement?** No: such a page stays.
+3. **Which real folder should the first bot work in?** Deferred with the bot work
+   (step 4). Until then no bot reads a real folder.
 
 ## Sources
 
