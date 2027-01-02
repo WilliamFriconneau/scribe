@@ -66,6 +66,29 @@ and decisions (`message_posted`, `run_changed`, `approval_decided`, `widget_answ
 holds no text, only a salted fingerprint of each; the text stays in the chat tables and its salt in
 `exchange_salts`. Token streams and tool traces are not logged.
 
+### Old todo notes become tasks
+
+```sh
+scribe todo-tasks --account alice --check   # counts, writes nothing
+scribe todo-tasks --account alice           # one task per old todo note, and the note is retired
+scribe todo-tasks --account alice --undo    # the way back
+```
+
+Selected: the live notes tagged `todo`. Each gets one task in its folder, with the title and text of
+the note, then the note is retired: it leaves the memory view and is listed with the retired notes,
+its text and history stay in the log, and it can still be read by its id. Nothing is deleted.
+
+Left where they are, because something reads them as notes: pinned notes (a roadmap), notes named
+by an alias, notes also tagged as instructions or rules, and notes of a retired folder. To keep
+another note, pin it before the run.
+
+Running it again adds nothing: a note brought back by someone is left alone. The run is one
+transaction per account and prints counts only. It writes no task event unless the account already
+keeps its tasks in the log (`reconcile`).
+
+`--undo` restores the notes nobody touched since and removes the tasks nobody worked on. A task
+that was moved, commented or claimed is kept. A release without this command reads the result.
+
 ## Service and rescue
 
 ```sh
