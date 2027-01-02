@@ -11,6 +11,10 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 
+## 2.2.17
+
+- A mood is now noted only with its kind and how pleasant it was: your assistant asks you for both instead of noting an incomplete one that your app could not use.
+
 ## 2.2.16
 
 - The setup page only asks you to accept your current vaults: it no longer offers options about health data, and validating it creates no vault. What you already have stays as it is.

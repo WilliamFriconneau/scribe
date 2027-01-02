@@ -103,7 +103,7 @@ fn list_tool() -> Value {
 pub fn agent_tools() -> Vec<Value> {
     let add = json!({
         "name": "health_entry_add",
-        "description": "After you remember a health fact the person stated, add it here: their app offers to write it into Apple Health. Only what they said: never infer or convert a value, unit, date, time, severity or mood; ask, or add nothing. type is an Apple HealthKit identifier and value uses Apple names. Quantity: number + unit (kg, count/min, degC, mL, % as 0-1). HKCorrelationTypeIdentifierBloodPressure: one entry, value {systolic, diastolic}, unit mmHg. HKCorrelationTypeIdentifierFood: label = the food, value {HKQuantityTypeIdentifierDietary...: {value, unit}}. Category: case name as text (asleepCore, present). HKStateOfMind: {kind, valence, labels, associations}, only what was said. HKWorkoutType: {activity, kcal, distance_m}. start is a date or an ISO 8601 instant; end is needed for workout, sleep and mindful session. Symptoms go to the symptom table, not here. To correct, reuse the same id and type. Never re-propose a refused, cancelled or undone entry. It is in Apple Health only once its status is written. source_row_id: id of the noted row this entry covers entirely.",
+        "description": "After you remember a health fact the person stated, add it here: their app offers to write it into Apple Health. Only what they said: never infer or convert a value, unit, date, time, severity or mood; ask, or add nothing. type is an Apple HealthKit identifier and value uses Apple names. Quantity: number + unit (kg, count/min, degC, mL, % as 0-1). HKCorrelationTypeIdentifierBloodPressure: one entry, value {systolic, diastolic}, unit mmHg. HKCorrelationTypeIdentifierFood: label = the food, value {HKQuantityTypeIdentifierDietary...: {value, unit}}. Category: case name as text (asleepCore, present). HKStateOfMind: {kind: momentaryEmotion or dailyMood, valence: -1 to 1, labels?, associations?}, only what was said; kind and valence are both required: ask the person for both, else add nothing. HKWorkoutType: {activity, kcal, distance_m}. start is a date or an ISO 8601 instant; end is needed for workout, sleep and mindful session. Symptoms go to the symptom table, not here. To correct, reuse the same id and type. Never re-propose a refused, cancelled or undone entry. It is in Apple Health only once its status is written. source_row_id: id of the noted row this entry covers entirely.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -414,8 +414,12 @@ fn check_unit(unit: &str, number: &Value) -> Result<(), Fail> {
 }
 
 fn check_state_of_mind(value: &Map<String, Value>) -> Result<(), Fail> {
-    if value.is_empty() {
-        return Err(invalid("value of a state of mind holds what was said: kind, valence, labels or associations"));
+    // Apps cannot write a state of mind without its kind and valence.
+    let missing: Vec<&str> =
+        [("kind", "value.kind"), ("valence", "value.valence")].iter().filter(|(key, _)| !value.contains_key(*key)).map(|(_, name)| *name).collect();
+    if !missing.is_empty() {
+        let missing = missing.join(" and ");
+        return Err(invalid(&format!("a state of mind needs {missing}: ask the person, or add nothing; never infer")));
     }
     for (key, item) in value {
         let good = match key.as_str() {
@@ -489,11 +493,14 @@ fn check_value(health_type: &str, value: Option<&Value>, unit: Option<&str>) -> 
             Some(_) => Err(invalid("value of a category is the Apple case name, such as asleepCore or present")),
         };
     }
+    if health_type == STATE_OF_MIND {
+        // No value at all is refused the same way, naming what is missing.
+        return check_state_of_mind(object.unwrap_or(&Map::new()));
+    }
     let Some(object) = object else {
         return Err(invalid("value of this type is an object"));
     };
     match health_type {
-        STATE_OF_MIND => check_state_of_mind(object),
         FOOD => check_food(object),
         _ if check_workout(object) => Ok(()),
         _ => Err(invalid("value of a workout is {activity, kcal?, distance_m?}")),
@@ -1037,10 +1044,25 @@ mod tests {
         assert!(check(FOOD, food, None));
         assert!(!check(FOOD, json!({ "HKQuantityTypeIdentifierBodyMass": { "value": 90, "unit": "kg" } }), None));
         assert!(!check(FOOD, json!({}), None));
-        assert!(check(STATE_OF_MIND, json!({ "labels": ["anxious"] }), None));
-        assert!(!check(STATE_OF_MIND, json!({}), None));
-        assert!(!check(STATE_OF_MIND, json!({ "valence": 2 }), None));
-        assert!(!check(STATE_OF_MIND, json!({ "score": 1 }), None));
+        let said = json!({ "kind": "momentaryEmotion", "valence": -0.4 });
+        assert!(check(STATE_OF_MIND, said.clone(), None));
+        let detailed = json!({ "kind": "dailyMood", "valence": 1, "labels": ["anxious"], "associations": ["work"] });
+        assert!(check(STATE_OF_MIND, detailed, None));
+        assert!(!check(STATE_OF_MIND, said, Some("count")));
+        assert!(!check(STATE_OF_MIND, json!({ "kind": "momentaryEmotion", "valence": 2 }), None));
+        assert!(!check(STATE_OF_MIND, json!({ "kind": "mood", "valence": 0 }), None));
+        assert!(!check(STATE_OF_MIND, json!({ "kind": "dailyMood", "valence": Value::Null }), None));
+        assert!(!check(STATE_OF_MIND, json!({ "kind": "dailyMood", "valence": 0, "score": 1 }), None));
+        let refusal = |value: Value| check_value(STATE_OF_MIND, Some(&value), None).unwrap_err().1;
+        let both = "needs value.kind and value.valence";
+        assert!(refusal(json!({ "labels": ["anxious"] })).contains(both));
+        assert!(refusal(json!({})).contains(both));
+        assert!(refusal(json!("anxious")).contains(both));
+        assert!(check_value(STATE_OF_MIND, None, None).unwrap_err().1.contains(both));
+        let no_kind = refusal(json!({ "valence": 0.5 }));
+        assert!(no_kind.contains("needs value.kind:"), "{no_kind}");
+        let no_valence = refusal(json!({ "kind": "dailyMood", "labels": ["calm"] }));
+        assert!(no_valence.contains("needs value.valence:"), "{no_valence}");
         assert!(check(WORKOUT, json!({ "activity": "running", "distance_m": 5000 }), None));
         assert!(!check(WORKOUT, json!("running"), None));
         assert!(!check(WORKOUT, json!({ "kcal": 200 }), None));
