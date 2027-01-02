@@ -348,7 +348,7 @@ try {
     await reply.locator(".msg-act").click();
     const items = await page.locator("[role=menuitem]").allTextContents();
     await page.waitForTimeout(200);
-    await shot(page, "chat-message-menu-light");
+    await snap(page, "chat-message-menu-light");
     ok(["Copy", "Add as a law", "Add as a task", "Retry"].every((label) => items.some((i) => i.includes(label))) && !items.some((i) => i.includes("truth")), `message menu lists its actions: ${items.join("|")}`);
     await page.getByRole("menuitem", { name: "Copy" }).click();
     ok(((await page.evaluate(() => navigator.clipboard.readText())) || "").length > 0, "copy puts the message on the clipboard");
@@ -360,7 +360,7 @@ try {
     ok(await dialog.isVisible(), "the law dialog opens");
     await dialog.locator("textarea").fill("Always answer in English.");
     await page.waitForTimeout(200);
-    await shot(page, "chat-law-dialog-light");
+    await snap(page, "chat-law-dialog-light");
     ok(/\d+ \/ 1200/.test((await dialog.textContent()) || ""), "the law dialog has a counter");
     ok(/Recorded on/.test((await dialog.textContent()) || ""), "the law dialog is dated");
     await dialog.getByRole("button", { name: "Add the law" }).click();
