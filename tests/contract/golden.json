@@ -196,6 +196,54 @@
     "is": "ok"
    }
   },
+  "confirm again": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "confirm replaced": {
+   "error": {
+    "code": {
+     "is": "not_a_state_note"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "confirm retired": {
+   "error": {
+    "code": {
+     "is": "note_not_active"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "confirm without etat": {
+   "error": {
+    "code": {
+     "is": "not_a_state_note"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
   "daily_append": {
    "blocks": [
     {
@@ -466,10 +514,28 @@
     "version": "string"
    }
   },
+  "limited key pin outside": {
+   "error": {
+    "code": {
+     "is": "note_not_found"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
   "limited key refused outside": {
    "error": {
     "code": {
      "is": "space_not_allowed"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "limited key retire outside": {
+   "error": {
+    "code": {
+     "is": "note_not_found"
     },
     "detail": "string",
     "help_url": "string"
@@ -562,6 +628,43 @@
    },
    "outcome": {
     "is": "ok"
+   }
+  },
+  "pin by prefix": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "pin replaced": {
+   "error": {
+    "code": {
+     "is": "note_not_active"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "pin retired": {
+   "error": {
+    "code": {
+     "is": "note_not_active"
+    },
+    "detail": "string",
+    "help_url": "string"
    }
   },
   "read through alias": {
@@ -682,6 +785,45 @@
     "is": "ok"
    }
   },
+  "restore after retire twice": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "restore not retired": {
+   "error": {
+    "code": {
+     "is": "note_not_retired"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "restore replaced": {
+   "error": {
+    "code": {
+     "is": "note_replaced"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
   "retire": {
    "fact": {
     "confirmed": "boolean",
@@ -701,6 +843,66 @@
    },
    "outcome": {
     "is": "ok"
+   }
+  },
+  "retire replaced": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "retire state note": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "retire twice": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "unchanged"
    }
   },
   "retire unknown": {
@@ -745,6 +947,44 @@
     "detail": "string",
     "help_url": "string"
    }
+  },
+  "state remember": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
+   }
+  },
+  "state supersede": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "superseded"
+   },
+   "replaces": "string"
   },
   "supersede": {
    "fact": {
@@ -818,6 +1058,45 @@
     "is": "ok"
    }
   },
+  "tags_set replaced": {
+   "error": {
+    "code": {
+     "is": "note_replaced"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "tags_set retired": {
+   "error": {
+    "code": {
+     "is": "note_not_active"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "tags_set to etat": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
   "unknown tool": {
    "error": {
     "code": {
@@ -829,6 +1108,34 @@
     ],
     "help_url": "string",
     "message": "string"
+   }
+  },
+  "unpin": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "unpin replaced": {
+   "error": {
+    "code": {
+     "is": "note_not_active"
+    },
+    "detail": "string",
+    "help_url": "string"
    }
   }
  },

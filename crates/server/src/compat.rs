@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use arcula_core::{
-    EventKind, KeyAuth, NewEvent, Note, NotePayload, NoteStatus, RestoreConflict, State, SupersedeConflict, UpdateConflict,
+    Command, EventKind, KeyAuth, Memory, NewEvent, Note, NoteEdit, NotePayload, NoteStatus, Refusal, State, SupersedeConflict,
 };
 use serde_json::{json, Value};
 
@@ -650,6 +650,27 @@ fn payload_of(note: &Note) -> NotePayload {
         pinned: note.pinned,
         replaces: note.replaces.clone(),
     }
+}
+
+/// The error codes the note tools answer for what the memory core refuses under the write lock,
+/// when the note changed since the checks of the tool. `live` is the status of the note now.
+fn note_refused(name: &str, id: &str, live: bool, error: arcula_core::Error) -> Fail {
+    let refusal = match error {
+        arcula_core::Error::Refused(refusal) => refusal,
+        other => return ("internal_error", other.to_string()),
+    };
+    let code = match refusal {
+        Refusal::UnknownNote(_) if name == "restore" => "note_not_retired",
+        Refusal::UnknownNote(_) => "note_not_found",
+        Refusal::NoteNotRetracted(_) => "note_not_retired",
+        Refusal::NoteNotActive(_) => "note_not_active",
+        // Pin and confirm look at the status before the successor.
+        Refusal::NoteReplaced(_) if !live && matches!(name, "pin" | "confirm") => "note_not_active",
+        Refusal::NoteReplaced(_) => "note_replaced",
+        Refusal::NotStateNote(_) => "not_a_state_note",
+        other => return ("internal_error", other.to_string()),
+    };
+    (code, id.to_string())
 }
 
 fn event_for(account: &str, space: &str, kind: EventKind, at: i64, actor: &str, payload: &NotePayload) -> Result<NewEvent, Fail> {
@@ -1535,25 +1556,17 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             let note = resolve(&state, auth, str_arg(args, "id")?)?;
             require_write_space(auth, &note.space)?;
             let (space, id) = (note.space.clone(), note.id.clone());
-            let mut payload = payload_of(note);
+            let (folder, target) = (space.clone(), id.clone());
             let mut tags_normalized: Vec<Value> = Vec::new();
             let mut tag_warnings: Vec<Value> = Vec::new();
-            // The pre-checks below run on a snapshot; the write re-checks under
-            // the write lock, so a concurrent retract cannot turn the edit into
-            // a reanimation of a retracted note (a fork in the chain).
-            let map_update = |e: arcula_core::Error| match e {
-                arcula_core::Error::Update(UpdateConflict::NotFound) => ("note_not_found", id.clone()),
-                arcula_core::Error::Update(UpdateConflict::NotLive) => ("note_not_active", id.clone()),
-                arcula_core::Error::Update(UpdateConflict::Replaced) => ("note_replaced", id.clone()),
-                other => internal(other),
-            };
-            match name {
+            // The checks below run on a snapshot and choose the answer; the memory core checks
+            // again under the write lock before it writes (see `note_refused`).
+            let command = match name {
                 "retire" => {
                     if note.status == NoteStatus::Retracted {
                         return Ok(json!({ "fact": fact(note), "outcome": "unchanged" }));
                     }
-                    payload = NotePayload { note_id: Some(id.clone()), ..Default::default() };
-                    store.append_batch(vec![event_for(&account, &space, EventKind::NoteRetracted, now, auth.writer_name(), &payload)?]).map_err(internal)?;
+                    Command::RetractNote { folder, note: target }
                 }
                 "restore" => {
                     if note.status != NoteStatus::Retracted {
@@ -1572,26 +1585,14 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                             return fail("note_replaced", id);
                         }
                     }
-                    store
-                        .restore_note(&account, &space, &id, auth.writer_name(), now, &payload)
-                        .map_err(|e| match e {
-                            arcula_core::Error::Restore(RestoreConflict::NotRetracted) => {
-                                ("note_not_retired", id.clone())
-                            }
-                            arcula_core::Error::Restore(RestoreConflict::Replaced) => {
-                                ("note_replaced", id.clone())
-                            }
-                            other => internal(other),
-                        })?;
+                    Command::RestoreNote { folder, note: target }
                 }
                 "pin" => {
                     if note.status != NoteStatus::Active && note.status != NoteStatus::Confirmed {
                         return fail("note_not_active", id);
                     }
-                    payload.pinned = args.get("pinned").and_then(Value::as_bool).unwrap_or(true);
-                    store
-                        .update_note_checked(&account, &space, &id, auth.writer_name(), now, EventKind::NoteUpdated, &payload, true)
-                        .map_err(map_update)?;
+                    let pinned = args.get("pinned").and_then(Value::as_bool).unwrap_or(true);
+                    Command::EditNote { folder, note: target, edit: NoteEdit { pinned: Some(pinned), ..Default::default() } }
                 }
                 "tags_set" => {
                     // Rewriting a replaced note would bring it back as the current version.
@@ -1607,10 +1608,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     let (normalized, changes) = registry.normalize(&given);
                     tag_warnings = crate::dedup::TagBook::build(&state, &account, &registry).check(&normalized);
                     tags_normalized = changes;
-                    payload.tags = normalized;
-                    store
-                        .update_note_checked(&account, &space, &id, auth.writer_name(), now, EventKind::NoteUpdated, &payload, false)
-                        .map_err(map_update)?;
+                    Command::EditNote { folder, note: target, edit: NoteEdit { tags: Some(normalized), ..Default::default() } }
                 }
                 _ => {
                     if !note.tags.iter().any(|t| t == "etat") {
@@ -1619,12 +1617,17 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     if note.status != NoteStatus::Active && note.status != NoteStatus::Confirmed {
                         return fail("note_not_active", id);
                     }
-                    payload = NotePayload { note_id: Some(id.clone()), ..Default::default() };
-                    store
-                        .update_note_checked(&account, &space, &id, auth.writer_name(), now, EventKind::NoteConfirmed, &payload, true)
-                        .map_err(map_update)?;
+                    Command::ConfirmNote { folder, note: target }
                 }
-            }
+            };
+            Memory::write(&mut store, &account, auth.writer_name(), &[command]).map_err(|error| {
+                let live = store.state().ok().is_some_and(|fresh| {
+                    fresh
+                        .note(&account, &space, &id)
+                        .is_some_and(|n| matches!(n.status, NoteStatus::Active | NoteStatus::Confirmed))
+                });
+                note_refused(name, &id, live, error)
+            })?;
             let fresh = store.state().map_err(internal)?;
             let note = fresh.note(&account, &space, &id).ok_or(("internal_error", "note absente".to_string()))?;
             let mut result = json!({ "fact": fact(note), "outcome": "ok" });
@@ -1877,5 +1880,29 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             Ok(json!({ "removed": alias }))
         }
         _ => fail("unknown_tool", name),
+    }
+}
+
+#[cfg(test)]
+mod note_refusal_tests {
+    use super::*;
+
+    #[test]
+    fn a_note_that_changed_meanwhile_gets_the_code_of_the_tool() {
+        let refused = |name: &str, live: bool, refusal: Refusal| {
+            note_refused(name, "n1", live, arcula_core::Error::Refused(refusal)).0
+        };
+        let gone = || Refusal::UnknownNote("n1".into());
+        let replaced = || Refusal::NoteReplaced("n1".into());
+        assert_eq!(refused("restore", false, gone()), "note_not_retired");
+        assert_eq!(refused("retire", false, gone()), "note_not_found");
+        assert_eq!(refused("pin", false, replaced()), "note_not_active");
+        assert_eq!(refused("confirm", false, replaced()), "note_not_active");
+        assert_eq!(refused("pin", true, replaced()), "note_replaced");
+        assert_eq!(refused("tags_set", false, replaced()), "note_replaced");
+        assert_eq!(refused("restore", false, replaced()), "note_replaced");
+        assert_eq!(refused("tags_set", false, Refusal::NoteNotActive("n1".into())), "note_not_active");
+        assert_eq!(refused("restore", true, Refusal::NoteNotRetracted("n1".into())), "note_not_retired");
+        assert_eq!(refused("confirm", true, Refusal::NotStateNote("n1".into())), "not_a_state_note");
     }
 }
