@@ -179,6 +179,31 @@ def scenario(server, admin, health, limited):
     step("old memory_search", admin, "memory_search", {"query": "kept"})
     step("old spaces_list", admin, "spaces_list", {})
 
+    # Note state commands where they answer something else than "ok".
+    kept = step("state remember", admin, "remember", {"space": "garden", "text": "State note\nFirst."})["fact"]["id"]
+    newer = step("state supersede", admin, "supersede", {"id": kept, "text": "State note\nSecond.", "reason": "newer"})["fact"]["id"]
+    step("pin replaced", admin, "pin", {"id": kept}, error="note_not_active")
+    step("unpin replaced", admin, "pin", {"id": kept, "pinned": False}, error="note_not_active")
+    step("tags_set replaced", admin, "tags_set", {"id": kept, "tags": ["late"]}, error="note_replaced")
+    step("confirm replaced", admin, "confirm", {"id": kept}, error="not_a_state_note")
+    step("restore not retired", admin, "restore", {"id": newer}, error="note_not_retired")
+    step("confirm without etat", admin, "confirm", {"id": newer}, error="not_a_state_note")
+    step("pin by prefix", admin, "pin", {"id": newer[:12]})
+    step("unpin", admin, "pin", {"id": newer, "pinned": False})
+    step("tags_set to etat", admin, "tags_set", {"id": newer, "tags": ["etat"]})
+    step("confirm again", admin, "confirm", {"id": newer})
+    step("retire replaced", admin, "retire", {"id": kept, "reason": "old"})
+    step("restore replaced", admin, "restore", {"id": kept}, error="note_replaced")
+    step("retire state note", admin, "retire", {"id": newer, "reason": "done"})
+    twice = step("retire twice", admin, "retire", {"id": newer, "reason": "done"})
+    assert twice["outcome"] == "unchanged", twice
+    step("pin retired", admin, "pin", {"id": newer}, error="note_not_active")
+    step("tags_set retired", admin, "tags_set", {"id": newer, "tags": ["late"]}, error="note_not_active")
+    step("confirm retired", admin, "confirm", {"id": newer}, error="note_not_active")
+    step("restore after retire twice", admin, "restore", {"id": newer})
+    step("limited key pin outside", limited, "pin", {"id": newer}, error="note_not_found")
+    step("limited key retire outside", limited, "retire", {"id": newer, "reason": "x"}, error="note_not_found")
+
     # Data tables.
     columns = [{"name": "day", "kind": "date", "required": True}, {"name": "count", "kind": "integer"}]
     table = step("base_create", admin, "base_create", {"space": "garden", "name": "Harvest", "columns": columns})

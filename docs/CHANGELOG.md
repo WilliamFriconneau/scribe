@@ -13,6 +13,10 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 
+## 2.2.19
+
+- Next memory core: retiring, restoring, pinning, tagging and confirming a note now go through it. The answers are the same. Nothing changes in the app.
+
 ## 2.2.18
 
 - When something cannot be saved or loaded, the message is now entirely in your language and says what happened: a server that is busy for a moment is no longer shown as not answering, and you can try again.

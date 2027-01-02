@@ -11,7 +11,8 @@ names, go through it.
 
 The suite starts a throwaway server on synthetic data and calls `/mcp` as clients do.
 `golden.json` was recorded from release 2.2.6; record again (`--record`) only when a change of
-contract has been decided. It covers argument names and types, answer shapes, outcomes, error
+contract has been decided. The calls on note states that answer something else than `ok` were added
+from 2.2.18, before their handlers moved to the memory core; the earlier entries did not change. It covers argument names and types, answer shapes, outcomes, error
 codes, replays (`origin`, `X-Arcula-Queue-Id`, health ingestion), note aliases, older tool names,
 and keys limited to one folder or to health data.
 
