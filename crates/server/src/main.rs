@@ -195,6 +195,19 @@ enum Command {
         #[command(subcommand)]
         cmd: BotsCmd,
     },
+    /// Compare the tasks of the log with the card tables of an account, field by field, and add to
+    /// the log what it lacks: the import, the first time. From then on every card change is logged
+    /// too. Differences are named, never their content.
+    Reconcile {
+        #[arg(long)]
+        account: String,
+        /// Only compare: write nothing, and fail when there is a difference.
+        #[arg(long)]
+        check: bool,
+        /// Account database to open (default `<instance>/accounts/<account>/arcula.db`); use it to try on a copy.
+        #[arg(long)]
+        account_db: Option<std::path::PathBuf>,
+    },
     /// Per-space counts of the account memory (active notes, pins, bases, active rows, files), as JSON.
     SpaceCounts {
         #[arg(long)]
@@ -1184,6 +1197,24 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             println!("Database unlocked.");
             serve(store, bind, public, path.clone()).await?;
         }
+        Command::Reconcile { account, check, account_db } => {
+            let mut store = open_account_store(&path, &account, account_db)?;
+            let report = store.reconcile_tasks(&account, !check)?;
+            for difference in &report.differences {
+                let side = if difference.log_only { "log only" } else { "differs" };
+                println!("{side}  {}  {}", difference.task, difference.what.join(", "));
+            }
+            println!(
+                "{} tasks, {} comments, {} difference(s), {} event(s) appended",
+                report.tasks,
+                report.comments,
+                report.differences.len(),
+                report.appended
+            );
+            if check && !report.differences.is_empty() {
+                return Err("the log and the card tables differ".into());
+            }
+        }
         Command::Verify => {
             let store = Store::open(&path)?;
             let checked = store.verify_chain()?;
@@ -1375,8 +1406,7 @@ fn print_tpm_status(status: &tpm::Status) {
     }
 }
 
-/// Open the database of an account for the bots commands (never an encrypted one).
-#[cfg(feature = "bots")]
+/// Open the database of an account for a command (never an encrypted one).
 fn open_account_store(path: &Path, account: &str, account_db: Option<PathBuf>) -> Result<Store, Box<dyn std::error::Error>> {
     if account.is_empty() || account == "." || account == ".." || account.contains(['/', '\\', '\0']) {
         return Err("invalid account".into());

@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use arcula_core::{BaseColumn, Command, Memory, NewFile, NewRow, NoteEdit, NoteText, Receipt, Store};
+use arcula_core::{BaseColumn, CardState, Command, Memory, NewFile, NewRow, NoteEdit, NoteText, Receipt, Store, TaskBy};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -160,6 +160,32 @@ pub fn rehearse(dir: &Path, key: Option<&str>) -> Result<Rehearsal> {
     let old = store_file(&mut writer, "first rehearsal content", None)?;
     let new = store_file(&mut writer, "second rehearsal content", Some(old))?;
     writer.one(Command::RetireFile { file: new, reason: "rehearsal".into() })?;
+
+    // The first task command brings the cards of the account into the log.
+    let add = |title: &str| Command::AddTask {
+        folder: first.clone(),
+        title: title.into(),
+        body: "Made-up text".into(),
+        priority: 1,
+        due: None,
+        repeats: None,
+    };
+    let task = writer.one(add("Rehearsal"))?;
+    let dropped = writer.one(add("Rehearsal, retired"))?;
+    let by = TaskBy::Person;
+    writer.run(&[
+        Command::MoveTask { task: task.clone(), state: CardState::ToCheck, by: by.clone() },
+        Command::AssignTask { task: task.clone(), assignee: Some(ACTOR.into()), by: by.clone() },
+        Command::BlockTask { task: task.clone(), reason: Some("rehearsal".into()), by: by.clone() },
+        Command::BlockTask { task: task.clone(), reason: None, by: by.clone() },
+        Command::CommentTask { task, body: "Made-up comment".into() },
+        Command::RetireTask { task: dropped, reason: "rehearsal".into(), by },
+    ])?;
+    // Log and card tables say the same, field by field.
+    let tasks = writer.store.reconcile_tasks(&account, false)?;
+    if !tasks.differences.is_empty() {
+        return Err(Error::Refused(format!("{} tasks differ between the log and the tables", tasks.differences.len())));
+    }
 
     let leaf = format!("rehearsal-{run}-c");
     writer.run(&[folder(&leaf, "Empty", Some(&first))])?;
