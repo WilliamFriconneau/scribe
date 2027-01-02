@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Folder icon picker: 28 outline icons and six colours, each with a name for screen readers.
+// Folder icon picker: 27 outline icons and six colours, each with a name for screen readers.
 // Contract `icon` (not served yet, #279): own value `{ icon: <name>, color: <name> }`, per folder.
 
 import { contract } from "./contract.js";

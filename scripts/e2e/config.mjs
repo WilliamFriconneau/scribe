@@ -264,7 +264,7 @@ try {
 
     // icon picker
     await page.getByRole("button", { name: /Icône du dossier/ }).click();
-    ok((await page.locator(".dialog .cfg-icon").count()) === 28, "28 icons in the picker");
+    ok((await page.locator(".dialog .cfg-icon").count()) === 27, "27 icons in the picker");
     ok((await page.locator(".dialog .cfg-color").count()) === 6, "six colours in the picker");
     await page.getByRole("radio", { name: "Clé" }).click();
     await page.getByRole("button", { name: "Choisir" }).click();
