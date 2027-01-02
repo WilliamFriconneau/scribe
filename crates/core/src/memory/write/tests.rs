@@ -196,6 +196,32 @@ fn a_moved_note_keeps_its_identifier_and_versions() {
 }
 
 #[test]
+fn a_retired_or_replaced_note_cannot_be_moved() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = opened(dir.path());
+    one(&mut store, note("garden", "n1", "Retired"));
+    one(&mut store, Command::RetractNote { folder: "garden".into(), note: "n1".into() });
+    let move_to = |id: &str, to: &str| Command::MoveNote { folder: "garden".into(), note: id.into(), to: to.into() };
+    assert_eq!(refusal(&mut store, move_to("n1", "root")), Refusal::NoteNotActive("n1".into()));
+
+    one(&mut store, note("garden", "n2", "First"));
+    one(&mut store, Command::ReplaceNote {
+        folder: "garden".into(),
+        note: "n2".into(),
+        id: Some("n3".into()),
+        title: "Second".into(),
+        body: "Second body".into(),
+        tags: None,
+        source: None,
+    });
+    assert_eq!(refusal(&mut store, move_to("n2", "root")), Refusal::NoteReplaced("n2".into()));
+    let state = store.state().unwrap();
+    assert!(state.note(ACCOUNT, "garden", "n2").is_some());
+    assert!(state.note(ACCOUNT, "root", "n2").is_none());
+    check(&store, dir.path());
+}
+
+#[test]
 fn tables_and_rows_are_written_once_and_never_erased() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = opened(dir.path());
