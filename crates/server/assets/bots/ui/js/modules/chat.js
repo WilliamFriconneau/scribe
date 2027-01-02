@@ -12,6 +12,7 @@ import { ACCEPT, createComposer } from "./chat/composer.js";
 import { fetchBlob, saveBlob, upload } from "./shared/http.js";
 import { createFormatters, createRules } from "./chat/rules.js";
 import { providerHealth } from "./harness/data.js";
+import { isPassing } from "../core/errors.js";
 
 const SUGGESTIONS = ["chat.s1", "chat.s2", "chat.s3", "chat.s4"];
 const MAX_ATTACHMENTS = 5;
@@ -57,6 +58,7 @@ export default {
     let turnRunning = false;
     let connection = "connecting";
     let unreachable = false; // a request did not reach the server
+    let memoryBusy = false; // a request found the server busy
     let engineHealth = "connected"; // the provider of the folder, by the same rule as Connections and Config
     const owners = new Map(); // widget id to the message that holds it
     const echoes = new Map(); // answers to widgets of messages not loaded yet
@@ -165,7 +167,9 @@ export default {
     const engineName = h("span");
     const engineChip = h("button", { type: "button", class: "chip outline engine-chip", "data-tip": tr("chat.engine.tip"), onclick: () => ctx.router.go({ view: "folder", folder: id, tab: "config" }) }, icon("bot"), engineName);
     function paintEngine({ provider, model }) {
-      const label = provider ? (model ? `${provider} · ${modelName(model)}` : provider) : tr("chat.engine.default");
+      // `demo` is the server's own word for the demonstration assistant.
+      const name = provider === "demo" ? tr("chat.demo.chip") : provider;
+      const label = name ? (model ? `${name} · ${modelName(model)}` : name) : tr("chat.engine.default");
       engineName.textContent = label;
       engineChip.setAttribute("aria-label", tr("chat.engine.label", { name: label }));
     }
@@ -242,6 +246,9 @@ export default {
       } else if (turnRunning) {
         kind = "busy";
         label = tr("chat.state.writing");
+      } else if (memoryBusy) {
+        kind = "warn";
+        label = tr("chat.state.busy");
       } else if (unbound) {
         kind = "warn";
         label = h("a", { class: "chat-fix", href: "#/settings/harnesses", "data-tip": tr("chat.state.fix.tip") }, tr("chat.state.noengine"));
@@ -691,6 +698,23 @@ export default {
       askAgain();
     }, { signal });
     disposers.push(() => clearTimeout(probe));
+    // Busy passes on its own: it stays on the header until a later read goes through.
+    let later = 0;
+    document.addEventListener("scribe:busy", () => {
+      memoryBusy = true;
+      paintState();
+      clearTimeout(later);
+      later = setTimeout(() => ctx.api.get("overview", { signal }).then(() => {
+        memoryBusy = false;
+        refreshEngine();
+      }).catch((error) => {
+        // Still busy: the event above has already planned the next read.
+        if (isPassing(error) || signal.aborted) return;
+        memoryBusy = false;
+        paintState();
+      }), 5000);
+    }, { signal });
+    disposers.push(() => clearTimeout(later));
     addEventListener("online", nudge, { signal });
     document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && nudge(), { signal });
     // The virtual keyboard resizes the visual viewport: keep the latest message in view.

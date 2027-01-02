@@ -6,6 +6,8 @@
 // the server could not be reached. Tab modules call `ctx.api`; anything not wrapped below
 // is reachable with `ctx.api.get(path)` and `ctx.api.post(path, body)` (paths relative to the API base).
 
+import { isPassing } from "./errors.js";
+
 export const TOKEN_KEY = "scribe.bots.token";
 
 export class ApiError extends Error {
@@ -55,6 +57,8 @@ export function createApi({ base, fetchImpl = (...args) => fetch(...args), beare
     globalThis.document?.dispatchEvent(new CustomEvent("scribe:reach", { detail: now }));
   };
   const failure = (error) => {
+    // The chat header must not say "ready" over a screen that says the server is busy.
+    if (isPassing(error)) globalThis.document?.dispatchEvent(new Event("scribe:busy"));
     const text = describe?.(error);
     if (text) {
       error.serverMessage = error.message;
