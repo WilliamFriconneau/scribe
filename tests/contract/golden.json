@@ -565,7 +565,51 @@
    ],
    "to_space": "string"
   },
+  "old memory_retract": {
+   "event": "number",
+   "retracted": "string"
+  },
+  "old memory_retract other folder": {
+   "error": {
+    "code": {
+     "is": "note_not_found"
+    },
+    "detail": "string",
+    "guide": [
+     "string"
+    ],
+    "help_url": "string",
+    "message": "string"
+   }
+  },
+  "old memory_retract unknown": {
+   "error": {
+    "code": {
+     "is": "note_not_found"
+    },
+    "detail": "string",
+    "guide": [
+     "string"
+    ],
+    "help_url": "string",
+    "message": "string"
+   }
+  },
   "old memory_search": {
+   "count": "number",
+   "hits": [
+    {
+     "id": "string",
+     "snippet": "string",
+     "space": "string",
+     "status": "string",
+     "tags": [],
+     "title": "string",
+     "updated_at": "number"
+    }
+   ]
+  },
+  "old memory_search after refusals": {
    "count": "number",
    "hits": [
     {
@@ -600,6 +644,24 @@
     "title": "string",
     "updated_at": "number",
     "version": "number"
+   }
+  },
+  "old memory_write spare": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
    }
   },
   "old spaces_list": {

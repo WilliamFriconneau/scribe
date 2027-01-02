@@ -178,6 +178,11 @@ def scenario(server, admin, health, limited):
     step("old memory_write", admin, "memory_write", {"space": "garden", "title": "Old name", "body": "kept"})
     step("old memory_search", admin, "memory_search", {"query": "kept"})
     step("old spaces_list", admin, "spaces_list", {})
+    spare = step("old memory_write spare", admin, "remember", {"space": "garden", "text": "Spare note\nunused"})["fact"]["id"]
+    step("old memory_retract unknown", admin, "memory_retract", {"space": "garden", "note_id": "0" * 32}, error="note_not_found")
+    step("old memory_retract other folder", admin, "memory_retract", {"space": "shed", "note_id": spare}, error="note_not_found")
+    step("old memory_retract", admin, "memory_retract", {"space": "garden", "note_id": spare})
+    step("old memory_search after refusals", admin, "memory_search", {"query": "kept"})
 
     # Note state commands where they answer something else than "ok".
     kept = step("state remember", admin, "remember", {"space": "garden", "text": "State note\nFirst."})["fact"]["id"]

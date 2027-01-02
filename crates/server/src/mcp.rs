@@ -916,6 +916,11 @@ fn memory_retract(app: &App, auth: &KeyAuth, args: &Value) -> Result<Value, Fail
     let mut store = app
         .memory(&auth.account)
         .ok_or_else(|| Failure::new("store_unavailable", "store busy"))?;
+    // Only a note the log holds can be retired. Notes are never removed, so checking first is enough.
+    let state = store.state().map_err(Failure::internal)?;
+    if state.note(&auth.account, space, note_id).is_none() {
+        return Err(Failure::new("note_not_found", "no such note in this space"));
+    }
     let payload = serde_json::to_value(NotePayload {
         note_id: Some(note_id.to_string()),
         ..Default::default()

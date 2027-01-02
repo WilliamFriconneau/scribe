@@ -49,5 +49,5 @@ ADR 0002; **unused** = no trace in the sources above.
 | `card_unblock`, `card_assign`, `card_retire` | few or none | alias of `task_save` |
 
 "Unused" tools stay answered: no name stops being answered in this plan. Not covered by the
-suite: `memory_retract`, rules (`regles_*`), `view_set`, `daily_alias_set`, voice tools, cleanup
+suite: rules (`regles_*`), `view_set`, `daily_alias_set`, voice tools, cleanup
 tools and `health_ingest_notes`; add them before the new command list (#385) replaces them.
