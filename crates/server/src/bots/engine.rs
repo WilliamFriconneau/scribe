@@ -749,7 +749,7 @@ impl Engine {
         total
     }
 
-    /// What the bot of `actor` is told: the effective laws and truths of its folder (the general
+    /// What the bot of `actor` is told: the effective laws of its folder (the general
     /// ones first, then each folder of the branch), the legacy pinned notes of the branch and its
     /// todo, within the budget; then the text set on the bot itself, if any.
     fn built(&self, actor: &str) -> super::prompt_build::Built {

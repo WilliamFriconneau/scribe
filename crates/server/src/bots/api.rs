@@ -118,8 +118,10 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
         let parent = parent.clone().filter(|parent| spaces.contains_key(parent) && parent != name);
         children.entry(parent).or_default().push(name.clone());
     }
+    let general_name = state.runtime.config.general_space.as_str();
     for list in children.values_mut() {
-        list.sort_by_key(|name| (label_of(&replayed, account, name).to_lowercase(), name.clone()));
+        // Roots shown in the product order: Perso, Travail, Assistants; then alphabetical.
+        list.sort_by_key(|name| (root_rank(name, general_name), label_of(&replayed, account, name).to_lowercase(), name.clone()));
     }
     let mut seen = BTreeSet::new();
     let roots = children.get(&None).cloned().unwrap_or_default();
@@ -133,8 +135,21 @@ pub async fn tree(State(state): State<BotsState>, Extension(identity): Extension
             nodes.extend(node(name, account, &replayed, &children, &bots, &settings, &open, &states, &mut seen));
         }
     }
-    let general = Some(state.runtime.config.general_space.as_str()).filter(|name| spaces.contains_key(*name));
+    let general = arcula_core::laws::Tree::new(spaces, Some(state.runtime.config.general_space.as_str())).general;
     Json(json!({ "tree": nodes, "general": general })).into_response()
+}
+
+/// Order of the three memory roots: Perso, Travail, Assistants. Other folders keep alphabetical order.
+fn root_rank(name: &str, general: &str) -> u8 {
+    if name == "perso" {
+        0
+    } else if name == "travail" {
+        1
+    } else if name == general {
+        2
+    } else {
+        3
+    }
 }
 
 /// `GET /api/bots/v1/spaces/{id}/former`: for a retired folder of this account, its label and

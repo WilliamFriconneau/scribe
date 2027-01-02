@@ -246,7 +246,7 @@ ticket at version 0; a card blocked with the card tools reads as `waiting`.
 
 The front-end treats a state it does not know as received text.
 
-### Laws and truths (implemented)
+### Laws (implemented)
 
 `GET spaces/{id}/laws` and the routes under it (items, order, links, exceptions, promote, import,
 catalogue) are documented in `docs/laws-and-truths.md`. `GET tree` also returns `general`, the

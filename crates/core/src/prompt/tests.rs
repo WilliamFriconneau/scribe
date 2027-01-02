@@ -34,7 +34,7 @@ fn snapshot_of_the_instructions_of_a_leaf_folder() {
     for (space, kind, text) in [
         ("assistants", ItemKind::Law, "Answer in French."),
         ("developer", ItemKind::Law, "Write a test first."),
-        ("maison", ItemKind::Truth, "The house has a garden."),
+        ("maison", ItemKind::Law, "The house has a garden."),
         ("jardin", ItemKind::Law, "Never water at noon."),
     ] {
         let state = store.state().unwrap();
@@ -117,10 +117,8 @@ Compétences (lis le détail d'une compétence avec l'outil skill_read) :
 ## Laws (must be followed)
 - [General] Answer in French.
 - [Role developer] Write a test first.
-- [jardin] Never water at noon.
-
-## Truths (hold for this folder)
 - [maison] The house has a garden.
+- [jardin] Never water at noon.
 
 ## Todo du domaine (Perso)
 Éléments épinglés et tickets prioritaires de tout ton domaine (titres seulement). Mets-la à jour quand tu termines ou apprends quelque chose.
@@ -131,7 +129,7 @@ Be kind to the plants.";
     assert_eq!(built.text, expected, "\n{}", built.text);
     assert!(!built.text.contains("hidden"));
     let names: Vec<&str> = built.sections.iter().map(|s| s.name).collect();
-    assert_eq!(names, ["organisation", "environment", "roles", "laws", "truths", "legacy", "branch_todo", "domain_todo", "own"]);
+    assert_eq!(names, ["organisation", "environment", "roles", "laws", "legacy", "branch_todo", "domain_todo", "own"]);
     assert!(built.sections.iter().all(|s| s.tokens <= s.budget || s.budget == 0));
 }
 

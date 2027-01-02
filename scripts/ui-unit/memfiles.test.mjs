@@ -38,10 +38,10 @@ test("the code map tree sums lines and the layout fills the box", () => {
 });
 
 test("search hits become palette items with a deep link", () => {
-  const items = toItems({ notes: [{ id: "n1", space: "a b", title: "T", place: "A / B" }], files: [{ id: "f1", space: "x", name: "p.png", place: "X" }], tasks: [], laws: [{ space: "x", kind: "truth", title: "L", place: "X" }] });
+  const items = toItems({ notes: [{ id: "n1", space: "a b", title: "T", place: "A / B" }], files: [{ id: "f1", space: "x", name: "p.png", place: "X" }], tasks: [], laws: [{ space: "x", kind: "law", title: "L", place: "X" }] });
   assert.equal(items[0].hash, "#/f/a%20b/memory/n1");
   assert.equal(items[1].hash, "#/f/x/files?file=f1");
-  assert.equal(items[2].hash, "#/f/x/truths");
+  assert.equal(items[2].hash, "#/f/x/laws");
 });
 
 test("module string tables have the same keys and placeholders in both languages", () => {

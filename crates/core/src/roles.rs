@@ -4,7 +4,7 @@
 //! A role such as "developer" is defined once and worn by several bots. It is a folder under the
 //! `roles` folder of the general (Assistants) root, and everything about it lives in that folder:
 //!
-//! - its laws and truths (the usual items of the folder);
+//! - its laws (the usual items of the folder);
 //! - its skills: named short procedures, rows of kind `skill` (see [`crate::laws::Skill`]);
 //! - its working method: the text set on the bot of the folder;
 //! - its defaults and limit, in the settings row of the folder: harness, model, effort, mode, and
@@ -12,9 +12,9 @@
 //!
 //! A folder wears roles through the `roles` setting, inherited from the nearest ancestor that sets
 //! it and overridable (an empty list wears none). This module resolves what a folder wears and
-//! renders the part of the instructions that is about its roles. The laws and truths of the
-//! roles are put in the list by [`crate::laws::effective_with`], after the general ones and
-//! before the chain of the folder.
+//! renders the part of the instructions that is about its roles. The laws of the roles are
+//! put in the list by [`crate::laws::effective_with`], after the general ones and before the
+//! chain of the folder.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,7 +76,6 @@ pub struct RoleDef {
     pub tool_ceiling: Option<Vec<String>>,
     pub skills: Vec<Skill>,
     pub laws: usize,
-    pub truths: usize,
 }
 
 /// What a folder wears, resolved.
@@ -85,7 +84,7 @@ pub struct Roles {
     /// The folder that set the roles (the asked folder or an ancestor), if any.
     pub from: Option<String>,
     pub defs: Vec<RoleDef>,
-    /// Laws and truths of the roles, for [`laws::effective_with`].
+    /// Laws of the roles, for [`laws::effective_with`].
     #[serde(skip)]
     pub items: Vec<RoleItems>,
     pub notices: Vec<Notice>,
@@ -173,7 +172,6 @@ pub fn resolve(
             tool_ceiling: row.and_then(|r| r.tool_ceiling.clone()),
             skills: laws::skills_of(state, account, &name),
             laws: held.items.iter().filter(|i| i.kind == laws::ItemKind::Law).count(),
-            truths: held.items.iter().filter(|i| i.kind == laws::ItemKind::Truth).count(),
             name: name.clone(),
         });
         items.push(RoleItems { role: name, items: held.items });

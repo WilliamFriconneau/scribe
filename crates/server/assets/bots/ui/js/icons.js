@@ -44,6 +44,7 @@ const P = {
   chat: '<path d="M4.5 6.5a2 2 0 012-2h11a2 2 0 012 2v8a2 2 0 01-2 2H10l-4.5 3.5v-3.5a1 1 0 01-1-1z"/>',
   todo: '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 12.2l2.5 2.5 4.5-5"/>',
   law: '<path d="M12 4v16M6 7.5h12M4 14l2-6.5L8 14a2.8 2.8 0 01-4 0zM16 14l2-6.5 2 6.5a2.8 2.8 0 01-4 0zM8.5 20h7"/>',
+  // Kept so folders saved with the former icon name still draw cleanly.
   truth: '<path d="M12 3.5l7 3v5.5c0 4-3 7.2-7 8.5-4-1.3-7-4.5-7-8.5V6.5z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/>',
   sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',

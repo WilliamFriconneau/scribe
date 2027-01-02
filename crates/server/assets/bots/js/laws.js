@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Laws and truths of a folder (docs/laws-and-truths.md). One panel per kind.
+// Laws of a folder (docs/laws-and-truths.md). One list per folder.
 //
 // The list shown is the effective one: the general items first, then each folder of the branch,
 // with the source folder of every item. Inherited items are read-only here (a link takes you to
@@ -9,24 +9,23 @@ import { api } from "./api.js";
 import { h, text, list, uid, safeHref } from "./dom.js";
 
 const failure = (e) => (e.offline ? "The server cannot be reached." : e.message || "Request failed.");
-const WORDS = { law: ["law", "laws", "Laws"], truth: ["truth", "truths", "Truths"] };
+const WORDS = ["law", "laws", "Laws"];
 
 const dateOf = (at) => (at ? new Date(at * 1000).toISOString().slice(0, 10) : "");
 
 export class LawsPanel {
-  /** @param {"law"|"truth"} kind */
-  constructor(root, kind, navigate) {
+  constructor(root, navigate) {
     this.root = root;
-    this.kind = kind;
+    this.kind = "law";
     this.navigate = navigate;
     this.space = null;
     this.data = null;
     this.status = h("p", { class: "panel-status", role: "status" });
-    this.body = h("div", { class: "laws", "data-kind": kind });
+    this.body = h("div", { class: "laws", "data-kind": "law" });
     root.append(this.status, this.body);
   }
 
-  get words() { return WORDS[this.kind]; }
+  get words() { return WORDS; }
 
   async load(space) {
     this.space = space;
@@ -67,8 +66,8 @@ export class LawsPanel {
     const d = this.data;
     const eff = d.effective;
     const plural = this.words[1];
-    const entries = list(this.kind === "law" ? eff.laws : eff.truths);
-    const section = this.kind === "law" ? eff.size.laws : eff.size.truths;
+    const entries = list(eff.laws);
+    const section = eff.size.laws;
     const own = entries.filter((e) => e.via === "own").length;
     const parts = [];
 
@@ -106,9 +105,9 @@ export class LawsPanel {
         h("ol", { class: "law-list" }, items.map((entry, i) => this.#item(entry, i, items)))));
     }
 
-    if (this.kind === "truth" && list(eff.excepted).length) {
+    if (list(eff.excepted).length) {
       parts.push(h("section", { class: "law-group", "data-role": "excepted" },
-        h("h3", { text: "Does not hold here" }),
+        h("h3", { text: "Does not apply here" }),
         h("ul", { class: "law-list" }, list(eff.excepted).map((x) => this.#excepted(x)))));
     }
 
@@ -150,7 +149,7 @@ export class LawsPanel {
         const to = at + delta;
         if (to < 0 || to >= ids.length) return;
         ids.splice(to, 0, ids.splice(at, 1)[0]);
-        const rest = list(this.kind === "law" ? this.data.effective.laws : this.data.effective.truths).filter((s) => s.via === "own" && !ids.includes(s.id)).map((s) => s.id);
+        const rest = list(this.data.effective.laws).filter((s) => s.via === "own" && !ids.includes(s.id)).map((s) => s.id);
         this.#run(api.reorderLaws(d.space, this.kind, [...ids, ...rest]), "Order saved.");
       };
       actions.append(
@@ -163,8 +162,8 @@ export class LawsPanel {
     } else {
       actions.append(h("span", { class: "w-note", "data-role": "readonly", text: "Read-only here" }));
     }
-    if (this.kind === "truth" && !mine && !(linked && entry.shown_in === d.space)) {
-      actions.append(h("button", { type: "button", class: "btn", "data-action": "except", onclick: () => this.#exceptForm(li, entry) }, "Does not hold here"));
+    if (entry.via === "inherited") {
+      actions.append(h("button", { type: "button", class: "btn", "data-action": "except", onclick: () => this.#exceptForm(li, entry) }, "Does not apply here"));
     }
     return li;
   }
@@ -174,8 +173,8 @@ export class LawsPanel {
     const mine = x.declared_in === d.space;
     return h("li", { class: "law-item", "data-id": x.entry.id, "data-role": "excepted-item" },
       h("p", { class: "law-text struck", text: text(x.entry.text, 1200) }),
-      h("p", { class: "w-meta", text: `From ${this.#label(x.entry.owner)}. Does not hold in ${this.#label(x.declared_in)}${mine ? "" : " and below"}: ${text(x.reason, 300)}` }),
-      mine ? h("button", { type: "button", class: "btn", "data-action": "restore", onclick: () => this.#run(api.removeException(d.space, x.exception), "The truth holds again.") }, "It holds again") : null);
+      h("p", { class: "w-meta", text: `From ${this.#label(x.entry.owner)}. Does not apply in ${this.#label(x.declared_in)}${mine ? "" : " and below"}: ${text(x.reason, 300)}` }),
+      mine ? h("button", { type: "button", class: "btn", "data-action": "restore", onclick: () => this.#run(api.removeException(d.space, x.exception), "The law applies again.") }, "Applies again") : null);
   }
 
   #exceptForm(li, entry) {
@@ -257,13 +256,13 @@ export class LawsPanel {
     const eff = this.data.effective;
     const notes = [...list(eff.legacy), ...list(eff.todo)];
     const wrap = h("section", { class: "law-group", "data-role": "legacy" }, h("h3", { text: "Legacy notes" }),
-      h("p", { class: "w-note", text: "Pinned notes written before laws and truths. They are sent to the bot as they are. Select a passage to promote it." }));
+      h("p", { class: "w-note", text: "Pinned notes written before laws. They are sent to the bot as they are. Select a passage to promote it." }));
     if (!notes.length) {
       wrap.append(h("p", { class: "empty", text: "No legacy note in this branch." }));
       return wrap;
     }
     const kindSelect = (id) => h("select", { id, class: "input", "aria-label": "Promote as" },
-      ["law", "truth"].map((k) => h("option", { value: k, selected: k === this.kind || undefined, text: k === "law" ? "Law" : "Truth" })));
+      h("option", { value: "law", text: "Law" }));
     for (const note of notes) {
       const pre = h("pre", { class: "legacy-text", tabindex: 0, text: text(note.text, 20000) });
       const sel = uid("pk");
@@ -274,8 +273,7 @@ export class LawsPanel {
           const selection = window.getSelection();
           const passage = selection && selection.rangeCount && pre.contains(selection.anchorNode) ? selection.toString().trim() : "";
           if (!passage) { status.textContent = "Select a passage of the note first."; return; }
-          const kind = document.getElementById(sel).value;
-          this.#run(api.promoteLaw(this.data.space, { note_id: note.note_id, kind, passage }), "Promoted. The note is unchanged.");
+          this.#run(api.promoteLaw(this.data.space, { note_id: note.note_id, kind: "law", passage }), "Promoted. The note is unchanged.");
         } }, "Promote selection"));
       const href = safeHref(`/app/note/${encodeURIComponent(note.space)}/${encodeURIComponent(note.note_id)}`);
       wrap.append(h("details", { class: "legacy-note", "data-note": note.note_id, "data-kind": note.kind },

@@ -28,18 +28,20 @@ test("words and the date heuristic", () => {
 test("arrange puts the general folder first and splits own, linked and inherited", () => {
   const e = (id, owner, via, order = 0, included = true) => ({ id, owner, via, order, included });
   const chain = [{ space: "gen" }, { space: "root" }, { space: "leaf" }];
-  const list = [e("1", "root", "inherited"), e("2", "gen", "inherited"), e("3", "leaf", "own", 2), e("4", "leaf", "own", 1), e("5", "other", "linked"), e("6", "root", "inherited", 0, false)];
+  const list = [e("1", "root", "inherited"), e("2", "gen", "inherited"), e("3", "leaf", "own", 2), e("4", "leaf", "own", 1), e("5", "other", "linked"), e("6", "root", "inherited", 0, false), e("7", "child", "child", 2), e("8", "child", "child", 1)];
   const out = arrange(list, { chain, general: "gen", space: "leaf" });
   assert.deepEqual(out.own.map((x) => x.id), ["4", "3"]);
   assert.deepEqual(out.linked.map((x) => x.id), ["5"]);
   assert.equal(out.general.owner, "gen");
   assert.deepEqual(out.groups.map((g) => g.owner), ["root"]);
+  assert.deepEqual(out.children.map((g) => g.owner), ["child"]);
+  assert.deepEqual(out.children[0].items.map((x) => x.id), ["8", "7"]);
   assert.deepEqual(out.omitted.map((x) => x.id), ["6"]);
 });
 
 test("budget, legacy dedupe, ordering", () => {
-  const b = budgetOf({ laws: { budget: 3000, tokens: 300, full_tokens: 400, entries: 10, omitted: 2 } }, "law");
-  assert.deepEqual([b.lines, b.tokens, b.budget, b.over], [8, 300, 3000, true]);
+  const b = budgetOf({ laws: { budget: 6000, tokens: 300, full_tokens: 400, entries: 10, omitted: 2 } });
+  assert.deepEqual([b.lines, b.tokens, b.budget, b.over], [8, 300, 6000, true]);
   assert.equal(legacyNotes({ legacy: [{ note_id: "a" }], todo: [{ note_id: "a" }, { note_id: "b" }] }).length, 2);
   assert.deepEqual(moved(["a", "b", "c"], "c", -1), ["a", "c", "b"]);
   assert.deepEqual(moved(["a", "b"], "a", -1), ["a", "b"]);

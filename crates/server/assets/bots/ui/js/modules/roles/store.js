@@ -4,7 +4,7 @@
 // exist, with no browser copy.
 //
 //   GET  roles                  -> { roles: [{ name, label, method, mode, harness, model, effort,
-//                                              tool_ceiling, laws: n, truths: n, skills: [..], worn_by }] }
+//                                              tool_ceiling, laws: n, skills: [..], worn_by }] }
 //   GET  roles/<name>           -> { role } (skills with their procedure)
 //   POST roles/<name>/skills    body { name, description, procedure? }
 //   GET  spaces/<folder>/roles  -> { own: [name] | null, from, roles: [{ name, label }], available }
@@ -15,7 +15,7 @@
 //   POST spaces/<role>/binding/clear
 //
 // Not served (the screens say so): creating, renaming, duplicating and deleting a role, the working
-// method, editing laws and truths (the laws of the role folder do it), removing a skill.
+// method, editing laws (the laws of the role folder do it), removing a skill.
 //
 // A role is identified by its folder name: `id` is that name, `name` its label.
 
@@ -32,7 +32,7 @@ export function fromServer(row) {
     // `null` is "no ceiling": an empty list would be a ceiling of nothing.
     ceiling: Array.isArray(row.tool_ceiling) ? row.tool_ceiling : null,
     method: row.method || "",
-    counts: { laws: Number(row.laws) || 0, truths: Number(row.truths) || 0, skills: (row.skills || []).length },
+    counts: { laws: Number(row.laws) || 0, skills: (row.skills || []).length },
     skills: (row.skills || []).map((skill) => ({ id: skill.id, name: skill.name, description: skill.description || "", text: skill.procedure || "" })),
     worn_by: row.worn_by || [],
   };

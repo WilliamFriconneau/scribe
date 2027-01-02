@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! The complete instructions of a bot: organisation, laws and truths, legacy notes, todo of the
+//! The complete instructions of a bot: organisation, laws, legacy notes, todo of the
 //! branch, shared todo of the domain, then the text set on the bot itself. One function builds
 //! them for the chat and for the preview of the Config tab ("what the bot sees"), so the two
 //! cannot differ (docs/bots-organisation.md).
@@ -87,7 +87,6 @@ pub fn assemble(input: &PromptInput<'_>, effective: &Effective) -> Prompt {
         PromptSection { name: "environment", label: text::SECTION_ENVIRONMENT, tokens: environment_tokens, budget: environment_tokens, omitted: 0 },
         PromptSection { name: "roles", label: text::SECTION_ROLES, tokens: tokens(&roles_text), budget: roles::ROLES_BUDGET, omitted: 0 },
         PromptSection { name: "laws", label: text::SECTION_LAWS, tokens: size.laws.tokens, budget: size.laws.budget, omitted: size.laws.omitted },
-        PromptSection { name: "truths", label: text::SECTION_TRUTHS, tokens: size.truths.tokens, budget: size.truths.budget, omitted: size.truths.omitted },
         PromptSection { name: "legacy", label: text::SECTION_LEGACY, tokens: size.legacy.tokens, budget: size.legacy.budget, omitted: size.legacy.omitted },
         PromptSection { name: "branch_todo", label: text::SECTION_BRANCH_TODO, tokens: size.todo.tokens, budget: size.todo.budget, omitted: size.todo.omitted },
         PromptSection { name: "domain_todo", label: text::SECTION_DOMAIN_TODO, tokens: todo.tokens, budget: todo.budget, omitted: todo.omitted },

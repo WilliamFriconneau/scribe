@@ -103,7 +103,6 @@ pub fn created_by(who: &str) -> String {
 // Names of the sections in the preview of what a bot sees.
 pub const SECTION_ORGANISATION: &str = "Organisation";
 pub const SECTION_LAWS: &str = "Lois";
-pub const SECTION_TRUTHS: &str = "Vérités";
 pub const SECTION_LEGACY: &str = "Notes héritées";
 pub const SECTION_BRANCH_TODO: &str = "Todo de la branche";
 pub const SECTION_DOMAIN_TODO: &str = "Todo du domaine";

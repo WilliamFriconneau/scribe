@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// End-to-end check of the Laws, Truths and Todo tabs on a throwaway instance (local single-user mode)
+// End-to-end check of the Laws and Todo tabs on a throwaway instance (local single-user mode)
 // with invented, hostile data: 150-word lines, 190 lines in one folder, a six-level chain, 240-character
 // card titles, 400-character blocked reasons, the git proxy fixtures.
 //
@@ -192,7 +192,7 @@ try {
   skipOnboarding(browser);
 
   // ---- geometry, every size and theme ------------------------------------------------------------
-  const ROUTES = ["#/f/household-garden/laws", "#/f/household-garden/truths", "#/f/household-bed/laws", "#/f/deep6/laws", "#/f/deep6/truths", "#/f/big/laws", "#/f/big/truths", "#/f/empty/laws", "#/f/empty/truths", "#/f/assistants/laws", "#/f/tasks/todo", "#/f/tasks-sub/todo", "#/f/empty/todo", "#/f/household-garden/todo?fixture=rw", "#/f/household-garden/todo?fixture=ro", "#/f/household-garden/todo?fixture=failing", "#/f/household-garden/todo?fixture=missing"];
+  const ROUTES = ["#/f/household-garden/laws", "#/f/household-bed/laws", "#/f/deep6/laws", "#/f/big/laws", "#/f/empty/laws", "#/f/assistants/laws", "#/f/tasks/todo", "#/f/tasks-sub/todo", "#/f/empty/todo", "#/f/household-garden/todo?fixture=rw", "#/f/household-garden/todo?fixture=ro", "#/f/household-garden/todo?fixture=failing", "#/f/household-garden/todo?fixture=missing"];
   for (const [width, height] of SIZES) {
     for (const scheme of ["light", "dark"]) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: "fr-FR", hasTouch: width < 600, isMobile: width < 600 });
@@ -255,12 +255,21 @@ try {
     await openTab(page, "#/f/household-garden/laws");
     const text = await page.locator(".laws-root").innerText();
     ok(text.includes("Une loi est permanente"), "definition text of a law");
-    ok(/\d+ lignes, dont héritées : \d+, \d+ % de la place/.test(text), `size line says what is inherited: ${text.slice(0, 200)}`);
-    ok(await page.locator(".law-list").first().locator("li.law-row[data-id]").count() === 4, "four own laws");
-    ok((await page.locator(".law-collapse-head").count()) >= 2, "inherited and legacy sections");
-    ok(!(await page.locator(".laws-root").innerText()).includes("Level three fact"), "a truth is not shown in the laws tab");
+    ok(/\d+ ici, \d+ héritées/.test(text), `counter tells own and inherited apart: ${text.slice(0, 220)}`);
+    ok(/\d+ % de la place/.test(text), `size line present: ${text.slice(0, 220)}`);
+    ok(await page.locator(".law-list").first().locator("li.law-row[data-id]").count() === 5, "five own laws, including the former truth");
+    ok((await page.locator(".law-collapse-head").count()) === 3, "subfolders, inherited and legacy sections");
     ok((await page.locator(".law-collapse-head", { hasText: "Anciennes notes" }).count()) === 1, "legacy section present once");
-    await page.locator(".law-collapse-head", { hasText: "Hérité" }).waitFor();
+    const childrenHead = page.locator(".law-collapse-head", { hasText: "sous-dossiers" });
+    await childrenHead.waitFor();
+    ok((await childrenHead.getAttribute("aria-expanded")) === "false", "laws of subfolders are collapsed at first");
+    await childrenHead.click();
+    ok((await page.locator(".laws-root").innerText()).includes("Cover the bed when frost is announced."), "the parent reads the laws of its subfolders");
+    await childrenHead.click();
+    const inheritedHead = page.locator(".law-collapse-head", { hasText: "Hérité" });
+    await inheritedHead.waitFor();
+    ok((await inheritedHead.getAttribute("aria-expanded")) === "false", "inherited laws are collapsed at first");
+    ok(!(await page.locator(".laws-root").innerText()).includes("Answer in French."), "inherited laws are hidden while collapsed");
     // adding: counter, long hint, dated hint
     const box = page.locator(".law-input");
     await box.fill(words(25));
@@ -302,10 +311,18 @@ try {
     await page.locator(".law-list").first().locator("li[data-id]").first().getByRole("button", { name: "Pourquoi cette ligne ?" }).click();
     ok(await page.locator(".law-pop").isVisible(), "why popover");
     await page.keyboard.press("Escape");
-    // inherited is read only, truths have the exception action
+    // inherited is read only and has the exception action once expanded
     await shot(page, "laws-garden-light");
+    await page.evaluate(() => { const el = document.querySelector(".laws-root"); el?.scrollTo(0, el.scrollHeight); window.scrollTo(0, document.body.scrollHeight); });
+    await page.waitForTimeout(250);
+    await shot(page, "laws-garden-bottom-light");
+    await page.evaluate(() => { const el = document.querySelector(".laws-root"); el?.scrollTo(0, 0); window.scrollTo(0, 0); });
+    await shot(page, "laws-garden-inherited-collapsed-light");
     await axe(page, "laws garden");
-    // legacy: open a note, select a passage, promote to a truth
+    await inheritedHead.click();
+    await page.locator(".law-source:visible").first().waitFor();
+    ok((await page.locator(".law-source:visible").count()) >= 2, "inherited laws are grouped by source folder");
+    // legacy: open a note, select a passage, promote to a law
     await page.locator(".law-collapse-head", { hasText: "Anciennes notes" }).click();
     await page.getByRole("button", { name: /Trier la note/ }).first().click();
     await page.locator(".law-note-text").waitFor();
@@ -321,29 +338,30 @@ try {
     });
     await page.waitForTimeout(150);
     await shot(page, "laws-legacy-dialog-light");
-    ok(await page.getByRole("button", { name: "Faire une vérité" }).isEnabled(), "promote enabled with a selection");
-    await page.getByRole("button", { name: "Faire une vérité" }).click();
+    ok(await page.getByRole("button", { name: "Faire une loi" }).isEnabled(), "promote enabled with a selection");
+    await page.getByRole("button", { name: "Faire une loi" }).click();
     await page.waitForTimeout(500);
     const gardenLaws = await api("GET", "spaces/household-garden/laws");
-    ok(gardenLaws.effective.truths.some((entry) => entry.text === "Always water in the evening."), "promote created the truth");
+    ok(gardenLaws.effective.laws.some((entry) => entry.text === "Always water in the evening."), "promote created the law");
+    ok(!("truths" in gardenLaws.effective), "the effective list has no separate truth list");
     await page.locator(".scrim").getByRole("button", { name: "Fermer" }).click();
-    // truths tab: exception
-    await openTab(page, "#/f/household-garden/truths");
-    ok(!(await page.locator(".laws-root").innerText()).includes("Anciennes notes (à trier)") && (await page.locator(".law-pointer").count()) === 1, "legacy notes are not repeated in the truths tab");
-    const pointer = await page.locator(".law-pointer").evaluate((element) => {
-      const sentence = element.querySelector("span").getBoundingClientRect();
-      const link = element.querySelector("a").getBoundingClientRect();
-      return { text: element.querySelector("span").textContent, under: link.top >= sentence.bottom - 1 && Math.abs(link.left - sentence.left) <= 1 };
-    });
-    ok(!pointer.text.includes("onglet Lois") && pointer.under, "the pointer names the Laws tab once, with its link under the sentence");
-    await page.getByRole("button", { name: "Ne vaut pas ici" }).first().click({ timeout: 5000 });
+    // an inherited law can be set aside here with a reason, from the "..." menu
+    const inheritedRow = page.locator(".law-source:visible").first().locator("li[data-id]").first();
+    await inheritedRow.getByRole("button", { name: "Autres actions" }).click();
+    await page.getByRole("menuitem", { name: "Retirer pour ce dossier" }).click();
+    await page.locator(".scrim").waitFor();
+    await page.waitForTimeout(250);
+    await shot(page, "laws-garden-exception-dialog-light");
     await page.getByRole("button", { name: "Écarter" }).click();
     ok(await page.locator(".scrim .err").innerText().then((value) => value.includes("pourquoi")), "an exception needs a reason");
     await page.locator(".scrim textarea").fill("Pas de chauffage dans la serre.");
     await page.getByRole("button", { name: "Écarter" }).click();
-    await page.locator("h3", { hasText: "Vérités écartées" }).waitFor();
-    ok(true, "an exception is declared with a reason");
-    await shot(page, "truths-garden-light");
+    await page.locator("h3", { hasText: "Lois écartées ici" }).waitFor();
+    ok(true, "an exception on an inherited law is declared with a reason");
+    await shot(page, "laws-garden-exception-light");
+    await page.getByRole("button", { name: "Rétablir" }).click();
+    await page.waitForTimeout(400);
+    ok((await page.locator("h3", { hasText: "Lois écartées ici" }).count()) === 0, "an exception can be restored");
     // convert to todo
     await openTab(page, "#/f/household-bed/laws");
     await page.locator("li[data-id]").first().getByRole("button", { name: "Autres actions" }).click();
@@ -458,7 +476,7 @@ try {
     ok(await page.locator(".status-page", { hasText: "Pas encore de todo" }).count() === 0, "no choose state when native cards exist");
     const badge = async (tab) => (await page.locator(`[role=tab][data-tab=${tab}] .badge`).first().innerText({ timeout: 1500 }).catch(() => "")).trim();
     ok((await badge("todo")) === "3", `todo badge on the todo tab: "${await badge("todo")}"`);
-    for (const tab of ["memory", "files", "laws", "truths", "config"]) {
+    for (const tab of ["memory", "files", "laws", "config"]) {
       await openTab(page, `#/f/unchosen/${tab}`);
       ok((await badge("todo")) === "3", `todo badge kept on the ${tab} tab: "${await badge("todo")}"`);
     }

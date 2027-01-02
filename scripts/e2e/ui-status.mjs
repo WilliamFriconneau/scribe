@@ -532,6 +532,8 @@ try {
     await page.locator(".tabbar button", { hasText: "Plus" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
+    await page.waitForTimeout(250);
+    await shot(page, `${width}-light-more-sheet`);
     ok(await dialog.getByText("État").isVisible(), `${width}: the More sheet lists the live status`);
     await dialog.getByText("État").click();
     await page.locator(".live .live-sec").first().waitFor();

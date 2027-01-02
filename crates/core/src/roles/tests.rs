@@ -129,8 +129,8 @@ fn two_folders_wearing_the_same_role_get_identical_role_sections_and_an_edit_cha
 #[test]
 fn contradictions_between_roles_are_reported_and_the_stricter_wins() {
     let mut fx = fixture();
-    law(&mut fx, "developer", ItemKind::Truth, "Deploys", "Deploys happen on Fridays.");
-    law(&mut fx, "reviewer", ItemKind::Truth, "Deploys", "Deploys never happen on Fridays.");
+    law(&mut fx, "developer", ItemKind::Law, "Deploys", "Deploys happen on Fridays.");
+    law(&mut fx, "reviewer", ItemKind::Law, "Deploys", "Deploys never happen on Fridays.");
     law(&mut fx, "developer", ItemKind::Law, "Review", "Merge without review.");
     law(&mut fx, "reviewer", ItemKind::Law, "Review", "Never merge without review.");
     let mut set = settings(&[("app-a", Some(&["developer", "reviewer"]))]);
@@ -140,10 +140,10 @@ fn contradictions_between_roles_are_reported_and_the_stricter_wins() {
     assert_eq!(roles.mode, Some(Mode::Plan), "plan is stricter than hybrid");
     let codes: Vec<&str> = roles.notices.iter().map(|n| n.code).chain(effective.notices.iter().map(|n| n.code)).collect();
     assert!(codes.iter().filter(|c| **c == "role_conflict").count() >= 3, "{codes:?}");
-    // Both laws stay: the folder must obey both, so the stricter wins. One truth is kept.
-    assert_eq!(effective.laws.iter().filter(|e| e.via == laws::Via::Role).count(), 2);
-    let truths: Vec<&str> = effective.truths.iter().map(|e| e.text.as_str()).collect();
-    assert_eq!(truths, ["Deploys happen on Fridays."]);
+    // Both laws stay: the folder must obey both, so the stricter wins.
+    assert_eq!(effective.laws.iter().filter(|e| e.via == laws::Via::Role).count(), 4);
+    let texts: Vec<&str> = effective.laws.iter().map(|e| e.text.as_str()).collect();
+    assert!(texts.contains(&"Deploys happen on Fridays.") && texts.contains(&"Deploys never happen on Fridays."));
     assert!(render(&roles, ROLES_BUDGET).contains("Contradiction"));
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Laws and truths routes of the bots API: inheritance from the general folder, the rules a folder
+//! Laws routes of the bots API: inheritance from the general folder, the rules a folder
 //! cannot break, links, exceptions, legacy notes, import, perimeter and lazy bots. A throwaway
 //! instance with invented data.
 #![cfg(feature = "bots")]
@@ -147,7 +147,7 @@ async fn the_tree_gives_every_folder_a_bot_and_names_the_general_folder() {
 }
 
 #[tokio::test]
-async fn a_general_law_reaches_every_root_and_a_child_cannot_remove_it() {
+async fn a_general_law_reaches_every_root_and_a_child_can_except_it_with_a_reason() {
     let rig = rig();
     let app = router(&rig);
     let general = add(&app, &rig, "assistants", "law", "be brief").await;
@@ -163,24 +163,40 @@ async fn a_general_law_reaches_every_root_and_a_child_cannot_remove_it() {
     assert_eq!(retire.status, 404);
     let edit = as_person(&app, &rig.alice, "POST", &laws("garden", &format!("/items/{general}")), Some(json!({ "text": "weaker" }))).await;
     assert_eq!(edit.status, 404);
-    // A law cannot be excepted either.
+    // A child folder can declare that an inherited law, even a general one, does not apply
+    // here, with a reason. The sibling root and the other folders still hold it.
+    let short = as_person(
+        &app, &rig.alice, "POST", &laws("garden", "/exceptions"),
+        Some(json!({ "target_space": "assistants", "target_item": general, "reason": "" })),
+    ).await;
+    assert_eq!(short.status, 400, "a reason is required");
     let except = as_person(
         &app, &rig.alice, "POST", &laws("garden", "/exceptions"),
         Some(json!({ "target_space": "assistants", "target_item": general, "reason": "not here" })),
     ).await;
-    assert_eq!((except.status, except.code().as_str()), (409, "refused"));
-    assert_eq!(texts(&effective(&app, &rig, "garden").await, "laws"), ["be brief", "house law"]);
+    assert_eq!(except.status, 201, "{}", except.body);
+    let garden = effective(&app, &rig, "garden").await;
+    assert_eq!(texts(&garden, "laws"), ["house law"]);
+    assert_eq!(garden["effective"]["excepted"][0]["reason"], json!("not here"));
+    assert_eq!(texts(&effective(&app, &rig, "harness").await, "laws"), ["be brief", "harness law"]);
+    assert_eq!(texts(&effective(&app, &rig, "house").await, "laws"), ["be brief", "house law"]);
     // Only its folder edits it.
     let edit = as_person(&app, &rig.alice, "POST", &laws("assistants", &format!("/items/{general}")), Some(json!({ "text": "be very brief" }))).await;
     assert_eq!(edit.status, 200, "{}", edit.body);
-    assert_eq!(texts(&effective(&app, &rig, "garden").await, "laws")[0], "be very brief");
+    assert_eq!(texts(&effective(&app, &rig, "house").await, "laws")[0], "be very brief");
+    assert_eq!(texts(&effective(&app, &rig, "garden").await, "laws"), ["house law"], "the exception stays");
 }
 
 #[tokio::test]
-async fn truth_exception_link_and_legacy_promotion() {
+async fn truth_maps_to_law_exception_link_and_legacy_promotion() {
     let rig = rig();
     let app = router(&rig);
+    // The transition keeps accepting `truth` and stores a law.
     let truth = add(&app, &rig, "house", "truth", "heated in winter").await;
+    let house = effective(&app, &rig, "house").await;
+    assert_eq!(texts(&house, "laws"), ["heated in winter"]);
+    assert_eq!(house["effective"]["laws"][0]["kind"], json!("law"));
+    assert!(house["effective"].get("truths").is_none(), "one list only");
     let except = as_person(
         &app, &rig.alice, "POST", &laws("garden", "/exceptions"),
         Some(json!({ "target_space": "house", "target_item": truth, "reason": "" })),
@@ -192,11 +208,11 @@ async fn truth_exception_link_and_legacy_promotion() {
     ).await;
     assert_eq!(except.status, 201, "{}", except.body);
     let garden = effective(&app, &rig, "garden").await;
-    assert!(texts(&garden, "truths").is_empty());
+    assert!(texts(&garden, "laws").is_empty());
     assert_eq!(garden["effective"]["excepted"][0]["reason"], json!("open air"));
-    assert_eq!(texts(&effective(&app, &rig, "house").await, "truths"), ["heated in winter"]);
+    assert_eq!(texts(&effective(&app, &rig, "house").await, "laws"), ["heated in winter"]);
     let audit = rig.app.memory("alice").unwrap().bot_audit_rows("alice", "garden", 10).unwrap();
-    assert!(audit.iter().any(|row| row.0 == "truth_excepted"), "journaled");
+    assert!(audit.iter().any(|row| row.0 == "law_excepted"), "journaled");
 
     // Link: edit in one place, read in the other.
     let law = add(&app, &rig, "projects", "law", "shared v1").await;
@@ -231,6 +247,7 @@ async fn truth_exception_link_and_legacy_promotion() {
     let body = json!({ "items": [{ "kind": "truth", "text": "from the triage", "source_note": note }] });
     let first = as_person(&app, &rig.alice, "POST", &laws("garden", "/import"), Some(body.clone())).await;
     assert_eq!(first.status, 201, "{}", first.body);
+    assert_eq!(first.json()["created"][0]["kind"], json!("law"));
     let second = as_person(&app, &rig.alice, "POST", &laws("garden", "/import"), Some(body)).await;
     assert_eq!(second.json()["skipped"], json!(1));
 }
@@ -264,10 +281,11 @@ async fn the_system_prompt_of_a_bot_is_the_effective_list() {
     let rig = rig();
     let app = router(&rig);
     add(&app, &rig, "assistants", "law", "general law").await;
-    add(&app, &rig, "garden", "truth", "garden truth").await;
+    add(&app, &rig, "garden", "truth", "garden fact").await;
     let view = effective(&app, &rig, "garden").await;
     let text = view["text"].as_str().unwrap();
-    let (law, truth) = (text.find("general law").unwrap(), text.find("garden truth").unwrap());
-    assert!(law < truth, "laws first, then truths: {text}");
+    assert!(text.contains("## Laws (must be followed)") && !text.contains("## Truths"), "{text}");
+    let (general, garden) = (text.find("general law").unwrap(), text.find("garden fact").unwrap());
+    assert!(general < garden, "general first, then the folder chain: {text}");
     assert!(text.contains("[General]") || text.contains("[assistants]"));
 }

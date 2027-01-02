@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Pure helpers of the Laws and Truths tabs (no DOM): word counting, the date heuristic, grouping
-// of the effective list by source folder, the budget summary. Unit tested in scripts/ui-unit.
+// Pure helpers of the Laws tab (no DOM): word counting, the date heuristic, grouping of the
+// effective list by source folder, the budget summary. Unit tested in scripts/ui-unit.
 
 export const WORD_LIMIT = 20;
 /** Soft hint: a folder with this many own laws gets a gentle note. Not a limit. */
 export const SOFT_LIMIT = 25;
-export const KINDS = ["law", "truth"];
+export const KINDS = ["law"];
 
 /** Words of a line: runs of non-blank characters. */
 export function countWords(text) {
@@ -50,6 +50,7 @@ export function shortTitle(text, max = 120) {
  * Split the effective list of one kind into what the tab shows.
  *   own:       items of this folder, in their order
  *   linked:    items of other folders that this folder links
+ *   children:  laws written in subfolders, grouped by owner folder
  *   groups:    inherited items grouped by owner folder, root first, the general folder first
  *   general:   the group of the general scope, or null
  *   omitted:   entries that did not fit in the budget
@@ -57,15 +58,22 @@ export function shortTitle(text, max = 120) {
 export function arrange(entries, { chain = [], general = null, space } = {}) {
   const own = [];
   const linked = [];
+  const childByOwner = new Map();
   const byOwner = new Map();
   for (const entry of entries || []) {
     if (entry.via === "own" || entry.owner === space) own.push(entry);
     else if (entry.via === "linked") linked.push(entry);
-    else {
+    else if (entry.via === "child") {
+      if (!childByOwner.has(entry.owner)) childByOwner.set(entry.owner, []);
+      childByOwner.get(entry.owner).push(entry);
+    } else {
       if (!byOwner.has(entry.owner)) byOwner.set(entry.owner, []);
       byOwner.get(entry.owner).push(entry);
     }
   }
+  const children = [...childByOwner.entries()]
+    .map(([owner, items]) => ({ owner, items: items.slice().sort((a, b) => a.order - b.order) }))
+    .sort((a, b) => a.owner.localeCompare(b.owner));
   const rank = (owner) => {
     const at = chain.findIndex((link) => link.space === owner);
     return at < 0 ? Number.MAX_SAFE_INTEGER : at;
@@ -77,15 +85,16 @@ export function arrange(entries, { chain = [], general = null, space } = {}) {
   return {
     own,
     linked,
+    children,
     groups: groups.filter((group) => !group.general),
     general: groups.find((group) => group.general) || null,
     omitted: (entries || []).filter((entry) => entry.included === false),
   };
 }
 
-/** The numbers of the size line for one kind: `{ lines, tokens, budget, omitted, over }`. */
-export function budgetOf(size, kind) {
-  const section = (size && size[kind === "law" ? "laws" : "truths"]) || {};
+/** The numbers of the size line: `{ lines, tokens, budget, omitted, over }`. */
+export function budgetOf(size) {
+  const section = (size && size.laws) || {};
   const budget = Number(section.budget) || 0;
   const tokens = Number(section.tokens) || 0;
   const entries = Number(section.entries) || 0;

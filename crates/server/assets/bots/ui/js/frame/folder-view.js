@@ -18,7 +18,7 @@ export const PANEL_MIN = 340;
 export const PANEL_MAX = 720;
 export const PANEL_DEFAULT = 480;
 const PHONE_BAR = ["chat", "memory", "todo", "laws"];
-const MORE_TABS = ["status", "plan", "files", "truths", "config"];
+const MORE_TABS = ["status", "plan", "files", "config"];
 
 /** A folder with sub-folders is a manager: the panel opens on the live status there. */
 export const hasSubfolders = (info) => Array.isArray(info?.node?.children) && info.node.children.length > 0;

@@ -136,7 +136,7 @@ pub async fn create(State(state): State<BotsState>, Extension(identity): Extensi
             None => ItemKind::Law,
             Some(value) => match ItemKind::parse(value) {
                 Some(kind) => kind,
-                None => return invalid("laws", "kind must be `law` or `truth`."),
+                None => return invalid("laws", "kind must be `law`."),
             },
         };
         let title = match law.title.as_deref() {

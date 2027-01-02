@@ -14,11 +14,51 @@ use crate::state::{NoteStatus, State};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Whether a one-time migration marked its row in a table with an `id` primary key.
+fn store_meta_done(conn: &Connection, table: &str) -> Result<bool> {
+    let present: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        [table],
+        |row| row.get(0),
+    )?;
+    if present == 0 {
+        return Ok(true);
+    }
+    let done: Option<i64> = conn
+        .query_row(&format!("SELECT 1 FROM {table} WHERE id = 1"), [], |row| row.get(0))
+        .optional()?;
+    Ok(done.is_some())
+}
+
+/// Whether the journal holds any row event that mentions a truth kind, checked without
+/// replaying the state so opening a database without truths never waits for a replay.
+fn has_truth_rows(conn: &Connection) -> Result<bool> {
+    let present: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'events'",
+        [],
+        |row| row.get(0),
+    )?;
+    if present == 0 {
+        return Ok(false);
+    }
+    let found: i64 = conn.query_row(
+        "SELECT count(*) FROM events WHERE payload LIKE '%\"kind\":\"truth\"%'",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(found > 0)
+}
+
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
+-- One-time journal migrations already merged into this database (truth rows became laws).
+CREATE TABLE IF NOT EXISTS laws_migration (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    merged INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS accounts (
     id TEXT PRIMARY KEY,
     email TEXT,
@@ -1088,7 +1128,20 @@ impl Store {
         if needs_scope > 0 {
             conn.execute("UPDATE api_keys SET scope = 'admin' WHERE scope IS NULL OR scope = ''", [])?;
         }
-        Ok(Store { conn, key: None, space_hook: None })
+        let merged = store_meta_done(&conn, "laws_migration")?;
+        let mut store = Store { conn, key: None, space_hook: None };
+        // Truths and laws are one concept: active truth rows become law rows, additively. The
+        // journal stays append-only and readable by older binaries; the marker makes it run once.
+        if !merged {
+            if has_truth_rows(&store.conn)? {
+                crate::laws::migrate_truths(&mut store)?;
+            }
+            store.conn.execute(
+                "INSERT OR REPLACE INTO laws_migration (id, merged) VALUES (1, 1)",
+                [],
+            )?;
+        }
+        Ok(store)
     }
 
     pub fn create_account(&self, id: &str, email: Option<&str>) -> Result<()> {

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Folder icon picker: 28 outline icons and six colours, each with a name for screen readers.
+// Folder icon picker: 27 outline icons and six colours, each with a name for screen readers.
 // Contract `icon` (not served yet, #279): own value `{ icon: <name>, color: <name> }`, per folder.
 
 import { contract } from "./contract.js";
 
-export const ICON_CHOICES = ["folder", "notes", "chat", "todo", "law", "truth", "home", "database", "key", "mail", "calendar", "terminal", "branch", "globe", "bot", "tree", "plug", "files", "clock", "book", "briefcase", "heart", "star", "leaf", "camera", "bolt", "wallet", "pin"];
+export const ICON_CHOICES = ["folder", "notes", "chat", "todo", "law", "home", "database", "key", "mail", "calendar", "terminal", "branch", "globe", "bot", "tree", "plug", "files", "clock", "book", "briefcase", "heart", "star", "leaf", "camera", "bolt", "wallet", "pin"];
 export const COLOR_CHOICES = ["accent", "ink", "muted", "ok", "warn", "danger"];
 const COLOR_VAR = { accent: "var(--accent)", ink: "var(--ink)", muted: "var(--ink-2)", ok: "var(--ok)", warn: "var(--warn)", danger: "var(--danger)" };
 

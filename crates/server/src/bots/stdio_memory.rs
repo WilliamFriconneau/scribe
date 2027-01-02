@@ -47,14 +47,16 @@ pub const MEMORY_RELAY_ARG: &str = "--bots-memory-relay";
 /// Tools that read. Everything the bot needs to find and open its notes.
 pub const READ_TOOLS: &[&str] = &[
     "recall", "read", "list", "history", "tags", "spaces", "todo", "daily_read", "card_list", "card_read",
-    "card_next", "base_list", "base_rows", "file_list", "file_get", LAWS_TOOL, SKILL_TOOL,
+    "card_next", "base_list", "base_rows", "file_list", "file_get", LAWS_TOOL, LEGACY_LAWS_TOOL, SKILL_TOOL,
 ];
 /// Tool answered by this process itself: the procedure of a skill of a role the bot wears
 /// (docs/bots-roles.md). Read only.
 pub const SKILL_TOOL: &str = "skill_read";
-/// Tool answered by this process itself: the effective laws and truths of a folder of the
-/// perimeter, read through the resolver (docs/laws-and-truths.md). Read only.
-pub const LAWS_TOOL: &str = "laws_and_truths";
+/// Tool answered by this process itself: the effective laws of a folder of the perimeter,
+/// read through the resolver (docs/laws-and-truths.md). Read only.
+pub const LAWS_TOOL: &str = "laws";
+/// Former name of [`LAWS_TOOL`], kept during the transition so existing clients keep working.
+pub const LEGACY_LAWS_TOOL: &str = "laws_and_truths";
 /// Tool answered by this process itself: files a request that is beyond the bot in the general
 /// folder, so that it is never lost. It creates one ticket there and reads nothing.
 pub const HANDOFF_TOOL: &str = "handoff";
@@ -335,7 +337,7 @@ impl ScopedMemory {
                     if self.allowed.contains(LAWS_TOOL) {
                         tools.push(json!({
                             "name": LAWS_TOOL,
-                            "description": "Laws (rules to follow) and truths (facts that hold) of a folder, inherited from the general folder and the folders above it. Read only. Defaults to your own folder.",
+                            "description": "Laws of a folder, inherited from the general folder and the folders above it. Read only. Defaults to your own folder.",
                             "inputSchema": { "type": "object", "properties": { "space": { "type": "string" } } },
                         }));
                     }
@@ -378,7 +380,7 @@ impl ScopedMemory {
         }
     }
 
-    /// The effective laws and truths of `space` (already checked against the perimeter), as text
+    /// The effective laws of `space` (already checked against the perimeter), as text
     /// plus the size report: the chain of the folder and the roles its bot wears, resolved as
     /// for its prompt.
     fn laws(&self, space: &str) -> Value {
@@ -497,7 +499,7 @@ impl ScopedMemory {
                 return reply(self, refusal(denied.code, "That space is outside the perimeter of this session."), "refused", Some(denied.code.into()));
             }
         }
-        let mut result = if tool == LAWS_TOOL {
+        let mut result = if tool == LAWS_TOOL || tool == LEGACY_LAWS_TOOL {
             self.laws(params["arguments"]["space"].as_str().unwrap_or(&self.scope.space))
         } else if tool == SKILL_TOOL {
             self.skill(params["arguments"]["name"].as_str().unwrap_or(""))

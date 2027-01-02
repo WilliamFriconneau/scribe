@@ -15,8 +15,8 @@ talk to each other. They keep the todo up to date.
 1. **Organisation** (this page).
 2. **Environment**: the fixed limits of the sandbox its session runs in (below).
 3. **Roles** worn (`docs/bots-roles.md`), when it wears any.
-4. **Laws, truths, legacy notes, todo of the branch** (`docs/laws-and-truths.md`), the laws and
-   truths in the order general, roles, ancestors, own.
+4. **Laws, legacy notes, todo of the branch** (`docs/laws-and-truths.md`), the laws in the
+   order general, roles, ancestors, own.
 5. **Todo du domaine**: the shared todo (below).
 6. The text set on the bot itself.
 
@@ -27,7 +27,7 @@ The same builder serves the chat and the preview: `GET /api/bots/v1/spaces/{id}/
 { "tokens": 1234,
   "sections": [{ "name": "organisation", "label": "Organisation", "tokens": 412, "budget": 700, "omitted": 0 },
                { "name": "environment", "label": "Environnement" },
-               { "name": "roles" }, { "name": "laws", "label": "Lois" }, { "name": "truths", "label": "Vérités" },
+               { "name": "roles" }, { "name": "laws", "label": "Lois" },
                { "name": "legacy" }, { "name": "branch_todo" },
                { "name": "domain_todo", "label": "Todo du domaine" }, { "name": "own" }],
   "mode": "hybrid", "roles": [{ "name", "label" }], "roles_from": "maison", "role_notices": [],

@@ -14,7 +14,7 @@ export function toItems(answer) {
     ...(answer.notes || []).map((hit) => ({ group: "search.group.notes", title: plainSummary(hit.title), subtitle: hit.place, icon: "notes", hash: folder(hit.space, "memory", `/${encodeURIComponent(hit.id)}`) })),
     ...(answer.files || []).map((hit) => ({ group: "search.group.files", title: hit.name, subtitle: hit.place, icon: "file", hash: `${folder(hit.space, "files")}?file=${encodeURIComponent(hit.id)}` })),
     ...(answer.tasks || []).map((hit) => ({ group: "search.group.tasks", title: plainSummary(hit.title), subtitle: hit.place, icon: "todo", hash: folder(hit.space, "todo", `/${encodeURIComponent(hit.id)}`) })),
-    ...(answer.laws || []).map((hit) => ({ group: "search.group.laws", title: plainSummary(hit.title), subtitle: hit.place, icon: hit.kind === "truth" ? "truth" : "law", hash: folder(hit.space, hit.kind === "truth" ? "truths" : "laws") })),
+    ...(answer.laws || []).map((hit) => ({ group: "search.group.laws", title: plainSummary(hit.title), subtitle: hit.place, icon: "law", hash: folder(hit.space, "laws") })),
   ];
 }
 

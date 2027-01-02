@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Laws and Truths tabs. Tokens only. */
+/* Laws tab. Tokens only. */
 .laws-root { padding: var(--g2); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--g3); align-content: start; }
 .laws-root .law-head { display: grid; gap: var(--g1); }
 .law-def { color: var(--ink-2); font-size: var(--t-caption); overflow-wrap: anywhere; }

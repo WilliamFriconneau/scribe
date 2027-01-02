@@ -23,10 +23,10 @@ The folder bots keep the tool list they have today.
 | `folders` | `spaces`, `stats`, `dashboards`, `dashboard_snapshot`, `regles_lire` |
 | `folder_save` | `space_create`, `space_move`, `alias_set`, `alias_remove`, `daily_alias_set`, `regles_modifier`, `regles_annuler` |
 | `recall` | `recall`, `list`, `tags` |
-| `read` | `read`, `history`, `daily_read`, laws and truths of a folder |
-| `remember` | `remember`, `supersede`, `remember_many`, `daily_append`, write a law or truth |
+| `read` | `read`, `history`, `daily_read`, laws of a folder |
+| `remember` | `remember`, `supersede`, `remember_many`, `daily_append`, write a law |
 | `note_set` | `pin`, `tags_set`, `move`, `confirm` |
-| `retire` | `retire`, `restore`, `base_retire`, `base_drop`, `file_retire`, `space_retire`, `card_retire`, retire a law or truth |
+| `retire` | `retire`, `restore`, `base_retire`, `base_drop`, `file_retire`, `space_retire`, `card_retire`, retire a law |
 | `file_put`, `file_get` | `file_put`; `file_get`, `file_list` |
 | `base_list`, `base_rows`, `base_create`, `base_add`, `base_update` | same names; `base_create` also `view_set` |
 | `tasks`, `task_save`, `task_claim`, `task_comment` | the card tools and `todo` |
@@ -43,11 +43,12 @@ The folder bots keep the tool list they have today.
   account (no folder restriction, a real write right).
 - A health key keeps its own tools, with the same rights: the noted reads
   ([health-reads.md](health-reads.md)) and, with the `entries` right, the register.
-- Laws and truths: one resolver reads what applies to a folder. A key that reads the folder is
+- Laws: one resolver reads what applies to a folder. A key that reads the folder is
   shown that whole list, inherited items included (parent folders, the general folder, roles
   worn, links): their text and folder of origin, read only. Nothing else of those folders opens
   (notes, files, aliases, history), and writing one needs the write grant on the folder that owns
-  it. A folder cannot except or remove an inherited law. A link written where the key itself can
+  it. A folder can set an inherited law aside for itself with a reason, but cannot remove or
+  weaken it. A link written where the key itself can
   write, to a folder it cannot read, is only counted (`hidden`).
 
 ## Not in yet

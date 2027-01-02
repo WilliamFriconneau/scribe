@@ -77,7 +77,7 @@ test("every literal t(\"key\") in the interface code exists in the French table"
 });
 
 test("tab and page placeholders have their strings", () => {
-  for (const id of ["memory", "files", "todo", "laws", "truths", "config"]) {
+  for (const id of ["memory", "files", "todo", "laws", "config"]) {
     assert.ok(fr[`tab.${id}`] && fr[`tab.${id}.empty.title`] && fr[`tab.${id}.empty.text`], id);
   }
   for (const id of ["connections", "files", "settings"]) assert.ok(fr[`page.${id}.title`], id);
