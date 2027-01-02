@@ -46,7 +46,22 @@ export function consumeFragmentToken(win) {
 const enc = encodeURIComponent;
 const folderPath = (id) => `spaces/${enc(id)}`;
 
-export function createApi({ base, fetchImpl = (...args) => fetch(...args), bearer: initialBearer = null } = {}) {
+export function createApi({ base, fetchImpl = (...args) => fetch(...args), bearer: initialBearer = null, describe } = {}) {
+  let reachable = true;
+  // The chat header must not say "ready" while requests do not reach the server.
+  const reach = (now) => {
+    if (now === reachable) return;
+    reachable = now;
+    globalThis.document?.dispatchEvent(new CustomEvent("scribe:reach", { detail: now }));
+  };
+  const failure = (error) => {
+    const text = describe?.(error);
+    if (text) {
+      error.serverMessage = error.message;
+      error.message = text;
+    }
+    return error;
+  };
   let bearer = initialBearer;
   let csrf = null;
   const root = new URL(base || "/api/bots/v1/", globalThis.document?.baseURI || "http://localhost/");
@@ -67,8 +82,10 @@ export function createApi({ base, fetchImpl = (...args) => fetch(...args), beare
       });
     } catch (error) {
       if (error?.name === "AbortError") throw error;
-      throw new ApiError(0, "offline", "The server cannot be reached.");
+      reach(false);
+      throw failure(new ApiError(0, "offline", "The server cannot be reached."));
     }
+    reach(response.status !== 502 && response.status !== 504);
     let data = null;
     try {
       data = await response.json();
@@ -77,11 +94,11 @@ export function createApi({ base, fetchImpl = (...args) => fetch(...args), beare
     }
     if (!response.ok) {
       const detail = (data && data.error) || {};
-      throw new ApiError(response.status, detail.code || `http_${response.status}`, detail.message || response.statusText, {
+      throw failure(new ApiError(response.status, detail.code || `http_${response.status}`, detail.message || response.statusText, {
         field: detail.field,
         auth: data && data.auth,
         detail,
-      });
+      }));
     }
     // A write that may change the engine of a folder is announced, for the chat header.
     if (method !== "GET" && /\/binding(\/clear)?$|^harness\/(bind$|folders\/)/.test(path)) {

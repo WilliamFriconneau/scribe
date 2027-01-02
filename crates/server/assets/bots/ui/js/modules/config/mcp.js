@@ -3,6 +3,7 @@
 // servers), one switch per server for this folder. Real routes: `mcp-servers` and its grants.
 // Inheritance is tighten-only: a grant covers the folder and everything below; a folder below can
 // narrow it (an empty list) and never widen it, which the server also enforces.
+import { whyFailed } from "../../core/errors.js";
 
 const enc = encodeURIComponent;
 
@@ -72,7 +73,7 @@ export function mcpGroup(ctx, folderId, labelOf) {
       servers = (await ctx.api.get("mcp-servers", { signal: ctx.signal })).servers || [];
     } catch (error) {
       if (error?.name === "AbortError") return;
-      slot.replaceChildren(banner({ kind: "info", inline: true, text: error?.status === 404 ? tr("config.mcp.unavailable") : tr("config.error.text") }));
+      slot.replaceChildren(banner({ kind: "info", inline: true, text: error?.status === 404 ? tr("config.mcp.unavailable") : whyFailed(error, tr("config.error.text"), tr("err.failed")) }));
       return;
     }
     const entries = await Promise.all(servers.map(async (server) => {

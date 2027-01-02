@@ -86,7 +86,7 @@ export function createThread({ ctx, L, space }) {
         note(L("veilleur.chat.widget", { kind: String(frame.kind || "") }));
         break;
       case "error":
-        note(frame.message || L("veilleur.chat.error"), "err");
+        note((ctx.i18n.lang === "en" && frame.message) || L(frame.code === "unavailable" ? "err.busy" : "veilleur.chat.error"), "err");
         break;
       case "done":
         setRunning(false);

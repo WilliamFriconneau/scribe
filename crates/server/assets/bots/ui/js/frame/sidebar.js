@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sidebar: brand and main menu, search, folder tree, global entries. On a phone it is the first page.
 
+import { whyFailed } from "../core/errors.js";
 import { h } from "../core/dom.js";
 import { icon } from "../icons.js";
 import { createTree } from "../components/tree.js";
@@ -72,7 +73,7 @@ export function createSidebar({ services, store, openSearch, openMainMenu, onFol
     }
     treeSlot.replaceChildren();
     if (treeState.status === "loading") treeSlot.append(h("div", { class: "tree-state" }, skeleton({ rows: 6 })));
-    else if (treeState.status === "error") treeSlot.append(statusPage({ icon: "offline", title: t("tree.error.title"), text: t("tree.error.text"), action: { label: t("a.retry"), onClick: () => treeState.retry?.() }, compact: true }));
+    else if (treeState.status === "error") treeSlot.append(statusPage({ icon: treeState.error?.offline ? "offline" : "warn", title: t("tree.error.title"), text: whyFailed(treeState.error, t("tree.error.text"), t("err.failed")), action: { label: t("a.retry"), onClick: () => treeState.retry?.() }, compact: true }));
     else if (treeState.status === "empty") treeSlot.append(statusPage({ icon: "folder", title: t("tree.empty.title"), text: t("tree.empty.text"), compact: true }));
   }
 

@@ -3,6 +3,7 @@
 // harness binding, with a preview of what each adds. Roles come from the library (`roles` module) and
 // are read and written on the server.
 
+import { whyFailed } from "../../core/errors.js";
 import { settingRow } from "../harness/setting-row.js";
 import { rolesStore } from "../roles/store.js";
 
@@ -41,6 +42,6 @@ export function rolesGroup(ctx, folderId, labelOf) {
     if (effective.length) li.append(h("ul", { class: "roles-previews" }, effective.map((id) => preview(byId.get(id)))));
     slot.replaceChildren(boxedList([li], { label: tr("roles.row.title") }), h("div", { class: "cfg-foot" }, button({ label: tr("roles.row.library"), variant: "flat", size: "sm", href: "#/roles" })));
   }
-  draw().catch(() => slot.replaceChildren(h("p", { class: "cfg-result" }, tr("config.error.text"))));
+  draw().catch((error) => slot.replaceChildren(h("p", { class: "cfg-result" }, whyFailed(error, tr("config.error.text"), tr("err.failed")))));
   return section;
 }

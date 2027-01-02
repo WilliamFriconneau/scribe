@@ -3,6 +3,7 @@
 // progress rolled up from the tickets), the pace (caps, quota, spend), the heartbeat of the
 // autonomy engine and a switch that pauses everything. Backend contract: docs/bots-autonomy.md.
 
+import { whyFailed } from "../core/errors.js";
 import strings from "./veilleur/strings.js";
 import { connectAutonomy, usageOf, ageParts, goalStatus, OPEN_GOALS } from "./veilleur/autonomy.js";
 import { createThread } from "./veilleur/thread.js";
@@ -31,7 +32,7 @@ export default {
       [auto, treeData] = await Promise.all([connectAutonomy(ctx.api, ctx.signal), ctx.api.tree({ signal: ctx.signal })]);
     } catch (error) {
       if (error?.name === "AbortError") return undefined;
-      root.replaceChildren(ui.statusPage({ icon: "offline", title: L("tree.error.title"), text: L("tree.error.text"), action: { label: L("a.retry"), onClick: () => ctx.router.go(`#/veilleur?r=${Date.now()}`) } }));
+      root.replaceChildren(ui.statusPage({ icon: error.offline ? "offline" : "warn", title: L("tree.error.title"), text: whyFailed(error, L("tree.error.text"), L("err.failed")), action: { label: L("a.retry"), onClick: () => ctx.router.go(`#/veilleur?r=${Date.now()}`) } }));
       return undefined;
     }
 
@@ -301,7 +302,7 @@ export default {
       S.limits = pacing.limits || [];
     } catch (error) {
       if (error?.name === "AbortError") return undefined;
-      goalsBody.replaceChildren(ui.statusPage({ icon: "offline", title: L("tree.error.title"), text: L("tree.error.text"), compact: true }));
+      goalsBody.replaceChildren(ui.statusPage({ icon: error.offline ? "offline" : "warn", title: L("tree.error.title"), text: whyFailed(error, L("tree.error.text"), L("err.failed")), compact: true }));
     }
     drawPace();
     drawHeart();

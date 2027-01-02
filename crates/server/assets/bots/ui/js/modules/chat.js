@@ -56,6 +56,7 @@ export default {
     let live = null; // the assistant message being streamed
     let turnRunning = false;
     let connection = "connecting";
+    let unreachable = false; // a request did not reach the server
     let engineHealth = "connected"; // the provider of the folder, by the same rule as Connections and Config
     const owners = new Map(); // widget id to the message that holds it
     const echoes = new Map(); // answers to widgets of messages not loaded yet
@@ -231,7 +232,7 @@ export default {
       if (connection === "unauthorized") {
         kind = "danger";
         label = tr("chat.state.signedout");
-      } else if (connection !== "open") {
+      } else if (connection !== "open" || unreachable) {
         kind = "warn";
         label = tr("chat.state.reconnecting");
       } else if (engineHealth === "error") {
@@ -652,7 +653,7 @@ export default {
       }
       const outcome = applyEvent(live, frame);
       if (outcome === "widget" && frame.type === "widget") owners.set(String(frame.id), live);
-      if (outcome === "error") announcer.textContent = String(frame.message || "");
+      if (outcome === "error") announcer.textContent = ctx.i18n.lang === "en" ? String(frame.message || "") : tr("chat.err.generic");
       thread.touch(live);
     }
 
@@ -677,6 +678,19 @@ export default {
 
     // ---- environment -----------------------------------------------------------------------
     const nudge = () => socket.nudge();
+    // The socket may stay open while requests fail: the header follows both, and asks again.
+    let probe = 0;
+    const askAgain = () => {
+      clearTimeout(probe);
+      if (unreachable && !signal.aborted) probe = setTimeout(() => ctx.api.get("session", { signal }).catch(() => {}).finally(askAgain), 5000);
+    };
+    document.addEventListener("scribe:reach", (event) => {
+      unreachable = !event.detail;
+      paintState();
+      if (unreachable) nudge();
+      askAgain();
+    }, { signal });
+    disposers.push(() => clearTimeout(probe));
     addEventListener("online", nudge, { signal });
     document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && nudge(), { signal });
     // The virtual keyboard resizes the visual viewport: keep the latest message in view.

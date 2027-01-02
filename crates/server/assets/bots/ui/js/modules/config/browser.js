@@ -4,6 +4,7 @@
 //   { granted: bool, allow: [domain], block: [domain], session: "isolated" | "profile:<name>" }
 // inherited along the tree like the other settings.
 
+import { whyFailed } from "../../core/errors.js";
 import { settingRow } from "../harness/setting-row.js";
 import { contract } from "./contract.js";
 
@@ -84,6 +85,6 @@ export function browserGroup(ctx, folderId, labelOf, { onSoon }) {
     });
     slot.replaceChildren(boxedList([li], { label: tr("config.browser.title") }));
   }
-  draw().catch(() => slot.replaceChildren(h("p", { class: "cfg-result" }, tr("config.error.text"))));
+  draw().catch((error) => slot.replaceChildren(h("p", { class: "cfg-result" }, whyFailed(error, tr("config.error.text"), tr("err.failed")))));
   return section;
 }

@@ -3,6 +3,7 @@
 // the domain that every bot reads in its instructions); a sub-task is a ticket with a parent. Nothing is removed when it is done.
 // Add a step, add a sub-task at any level, check and uncheck. Reordering is not offered: the server has no ordering of siblings.
 
+import { whyFailed } from "../../core/errors.js";
 import strings from "./strings.js";
 import { icon } from "../../icons.js";
 import { planOf, stepTag, PLAN_PRIORITY } from "../status/model.js";
@@ -23,7 +24,7 @@ export async function mountPlan(container, ctx) {
   root.append(ui.skeleton({ rows: 4, label: L("plan.loading") }));
 
   let tickets = null;
-  let failedLoad = false;
+  let failedLoad = null; // the error of the last load, if it failed
   let timer = 0;
   let loading = false;
   const openFor = new Set(); // ids whose add-sub-task form is open
@@ -38,10 +39,10 @@ export async function mountPlan(container, ctx) {
     try {
       const answer = await ctx.api.tickets(folder.id, true, { signal: ctx.signal });
       tickets = Array.isArray(answer?.tickets) ? answer.tickets : [];
-      failedLoad = false;
+      failedLoad = null;
     } catch (error) {
       if (error?.name === "AbortError") return;
-      failedLoad = true;
+      failedLoad = error;
     } finally {
       loading = false;
     }
@@ -144,7 +145,7 @@ export async function mountPlan(container, ctx) {
 
   function draw() {
     if (tickets === null) {
-      if (failedLoad) root.replaceChildren(ui.statusPage({ icon: "offline", title: L("plan.error.title"), text: L("plan.error.text"), action: { label: L("a.retry"), onClick: () => { load(); } } }));
+      if (failedLoad) root.replaceChildren(ui.statusPage({ icon: failedLoad.offline ? "offline" : "warn", title: L("plan.error.title"), text: whyFailed(failedLoad, L("plan.error.text"), L("err.failed")), action: { label: L("a.retry"), onClick: () => { load(); } } }));
       return;
     }
     const plan = planOf(tickets);

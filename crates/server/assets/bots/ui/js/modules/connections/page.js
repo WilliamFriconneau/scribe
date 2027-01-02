@@ -3,6 +3,7 @@
 // right, one add button on each side for the add flows, and a detail panel for the selected node. The map is
 // two real lists (so a screen reader and a phone get lists); a drawn layer only adds the edges.
 
+import { whyFailed } from "../../core/errors.js";
 import harnessStrings from "../harness/strings.js";
 import { harnessApi } from "../harness/data.js";
 import { openAddClient } from "./add-client.js";
@@ -51,7 +52,7 @@ async function mountPage(container, ctx) {
     ]);
     if (ctx.signal.aborted) return false;
     if (connections.error) {
-      page.replaceChildren(statusPage({ icon: "offline", title: tr("conn.error.title"), text: tr("conn.error.text"), action: { label: tr("a.retry"), onClick: () => load().then((ok) => ok && draw()) } }));
+      page.replaceChildren(statusPage({ icon: connections.error.offline ? "offline" : "warn", title: tr("conn.error.title"), text: whyFailed(connections.error, tr("conn.error.text"), tr("err.failed")), action: { label: tr("a.retry"), onClick: () => load().then((ok) => ok && draw()) } }));
       return false;
     }
     state.nodes = buildNodes({ connections, overview });

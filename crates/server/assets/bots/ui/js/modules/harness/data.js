@@ -53,6 +53,11 @@ export function explain(S, error) {
   if (error?.offline) return { title: S("err.offline"), hint: "", detail: "" };
   const code = error?.code;
   const known = code && S.has(`err.${code}`);
+  // A message already translated says it all: never add the server's English next to it.
+  if (error?.serverMessage !== undefined) {
+    const title = known && error.status !== 503 ? S(`err.${code}`) : error.message;
+    return { title, hint: known && S.has(`err.${code}.hint`) ? S(`err.${code}.hint`) : "", detail: "" };
+  }
   return {
     title: known ? S(`err.${code}`) : S("err.unknown"),
     hint: known && S.has(`err.${code}.hint`) ? S(`err.${code}.hint`) : "",
