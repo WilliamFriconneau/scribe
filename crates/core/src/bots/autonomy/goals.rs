@@ -183,7 +183,7 @@ impl Store {
                 return Err(Error::Invalid(format!("the plan ticket could not be created in {dispatcher}: {error:?}")));
             }
         };
-        self.conn().execute("UPDATE cards SET priority = ?2 WHERE id = ?1", params![ticket.id, priority])?;
+        self.card_set_priority(account, &ticket.id, priority)?;
         self.autonomy_ticket_set(account, &ticket.id, &super::queue::TicketFlags { kind: Some("plan".into()), ..Default::default() }, now)?;
         self.conn().execute("UPDATE autonomy_goals SET plan_card = ?2 WHERE id = ?1", params![id, ticket.id])?;
         self.autonomy_journal(account, now, "goal", &id.to_string(), &format!("Goal {id} created by {owner}; its plan ticket is in {dispatcher}."))?;
@@ -219,7 +219,7 @@ impl Store {
         if let Some(priority) = patch.priority {
             self.conn().execute("UPDATE autonomy_goals SET priority = ?2 WHERE id = ?1", params![id, priority])?;
             if let Some(card) = &goal.plan_card {
-                self.conn().execute("UPDATE cards SET priority = ?2 WHERE id = ?1", params![card, priority])?;
+                self.card_set_priority(account, card, priority)?;
             }
         }
         if let Some(folders) = &patch.folders {

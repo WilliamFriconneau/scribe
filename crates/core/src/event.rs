@@ -26,6 +26,8 @@ pub enum EventKind {
     RowSuperseded,
     RowRetired,
     BaseDropped,
+    TaskSaved,
+    TaskCommented,
 }
 
 impl EventKind {
@@ -51,6 +53,8 @@ impl EventKind {
             EventKind::RowSuperseded => "row_superseded",
             EventKind::RowRetired => "row_retired",
             EventKind::BaseDropped => "base_dropped",
+            EventKind::TaskSaved => "task_saved",
+            EventKind::TaskCommented => "task_commented",
         }
     }
 
@@ -76,6 +80,8 @@ impl EventKind {
             "row_superseded" => EventKind::RowSuperseded,
             "row_retired" => EventKind::RowRetired,
             "base_dropped" => EventKind::BaseDropped,
+            "task_saved" => EventKind::TaskSaved,
+            "task_commented" => EventKind::TaskCommented,
             _ => return None,
         })
     }
