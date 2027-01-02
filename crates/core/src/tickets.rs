@@ -269,6 +269,9 @@ pub struct Ticket {
     pub author: Option<String>,
     /// 0 is an ordinary ticket; above 0 it is on the shared todo of its domain (see `org`).
     pub priority: i64,
+    /// Optional period of the ticket, as `YYYY-MM-DD` dates (UTC days).
+    pub start_date: Option<String>,
+    pub due_date: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -316,6 +319,14 @@ pub struct Extras<'a> {
     pub result: Option<&'a str>,
 }
 
+/// Changes to the optional period of a ticket. `None` leaves the field as it is; `Some(None)`
+/// clears it; `Some(Some(date))` sets it to a `YYYY-MM-DD` date.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Dates<'a> {
+    pub start: Option<Option<&'a str>>,
+    pub due: Option<Option<&'a str>>,
+}
+
 struct Raw {
     id: String,
     space: String,
@@ -334,6 +345,8 @@ struct Raw {
     holder: Option<Holder>,
     created_by: Option<String>,
     priority: i64,
+    start_date: Option<String>,
+    due_date: Option<String>,
 }
 
 impl Raw {
@@ -344,7 +357,8 @@ impl Raw {
 
 const SELECT: &str = "SELECT c.id, c.space, c.title, c.body, c.state, c.blocked_reason, c.result,
         c.created_at, c.updated_at, COALESCE(m.version, 0), m.hold, m.question, m.parent_id,
-        COALESCE(m.waits_on, '[]'), k.agent, k.expires_at, m.created_by, c.priority
+        COALESCE(m.waits_on, '[]'), k.agent, k.expires_at, m.created_by, c.priority,
+        m.start_date, m.due_date
     FROM cards c
     LEFT JOIN ticket_meta m ON m.card_id = c.id
     LEFT JOIN card_claims k ON k.card_id = c.id AND k.expires_at > ?3 ";
@@ -372,6 +386,8 @@ fn raw_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Raw> {
         holder,
         created_by: row.get(16)?,
         priority: row.get(17)?,
+        start_date: row.get(18)?,
+        due_date: row.get(19)?,
     })
 }
 
@@ -474,6 +490,8 @@ fn build(conn: &Connection, account: &str, raw: Raw, comments: usize) -> Outcome
         result: raw.result,
         author: raw.created_by,
         priority: raw.priority,
+        start_date: raw.start_date,
+        due_date: raw.due_date,
         created_at: raw.created_at,
         updated_at: raw.updated_at,
     })
@@ -567,6 +585,49 @@ fn text_of(value: &str, field: &'static str, max: usize) -> Outcome<String> {
     Ok(value.to_string())
 }
 
+/// Whether `value` is a real calendar date written `YYYY-MM-DD`.
+fn is_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    let digits = |range: std::ops::Range<usize>| -> Option<u32> {
+        let part = value.get(range)?;
+        if part.bytes().any(|b| !b.is_ascii_digit()) {
+            return None;
+        }
+        part.parse::<u32>().ok()
+    };
+    let (Some(year), Some(month), Some(day)) = (digits(0..4), digits(5..7), digits(8..10)) else {
+        return false;
+    };
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
+        _ => return false,
+    };
+    year >= 1 && (1..=days).contains(&day)
+}
+
+/// Reads an optional date argument: absent leaves it, null or an empty string clears it.
+fn date_of<'a>(field: &'static str, value: Option<Option<&'a str>>) -> Outcome<Option<Option<&'a str>>> {
+    match value {
+        None => Ok(None),
+        Some(None) => Ok(Some(None)),
+        Some(Some(text)) if text.trim().is_empty() => Ok(Some(None)),
+        Some(Some(text)) if is_date(text.trim()) => Ok(Some(Some(text.trim()))),
+        Some(Some(_)) => Err(invalid(field, format!("{field} must be a date written YYYY-MM-DD"))),
+    }
+}
+
 impl Store {
     /// Releases the leases that ran out: the ticket goes back to `open`, at a new version,
     /// and the journal says so. Cards that are not tickets (no metadata) keep their own rules.
@@ -645,6 +706,24 @@ impl Store {
         actor: &Actor,
         now: i64,
     ) -> Outcome<Ticket> {
+        self.ticket_create_dated(account, scope, space, title, body, parent, priority, Dates::default(), actor, now)
+    }
+
+    /// Same as [`Store::ticket_create_with`] with an optional period (start and due dates).
+    #[allow(clippy::too_many_arguments)]
+    pub fn ticket_create_dated(
+        &self,
+        account: &str,
+        scope: &[String],
+        space: &str,
+        title: &str,
+        body: &str,
+        parent: Option<&str>,
+        priority: i64,
+        dates: Dates<'_>,
+        actor: &Actor,
+        now: i64,
+    ) -> Outcome<Ticket> {
         if !(0..=PRIORITY_MAX).contains(&priority) {
             return Err(invalid("priority", format!("priority is between 0 and {PRIORITY_MAX}")));
         }
@@ -654,6 +733,13 @@ impl Store {
         let title = text_of(title, "title", TITLE_MAX)?;
         if body.len() > BODY_MAX {
             return Err(invalid("body", format!("body is too long (max {BODY_MAX} bytes)")));
+        }
+        let start = date_of("start_date", dates.start)?.flatten();
+        let due = date_of("due_date", dates.due)?.flatten();
+        if let (Some(start), Some(due)) = (start, due) {
+            if due < start {
+                return Err(invalid("due_date", "due_date must be on or after start_date"));
+            }
         }
         let identity = actor.identity();
         let tx = self.card_tx()?;
@@ -669,10 +755,10 @@ impl Store {
         let new = NewCard { space, title: &title, body, priority, ..Default::default() };
         let id = insert_card(&tx, account, space, &title, &new, now)?;
         tx.execute(
-            "INSERT INTO ticket_meta (card_id, account, version, parent_id, created_by) VALUES (?1, ?2, 1, ?3, ?4)",
-            params![id, account, parent, identity],
+            "INSERT INTO ticket_meta (card_id, account, version, parent_id, created_by, start_date, due_date) VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6)",
+            params![id, account, parent, identity, start, due],
         )?;
-        record(&tx, account, &id, now, &identity, "created", json!({ "space": space, "title": clip(&title, 80), "parent": parent }))?;
+        record(&tx, account, &id, now, &identity, "created", json!({ "space": space, "title": clip(&title, 80), "parent": parent, "start_date": start, "due_date": due }))?;
         let raw = load(&tx, account, scope, &id, now)?;
         let ticket = build(&tx, account, raw, LIST_COMMENTS)?;
         tx.commit()?;
@@ -720,11 +806,12 @@ impl Store {
         title: Option<&str>,
         body: Option<&str>,
         priority: Option<i64>,
+        dates: Dates<'_>,
         expected: Option<i64>,
         actor: &Actor,
         now: i64,
     ) -> Outcome<Ticket> {
-        if title.is_none() && body.is_none() && priority.is_none() {
+        if title.is_none() && body.is_none() && priority.is_none() && dates.start.is_none() && dates.due.is_none() {
             return Err(invalid("title", "nothing to change"));
         }
         let title = title.map(|t| text_of(t, "title", TITLE_MAX)).transpose()?;
@@ -734,10 +821,19 @@ impl Store {
         if priority.is_some_and(|p| !(0..=PRIORITY_MAX).contains(&p)) {
             return Err(invalid("priority", format!("priority is between 0 and {PRIORITY_MAX}")));
         }
+        let start = date_of("start_date", dates.start)?;
+        let due = date_of("due_date", dates.due)?;
         let identity = actor.identity();
         let tx = self.card_tx()?;
         let raw = load(&tx, account, scope, id, now)?;
         expect_version(&raw, expected)?;
+        let final_start = start.unwrap_or(raw.start_date.as_deref());
+        let final_due = due.unwrap_or(raw.due_date.as_deref());
+        if let (Some(start), Some(due)) = (final_start, final_due) {
+            if due < start {
+                return Err(invalid("due_date", "due_date must be on or after start_date"));
+            }
+        }
         let version = raw.version + 1;
         tx.execute(
             "UPDATE cards SET title = COALESCE(?2, title), body = COALESCE(?3, body),
@@ -745,6 +841,12 @@ impl Store {
             params![id, title, body, priority, now],
         )?;
         save_meta(&tx, account, id, version, raw.hold.as_deref(), raw.question.as_deref(), &waits_of(&raw))?;
+        if start.is_some() || due.is_some() {
+            tx.execute(
+                "UPDATE ticket_meta SET start_date = ?2, due_date = ?3 WHERE card_id = ?1",
+                params![id, final_start, final_due],
+            )?;
+        }
         record(
             &tx,
             account,
@@ -757,6 +859,8 @@ impl Store {
                 "title": title.is_some(),
                 "body": body.is_some(),
                 "priority": priority,
+                "start_date": start.map(|value| value),
+                "due_date": due.map(|value| value),
             }),
         )?;
         let raw = load(&tx, account, scope, id, now)?;

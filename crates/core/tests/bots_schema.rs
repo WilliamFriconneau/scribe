@@ -114,7 +114,7 @@ fn a_database_at_the_production_version_migrates_forward_and_stays_readable_by_i
     drop(Store::open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     assert_eq!(version(&conn).unwrap(), Some(SCHEMA_VERSION));
-    assert_eq!(SCHEMA_VERSION, 7, "versions 6 (autonomy) and 7 (settings columns) follow 5 without a gap");
+    assert_eq!(SCHEMA_VERSION, 8, "versions 6 (autonomy), 7 (settings columns) and 8 (ticket dates) follow 5 without a gap");
     let after = columns(&conn, "bot_settings");
     // Additive only: every earlier column is still there, in the same order.
     assert_eq!(&after[..before.len()], &before[..]);
@@ -151,4 +151,38 @@ fn a_database_at_the_production_version_migrates_forward_and_stays_readable_by_i
     let settled = names(&path);
     drop(Store::open(&path).unwrap());
     assert_eq!(names(&path), settled);
+}
+
+/// A database at version 7 has `ticket_meta` without its period columns; opening it adds them
+/// and keeps existing rows (invented data).
+#[test]
+fn version_eight_adds_the_ticket_dates_to_a_version_seven_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("seven.db");
+    let store = Store::open(&path).unwrap();
+    store.create_account("alice", None).unwrap();
+    drop(store);
+    drop(Connection::open(&path).unwrap().execute("DELETE FROM ticket_meta", []));
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "DROP TABLE ticket_meta;
+         CREATE TABLE ticket_meta (
+             card_id TEXT PRIMARY KEY, account TEXT NOT NULL,
+             version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+             hold TEXT CHECK (hold IS NULL OR hold IN ('waiting', 'needs_you')),
+             question TEXT, parent_id TEXT,
+             waits_on TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(waits_on)),
+             created_by TEXT
+         );
+         UPDATE bots_schema_version SET version = 7;",
+    )
+    .unwrap();
+    drop(conn);
+    drop(Store::open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(version(&conn).unwrap(), Some(SCHEMA_VERSION));
+    let cols = columns(&conn, "ticket_meta");
+    for column in ["start_date", "due_date"] {
+        assert!(cols.iter().any(|name| name == column), "{column}");
+    }
 }

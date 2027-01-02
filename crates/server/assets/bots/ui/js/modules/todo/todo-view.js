@@ -7,7 +7,7 @@ import { proxyFixture } from "./fixtures.js";
 import { plainSummary } from "../../core/text.js";
 import { todoTree, stepTag, PLAN_PRIORITY } from "../status/model.js";
 import planStrings from "../plan/strings.js";
-import { NATIVE_STATES, nativeCard, parseProxy, columnsOf, filterCards, openCount, holderName, refusalOf, needsExtra, neighbour } from "./model.js";
+import { NATIVE_STATES, nativeCard, parseProxy, columnsOf, filterCards, openCount, holderName, refusalOf, needsExtra, neighbour, isDate, addDays, dayOf, mondayOf, todayIso, periodOf, planSpan } from "./model.js";
 
 const enc = encodeURIComponent;
 const PREF = "scribe.todo.prefs";
@@ -48,7 +48,7 @@ export function mountTodo(container, ctx) {
   const fixtureName = ctx.route?.query?.fixture || null;
   const prefs = readPrefs();
   const folderPrefs = prefs.folders && typeof prefs.folders === "object" ? prefs.folders[space] || {} : {};
-  const savedView = ["board", "list", "hierarchy"].includes(folderPrefs.view) ? folderPrefs.view : ["board", "list"].includes(prefs.view) ? prefs.view : "board";
+  const savedView = ["board", "list", "hierarchy", "plan"].includes(folderPrefs.view) ? folderPrefs.view : ["board", "list"].includes(prefs.view) ? prefs.view : "board";
   const routeView = ctx.route?.query?.view;
   const root = h("div", { class: "module-root todo-root" });
   container.append(root);
@@ -59,7 +59,7 @@ export function mountTodo(container, ctx) {
     source: null,
     cards: [],
     proxy: null,
-    view: ["board", "list", "hierarchy"].includes(routeView) ? routeView : savedView,
+    view: ["board", "list", "hierarchy", "plan"].includes(routeView) ? routeView : savedView,
     by: ["milestone", "priority", "state"].includes(prefs.by) ? prefs.by : "milestone",
     dense: prefs.dense === true,
     includeDone: false,
@@ -69,6 +69,7 @@ export function mountTodo(container, ctx) {
     grab: null,
     drag: null,
     error: null,
+    planOffset: 0,
   };
   let disposed = false;
   let focusAfter = null;
@@ -226,10 +227,15 @@ export function mountTodo(container, ctx) {
       } else if (!st.proxy.writable) kids.push(banner({ kind: "info", text: tr("todo.readonly"), action: { label: tr("todo.readonly.change"), onClick: () => ctx.router.go({ view: "folder", folder: space, tab: "config" }) } }));
     }
     kids.push(toolbar());
-    if (isGit() && st.view !== "hierarchy") kids.push(columnSwitch());
-    const visible = filterCards(st.cards, { text: st.text, kind: st.kind, includeDone: st.view === "hierarchy" ? true : st.includeDone });
+    if (isGit() && st.view !== "hierarchy" && st.view !== "plan") kids.push(columnSwitch());
+    const allStates = st.view === "hierarchy" || st.view === "plan";
+    const visible = filterCards(st.cards, { text: st.text, kind: st.kind, includeDone: allStates ? true : st.includeDone });
     if (st.view === "hierarchy") {
       kids.push(hierarchyView(visible));
+      return kids;
+    }
+    if (st.view === "plan") {
+      kids.push(planView(visible));
       return kids;
     }
     const scroll = h("div", { class: "todo-scroll", tabindex: "0", role: "group", "aria-label": tr("todo.board") });
@@ -327,7 +333,7 @@ export function mountTodo(container, ctx) {
       if (again) again.setSelectionRange?.(caret, caret);
     });
     return h("div", { class: "todo-toolbar" },
-      h("div", { class: "todo-toolbar-row" }, sourceChip, h("span", { class: "todo-spacer" }), h("div", { class: "todo-views", role: "group", "aria-label": tr("todo.view") }, viewButton("board", "board", tr("todo.view.board")), viewButton("list", "list", tr("todo.view.list")), viewButton("hierarchy", "tree", tr("todo.view.hierarchy"))), filterButton, create),
+      h("div", { class: "todo-toolbar-row" }, sourceChip, h("span", { class: "todo-spacer" }), h("div", { class: "todo-views", role: "group", "aria-label": tr("todo.view") }, viewButton("board", "board", tr("todo.view.board")), viewButton("list", "list", tr("todo.view.list")), viewButton("hierarchy", "tree", tr("todo.view.hierarchy")), viewButton("plan", "calendar", tr("todo.view.plan"))), filterButton, create),
       search);
   }
 
@@ -464,6 +470,224 @@ export function mountTodo(container, ctx) {
       hier.errors.get(item.id) ? h("div", { class: "live-err plan-note", role: "alert" }, hier.errors.get(item.id)) : null,
       kids,
       adding ? hierarchyForm({ key: addKey, label: tr("plan.add.sub.label", { title: item.title }), submitLabel: tr("plan.add.submit"), onSubmit: (text) => hierarchyCreate(text, { parent: item.id, space: item.space, key: addKey }), onCancel: () => { hier.openFor.delete(item.id); render(); } }) : null);
+  }
+
+  // ---- plan: the same todo projected on a timeline --------------------------------------------
+  const dateAt = (iso) => {
+    const [year, month, day] = iso.split("-").map(Number);
+    return new Date(year, month - 1, day);
+  };
+  const formatDay = (iso, options = { day: "numeric", month: "short" }) => ctx.i18n.date(dateAt(iso), options);
+  const formatUtcDay = (iso, options) => ctx.i18n.date(new Date(`${iso}T12:00:00Z`), { ...options, timeZone: "UTC" });
+  const isFinished = (card) => card.state === "done" || card.state === "closed";
+
+  function periodText(card) {
+    const { start, due } = periodOf(card);
+    if (!start && !due) return "";
+    if (start && !due) return tr("todo.plan.from", { date: formatDay(start) });
+    if (!start && due) {
+      const milestone = card.source === "git" && card.milestone ? `${card.milestone} · ` : "";
+      return `${milestone}${tr("todo.plan.due", { date: formatDay(due) })}`;
+    }
+    if (start.slice(0, 7) === due.slice(0, 7)) {
+      return tr("todo.plan.sameMonth", { from: String(dateAt(start).getDate()), to: formatDay(due) });
+    }
+    return tr("todo.plan.range", { from: formatDay(start), to: formatDay(due) });
+  }
+
+  function planView(visible) {
+    const today = todayIso();
+    const days = 42;
+    const start = addDays(mondayOf(today), st.planOffset * 7);
+    const rangeEnd = addDays(start, days - 1);
+    const todayOffset = dayOf(today) - dayOf(start);
+    const todayVisible = todayOffset >= 0 && todayOffset < days;
+    const dated = [];
+    const undated = [];
+    for (const card of visible) {
+      const { start: own, due } = periodOf(card);
+      ((own || due) ? dated : undated).push(card);
+    }
+    const ids = new Set(visible.map((card) => card.key));
+    const datedIds = new Set(dated.map((card) => card.key));
+    const anchorOf = (card) => {
+      const { start: own, due } = periodOf(card);
+      return own || due || "9999-12-31";
+    };
+    const byStart = (a, b) => anchorOf(a).localeCompare(anchorOf(b)) || plainSummary(a.title).localeCompare(plainSummary(b.title), ctx.i18n.lang);
+    const childrenOf = (id) => visible.filter((card) => card.parent === id);
+    const rows = [];
+    const seen = new Set();
+    for (const root of dated.filter((card) => !card.parent || !ids.has(card.parent)).sort(byStart)) {
+      rows.push({ card: root, depth: 0 });
+      seen.add(root.key);
+      for (const child of childrenOf(root.key).filter((card) => datedIds.has(card.key) && !seen.has(card.key)).sort(byStart)) {
+        rows.push({ card: child, depth: 1 });
+        seen.add(child.key);
+      }
+    }
+    for (const card of dated.filter((item) => !seen.has(item.key)).sort(byStart)) {
+      rows.push({ card, depth: card.parent && ids.has(card.parent) ? 1 : 0 });
+      seen.add(card.key);
+    }
+
+    const months = [];
+    let cursor = start;
+    while (cursor <= rangeEnd) {
+      const date = new Date(`${cursor}T00:00:00Z`);
+      const nextMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+      const segEnd = nextMonth > rangeEnd ? rangeEnd : addDays(nextMonth, -1);
+      const segDays = dayOf(segEnd) - dayOf(cursor) + 1;
+      const label = formatUtcDay(cursor, segDays < 6 ? { month: "short" } : { month: "long", year: "numeric" });
+      months.push({ label: label.charAt(0).toUpperCase() + label.slice(1), days: segDays });
+      cursor = addDays(segEnd, 1);
+    }
+    const weeks = Array.from({ length: 6 }, (_, at) => {
+      const day = addDays(start, at * 7);
+      return { label: formatUtcDay(day, { weekday: "short", day: "numeric", month: "short" }), day };
+    });
+    const total = visible.length;
+    const done = visible.filter(isFinished).length;
+
+    const shift = (amount) => {
+      st.planOffset += amount;
+      focusAfter = `[data-shift="${amount > 0 ? 1 : -1}"]`;
+      render();
+    };
+    const previous = iconButton({ icon: "chevL", label: tr("todo.plan.prev"), size: "sm", onClick: () => shift(-1) });
+    previous.dataset.shift = "-1";
+    const next = iconButton({ icon: "chevR", label: tr("todo.plan.next"), size: "sm", onClick: () => shift(1) });
+    next.dataset.shift = "1";
+    const todayButton = button({ label: tr("todo.plan.today"), variant: "flat", size: "sm", onClick: () => { st.planOffset = 0; focusAfter = "[data-today]"; render(); } });
+    todayButton.dataset.today = "";
+    const controls = h("div", { class: "todo-plan-controls" },
+      h("div", { class: "todo-range" },
+        previous,
+        todayButton,
+        next,
+        h("strong", { class: "todo-range-label" }, tr("todo.plan.range", { from: formatDay(start, { day: "numeric", month: "short", year: "numeric" }), to: formatDay(rangeEnd, { day: "numeric", month: "short", year: "numeric" }) })),
+        h("span", { class: "todo-today-note caption" }, tr("todo.plan.today.note", { date: formatUtcDay(today, { weekday: "short", day: "numeric", month: "long", year: "numeric" }) }))),
+      h("div", { class: "todo-legend", "aria-label": tr("todo.plan.legend") },
+        ...NATIVE_STATES.map((state) => h("span", null, h("i", { class: `todo-leg-dot state-${state}`, "aria-hidden": "true" }), tr(`todo.state.${state}`))),
+        h("span", null, "◆ ", tr("todo.plan.milestone"))));
+
+    const rowOf = ({ card, depth }) => {
+      const kids = childrenOf(card.key);
+      const doneKids = kids.filter(isFinished).length;
+      const span = planSpan(card, start, days);
+      const { due } = periodOf(card);
+      const finished = isFinished(card);
+      const title = plainSummary(card.title);
+      let mark;
+      if (!span) mark = h("span", { class: "todo-outside caption" }, tr("todo.plan.outside"));
+      else if (span.milestone) {
+        const label = tr("todo.plan.milestone.title", { title, date: formatDay(due) });
+        mark = h("button", { type: "button", class: `todo-milestone state-${card.state}${finished ? " finished" : ""}`, style: `left:calc(${(span.left + span.width / 2).toFixed(3)}% - 6.5px)`, title: label, "aria-label": label, onclick: () => openSheet(card.key) });
+      } else {
+        const label = tr("todo.plan.bar.title", { title, range: periodText(card) });
+        const progress = kids.length ? Math.round((doneKids / kids.length) * 100) : 0;
+        mark = h("button", { type: "button", class: `todo-bar state-${card.state}${kids.length ? " parent" : ""}${finished ? " finished" : ""}`, style: `left:${span.left.toFixed(3)}%;width:${span.width.toFixed(3)}%${kids.length ? `;--p:${progress}%` : ""}`, title: label, "aria-label": label, onclick: () => openSheet(card.key) });
+      }
+      const check = card.source === "native" && writable()
+        ? h("button", { type: "button", class: `todo-plan-check${finished ? " done" : ""}`, role: "checkbox", "aria-checked": String(finished), "aria-label": tr(finished ? "todo.plan.reopen" : "todo.plan.finish", { title }), disabled: hier.busy.has(`check:${card.id}`), onclick: () => planToggle(card) }, finished ? icon("check") : "")
+        : null;
+      const open = h("button", { type: "button", class: "todo-open", "data-key": card.key, onclick: () => openSheet(card.key) },
+        h("span", { class: "todo-row-title wrap" }, title),
+        h("span", { class: "todo-row-meta" },
+          card.source === "git" ? h("span", { class: `todo-state-pill state-${card.state}` }, tr(`todo.git.${card.state === "closed" ? "closed" : "open"}`)) : h("span", { class: `todo-state-pill state-${card.state}` }, tr(`todo.state.${card.state}`)),
+          card.space && card.space !== space ? h("span", { class: "todo-ms wrap" }, folderName(card.space)) : null,
+          kids.length ? h("span", { class: "caption num" }, tr("todo.plan.subs", { done: doneKids, n: kids.length })) : null,
+          h("span", { class: "caption" }, periodText(card))));
+      return h("div", { class: `todo-tl-row${depth ? " child" : ""}${kids.length ? " has-kids" : ""}${finished ? " finished" : ""}` },
+        h("div", { class: "todo-tl-label" },
+          check,
+          open),
+        h("div", { class: "todo-tl-track" },
+          todayVisible ? h("span", { class: "todo-today-line", style: `left:${((todayOffset / days) * 100).toFixed(3)}%`, title: tr("todo.plan.today"), "aria-hidden": "true" }) : null,
+          span ? mark : null));
+    };
+
+    const timeline = dated.length
+      ? h("div", { class: "todo-timeline", role: "group", "aria-label": tr("todo.plan.aria") },
+        h("div", { class: "todo-tl-head" },
+          h("div", { class: "todo-tl-corner caption" }, tr("todo.plan.corner", { done, n: done, total })),
+          h("div", { class: "todo-tl-axis" },
+            h("div", { class: "todo-tl-months" }, months.map((month) => h("div", { class: "todo-tl-month", style: `width:${((month.days / days) * 100).toFixed(3)}%` }, month.label))),
+            h("div", { class: "todo-tl-weeks" }, weeks.map((week) => h("div", { class: "todo-tl-week", style: `width:${((7 / days) * 100).toFixed(3)}%`, title: week.label }, week.label))))),
+        h("div", { class: "todo-tl-body" }, rows.map(rowOf)))
+      : statusPage({ icon: "calendar", title: tr("todo.plan.empty.title"), text: tr("todo.plan.empty.text"), compact: true });
+
+    const groups = [];
+    for (const row of rows) {
+      const anchor = anchorOf(row.card);
+      const monday = mondayOf(anchor);
+      let group = groups.find((item) => item.monday === monday);
+      if (!group) {
+        group = { monday, rows: [] };
+        groups.push(group);
+      }
+      group.rows.push(row);
+    }
+    groups.sort((a, b) => a.monday.localeCompare(b.monday));
+    const mobile = groups.length
+      ? h("div", { class: "todo-plan-mobile", role: "group", "aria-label": tr("todo.plan.mobile") }, groups.map((group) => h("section", { class: "todo-m-week" },
+        h("h3", { class: "caption" }, tr("todo.plan.week", { date: formatDay(group.monday) })),
+        group.rows.map(({ card, depth }) => {
+          const finished = isFinished(card);
+          const title = plainSummary(card.title);
+          const check = card.source === "native" && writable()
+            ? h("button", { type: "button", class: `todo-plan-check${finished ? " done" : ""}`, role: "checkbox", "aria-checked": String(finished), "aria-label": tr(finished ? "todo.plan.reopen" : "todo.plan.finish", { title }), disabled: hier.busy.has(`check:${card.id}`), onclick: () => planToggle(card) }, finished ? icon("check") : "")
+            : null;
+          return h("div", { class: `todo-m-row${depth ? " child" : ""}${finished ? " finished" : ""}` },
+            check,
+            h("button", { type: "button", class: "todo-open", "data-key": card.key, onclick: () => openSheet(card.key) },
+              h("span", { class: "todo-row-title wrap" }, title),
+              h("span", { class: "todo-row-meta" },
+                h("span", { class: `todo-state-pill state-${card.state}` }, card.source === "git" ? tr(`todo.git.${card.state === "closed" ? "closed" : "open"}`) : tr(`todo.state.${card.state}`)),
+                card.space && card.space !== space ? h("span", { class: "todo-ms wrap" }, folderName(card.space)) : null),
+              h("span", { class: "caption todo-m-range" }, periodText(card) + (periodOf(card).start ? "" : ` · ${tr("todo.plan.milestone")}`))));
+        })))) : null;
+
+    const undatedHtml = undated.length
+      ? h("section", { class: "todo-undated", "aria-label": tr("todo.plan.undated", { n: undated.length }) },
+        h("div", { class: "todo-undated-head" },
+          h("h3", { class: "todo-undated-title" }, tr("todo.plan.undated", { n: undated.length })),
+          h("p", { class: "caption" }, tr("todo.plan.undated.hint"))),
+        h("ul", { class: "todo-undated-list" }, undated.map((card) => {
+          const finished = isFinished(card);
+          const title = plainSummary(card.title);
+          const check = card.source === "native" && writable()
+            ? h("button", { type: "button", class: `todo-plan-check${finished ? " done" : ""}`, role: "checkbox", "aria-checked": String(finished), "aria-label": tr(finished ? "todo.plan.reopen" : "todo.plan.finish", { title }), disabled: hier.busy.has(`check:${card.id}`), onclick: () => planToggle(card) }, finished ? icon("check") : "")
+            : null;
+          return h("li", { class: `todo-undated-row${finished ? " finished" : ""}` },
+            check,
+            h("button", { type: "button", class: "todo-open", "data-key": card.key, onclick: () => openSheet(card.key) },
+              h("span", { class: "todo-row-title wrap" }, title),
+              h("span", { class: "todo-row-meta" },
+                h("span", { class: `todo-state-pill state-${card.state}` }, card.source === "git" ? tr(`todo.git.${card.state === "closed" ? "closed" : "open"}`) : tr(`todo.state.${card.state}`)),
+                card.space && card.space !== space ? h("span", { class: "todo-ms wrap" }, folderName(card.space)) : null)),
+            card.source === "native" && writable() ? button({ label: tr("todo.plan.date"), size: "sm", onClick: () => openSheet(card.key, { focusDate: true }) }) : null);
+        })))
+      : null;
+
+    return h("div", { class: "todo-plan" }, controls, timeline, mobile, undatedHtml);
+  }
+
+  async function planToggle(card) {
+    const key = `check:${card.id}`;
+    hier.busy.add(key);
+    render();
+    const to = card.state === "done" ? "open" : "done";
+    try {
+      await ctx.api.post(`${base}/tickets/${enc(card.id)}/transition`, { state: to, expected_version: card.version }, { signal: ctx.signal });
+    } catch (error) {
+      if (error?.name !== "AbortError") {
+        const refusal = refusalOf(error);
+        toast({ message: tr(refusal.key, refusal.params), duration: 9000 });
+      }
+    }
+    hier.busy.delete(key);
+    await load({ silent: true });
   }
 
   // ---- cards ----------------------------------------------------------------------------------
@@ -755,6 +979,8 @@ export function mountTodo(container, ctx) {
     }
     const title = input("text", { maxlength: "240" });
     const body = textarea({ rows: 4, maxlength: "4000" });
+    const startBox = input("date", {});
+    const dueBox = input("date", {});
     const err = h("span", { class: "err", role: "alert" });
     const create = button({ label: tr("todo.new.create"), variant: "suggested", onClick: async () => {
       if (!title.value.trim()) {
@@ -763,12 +989,20 @@ export function mountTodo(container, ctx) {
         title.focus();
         return;
       }
+      const start = startBox.value || null;
+      const due = dueBox.value || null;
+      if (start && due && due < start) {
+        err.textContent = tr("todo.plan.inverted");
+        dueBox.setAttribute("aria-invalid", "true");
+        dueBox.focus();
+        return;
+      }
       create.disabled = true;
       try {
         if (fixtureName) {
-          st.cards.unshift({ source: "git", key: `new-${Date.now()}`, id: "0", number: 999, title: title.value.trim(), body: body.value, state: "open", column: "open", milestone: null, priority: null, labels: [], assignee: null, blocked: null, comments: 0, url: null, updatedAt: Math.floor(Date.now() / 1000) });
+          st.cards.unshift({ source: "git", key: `new-${Date.now()}`, id: "0", number: 999, title: title.value.trim(), body: body.value, state: "open", column: "open", milestone: null, priority: null, labels: [], assignee: null, blocked: null, comments: 0, url: null, updatedAt: Math.floor(Date.now() / 1000), startDate: null, dueDate: null });
         } else if (isGit()) await ctx.api.post(`${base}/todo-proxy/issues`, { title: title.value.trim(), body: body.value });
-        else await ctx.api.post(`${base}/tickets`, { title: title.value.trim(), body: body.value });
+        else await ctx.api.post(`${base}/tickets`, { title: title.value.trim(), body: body.value, start_date: start, due_date: due });
         dialog.close();
         toast({ message: tr("todo.new.done") });
         if (fixtureName) render();
@@ -779,7 +1013,11 @@ export function mountTodo(container, ctx) {
         err.textContent = tr(refusal.key, refusal.params);
       }
     } });
-    const dialog = openDialog({ title: isGit() ? tr("todo.new.ticket") : tr("todo.new"), body: [field({ label: tr("todo.new.title"), control: title }), field({ label: tr("todo.new.body"), control: body }), err], footer: [button({ label: tr("a.cancel"), onClick: () => dialog.close() }), create] });
+    const periodFields = isGit() ? [] : [
+      h("p", { class: "caption" }, tr("todo.plan.period.hint")),
+      h("div", { class: "todo-field-row" }, field({ label: tr("todo.plan.start"), control: startBox }), field({ label: tr("todo.plan.end"), control: dueBox })),
+    ];
+    const dialog = openDialog({ title: isGit() ? tr("todo.new.ticket") : tr("todo.new"), body: [field({ label: tr("todo.new.title"), control: title }), field({ label: tr("todo.new.body"), control: body }), ...periodFields, err], footer: [button({ label: tr("a.cancel"), onClick: () => dialog.close() }), create] });
   }
 
   // ---- side sheet -----------------------------------------------------------------------------
@@ -788,12 +1026,13 @@ export function mountTodo(container, ctx) {
     if (key && !st.sheet && st.cards.some((card) => card.key === key)) openSheet(key, { focus: false });
   }
 
-  function openSheet(key, { focus = true } = {}) {
+  function openSheet(key, { focus = true, focusDate = false } = {}) {
     const card = st.cards.find((item) => item.key === key);
     if (!card) return;
-    st.sheet = { key, detail: null, opener: focus ? document.activeElement : null };
+    st.sheet = { key, detail: null, opener: focus ? document.activeElement : null, focusDate };
     render();
-    root.querySelector(".todo-sheet")?.focus();
+    (focusDate ? root.querySelector(".todo-period input") : root.querySelector(".todo-sheet"))?.focus();
+    st.sheet.focusDate = false;
     if (card.source === "native") {
       get(`${base}/tickets/${enc(card.id)}`).then((answer) => {
         if (disposed || st.sheet?.key !== key) return;
@@ -848,9 +1087,11 @@ export function mountTodo(container, ctx) {
       if (card.milestone) fact(tr("todo.sheet.milestone"), h("span", { class: "wrap" }, card.milestone));
       if (card.priority) fact(tr("todo.sheet.priority"), card.priority);
       if (card.assignee) fact(tr("todo.sheet.assignee"), h("span", { class: "wrap" }, card.assignee));
+      if (card.dueDate) fact(tr("todo.plan.end"), h("span", { class: "wrap" }, formatDay(card.dueDate)));
     }
     if (card.updatedAt) fact("", h("span", { class: "caption" }, tr("todo.sheet.updated", { when: ctx.i18n.date(card.updatedAt * 1000) })));
     body.append(facts);
+    if (card.source === "native") body.append(periodEditor(card));
     body.append(h("h4", { class: "todo-sheet-sub" }, tr("todo.sheet.body")), card.body ? h("p", { class: "todo-sheet-text wrap" }, card.body) : h("p", { class: "caption" }, tr("todo.sheet.nobody")));
     if (card.source === "native") body.append(commentsBlock(card));
     else if (card.url) body.append(button({ label: tr("todo.sheet.github"), icon: "branch", href: card.url, variant: "default" }));
@@ -863,6 +1104,48 @@ export function mountTodo(container, ctx) {
       }
     });
     return sheet;
+  }
+
+  function periodEditor(card) {
+    const startBox = input("date", { value: card.startDate || "" });
+    const dueBox = input("date", { value: card.dueDate || "" });
+    const err = h("p", { class: "todo-form-err", role: "alert" });
+    const save = button({ label: tr("todo.plan.save"), variant: "suggested", size: "sm", disabled: !writable(), onClick: () => submit(false) });
+    const clear = button({ label: tr("todo.plan.clear"), variant: "flat", size: "sm", disabled: !writable() || !(card.startDate || card.dueDate), onClick: () => submit(true) });
+    async function submit(clearDates) {
+      const start = clearDates ? "" : startBox.value || "";
+      const due = clearDates ? "" : dueBox.value || "";
+      if (start && due && due < start) {
+        err.textContent = tr("todo.plan.inverted");
+        dueBox.setAttribute("aria-invalid", "true");
+        dueBox.focus();
+        return;
+      }
+      save.disabled = true;
+      clear.disabled = true;
+      err.textContent = "";
+      try {
+        const answer = await ctx.api.patch(`${base}/tickets/${enc(card.id)}`, { start_date: start || null, due_date: due || null, expected_version: card.version }, { signal: ctx.signal });
+        Object.assign(card, nativeCard(answer.ticket));
+        if (st.sheet?.detail) st.sheet.detail = answer.ticket;
+        toast({ message: tr("todo.plan.saved") });
+        render();
+        root.querySelector(".todo-sheet")?.focus();
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+        save.disabled = false;
+        clear.disabled = false;
+        const refusal = refusalOf(error);
+        err.textContent = tr(refusal.key, refusal.params);
+        if (error?.code === "stale_version" || error?.code === "not_found") await load({ silent: true });
+      }
+    }
+    return h("fieldset", { class: "todo-period" },
+      h("legend", null, `${tr("todo.plan.period")} `, h("span", { class: "caption" }, tr("todo.plan.period.optional"))),
+      h("div", { class: "todo-field-row" }, field({ label: tr("todo.plan.start"), control: startBox }), field({ label: tr("todo.plan.end"), control: dueBox })),
+      h("p", { class: "caption" }, tr("todo.plan.period.hint")),
+      err,
+      h("div", { class: "todo-period-actions" }, clear, save));
   }
 
   function stateColumns(states) {

@@ -308,3 +308,95 @@ async fn local_mode_serves_the_same_routes_with_the_token() {
     let anonymous = call(&app, "GET", &path("garden", ""), &[("host", "127.0.0.1:8791")], None).await;
     assert_eq!(anonymous.status, 401);
 }
+
+#[tokio::test]
+async fn a_ticket_carries_an_optional_period_and_the_patch_only_changes_what_it_names() {
+    let rig = rig();
+    let app = router(&rig);
+    let made = as_person(&app, &rig.alice, "POST", &path("garden", ""), Some(json!({
+        "title": "Prepare the beds", "start_date": "2027-01-04", "due_date": "2027-01-24"
+    })))
+    .await;
+    assert_eq!(made.status, 201, "{}", made.body);
+    let ticket = made.json()["ticket"].clone();
+    let id = ticket["id"].as_str().unwrap().to_string();
+    assert_eq!((ticket["start_date"].clone(), ticket["due_date"].clone()), (json!("2027-01-04"), json!("2027-01-24")));
+    let version = ticket["version"].as_i64().unwrap();
+
+    // The patch changes the dates it names and leaves the title alone.
+    let patched = as_person(&app, &rig.alice, "PATCH", &path("garden", &format!("/{id}")), Some(json!({
+        "start_date": "2027-01-06", "due_date": "2027-01-20", "expected_version": version
+    })))
+    .await;
+    assert_eq!(patched.status, 200, "{}", patched.body);
+    let ticket = patched.json()["ticket"].clone();
+    assert_eq!(
+        (ticket["title"].clone(), ticket["start_date"].clone(), ticket["due_date"].clone(), ticket["version"].as_i64().unwrap()),
+        (json!("Prepare the beds"), json!("2027-01-06"), json!("2027-01-20"), version + 1)
+    );
+    // A due-only ticket (a milestone) accepts a start date later, and both can be cleared.
+    let due_only = create(&app, &rig, "garden", "Order seeds").await;
+    let due_id = due_only["id"].as_str().unwrap();
+    let dated = as_person(&app, &rig.alice, "PATCH", &path("garden", &format!("/{due_id}")), Some(json!({
+        "due_date": "2027-01-07", "expected_version": 1
+    })))
+    .await;
+    assert_eq!(dated.status, 200, "{}", dated.body);
+    assert_eq!(dated.json()["ticket"]["start_date"], Value::Null);
+    let cleared = as_person(&app, &rig.alice, "PATCH", &path("garden", &format!("/{due_id}")), Some(json!({
+        "due_date": null, "expected_version": 2
+    })))
+    .await;
+    assert_eq!(cleared.status, 200, "{}", cleared.body);
+    assert_eq!(cleared.json()["ticket"]["due_date"], Value::Null);
+
+    // Dates survive a move of state and are in the list.
+    let moved = as_person(&app, &rig.alice, "POST", &path("garden", &format!("/{id}/transition")), Some(json!({
+        "state": "in_progress", "expected_version": 2
+    })))
+    .await;
+    assert_eq!(moved.status, 200, "{}", moved.body);
+    assert_eq!((moved.json()["ticket"]["start_date"].clone(), moved.json()["ticket"]["due_date"].clone()), (json!("2027-01-06"), json!("2027-01-20")));
+    let listed = as_person(&app, &rig.alice, "GET", &path("garden", ""), None).await.json();
+    let row = listed["tickets"].as_array().unwrap().iter().find(|t| t["id"] == id.as_str()).unwrap();
+    assert_eq!((row["start_date"].clone(), row["due_date"].clone()), (json!("2027-01-06"), json!("2027-01-20")));
+
+    // Bad dates, an inverted period, a stale version and unknown fields are refused cleanly.
+    let bad = as_person(&app, &rig.alice, "PATCH", &path("garden", &format!("/{id}")), Some(json!({
+        "start_date": "2027-02-30"
+    })))
+    .await;
+    assert_eq!((bad.status, bad.code()), (400, "invalid".into()));
+    assert_eq!(bad.json()["error"]["field"], "start_date");
+    let inverted = as_person(&app, &rig.alice, "PATCH", &path("garden", &format!("/{id}")), Some(json!({
+        "due_date": "2027-01-01"
+    })))
+    .await;
+    assert_eq!((inverted.status, inverted.code()), (400, "invalid".into()));
+    assert_eq!(inverted.json()["error"]["field"], "due_date");
+    let stale = as_person(&app, &rig.alice, "PATCH", &path("garden", &format!("/{id}")), Some(json!({
+        "due_date": "2027-01-25", "expected_version": 1
+    })))
+    .await;
+    assert_eq!((stale.status, stale.code()), (409, "stale_version".into()));
+    let wrong = as_person(&app, &rig.alice, "PATCH", &path("garden", &format!("/{id}")), Some(json!({
+        "start_date": 4
+    })))
+    .await;
+    assert_eq!((wrong.status, wrong.code()), (400, "invalid".into()));
+    assert_eq!(wrong.json()["error"]["field"], "start_date");
+    let unknown = as_person(&app, &rig.alice, "PATCH", &path("garden", &format!("/{id}")), Some(json!({
+        "dates": "tomorrow"
+    })))
+    .await;
+    assert_eq!(unknown.status, 400);
+    // Creation refuses an inverted period as well.
+    let bad_create = as_person(&app, &rig.alice, "POST", &path("garden", ""), Some(json!({
+        "title": "Bad period", "start_date": "2027-01-24", "due_date": "2027-01-04"
+    })))
+    .await;
+    assert_eq!((bad_create.status, bad_create.code()), (400, "invalid".into()));
+    // Nothing was written by the refused calls.
+    let detail = as_person(&app, &rig.alice, "GET", &path("garden", &format!("/{id}")), None).await.json();
+    assert_eq!((detail["ticket"]["start_date"].clone(), detail["ticket"]["due_date"].clone()), (json!("2027-01-06"), json!("2027-01-20")));
+}

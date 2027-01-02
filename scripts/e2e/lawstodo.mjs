@@ -113,9 +113,24 @@ await keep("household", "Old todo of the house\nBuy a new hose before 20 April. 
 for (const text of ["First invented todo\nSweep the path.", "Second invented todo\nOil the hinge."]) await keep("deep1", text, ["todo"]);
 // Tickets of the folder "tasks": hostile titles and reasons.
 const longTitle = `${"A card title that never ends ".repeat(10)}`.slice(0, 240);
+const day = (offset) => {
+  const date = new Date();
+  date.setHours(12, 0, 0, 0);
+  date.setDate(date.getDate() + offset);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+const PERIOD = { start: day(1), due: day(10), milestone: day(20) };
 const made = [];
-for (const title of ["Write the plan", longTitle, "Order the seeds", "Fix the **garden** `gate`", "Review the budget", "Call the supplier", "Prepare the meeting"]) {
-  made.push((await api("POST", "spaces/tasks/tickets", { title, body: "Invented description of the card." })).ticket);
+for (const [title, period] of [
+  ["Write the plan", { start_date: PERIOD.start, due_date: PERIOD.due }],
+  [longTitle, {}],
+  ["Order the seeds", {}],
+  ["Fix the **garden** `gate`", { due_date: PERIOD.milestone }],
+  ["Review the budget", {}],
+  ["Call the supplier", {}],
+  ["Prepare the meeting", {}],
+]) {
+  made.push((await api("POST", "spaces/tasks/tickets", { title, body: "Invented description of the card.", ...period })).ticket);
 }
 await api("POST", `spaces/tasks/tickets/${made[2].id}/transition`, { state: "in_progress", expected_version: made[2].version });
 await api("POST", `spaces/tasks/tickets/${made[4].id}/transition`, { state: "needs_you", expected_version: made[4].version, question: `${"Which budget line should be cut? ".repeat(14)}`.slice(0, 400) });
@@ -451,13 +466,65 @@ try {
     ok((await page.getByRole("button", { name: "Hiérarchie" }).getAttribute("aria-pressed")) === "true", "the hierarchy view is remembered for this folder");
     await openTab(page, "#/f/tasks-sub/todo");
     ok((await page.locator(".plan").count()) === 0 && (await page.locator(".todo-board, .todo-list").count()) >= 1, "another folder keeps its own chosen view");
-    // create
+    // plan view: the same todo on a timeline, dates edited in the sheet, choice remembered per folder
+    await openTab(page, "#/f/tasks/todo");
+    await page.getByRole("button", { name: "Plan" }).click();
+    await page.locator(".todo-plan .todo-timeline").waitFor();
+    ok((await page.locator(".todo-timeline .todo-bar").count()) >= 1, "plan view draws a bar for a ticket with a period");
+    ok((await page.locator(".todo-timeline .todo-milestone").count()) >= 1, "plan view draws a milestone for a due date alone");
+    ok((await page.locator(".todo-undated-row", { hasText: "A card of the subfolder" }).count()) === 1, "undated tasks include the subfolder card in the tray");
+    ok((await page.locator(".todo-timeline").innerText()).includes("Fix the garden gate"), "a milestone title is shown without Markdown marks");
+    const rangeBefore = await page.locator(".todo-range-label").innerText();
+    await page.getByRole("button", { name: "Sept jours après" }).click();
+    const rangeAfter = await page.locator(".todo-range-label").innerText();
+    ok(rangeAfter !== rangeBefore, "next week moves the window");
+    await page.getByRole("button", { name: "Aujourd’hui" }).click();
+    ok((await page.locator(".todo-range-label").innerText()) === rangeBefore, "today returns to the first window");
+    await shot(page, "todo-plan-light");
+    await axe(page, "todo plan");
+    await page.reload();
+    await page.locator(".todo-plan .todo-timeline").waitFor();
+    ok((await page.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")) === "true", "the plan view is remembered for this folder");
+    // date sheet: edit the due date of a dated ticket, then clear it
+    await page.locator(".todo-timeline .todo-bar").first().click();
+    await page.locator(".todo-period").waitFor();
+    ok((await page.getByLabel("Début").inputValue()) === PERIOD.start && (await page.getByLabel("Échéance").inputValue()) === PERIOD.due, "the sheet shows the ticket period");
+    await page.getByLabel("Échéance").fill(day(12));
+    await page.getByRole("button", { name: "Enregistrer les dates" }).click();
+    await page.locator(".toast", { hasText: "Dates enregistrées" }).waitFor();
+    let periodTickets = (await api("GET", "spaces/tasks/tickets")).tickets;
+    ok(periodTickets.find((t) => t.title === "Write the plan").due_date === day(12), "saving dates calls the ticket API");
+    ok(periodTickets.find((t) => t.title === "Write the plan").start_date === PERIOD.start, "the other date is kept");
+    await page.getByRole("button", { name: "Effacer les dates" }).click();
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      periodTickets = (await api("GET", "spaces/tasks/tickets")).tickets;
+      if (periodTickets.find((t) => t.title === "Write the plan").due_date === null) break;
+      await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    }
+    const cleared = periodTickets.find((t) => t.title === "Write the plan");
+    ok(cleared.start_date === null && cleared.due_date === null, "clearing dates sends nulls");
+    await page.keyboard.press("Escape");
+    await page.locator(".todo-undated-row", { hasText: "Write the plan" }).waitFor();
+    ok(true, "a cleared ticket returns to the no-date tray");
+    await page.locator(".todo-undated-row", { hasText: "Write the plan" }).getByRole("button", { name: "Dater" }).click();
+    await page.locator(".todo-period").waitFor();
+    ok(await page.evaluate(() => document.activeElement?.matches(".todo-period input")), "the date button opens the sheet on the period field");
+    await page.keyboard.press("Escape");
+    // create with dates from the dialog
+    await openTab(page, "#/f/tasks-sub/todo");
     ok(await page.getByRole("button", { name: "Nouvelle tâche" }).count() === 1, "an empty todo offers one button to add a task");
     await page.getByRole("button", { name: "Nouvelle tâche" }).click();
-    await page.locator(".scrim input").fill("A task made by the test");
+    await page.locator(".scrim input[type=text]").fill("A task made by the test");
+    await page.locator(".scrim").getByLabel("Début").fill(day(3));
+    await page.locator(".scrim").getByLabel("Échéance").fill(day(8));
     await page.getByRole("button", { name: "Créer" }).click();
     await page.locator(".todo-title", { hasText: "A task made by the test" }).waitFor();
-    ok(true, "create a task");
+    const subTickets = (await api("GET", "spaces/tasks-sub/tickets")).tickets;
+    const created = subTickets.find((t) => t.title === "A task made by the test");
+    ok(created && created.start_date === day(3) && created.due_date === day(8), "creating a task sends its period");
+    await page.getByRole("button", { name: "Plan" }).click();
+    await page.locator(".todo-tl-row", { hasText: "A task made by the test" }).first().waitFor();
+    ok((await page.locator(".todo-timeline .todo-bar").count()) >= 1, "a dated task created in the dialog appears on the plan");
     // badge
     ok((await page.locator('.itabs [data-tab=todo] .badge').innerText()).trim().length > 0, "the Todo tab shows the open count");
     // git proxy states
@@ -492,6 +559,24 @@ try {
       ok((await badge("todo")) === "3", `todo badge kept on the ${tab} tab: "${await badge("todo")}"`);
     }
     await context.close();
+    // plan view on a phone: weekly list instead of the grid, no overflow, touch targets
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", hasTouch: true, isMobile: true });
+    const mp = await phone.newPage();
+    await mp.goto(`${url}/#token=${SECRET}`);
+    await mp.locator("#app .sidebar").first().waitFor({ state: "attached" });
+    await openTab(mp, "#/f/tasks/todo");
+    await mp.getByRole("button", { name: "Plan" }).click();
+    await mp.locator(".todo-plan-mobile").waitFor();
+    ok(await mp.locator(".todo-plan-mobile").isVisible(), "plan view on a phone shows the weekly list");
+    ok(!(await mp.locator(".todo-timeline").isVisible()), "the six-week grid is hidden on a phone");
+    ok((await mp.locator(".todo-m-row").count()) >= 2, "weekly list rows");
+    const mm = await measure(mp);
+    ok(!mm.scrollOverflow && !mm.overflowing.length, `plan phone overflow: ${JSON.stringify(mm.overflowing)}`);
+    ok(mm.bigRadius === 0, "plan phone radii");
+    ok(mm.smallTargets.length === 0, `plan phone touch targets: ${mm.smallTargets.join(" ; ")}`);
+    await shot(mp, "todo-plan-mobile-light");
+    await axe(mp, "todo plan phone");
+    await phone.close();
   });
 } finally {
   await browser?.close();

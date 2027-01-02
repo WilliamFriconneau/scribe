@@ -18,7 +18,7 @@ use serde_json::json;
 use super::api::{no_space, unavailable, visible};
 use super::auth::Identity;
 use super::perimeter::Tree;
-use super::tickets::{ticket_json, Ctx, Failure};
+use super::tickets::{ticket_json, Ctx, DateArgs, Failure};
 use super::web::BotsState;
 
 /// Largest request body, in bytes.
@@ -96,6 +96,9 @@ struct Create {
     space: Option<String>,
     /// 0 to 9; above 0 the ticket is on the shared todo of the domain.
     priority: Option<i64>,
+    /// Optional period: `YYYY-MM-DD`, or null.
+    start_date: Option<serde_json::Value>,
+    due_date: Option<serde_json::Value>,
 }
 
 /// `POST spaces/{space}/tickets`
@@ -110,8 +113,56 @@ pub async fn create(
         Ok(input) => input,
         Err(failure) => return fail(failure),
     };
-    match ctx.create_with(input.space.as_deref(), &input.title, input.body.as_deref().unwrap_or(""), input.parent.as_deref(), input.priority.unwrap_or(0)) {
+    let dates = match DateArgs::from_values(&input.start_date, &input.due_date) {
+        Ok(dates) => dates,
+        Err(failure) => return fail(failure),
+    };
+    match ctx.create_dated(input.space.as_deref(), &input.title, input.body.as_deref().unwrap_or(""), input.parent.as_deref(), input.priority.unwrap_or(0), dates.dates()) {
         Ok(ticket) => (StatusCode::CREATED, Json(json!({ "ticket": ticket_json(&ticket) }))).into_response(),
+        Err(failure) => fail(failure),
+    }
+}
+
+/// Distinguishes an absent field (`None`) from a field present as JSON null (`Some(Null)`).
+fn present<'de, D>(deserializer: D) -> Result<Option<serde_json::Value>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    <serde_json::Value as Deserialize>::deserialize(deserializer).map(Some)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Update {
+    title: Option<String>,
+    body: Option<String>,
+    priority: Option<i64>,
+    #[serde(default, deserialize_with = "present")]
+    start_date: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "present")]
+    due_date: Option<serde_json::Value>,
+    expected_version: Option<i64>,
+}
+
+/// `PATCH spaces/{space}/tickets/{ticket}`: only the fields present change (title, body,
+/// priority, start_date, due_date). Dates accept `YYYY-MM-DD`, and null or "" to clear them.
+pub async fn update(
+    State(state): State<BotsState>,
+    Extension(identity): Extension<Identity>,
+    Path((space, id)): Path<(String, String)>,
+    bytes: Bytes,
+) -> Response {
+    context!(state, identity, space, store, tree, ctx);
+    let input: Update = match body(&bytes) {
+        Ok(input) => input,
+        Err(failure) => return fail(failure),
+    };
+    let dates = match DateArgs::from_values(&input.start_date, &input.due_date) {
+        Ok(dates) => dates,
+        Err(failure) => return fail(failure),
+    };
+    match ctx.update(&id, input.title.as_deref(), input.body.as_deref(), input.priority, dates.dates(), input.expected_version) {
+        Ok(ticket) => Json(json!({ "ticket": ticket_json(&ticket) })).into_response(),
         Err(failure) => fail(failure),
     }
 }

@@ -5,6 +5,7 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
+- Todo and Plan: the Todo tab has a fourth view, Plan, showing the same tasks of the folder on a six-week timeline with start and due dates, a today line, milestone markers for a due date alone, a no-date tray, and a weekly list on a narrow screen; a ticket period can be set in the new-task dialog and the task sheet, and GitHub milestone deadlines place their issues on the plan. (#334)
 - Next memory core: a `todo-tasks` command can turn old todo notes into tasks, keeping each note and its history, and can be undone. Nothing changes in the app until that command is run.
 - Next memory core: chat messages, decisions and run results can be recorded in the same journal, which holds no message text. Nothing changes in the app until the `reconcile` command is run.
 - Next memory core: tasks can be kept in the same journal as the rest, with a `reconcile` command that imports existing cards and compares. Nothing changes in the app until that command is run.

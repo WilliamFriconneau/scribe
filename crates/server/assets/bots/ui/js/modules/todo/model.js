@@ -7,8 +7,68 @@ import { plainSummary } from "../../core/text.js";
 export const NATIVE_STATES = ["open", "in_progress", "waiting", "needs_you", "needs_review", "done"];
 export const PRIORITIES = ["P1", "P2", "P3"];
 export const NO_VALUE = "";
+export const DAY_MS = 86400000;
 
 const clean = (value, max) => String(value ?? "").slice(0, max);
+
+/** Whether `value` is a real calendar date written YYYY-MM-DD. */
+export function isDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/** Day number of a YYYY-MM-DD date, counted from 1970-01-01. */
+export function dayOf(value) {
+  return Math.round(Date.parse(`${value}T00:00:00Z`) / DAY_MS);
+}
+
+/** YYYY-MM-DD of a day number. */
+export function isoOf(dayNumber) {
+  return new Date(dayNumber * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function addDays(value, count) {
+  return isoOf(dayOf(value) + count);
+}
+
+/** The Monday of the week a date belongs to. */
+export function mondayOf(value) {
+  const date = new Date(`${value}T00:00:00Z`);
+  const offset = (date.getUTCDay() + 6) % 7;
+  return addDays(value, -offset);
+}
+
+/** Today in the browser's timezone, as YYYY-MM-DD. */
+export function todayIso(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** A card's optional period: { start, due } as YYYY-MM-DD strings or null. */
+export function periodOf(card) {
+  return { start: isDate(card.startDate) ? card.startDate : null, due: isDate(card.dueDate) ? card.dueDate : null };
+}
+
+/**
+ * Where a card sits on a timeline of `days` days starting at `startIso`: percentages `left` and
+ * `width` clipped to the window, and `milestone` when only a due date places it. Null when the
+ * card has no date or lies wholly outside the window.
+ */
+export function planSpan(card, startIso, days = 42) {
+  const { start, due } = periodOf(card);
+  if (!start && !due) return null;
+  const first = dayOf(start || due);
+  const last = dayOf(due || start);
+  const origin = dayOf(startIso);
+  if (last < origin || first >= origin + days) return null;
+  const from = Math.max(0, first - origin);
+  const to = Math.min(days - 1, last - origin);
+  const left = (from / days) * 100;
+  const width = ((to - from + 1) / days) * 100;
+  return { left, width, milestone: !start && Boolean(due) };
+}
 
 /** A native ticket (tickets service, ticket_json) as a card. */
 export function nativeCard(ticket) {
@@ -32,6 +92,8 @@ export function nativeCard(ticket) {
     space: ticket.space || null,
     parent: ticket.parent || null,
     priority: ticket.priority ?? 0,
+    startDate: isDate(ticket.start_date) ? ticket.start_date : null,
+    dueDate: isDate(ticket.due_date) ? ticket.due_date : null,
     result: ticket.result || null,
     updatedAt: ticket.updated_at || 0,
     raw: ticket,
@@ -62,16 +124,31 @@ export function parseProxy(payload) {
       blocked: issue.blocked_reason ? clean(issue.blocked_reason, 2000) : null,
       comments: issue.comments || 0,
       url: /^https:\/\//.test(issue.url || "") ? issue.url : null,
+      startDate: isDate(issue.start_date) ? issue.start_date : null,
+      dueDate: isDate(issue.due_date) ? issue.due_date : null,
       updatedAt: issue.updated_at || 0,
       raw: issue,
     };
   });
+  // Milestones are strings, or objects with a due date (`due_on`, `due_date` or `due`).
+  const milestoneDue = {};
+  const milestones = (payload.milestones || []).map((item) => {
+    const title = clean(item && typeof item === "object" ? item.title ?? item.name : item, 200);
+    const due = item && typeof item === "object" ? item.due_on ?? item.due_date ?? item.due : null;
+    if (title && isDate(due)) milestoneDue[title] = due;
+    return title;
+  }).filter(Boolean);
+  for (const ticket of tickets) {
+    const due = ticket.milestone && milestoneDue[ticket.milestone];
+    if (due && !ticket.startDate && !ticket.dueDate) ticket.dueDate = due;
+  }
   return {
     repo: clean(source.repo, 200),
     repoUrl: /^https:\/\//.test(source.url || "") ? source.url : null,
     writable: source.access === "read_write" && state === "ok",
     connection: { state, lastReadAt: connection.last_read_at || null, message: connection.message ? clean(connection.message, 400) : null },
-    milestones: (payload.milestones || []).map((item) => clean(item.title ?? item, 200)),
+    milestones,
+    milestoneDue,
     tickets,
   };
 }
