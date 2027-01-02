@@ -313,6 +313,11 @@ try {
     await page.keyboard.press("Escape");
     // inherited is read only and has the exception action once expanded
     await shot(page, "laws-garden-light");
+    await page.evaluate(() => { const el = document.querySelector(".laws-root"); el?.scrollTo(0, el.scrollHeight); window.scrollTo(0, document.body.scrollHeight); });
+    await page.waitForTimeout(250);
+    await shot(page, "laws-garden-bottom-light");
+    await page.evaluate(() => { const el = document.querySelector(".laws-root"); el?.scrollTo(0, 0); window.scrollTo(0, 0); });
+    await shot(page, "laws-garden-inherited-collapsed-light");
     await axe(page, "laws garden");
     await inheritedHead.click();
     await page.locator(".law-source").first().waitFor();
@@ -344,6 +349,9 @@ try {
     const inheritedRow = page.locator(".law-source").first().locator("li[data-id]").first();
     await inheritedRow.getByRole("button", { name: "Autres actions" }).click();
     await page.getByRole("menuitem", { name: "Retirer pour ce dossier" }).click();
+    await page.locator(".scrim").waitFor();
+    await page.waitForTimeout(250);
+    await shot(page, "laws-garden-exception-dialog-light");
     await page.getByRole("button", { name: "Écarter" }).click();
     ok(await page.locator(".scrim .err").innerText().then((value) => value.includes("pourquoi")), "an exception needs a reason");
     await page.locator(".scrim textarea").fill("Pas de chauffage dans la serre.");
