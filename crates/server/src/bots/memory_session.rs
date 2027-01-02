@@ -41,6 +41,10 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// What to start.
+/// Comma separated folder names whose content stays inside them (see
+/// [`super::stdio_memory::ScopedMemory::open_walled`]). Unset: no wall.
+pub const ENV_WALLED_ROOTS: &str = "ARCULA_BOTS_WALLED_ROOTS";
+
 #[derive(Clone, Debug)]
 pub struct MemorySessionSpec {
     /// The server executable (it dispatches the memory and relay modes in `main`).
@@ -205,6 +209,9 @@ impl MemorySession {
             .arg(&spec.journal);
         if let Some(tools) = &spec.tools {
             command.arg("--tools").arg(tools.iter().cloned().collect::<Vec<_>>().join(","));
+        }
+        if let Ok(walled) = std::env::var(ENV_WALLED_ROOTS) {
+            command.args(["--walled", &walled]);
         }
         command.env_clear().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = command.spawn().map_err(|e| {
