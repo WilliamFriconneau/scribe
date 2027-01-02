@@ -209,6 +209,42 @@ def scenario(server, admin, health, limited):
     step("limited key pin outside", limited, "pin", {"id": newer}, error="note_not_found")
     step("limited key retire outside", limited, "retire", {"id": newer, "reason": "x"}, error="note_not_found")
 
+    # New notes and new versions, with rows written beside them.
+    log = step("writes base_create", admin, "base_create", {"space": "garden", "name": "Log", "columns": [
+        {"name": "day", "kind": "date", "required": True}, {"name": "count", "kind": "integer"}, {"name": "what", "kind": "text"}]})
+    log_id = (log.get("base") or log)["id"]
+    entry = {"base": "Log", "values": {"day": "2026-01-03", "count": 2, "what": "sown"}}
+    first = step("remember with row", admin, "remember", {"space": "garden", "text": "Sowing\nbeans", "row": entry, "at": 1700000000})
+    step("remember with rows and origin", admin, "remember", {"space": "garden", "text": "Watering\ntwice", "origin": ["contract", "n-1"],
+        "rows": [{"base": log_id, "values": {"day": "2026-01-04"}, "origin": ["contract", "w-1"]}, {"base": log_id, "values": {"day": "2026-01-05", "count": 7}}]})
+    step("remember replayed origin", admin, "remember", {"space": "garden", "text": "Watering\nagain", "origin": ["contract", "n-1"]})
+    step("remember replayed row", admin, "remember", {"space": "garden", "text": "Weeding\nsaturday",
+        "row": {"base": "Log", "values": {"day": "2026-01-06"}, "origin": ["contract", "w-1"]}})
+    step("remember row unknown base", admin, "remember", {"space": "garden", "text": "Pruning\napples", "row": {"base": "Nothing", "values": {}}}, error="base_not_found")
+    step("remember row bad value", admin, "remember", {"space": "garden", "text": "Pruning\npears", "row": {"base": "Log", "values": {"day": "soon"}}}, error="invalid_argument")
+    step("remember in two folders", admin, "remember", {"space": "garden", "text": "Compost\nturned", "also_in": ["shed"], "tags": ["Soil"]})
+    step("remember_many with rows", admin, "remember_many", {"space": "garden", "notes": [
+        {"text": "Harvest one\ncarrots", "row": {"base": "Log", "values": {"day": "2026-01-07", "count": 1}}},
+        {"text": "Harvest two\nleeks", "tags": ["etat"]}, {"text": "Sowing\nbeans"}]})
+    step("remember forced", admin, "remember", {"space": "garden", "text": "Sowing\nbeans", "force": True})
+    step("writes base_rows", admin, "base_rows", {"base": log_id})
+    same = {"base": "Log", "values": {"day": "2026-01-09"}, "origin": ["contract", "w-2"]}
+    pair = step("remember_many same row twice", admin, "remember_many", {"space": "garden", "notes": [
+        {"text": "Mulch\nfront bed", "row": same}, {"text": "Netting\nover the berries", "row": same}]})
+    assert [note["rows"][0]["outcome"] for note in pair] == ["created", "replayed"], pair
+
+    chain = first["fact"]["id"]
+    step("writes pin", admin, "pin", {"id": chain})
+    kept_tags = step("supersede pinned note", admin, "supersede", {"id": chain, "text": "Sowing\nbeans, row two", "reason": "more"})["fact"]["id"]
+    step("writes read old version", admin, "read", {"id": chain})
+    step("supersede twice", admin, "supersede", {"id": chain, "text": "x\ny", "reason": "late"}, error="note_not_active")
+    tagged = step("supersede with tags", admin, "supersede", {"id": kept_tags, "text": "Sowing\nbeans, row three", "reason": "tags", "tags": ["Soil"], "expected_version": 1})["fact"]["id"]
+    step("writes history", admin, "history", {"id": tagged})
+    step("writes retire", admin, "retire", {"id": tagged, "reason": "done"})
+    step("supersede retired", admin, "supersede", {"id": tagged, "text": "x\ny", "reason": "late"}, error="note_not_active")
+    step("supersede unknown", admin, "supersede", {"id": "0" * 32, "text": "x\ny", "reason": "late"}, error="note_not_found")
+    step("limited key supersede outside", limited, "supersede", {"id": kept_tags, "text": "x\ny", "reason": "late"}, error="note_not_found")
+
     # Data tables.
     columns = [{"name": "day", "kind": "date", "required": True}, {"name": "count", "kind": "integer"}]
     table = step("base_create", admin, "base_create", {"space": "garden", "name": "Harvest", "columns": columns})

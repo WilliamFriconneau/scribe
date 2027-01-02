@@ -541,6 +541,15 @@
     "help_url": "string"
    }
   },
+  "limited key supersede outside": {
+   "error": {
+    "code": {
+     "is": "note_not_found"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
   "limited key writes inside": {
    "fact": {
     "confirmed": "boolean",
@@ -788,6 +797,115 @@
     }
    ]
   },
+  "remember forced": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "forced": "string",
+   "outcome": {
+    "is": "created"
+   }
+  },
+  "remember in two folders": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "links": [
+    {
+     "id": "string",
+     "space": "string"
+    }
+   ],
+   "outcome": {
+    "is": "created"
+   }
+  },
+  "remember replayed origin": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "origin": [
+     "string"
+    ],
+    "pinned": "boolean",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "replayed"
+   }
+  },
+  "remember replayed row": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
+   },
+   "rows": [
+    {
+     "base": "string",
+     "outcome": {
+      "is": "replayed"
+     }
+    }
+   ]
+  },
+  "remember row bad value": {
+   "error": {
+    "code": {
+     "is": "invalid_argument"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "remember row unknown base": {
+   "error": {
+    "code": {
+     "is": "base_not_found"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
   "remember unknown space": {
    "error": {
     "code": {
@@ -796,6 +914,70 @@
     "detail": "string",
     "help_url": "string"
    }
+  },
+  "remember with row": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
+   },
+   "rows": [
+    {
+     "base": "string",
+     "outcome": {
+      "is": "created"
+     },
+     "row_id": "string",
+     "values": {
+      "count": "number",
+      "day": "string",
+      "what": "string"
+     }
+    }
+   ]
+  },
+  "remember with rows and origin": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "origin": [
+     "string"
+    ],
+    "pinned": "boolean",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
+   },
+   "rows": [
+    {
+     "base": "string",
+     "outcome": {
+      "is": "created"
+     },
+     "row_id": "string",
+     "values": {
+      "day": "string"
+     }
+    }
+   ]
   },
   "remember without text": {
    "error": {
@@ -824,6 +1006,79 @@
     "outcome": {
      "is": "created"
     }
+   }
+  ],
+  "remember_many same row twice": [
+   {
+    "fact": {
+     "confirmed": "boolean",
+     "created_at": "number",
+     "id": "string",
+     "pinned": "boolean",
+     "source": "string",
+     "space": "string",
+     "status": "string",
+     "tags": [],
+     "text": "string",
+     "updated_at": "number",
+     "version": "number"
+    },
+    "outcome": {
+     "is": "created"
+    },
+    "rows": [
+     {
+      "base": "string",
+      "outcome": {
+       "is": "created"
+      },
+      "row_id": "string",
+      "values": {
+       "day": "string"
+      }
+     }
+    ]
+   }
+  ],
+  "remember_many with rows": [
+   {
+    "existing_id": "string",
+    "fact": {
+     "confirmed": "boolean",
+     "created_at": "number",
+     "id": "string",
+     "pinned": "boolean",
+     "source": "string",
+     "space": "string",
+     "status": "string",
+     "tags": [],
+     "text": "string",
+     "updated_at": "number",
+     "version": "number"
+    },
+    "message": "string",
+    "outcome": {
+     "is": "created"
+    },
+    "rows": [
+     {
+      "base": "string",
+      "outcome": {
+       "is": "created"
+      },
+      "row_id": "string",
+      "values": {
+       "count": "number",
+       "day": "string"
+      }
+     }
+    ],
+    "skipped": [
+     {
+      "id": "string",
+      "reason": "string"
+     }
+    ]
    }
   ],
   "restore": {
@@ -1068,7 +1323,36 @@
    },
    "replaces": "string"
   },
+  "supersede pinned note": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "superseded"
+   },
+   "replaces": "string"
+  },
   "supersede replaced note": {
+   "error": {
+    "code": {
+     "is": "note_not_active"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "supersede retired": {
    "error": {
     "code": {
      "is": "note_not_active"
@@ -1098,6 +1382,46 @@
     "is": "conflict"
    },
    "reason": "string"
+  },
+  "supersede twice": {
+   "error": {
+    "code": {
+     "is": "note_not_active"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "supersede unknown": {
+   "error": {
+    "code": {
+     "is": "note_not_found"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "supersede with tags": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "superseded"
+   },
+   "replaces": "string"
   },
   "tags_set": {
    "fact": {
@@ -1198,6 +1522,109 @@
     },
     "detail": "string",
     "help_url": "string"
+   }
+  },
+  "writes base_create": {
+   "columns": [
+    {
+     "kind": "string",
+     "name": "string",
+     "required": "boolean"
+    }
+   ],
+   "created_at": "number",
+   "id": "string",
+   "name": "string",
+   "space": "string"
+  },
+  "writes base_rows": {
+   "items": [
+    {
+     "at": "number",
+     "author": "string",
+     "created_at": "number",
+     "id": "string",
+     "origin": [
+      "string"
+     ],
+     "values": {
+      "count": "number",
+      "day": "string"
+     }
+    }
+   ],
+   "next_cursor": "null"
+  },
+  "writes history": {
+   "id": "string",
+   "versions": [
+    {
+     "confirmed": "boolean",
+     "created_at": "number",
+     "id": "string",
+     "pinned": "boolean",
+     "replaces": "string",
+     "source": "string",
+     "space": "string",
+     "status": "string",
+     "tags": [],
+     "text": "string",
+     "updated_at": "number",
+     "version": "number"
+    }
+   ]
+  },
+  "writes pin": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "writes read old version": {
+   "age_days": "number",
+   "created_at": "number",
+   "current_id": "string",
+   "id": "string",
+   "newer": "string",
+   "pinned": "boolean",
+   "source": "string",
+   "space": "string",
+   "status": "string",
+   "tags": [],
+   "text": "string",
+   "version": "number"
+  },
+  "writes retire": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [
+     "string"
+    ],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
    }
   }
  },
