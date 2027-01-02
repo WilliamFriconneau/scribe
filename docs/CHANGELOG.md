@@ -5,8 +5,6 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
-- The key page (API keys and transcription keys) can show a connection QR code on request: it carries the server address and the key, and is never logged.
-- Renewing a key now revokes the old one immediately: a client or QR code using the old key stops working.
 - Next memory core: a `todo-tasks` command can turn old todo notes into tasks, keeping each note and its history, and can be undone. Nothing changes in the app until that command is run.
 - Next memory core: chat messages, decisions and run results can be recorded in the same journal, which holds no message text. Nothing changes in the app until the `reconcile` command is run.
 - Next memory core: tasks can be kept in the same journal as the rest, with a `reconcile` command that imports existing cards and compares. Nothing changes in the app until that command is run.
@@ -14,6 +12,11 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it can now write folders, notes, data tables, rows and files, with the same entries as today. Nothing changes in the app yet.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
+
+## 2.2.22
+
+- The key page (API keys and transcription keys) can show a connection QR code on request: it carries the server address and the key, and is never logged.
+- Renewing a key now revokes the old one immediately: a client or QR code using the old key stops working.
 
 ## 2.2.21
 
