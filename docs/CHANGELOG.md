@@ -5,7 +5,6 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
-- Todo and Plan are one list per folder: the Todo tab has board, list and hierarchy views, the chosen view is kept per folder, a parent folder lists its subfolders’ tasks with their folder path, and the status roadmap reads the same planned tasks. The separate Plan tab is gone; old plan links open the hierarchy view. (#334)
 - Next memory core: a `todo-tasks` command can turn old todo notes into tasks, keeping each note and its history, and can be undone. Nothing changes in the app until that command is run.
 - Next memory core: chat messages, decisions and run results can be recorded in the same journal, which holds no message text. Nothing changes in the app until the `reconcile` command is run.
 - Next memory core: tasks can be kept in the same journal as the rest, with a `reconcile` command that imports existing cards and compares. Nothing changes in the app until that command is run.
@@ -13,6 +12,10 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it can now write folders, notes, data tables, rows and files, with the same entries as today. Nothing changes in the app yet.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
+
+## 2.2.25
+
+- Todo and Plan are one list per folder: the Todo tab has board, list and hierarchy views, the chosen view is kept per folder, a parent folder lists its subfolders’ tasks with their folder path, and the status roadmap reads the same planned tasks. The separate Plan tab is gone; old plan links open the hierarchy view. (#334)
 
 ## 2.2.24
 
