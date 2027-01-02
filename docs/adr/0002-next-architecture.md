@@ -86,7 +86,8 @@ Rules:
   (#268), never both. Claims and leases are temporary and stay in `card_claims`,
   not in the log. Old todo-tagged notes become tasks: the note and its history
   are kept, it only leaves the memory view. A pinned roadmap note that automation
-  reads stays where it is.
+  reads stays where it is, as do notes named by an alias and notes holding instructions or rules
+  (`todo-tasks`, [command line](../cli.md)).
 - **Delegation.** The top bot is the bot of the root folder. It hands work over
   with `ask`; the server routes it, the reply comes back as a message, and the
   current depth limit of 4 stays. A mention is an `ask`.

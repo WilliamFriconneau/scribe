@@ -24,8 +24,8 @@ use crate::tasks;
 /// Duration of a claim, in seconds.
 pub const CLAIM_SECONDS: i64 = 30 * 60;
 
-const TITLE_MAX: usize = 300;
-const BODY_MAX: usize = 64 * 1024;
+pub(crate) const TITLE_MAX: usize = 300;
+pub(crate) const BODY_MAX: usize = 64 * 1024;
 const COMMENT_MAX: usize = 16 * 1024;
 
 pub(crate) const CARD_SCHEMA: &str = r#"

@@ -208,6 +208,22 @@ enum Command {
         #[arg(long)]
         account_db: Option<std::path::PathBuf>,
     },
+    /// Make a task of every old todo note of an account and retire the note: it leaves the memory
+    /// view, its history stays. Pinned and aliased notes and those holding rules stay where they
+    /// are. Running it again adds nothing. Prints counts only.
+    TodoTasks {
+        #[arg(long)]
+        account: String,
+        /// Only count: write nothing.
+        #[arg(long, conflicts_with = "undo")]
+        check: bool,
+        /// The way back: restore the notes and remove the tasks not worked on since.
+        #[arg(long)]
+        undo: bool,
+        /// Account database to open (default `<instance>/accounts/<account>/arcula.db`); use it to try on a copy.
+        #[arg(long)]
+        account_db: Option<std::path::PathBuf>,
+    },
     /// Per-space counts of the account memory (active notes, pins, bases, active rows, files), as JSON.
     SpaceCounts {
         #[arg(long)]
@@ -1234,6 +1250,31 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             }
             if check && differs {
                 return Err("the log and the tables differ".into());
+            }
+        }
+        Command::TodoTasks { account, check, undo, account_db } => {
+            let mut store = open_account_store(&path, &account, account_db)?;
+            if undo {
+                let report = store.undo_todo_conversion(&account)?;
+                println!(
+                    "{} note(s) restored, {} left as they are, {} task(s) removed, {} worked on and kept",
+                    report.restored, report.left_notes, report.removed, report.kept_tasks
+                );
+            } else {
+                let report = store.convert_todo_notes(&account, !check)?;
+                println!("{} live todo note(s)", report.notes);
+                println!(
+                    "kept as notes: {} pinned, {} aliased, {} holding rules, {} in a retired folder, {} already with a task",
+                    report.kept_pinned,
+                    report.kept_aliased,
+                    report.kept_rules,
+                    report.kept_retired_folder,
+                    report.kept_with_task
+                );
+                println!(
+                    "{} to convert ({} longer than a task holds), {} converted",
+                    report.selected, report.shortened, report.converted
+                );
             }
         }
         Command::Verify => {
