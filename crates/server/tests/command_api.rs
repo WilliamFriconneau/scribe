@@ -488,8 +488,8 @@ async fn a_folder_inherits_laws_it_cannot_remove_or_weaken() {
         assert!(mcp(&world, key, "remember", law("inside", "no grant")).await.0);
         assert!(mcp(&world, key, "retire", json!({ "kind": "law", "space": "inside", "id": own["id"], "reason": "x" })).await.0);
     }
-    // Table tools on the laws of its folder: an exception on a law has no effect, and a link does
-    // not bring in what the key cannot read.
+    // Table tools on the laws of its folder: an exception sets an inherited law aside for this
+    // folder, and a link does not bring in what the key cannot read.
     let bases = ok(&world, &world.limited, "base_list", json!({ "space": "inside" })).await;
     let table = bases[0]["id"].as_str().unwrap();
     let rows = json!([
@@ -498,15 +498,15 @@ async fn a_folder_inherits_laws_it_cannot_remove_or_weaken() {
     ]);
     ok(&world, &world.limited, "base_add", json!({ "base": table, "rows": rows })).await;
     let after = ok(&world, &world.limited, "read", json!({ "space": "inside" })).await;
-    assert_eq!(texts(&after), ["general law", "parent law", "own law"], "{after}");
+    assert_eq!(texts(&after), ["general law", "own law"], "{after}");
     assert_eq!(after["hidden"], json!(1), "{after}");
     let all = ok(&world, a, "read", json!({ "space": "inside" })).await;
-    assert!(texts(&all).contains(&"parent law".to_string()), "{all}");
+    assert!(!texts(&all).contains(&"parent law".to_string()), "{all}");
 
     ok(&world, a, "remember", json!({ "space": "parent", "kind": "law", "id": above, "text": "parent law, edited" })).await;
     ok(&world, a, "retire", json!({ "kind": "law", "space": "inside", "id": own["id"], "reason": "done" })).await;
     let all = ok(&world, a, "read", json!({ "space": "inside" })).await;
-    assert!(texts(&all).contains(&"parent law, edited".to_string()) && !texts(&all).contains(&"own law".to_string()), "{all}");
+    assert!(!texts(&all).contains(&"parent law, edited".to_string()) && !texts(&all).contains(&"own law".to_string()), "{all}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

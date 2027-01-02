@@ -47,7 +47,8 @@ The folder bots keep the tool list they have today.
   shown that whole list, inherited items included (parent folders, the general folder, roles
   worn, links): their text and folder of origin, read only. Nothing else of those folders opens
   (notes, files, aliases, history), and writing one needs the write grant on the folder that owns
-  it. A folder cannot except or remove an inherited law. A link written where the key itself can
+  it. A folder can set an inherited law aside for itself with a reason, but cannot remove or
+  weaken it. A link written where the key itself can
   write, to a folder it cannot read, is only counted (`hidden`).
 
 ## Not in yet
