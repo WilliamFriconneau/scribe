@@ -326,6 +326,9 @@ async fn keys_are_listed_downloadable_rotated_and_revoked() {
     let (old_key, old_id) = store
         .create_key_full("alice", "initiale", "admin", None, None)
         .unwrap();
+    let (spare_key, spare_id) = store
+        .create_key_full("alice", "secours", "memory", None, None)
+        .unwrap();
     let token = store.create_session("alice", 3600).unwrap();
     let app = arcula_server::router_with(store, false);
     let cookie = format!("arcula_session={token}; arcula_csrf=csrf1");
@@ -348,10 +351,17 @@ async fn keys_are_listed_downloadable_rotated_and_revoked() {
     .unwrap();
     assert!(html.contains("Télécharger à nouveau"));
     assert!(html.contains("scribe-cle-alice-"));
+    assert!(html.contains("Afficher le QR code"));
+    assert!(html.contains("id=\"connection-qr\" class=\"qr-panel\" hidden"));
+    assert!(!html.contains("scribe://connect"));
 
     let reopened = arcula_core::Store::open(&path).unwrap();
-    assert!(reopened.account_for_key(&old_key).unwrap().is_some());
-    assert_eq!(reopened.list_keys("alice").unwrap().len(), 2);
+    assert!(
+        reopened.account_for_key(&old_key).unwrap().is_none(),
+        "renewing a key must stop the old one at once"
+    );
+    assert_eq!(reopened.list_keys("alice").unwrap().len(), 3);
+    assert_eq!(reopened.active_admin_keys("alice").unwrap(), 1);
 
     let revoke = app
         .clone()
@@ -359,14 +369,14 @@ async fn keys_are_listed_downloadable_rotated_and_revoked() {
             Request::post("/account/keys/revoke")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .header("cookie", &cookie)
-                .body(Body::from(format!("key_id={old_id}&csrf=csrf1")))
+                .body(Body::from(format!("key_id={spare_id}&csrf=csrf1")))
                 .unwrap(),
         )
         .await
         .unwrap();
     assert_eq!(revoke.status(), StatusCode::SEE_OTHER);
     let reopened = arcula_core::Store::open(&path).unwrap();
-    assert!(reopened.account_for_key(&old_key).unwrap().is_none());
+    assert!(reopened.account_for_key(&spare_key).unwrap().is_none());
     assert_eq!(reopened.active_admin_keys("alice").unwrap(), 1);
 
     // The last active admin key cannot be revoked.
@@ -2120,6 +2130,9 @@ async fn key_form_creates_a_memory_key_limited_to_given_spaces() {
         created.into_body().collect().await.unwrap().to_bytes().to_vec(),
     )
     .unwrap();
+    assert!(html.contains("Afficher le QR code"), "{html}");
+    assert!(html.contains("id=\"connection-qr\" class=\"qr-panel\" hidden"), "{html}");
+    assert!(!html.contains("scribe://connect"), "the QR payload stays inside the QR code");
     let start = html.find("ark_").expect("the new key is shown once");
     let key: String = html[start..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
 

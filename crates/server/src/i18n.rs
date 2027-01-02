@@ -1722,8 +1722,18 @@ pub(crate) const KEYS_CREATED_PAGE_BACK: Label =
     Label("Retour à mes clés", "Back to my keys");
 pub(crate) const KEYS_NEW_PAGE_TITLE: Label = Label("Nouvelle clé", "New key");
 pub(crate) const KEYS_NEW_PAGE_HINT: Label = Label(
-    "{name} — l'ancienne reste active jusqu'à sa révocation ou sa date de fin.",
-    "{name} — the old one stays active until it is revoked or expires.",
+    "{name} — l'ancienne clé est révoquée et ne fonctionne plus.",
+    "{name} — the old key is revoked and no longer works.",
+);
+pub(crate) const CONNECTION_QR_SHOW: Label = Label("Afficher le QR code", "Show QR code");
+pub(crate) const CONNECTION_QR_HIDE: Label = Label("Masquer le QR code", "Hide QR code");
+pub(crate) const CONNECTION_QR_HINT: Label = Label(
+    "Il contient la clé ci-dessus. Renouveler ou révoquer la clé rend ce QR code inutilisable.",
+    "It contains the key above. Renewing or revoking the key makes this QR code unusable.",
+);
+pub(crate) const CONNECTION_QR_WARNING: Label = Label(
+    "Toute personne qui photographie ce code peut se connecter avec cette clé jusqu’à ce qu’elle soit révoquée.",
+    "Anyone who photographs this code can connect with this key until it is revoked.",
 );
 pub(crate) const KEYS_BACK_TO_CONNECTIONS: Label =
     Label("Retour à Connexions", "Back to Connections");

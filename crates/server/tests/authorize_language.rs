@@ -420,7 +420,8 @@ async fn key_pages_follow_the_browser_language() {
     let (status, headers, html) = read(rotate("en-GB").await).await;
     assert_eq!(status, StatusCode::OK, "{html}");
     assert!(html.contains("New key"), "{html}");
-    assert!(html.contains("the old one stays active until it is revoked or expires"));
+    assert!(html.contains("the old key is revoked and no longer works"));
+    assert!(html.contains("Show QR code"));
     assert!(html.contains("Back to Connections"));
     assert!(html.contains("Scribe: new key"));
     assert!(html.contains("<html lang=\"en\">"));
@@ -430,7 +431,8 @@ async fn key_pages_follow_the_browser_language() {
     let (status, headers, html) = read(rotate("fr").await).await;
     assert_eq!(status, StatusCode::OK, "{html}");
     assert!(html.contains("Nouvelle clé"), "{html}");
-    assert!(html.contains("l'ancienne reste active jusqu'à sa révocation ou sa date de fin"));
+    assert!(html.contains("l'ancienne clé est révoquée et ne fonctionne plus"));
+    assert!(html.contains("Afficher le QR code"));
     assert!(html.contains("Retour à Connexions"));
     assert!(html.contains("Scribe — nouvelle clé"));
     assert!(html.contains("<html lang=\"fr\">"));

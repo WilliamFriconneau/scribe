@@ -5,6 +5,8 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 
 ## Next
 
+- The key page (API keys and transcription keys) can show a connection QR code on request: it carries the server address and the key, and is never logged.
+- Renewing a key now revokes the old one immediately: a client or QR code using the old key stops working.
 - Next memory core: a `todo-tasks` command can turn old todo notes into tasks, keeping each note and its history, and can be undone. Nothing changes in the app until that command is run.
 - Next memory core: chat messages, decisions and run results can be recorded in the same journal, which holds no message text. Nothing changes in the app until the `reconcile` command is run.
 - Next memory core: tasks can be kept in the same journal as the rest, with a `reconcile` command that imports existing cards and compares. Nothing changes in the app until that command is run.
