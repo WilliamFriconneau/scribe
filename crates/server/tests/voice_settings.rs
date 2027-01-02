@@ -108,6 +108,10 @@ async fn key_right_is_chosen_shown_and_changed_by_the_page() {
     let (status, body) = post(&f.app, &f.cookie, "/voice/keys/web", "csrf=c&name=clavier&days=".into()).await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("elle ne fait rien d'autre"), "{body}");
+    assert!(body.contains("Afficher le QR code"), "{body}");
+    assert!(body.contains("id=\"connection-qr\" class=\"qr-panel\" hidden"), "{body}");
+    assert!(body.contains("<svg"), "{body}");
+    assert!(!body.contains("scribe://connect"), "the QR payload stays inside the QR code");
     let (_, body) = post(&f.app, &f.cookie, "/voice/keys/web", "csrf=c&name=ordinateur&days=&deposit=1".into()).await;
     assert!(body.contains("peut déposer des notes"), "{body}");
 

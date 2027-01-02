@@ -351,6 +351,78 @@ fn reached_base(app: &App, headers: &HeaderMap) -> String {
     format!("{scheme}://{host}")
 }
 
+/// Percent-encodes one value of the connection QR code: RFC 3986
+/// unreserved characters stay as they are.
+fn qr_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(byte as char),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// What a connection QR code carries: the server address and, when the
+/// connection needs one, the key. Shared format with the Mac app:
+/// `scribe://connect?url=<address>&key=<key>`, the key omitted when there is
+/// none.
+pub(crate) fn connection_qr_payload(address: &str, key: Option<&str>) -> String {
+    let mut payload = format!("scribe://connect?url={}", qr_encode(address));
+    if let Some(key) = key.filter(|key| !key.is_empty()) {
+        payload.push_str("&key=");
+        payload.push_str(&qr_encode(key));
+    }
+    payload
+}
+
+/// Connection QR code block: hidden until the visitor asks for it. Drawn
+/// inline as SVG, with no network call and no log.
+fn connection_qr_block(address: &str, key: Option<&str>, language: Language) -> String {
+    let payload = connection_qr_payload(address, key);
+    let svg = qrcode::QrCode::new(payload.as_bytes())
+        .ok()
+        .map(|code| {
+            code.render::<qrcode::render::svg::Color>()
+                .min_dimensions(220, 220)
+                .build()
+        })
+        .unwrap_or_default();
+    let show_js = serde_json::to_string(language.text(i18n::CONNECTION_QR_SHOW)).unwrap_or_else(|_| "\"\"".into());
+    let hide_js = serde_json::to_string(language.text(i18n::CONNECTION_QR_HIDE)).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        r#"<div class="connection-qr">
+  <p><button type="button" class="secondary" id="connection-qr-toggle" aria-expanded="false" aria-controls="connection-qr">{show}</button></p>
+  <div id="connection-qr" class="qr-panel" hidden>
+    <div class="qr-code">{svg}</div>
+    <p class="muted">{hint}</p>
+    <p class="muted">{warning}</p>
+  </div>
+</div>
+<script>
+(function () {{
+  var button = document.getElementById("connection-qr-toggle");
+  var panel = document.getElementById("connection-qr");
+  if (!button || !panel) return;
+  var open = false;
+  button.addEventListener("click", function () {{
+    open = !open;
+    panel.hidden = !open;
+    button.textContent = open ? {hide_js} : {show_js};
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+  }});
+}})();
+</script>"#,
+        show = language.text(i18n::CONNECTION_QR_SHOW),
+        hint = language.text(i18n::CONNECTION_QR_HINT),
+        warning = language.text(i18n::CONNECTION_QR_WARNING),
+        svg = svg,
+        hide_js = hide_js,
+        show_js = show_js,
+    )
+}
+
 /// Key block: the file is downloaded as soon as the page opens, and the
 /// visitor can download it again or copy it while the page stays open.
 fn key_block(account: &str, key: &str, address: &str, kind: &str, language: Language) -> String {
@@ -382,6 +454,7 @@ fn key_block(account: &str, key: &str, address: &str, kind: &str, language: Lang
   <p>{onboarding_key_download}</p>
   <pre data-copy class="wrap">{key}</pre>
   <p><button type="button" class="secondary" id="download-again">{download_again}</button></p>
+  {qr}
   <p><a href="/account">{my_account}</a></p>
 </div>
 <script>
@@ -405,6 +478,7 @@ fn key_block(account: &str, key: &str, address: &str, kind: &str, language: Lang
         onboarding_key_download = language.text(i18n::ONBOARDING_KEY_DOWNLOAD),
         download_again = language.text(i18n::RECOVERY_DOWNLOAD_AGAIN),
         my_account = language.text(i18n::NAV_MY_ACCOUNT),
+        qr = connection_qr_block(address, Some(key), language),
     )
 }
 
@@ -477,6 +551,9 @@ const SHELL_CSS: &str = r#"
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.5rem; margin: 1rem 0; box-shadow: var(--shadow); }
   .card > :first-child { margin-top: 0; }
   .card > :last-child { margin-bottom: 0; }
+  .qr-panel { margin-top: .75rem; }
+  .qr-code { margin: .5rem 0; }
+  .qr-code svg { display: block; width: 220px; height: 220px; max-width: 100%; height: auto; }
   label { display: block; font-weight: 600; font-size: .95rem; margin: 1rem 0 .3rem; }
   input[type=text], input[type=email], input[type=password], input[type=search], input[type=number], select, textarea { width: 100%; padding: .65rem .8rem; min-height: 46px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
   input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--hl); outline: none; }
@@ -4185,6 +4262,17 @@ pub async fn rotate_key(
             "site",
             serde_json::json!({ "key_id": key_id, "name": name, "scope": scope, "rotated_from": form.key_id }),
         );
+        // Renewing replaces the key: the old one stops working at once, so
+        // any QR code made with it is no longer usable either.
+        if store.revoke_key_id(&account, &form.key_id).unwrap_or(false) {
+            let _ = store.append(
+                &account,
+                "account",
+                EventKind::KeyRevoked,
+                "site",
+                serde_json::json!({ "key_id": form.key_id }),
+            );
+        }
     }
     let address = external_base(&app, &headers);
     let key_html = key_block(&account, &key, &address, language.text(i18n::KEY_KIND_NEW), language);
@@ -7435,6 +7523,51 @@ data-1p-ignore data-op-ignore data-lpignore=\"true\" data-bwignore=\"true\" data
 }
 
 #[cfg(test)]
+mod connection_qr_tests {
+    use super::*;
+
+    #[test]
+    fn the_connection_qr_carries_the_address_and_the_key() {
+        assert_eq!(
+            connection_qr_payload("https://scribe.example.net", Some("ark_3f9a7c2e5b1d4a8f9c6e2b7d0a4f1c88")),
+            "scribe://connect?url=https%3A%2F%2Fscribe.example.net&key=ark_3f9a7c2e5b1d4a8f9c6e2b7d0a4f1c88"
+        );
+        assert_eq!(
+            connection_qr_payload("https://scribe.example.net", None),
+            "scribe://connect?url=https%3A%2F%2Fscribe.example.net"
+        );
+        assert_eq!(
+            connection_qr_payload("https://scribe.example.net", Some("")),
+            "scribe://connect?url=https%3A%2F%2Fscribe.example.net"
+        );
+        assert_eq!(
+            connection_qr_payload("http://127.0.0.1:8791", Some("a b/c")),
+            "scribe://connect?url=http%3A%2F%2F127.0.0.1%3A8791&key=a%20b%2Fc"
+        );
+    }
+
+    #[test]
+    fn the_qr_block_stays_hidden_until_asked_for() {
+        let html = connection_qr_block(
+            "https://scribe.example.net",
+            Some("ark_3f9a7c2e5b1d4a8f9c6e2b7d0a4f1c88"),
+            Language::French,
+        );
+        assert!(html.contains("id=\"connection-qr-toggle\""), "{html}");
+        assert!(html.contains("Afficher le QR code"), "{html}");
+        assert!(html.contains("id=\"connection-qr\" class=\"qr-panel\" hidden"), "{html}");
+        assert!(html.contains("<svg"), "{html}");
+        assert!(html.contains("Renouveler ou révoquer la clé rend ce QR code inutilisable"), "{html}");
+        assert!(!html.contains("scribe://connect"), "the payload must only live in the QR code: {html}");
+        assert!(!html.contains("ark_3f9a7c2e5b1d4a8f9c6e2b7d0a4f1c88"), "the key must not be written as text: {html}");
+
+        let english = connection_qr_block("https://scribe.example.net", None, Language::English);
+        assert!(english.contains("Show QR code"), "{english}");
+        assert!(english.contains("Anyone who photographs this code can connect with this key until it is revoked."), "{english}");
+    }
+}
+
+#[cfg(test)]
 mod totp_tests {
     use super::totp_code;
 
@@ -8041,6 +8174,8 @@ pub async fn voice_key_new_web(
         }
     };
     let language = Language::negotiate(&headers);
+    let address = external_base(&app, &headers);
+    let qr = connection_qr_block(&address, Some(&key), language);
     let keys_section = voice_keys_section(&app, &account, language, &form.csrf);
     let title = language.text(i18n::TRANSCRIPTION);
     let body = format!(
@@ -8049,12 +8184,14 @@ pub async fn voice_key_new_web(
 <p>{here}</p>
 <p><code class="key">{key}</code></p>
 <p>{copy}</p>
+{qr}
 <h2>{keys_heading}</h2>
 {keys_section}"#,
         created_heading = language.text(i18n::VOICE_KEY_CREATED_HEADING),
         here = language.text(i18n::VOICE_KEY_CREATED_HERE),
         key = escape(&key),
         copy = language.text(if deposit { i18n::VOICE_KEY_CREATED_COPY_DEPOSIT } else { i18n::VOICE_KEY_CREATED_COPY }),
+        qr = qr,
         keys_heading = language.text(i18n::VOICE_KEYS_HEADING),
         keys_section = keys_section,
     );

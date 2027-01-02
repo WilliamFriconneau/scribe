@@ -13,6 +13,11 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 
+## 2.2.22
+
+- The key page (API keys and transcription keys) can show a connection QR code on request: it carries the server address and the key, and is never logged.
+- Renewing a key now revokes the old one immediately: a client or QR code using the old key stops working.
+
 ## 2.2.21
 
 - Next memory core: writing and replacing a note now go through it, with the rows written beside it. Two notes of one call sending the same row now add it once.
