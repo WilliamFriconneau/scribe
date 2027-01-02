@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use arcula_core::{
-    Command, EventKind, KeyAuth, Memory, NewEvent, Note, NoteEdit, NotePayload, NoteStatus, Refusal, State, SupersedeConflict,
+    Command, EventKind, KeyAuth, Memory, NewEvent, NewRow, Note, NoteEdit, NotePayload, NoteStatus, NoteText, Refusal, State, Store,
 };
 use serde_json::{json, Value};
 
@@ -652,6 +652,28 @@ fn payload_of(note: &Note) -> NotePayload {
     }
 }
 
+/// Whether a note is active or confirmed now.
+fn note_is_live(store: &Store, account: &str, space: &str, id: &str) -> bool {
+    store.state().ok().is_some_and(|state| {
+        state.note(account, space, id).is_some_and(|n| matches!(n.status, NoteStatus::Active | NoteStatus::Confirmed))
+    })
+}
+
+/// The answer when a folder or a table of new notes went away between the checks and the write.
+fn write_refused(error: arcula_core::Error) -> Fail {
+    let refusal = match error {
+        arcula_core::Error::Refused(refusal) => refusal,
+        other => return ("internal_error", other.to_string()),
+    };
+    match refusal {
+        Refusal::UnknownFolder(space) | Refusal::RetiredFolder(space) => {
+            ("space_not_found", format!("space \"{space}\" unknown or retired: create it with space_create"))
+        }
+        Refusal::UnknownTable(table) => ("base_not_found", format!("row.base \"{table}\" is not a base of this account: base_list shows the names")),
+        other => ("internal_error", other.to_string()),
+    }
+}
+
 /// The error codes the note tools answer for what the memory core refuses under the write lock,
 /// when the note changed since the checks of the tool. `live` is the status of the note now.
 fn note_refused(name: &str, id: &str, live: bool, error: arcula_core::Error) -> Fail {
@@ -661,11 +683,12 @@ fn note_refused(name: &str, id: &str, live: bool, error: arcula_core::Error) -> 
     };
     let code = match refusal {
         Refusal::UnknownNote(_) if name == "restore" => "note_not_retired",
+        Refusal::UnknownNote(_) if name == "supersede" => "note_not_active",
         Refusal::UnknownNote(_) => "note_not_found",
         Refusal::NoteNotRetracted(_) => "note_not_retired",
         Refusal::NoteNotActive(_) => "note_not_active",
-        // Pin and confirm look at the status before the successor.
-        Refusal::NoteReplaced(_) if !live && matches!(name, "pin" | "confirm") => "note_not_active",
+        // Pin, confirm and supersede look at the status before the successor.
+        Refusal::NoteReplaced(_) if !live && matches!(name, "pin" | "confirm" | "supersede") => "note_not_active",
         Refusal::NoteReplaced(_) => "note_replaced",
         Refusal::NotStateNote(_) => "not_a_state_note",
         other => return ("internal_error", other.to_string()),
@@ -1273,7 +1296,8 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             if items.is_empty() {
                 return fail("invalid_argument", "aucune note");
             }
-            let mut batch = Vec::new();
+            let mut commands: Vec<Command> = Vec::new();
+            let mut row_origins: BTreeSet<(String, String, String)> = BTreeSet::new();
             let mut results = Vec::new();
             let registry = crate::dedup::Registry::load(app, &account);
             let rules_cfg = crate::rules::load(app, &account);
@@ -1395,19 +1419,38 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     if target != &space {
                         links.push(json!({ "space": target, "id": note_id }));
                     }
-                    let payload = NotePayload {
-                        note_id: Some(note_id),
+                    let text = NoteText {
                         title: title_of(&text),
                         body: text.clone(),
                         tags: tags.clone(),
                         links: Vec::new(),
                         source: Some(origin.clone().unwrap_or_else(|| "mcp".to_string())),
                         pinned: false,
-                        replaces: None,
+                        at: Some(at),
                     };
-                    batch.push(event_for(&account, target, EventKind::NoteCreated, at, auth.writer_name(), &payload)?);
+                    commands.push(Command::CreateNote { folder: target.clone(), id: Some(note_id), text });
                 }
-                batch.extend(row_plan.events);
+                // The core writes one row per origin: a later note of the same call that sends the
+                // same row is answered "replayed".
+                let mut rows = row_plan.rows;
+                for row in row_plan.added {
+                    let (app_name, app_id) = row.origin.clone().unwrap_or_default();
+                    if !row_origins.insert((row.base.clone(), app_name, app_id)) {
+                        if let Some(answer) = rows.iter_mut().find(|answer| answer["row_id"] == json!(row.id)) {
+                            *answer = json!({ "base": answer["base"], "outcome": "replayed" });
+                        }
+                        continue;
+                    }
+                    let new = NewRow {
+                        id: Some(row.id),
+                        values: row.values,
+                        at: Some(row.at),
+                        origin: row.origin,
+                        author: row.author,
+                        source: row.source,
+                    };
+                    commands.push(Command::AddRows { table: row.base, rows: vec![new] });
+                }
                 if let Some(index) = index.as_mut() {
                     index.add(&id, &title_of(&text), &text, &tags);
                 }
@@ -1431,15 +1474,17 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 if links.len() > 1 {
                     result["links"] = json!(links);
                 }
-                if !row_plan.rows.is_empty() {
-                    result["rows"] = json!(row_plan.rows);
+                if !rows.is_empty() {
+                    result["rows"] = json!(rows);
                 }
                 if !warnings.is_empty() {
                     result["warnings"] = json!(warnings);
                 }
                 results.push(result);
             }
-            store.append_batch(batch).map_err(internal)?;
+            if !commands.is_empty() {
+                Memory::write(&mut store, &account, auth.writer_name(), &commands).map_err(write_refused)?;
+            }
             for (note_id, what) in &forced_log {
                 crate::rules::record_force(app, auth, &space, note_id, what);
             }
@@ -1499,48 +1544,30 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
             let mut warnings = guard_text(app, &state, auth, &[old.space.as_str()], &text, allow)?;
             let registry = crate::dedup::Registry::load(app, &account);
             let (new_tags, tags_normalized) = match tags_arg(args, "tags") {
-                Some(given) => registry.normalize(&given),
-                None => (old.tags.clone(), Vec::new()),
+                Some(given) => {
+                    let (normalized, changes) = registry.normalize(&given);
+                    warnings.extend(crate::dedup::TagBook::build(&state, &account, &registry).check(&normalized));
+                    (Some(normalized), changes)
+                }
+                None => (None, Vec::new()),
             };
-            if tags_arg(args, "tags").is_some() {
-                warnings.extend(crate::dedup::TagBook::build(&state, &account, &registry).check(&new_tags));
-            }
-            let payload = NotePayload {
-                note_id: Some(new_id()),
+            let (space, old_id) = (old.space.clone(), old.id.clone());
+            let command = Command::ReplaceNote {
+                folder: space.clone(),
+                note: old_id.clone(),
+                id: None,
                 title: title_of(&text),
                 body: text,
                 tags: new_tags,
-                links: old.links.clone(),
                 source: Some("mcp".to_string()),
-                pinned: old.pinned,
-                replaces: Some(old.id.clone()),
             };
-            let (space, old_id, new_note_id) =
-                (old.space.clone(), old.id.clone(), payload.note_id.clone().unwrap_or_default());
-            // The pre-checks above ran on a snapshot; the write re-checks under
-            // the write lock, so a concurrent supersede cannot fork the chain.
-            store
-                .supersede_note(&account, &space, &old_id, auth.writer_name(), now, &payload)
-                .map_err(|e| match e {
-                    arcula_core::Error::Supersede(SupersedeConflict::NotActive) => {
-                        ("note_not_active", old_id.clone())
-                    }
-                    arcula_core::Error::Supersede(SupersedeConflict::Replaced) => {
-                        ("note_replaced", old_id.clone())
-                    }
-                    other => internal(other),
-                })?;
-            let fresh = store.state().map_err(internal)?;
-            // The pin follows the new version.
-            if let Some(previous) = fresh.note(&account, &space, &old_id) {
-                if previous.pinned {
-                    let mut unpinned = payload_of(previous);
-                    unpinned.pinned = false;
-                    store
-                        .append_batch(vec![event_for(&account, &space, EventKind::NoteUpdated, now, auth.writer_name(), &unpinned)?])
-                        .map_err(internal)?;
-                }
-            }
+            // The checks above ran on a snapshot; the core checks again under the write lock, so a
+            // concurrent supersede cannot fork the chain, and moves the pin in the same write.
+            let receipts = Memory::write(&mut store, &account, auth.writer_name(), &[command]).map_err(|error| {
+                let live = note_is_live(&store, &account, &space, &old_id);
+                note_refused("supersede", &old_id, live, error)
+            })?;
+            let new_note_id = receipts.into_iter().flat_map(|receipt| receipt.ids).next().unwrap_or_default();
             let fresh = store.state().map_err(internal)?;
             let note = fresh.note(&account, &space, &new_note_id).ok_or(("internal_error", "note absente".to_string()))?;
             let mut result = json!({ "fact": fact(note), "replaces": old_id, "outcome": "superseded" });
@@ -1621,11 +1648,7 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                 }
             };
             Memory::write(&mut store, &account, auth.writer_name(), &[command]).map_err(|error| {
-                let live = store.state().ok().is_some_and(|fresh| {
-                    fresh
-                        .note(&account, &space, &id)
-                        .is_some_and(|n| matches!(n.status, NoteStatus::Active | NoteStatus::Confirmed))
-                });
+                let live = note_is_live(&store, &account, &space, &id);
                 note_refused(name, &id, live, error)
             })?;
             let fresh = store.state().map_err(internal)?;
@@ -1897,6 +1920,9 @@ mod note_refusal_tests {
         assert_eq!(refused("restore", false, gone()), "note_not_retired");
         assert_eq!(refused("retire", false, gone()), "note_not_found");
         assert_eq!(refused("pin", false, replaced()), "note_not_active");
+        assert_eq!(refused("supersede", false, replaced()), "note_not_active");
+        assert_eq!(refused("supersede", true, replaced()), "note_replaced");
+        assert_eq!(refused("supersede", false, gone()), "note_not_active");
         assert_eq!(refused("confirm", false, replaced()), "note_not_active");
         assert_eq!(refused("pin", true, replaced()), "note_replaced");
         assert_eq!(refused("tags_set", false, replaced()), "note_replaced");

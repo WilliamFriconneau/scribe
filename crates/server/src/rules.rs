@@ -462,6 +462,8 @@ fn missing_text(space: &str, sr: &SpaceRules, rule: &Rule) -> String {
 
 pub(crate) struct RowPlan {
     pub events: Vec<NewEvent>,
+    /// The rows of `events`, for a caller that writes them through the memory core.
+    pub added: Vec<BaseRow>,
     pub rows: Vec<Value>,
     pub warnings: Vec<Value>,
 }
@@ -521,7 +523,7 @@ pub(crate) fn plan(
 ) -> Result<RowPlan, Fail> {
     let account = auth.account.as_str();
     let matched: Vec<&Rule> = space_rules.map(|sr| sr.matched_by_tags(tags)).unwrap_or_default();
-    let mut plan = RowPlan { events: Vec::new(), rows: Vec::new(), warnings: Vec::new() };
+    let mut plan = RowPlan { events: Vec::new(), added: Vec::new(), rows: Vec::new(), warnings: Vec::new() };
     let mut covered: Vec<String> = Vec::new();
     let mut made: HashSet<(String, String, String)> = HashSet::new();
     for (index, spec) in specs.iter().enumerate() {
@@ -578,6 +580,7 @@ pub(crate) fn plan(
         };
         plan.rows.push(json!({ "base": base.name, "row_id": row.id, "outcome": "created", "values": row.values }));
         plan.events.push(crate::bases::rows_added_event(account, base, &row, now, auth.writer_name()));
+        plan.added.push(row);
     }
     if let Some(sr) = space_rules {
         for rule in matched {

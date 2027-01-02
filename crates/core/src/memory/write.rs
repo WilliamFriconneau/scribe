@@ -38,6 +38,8 @@ pub struct NoteText {
     pub links: Vec<String>,
     pub source: Option<String>,
     pub pinned: bool,
+    /// Creation time, now when absent.
+    pub at: Option<i64>,
 }
 
 /// What an edit changes; `None` keeps the current value.
@@ -54,6 +56,8 @@ pub struct NoteEdit {
 /// A row to add. `origin` is the `[app, id]` of the writer: sending it again adds nothing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NewRow {
+    /// Chosen by the caller, who may report it; made here when absent.
+    pub id: Option<String>,
     pub values: Map<String, Value>,
     /// Capture time, now when absent.
     pub at: Option<i64>,
@@ -711,7 +715,7 @@ impl Writer<'_, '_> {
             pinned: text.pinned,
             replaces: None,
         };
-        self.append_note(folder, EventKind::NoteCreated, &payload)?;
+        self.append_at(folder, EventKind::NoteCreated, text.at.unwrap_or_else(now), serde_json::to_value(payload)?)?;
         Ok(vec![id])
     }
 
@@ -813,7 +817,11 @@ impl Writer<'_, '_> {
             }
             let at = check_time(row.at, time).map_err(wrap)?;
             let values = check_values(&base.columns, &row.values).map_err(wrap)?;
-            let id = new_id();
+            let id = match &row.id {
+                None => new_id(),
+                Some(id) if id.is_empty() || base.row_by_id(id).is_some() => return refused(Refusal::IdTaken(id.clone())),
+                Some(id) => id.clone(),
+            };
             if let Some(origin) = &row.origin {
                 origins.insert(origin.clone(), id.clone());
             }

@@ -13,6 +13,10 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 
+## 2.2.21
+
+- Next memory core: writing and replacing a note now go through it, with the rows written beside it. Two notes of one call sending the same row now add it once.
+
 ## 2.2.20
 
 - Retiring a note that does not exist in the given folder is now refused with a clear message.

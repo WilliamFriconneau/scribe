@@ -332,3 +332,27 @@ fn the_bot_of_a_folder_follows_it_in_the_same_transaction() {
     one(&mut store, folder("garden", Some("root")));
     assert!(!retired(&store));
 }
+
+#[test]
+fn the_caller_may_date_a_note_and_name_a_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path().join("memory.db")).unwrap();
+    let columns = vec![BaseColumn { name: "count".into(), kind: "integer".into(), required: false }];
+    let made = run(&mut store, &[
+        Command::SaveFolder { folder: "garden".into(), label: None, parent: None },
+        Command::CreateNote {
+            folder: "garden".into(),
+            id: Some("n1".into()),
+            text: NoteText { title: "Sown".into(), at: Some(1_700_000_000), ..Default::default() },
+        },
+        Command::CreateTable { folder: "garden".into(), name: "Log".into(), columns },
+    ])
+    .unwrap();
+    let table = made[2].ids[0].clone();
+    let row = NewRow { id: Some("r1".into()), values: serde_json::json!({ "count": 1 }).as_object().cloned().unwrap(), ..Default::default() };
+    let add = Command::AddRows { table, rows: vec![row] };
+    assert_eq!(run(&mut store, std::slice::from_ref(&add)).unwrap()[0].ids, ["r1"]);
+    assert_eq!(store.state().unwrap().note(ACCOUNT, "garden", "n1").unwrap().created_at, 1_700_000_000);
+    assert!(matches!(run(&mut store, &[add]), Err(Error::Refused(Refusal::IdTaken(_)))));
+}
+
