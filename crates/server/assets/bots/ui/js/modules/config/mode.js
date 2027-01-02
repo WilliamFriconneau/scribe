@@ -4,6 +4,7 @@
 // hybrid), and a folder can replace it. Read and written on the server (served.js): the mode the
 // autonomy engine enforces and the prompt states.
 
+import { whyFailed } from "../../core/errors.js";
 import { settingRow } from "../harness/setting-row.js";
 import { modeStore } from "./served.js";
 
@@ -47,6 +48,6 @@ export function modeGroup(ctx, folderId, labelOf) {
     li.append(explain);
     slot.replaceChildren(boxedList([li], { label: tr("config.mode.title") }));
   }
-  draw().catch(() => slot.replaceChildren(h("p", { class: "cfg-result" }, tr("config.error.text"))));
+  draw().catch((error) => slot.replaceChildren(h("p", { class: "cfg-result" }, whyFailed(error, tr("config.error.text"), tr("err.failed")))));
   return section;
 }

@@ -3,6 +3,7 @@
 // Plan (outline), with the assistant of each branch, inheritance, and assignment by drag and drop
 // or by menu. The data model is in tree/model.js, the live and fixture sources in tree/.
 
+import { whyFailed } from "../core/errors.js";
 import { modelName } from "../core/text.js";
 import strings from "./tree/strings.js";
 import { resolveBinding, resolveMode, resolveRoles, MODES, descendants, layout, search, defaultCollapsed, ancestors, setOwn, setMode, setRoles, isWorkerId, shorten, WORKER_PREFIX } from "./tree/model.js";
@@ -57,7 +58,7 @@ export default {
       data = await source.load();
     } catch (error) {
       if (error?.name === "AbortError") return undefined;
-      root.replaceChildren(ui.statusPage({ icon: "offline", title: L("tree.error.title"), text: L("tree.error.text"), action: { label: L("a.retry"), onClick: () => ctx.router.go(ctx.router.current ? `#/tree${source.kind === "fixture" ? `?fixture=${fixtureCount}` : ""}` : "#/") } }));
+      root.replaceChildren(ui.statusPage({ icon: error.offline ? "offline" : "warn", title: L("tree.error.title"), text: whyFailed(error, L("tree.error.text"), L("err.failed")), action: { label: L("a.retry"), onClick: () => ctx.router.go(ctx.router.current ? `#/tree${source.kind === "fixture" ? `?fixture=${fixtureCount}` : ""}` : "#/") } }));
       return undefined;
     }
     const { model, providers, kinds, states } = data;

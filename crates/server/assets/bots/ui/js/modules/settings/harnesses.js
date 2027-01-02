@@ -2,6 +2,7 @@
 // Settings, "Harnesses and accounts": harness rows (install, update, roll back), accounts, ready-to-use
 // setups with a test, and the import of a previous tool's keys.
 
+import { isPassing } from "../../core/errors.js";
 import { modelName } from "../../core/text.js";
 import { explain, harnessApi, loadServerStrings } from "../harness/data.js";
 import { openAddAccount } from "./accounts.js";
@@ -15,13 +16,14 @@ export async function mountHarnesses(root, ctx) {
   const api = harnessApi(ctx.api);
   root.classList.add("set-harness");
   root.replaceChildren(skeleton({ rows: 4 }));
+  let failure = null;
   const [S, overview] = await Promise.all([
     loadServerStrings(ctx.api, ctx.i18n.lang, { signal: ctx.signal }),
-    api.overview({ signal: ctx.signal }).catch((error) => (error?.name === "AbortError" ? Promise.reject(error) : null)),
+    api.overview({ signal: ctx.signal }).catch((error) => (error?.name === "AbortError" ? Promise.reject(error) : ((failure = error), null))),
   ]);
   if (ctx.signal.aborted) return;
   if (!overview) {
-    root.replaceChildren(statusPage({ icon: "terminal", title: tr("hx.unavailable.title"), text: tr("hx.unavailable.text"), action: { label: tr("a.retry"), onClick: () => mountHarnesses(root, ctx) } }));
+    root.replaceChildren(statusPage({ icon: "terminal", title: tr("hx.unavailable.title"), text: isPassing(failure) ? failure.message : tr("hx.unavailable.text"), action: { label: tr("a.retry"), onClick: () => mountHarnesses(root, ctx) } }));
     return;
   }
   const reload = () => mountHarnesses(root, ctx);

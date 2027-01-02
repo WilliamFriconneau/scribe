@@ -5,6 +5,7 @@
 // The approval banner answers nothing: its summary is cut to two lines, so it leads to the approvals
 // page, which shows the whole request.
 
+import { whyFailed } from "../../core/errors.js";
 import strings from "./strings.js";
 import { icon } from "../../icons.js";
 import { plainSummary, longDate } from "../../core/text.js";
@@ -93,7 +94,7 @@ export async function mountStatus(container, ctx) {
       await rolesOf([...new Set(rows.map((row) => row.space))].slice(0, 8));
     } catch (error) {
       if (error?.name === "AbortError") return;
-      data = data ? { ...data, failed: true } : { failed: true };
+      data = data ? { ...data, failed: true, error } : { failed: true, error };
     } finally {
       loading = false;
     }
@@ -285,7 +286,7 @@ export async function mountStatus(container, ctx) {
     const focus = document.activeElement;
     const keep = focus && root.contains(focus) ? focus.getAttribute("aria-label") || focus.textContent : null;
     if (data.failed && !data.tickets) {
-      root.replaceChildren(ui.statusPage({ icon: "offline", title: L("live.error.title"), text: L("live.error.text"), action: { label: L("a.retry"), onClick: () => { load(); } } }));
+      root.replaceChildren(ui.statusPage({ icon: data.error.offline ? "offline" : "warn", title: L("live.error.title"), text: whyFailed(data.error, L("live.error.text"), L("err.failed")), action: { label: L("a.retry"), onClick: () => { load(); } } }));
       return;
     }
     const parts = [stateSection(), approvalBanner(), budgets(), work(), suggestionsSection()].filter(Boolean);

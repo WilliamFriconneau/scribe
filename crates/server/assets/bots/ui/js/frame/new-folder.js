@@ -2,6 +2,7 @@
 // Guided creation of a folder (#348): name and parent, template, bot mode, job description and
 // workflow, then a summary before anything is created. Nothing is written until "Create".
 
+import { whyFailed } from "../core/errors.js";
 import { h } from "../core/dom.js";
 import { openDialog } from "../components/overlay.js";
 import { statusPage, skeleton } from "../components/feedback.js";
@@ -53,7 +54,7 @@ export function openNewFolder({ services, parentId = "", onCreated }) {
   let existingIds = new Set();
   let roles = [];
   let loading = true;
-  let loadError = false;
+  let loadError = null; // the error of the last load, if it failed
   let submitting = false;
 
   const body = h("div", { class: "nf" });
@@ -284,7 +285,7 @@ export function openNewFolder({ services, parentId = "", onCreated }) {
       return;
     }
     if (loadError) {
-      body.replaceChildren(statusPage({ icon: "offline", title: t("newfolder.load.error"), text: t("newfolder.load.error.text"), action: { label: t("a.retry"), onClick: load }, compact: true }));
+      body.replaceChildren(statusPage({ icon: loadError.offline ? "offline" : "warn", title: t("newfolder.load.error"), text: whyFailed(loadError, t("newfolder.load.error.text"), t("err.failed")), action: { label: t("a.retry"), onClick: load }, compact: true }));
       return;
     }
     const step = state.step === 1 ? drawStep1() : state.step === 2 ? drawStep2() : state.step === 3 ? drawStep3() : state.step === 4 ? drawStep4() : drawStep5();
@@ -370,7 +371,7 @@ export function openNewFolder({ services, parentId = "", onCreated }) {
 
   async function load() {
     loading = true;
-    loadError = false;
+    loadError = null;
     draw();
     try {
       const [tree, library] = await Promise.all([api.tree(), api.get("roles").catch(() => ({ roles: [] }))]);

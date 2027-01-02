@@ -7,6 +7,7 @@ import { createI18n } from "../core/i18n.js";
 import { createTheme } from "../core/theme.js";
 import { createRouter } from "../core/router.js";
 import { createApi, consumeFragmentToken } from "../core/api.js";
+import { describeError } from "../core/errors.js";
 import { createRegistry } from "../core/registry.js";
 import { createHost } from "../core/host.js";
 import * as components from "../components/index.js";
@@ -50,7 +51,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
   const theme = createTheme({ store, root, matchMedia: win.matchMedia.bind(win) });
   theme.apply();
   const router = createRouter(win);
-  const api = createApi({ bearer: consumeFragmentToken(win) });
+  const api = createApi({ bearer: consumeFragmentToken(win), describe: describeError(i18n) });
   const registry = createRegistry();
   for (const def of modules) registry.register(def);
   components.setTranslator((key, params) => i18n.t(key, params));
@@ -306,7 +307,7 @@ export async function startApp({ win = window, modules = MODULES } = {}) {
     } catch (error) {
       if (error.unauthenticated) tree = { status: "unauthenticated", index: new Map(), nodes: [], loginUrl: error.auth?.login_url, retry: loadTree };
       else {
-        tree = { status: "error", index: new Map(), nodes: [], retry: loadTree };
+        tree = { status: "error", error, index: new Map(), nodes: [], retry: loadTree };
         if (error.offline) banners.replaceChildren(ui.banner({ kind: "warn", text: t("net.offline"), action: { label: t("a.retry"), onClick: loadTree } }));
       }
     }

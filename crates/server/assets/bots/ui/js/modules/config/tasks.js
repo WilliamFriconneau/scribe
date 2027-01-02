@@ -6,6 +6,7 @@
 //   `budget`:      not served yet, own value number (tokens per session), inherited, "Soon"
 // Code options appear only for a folder linked to a repository.
 
+import { whyFailed } from "../../core/errors.js";
 import { settingRow } from "../harness/setting-row.js";
 import { contract } from "./contract.js";
 import { todoSourceStore } from "./served.js";
@@ -125,9 +126,14 @@ export function tasksGroups(ctx, folderId, labelOf, { onSoon, refreshAll }) {
       onRevert: hasParent ? async () => { await budget.put(folderId, null).catch(() => {}); refreshAll(); } : undefined,
     })], { label: tr("config.budget.title") }));
   }
-  draw().catch(() => taskSlot.replaceChildren(h("p", { class: "cfg-result" }, tr("config.error.text"))));
+  // A failed read says why in both groups: neither stays a bare title.
+  const redraw = () => draw().catch((error) => {
+    const text = whyFailed(error, tr("config.error.text"), tr("err.failed"));
+    for (const slot of [taskSlot, budgetSlot]) slot.replaceChildren(h("p", { class: "cfg-result" }, text));
+  });
+  redraw();
   return {
-    redraw: draw,
+    redraw,
     code: codeSlot,
     tasks: group({ title: tr("config.tasks.title"), description: tr("config.tasks.text"), content: taskSlot }),
     budget: group({ title: tr("config.budget.title"), content: budgetSlot }),

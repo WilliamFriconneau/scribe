@@ -3,6 +3,7 @@
 // code repository, task source, budget, icon, and the danger zone. Every row that can be inherited
 // shows where its value comes from, with "Override here" and "Back to inherited".
 
+import { isPassing } from "../../core/errors.js";
 import harnessStrings from "../harness/strings.js";
 import { harnessAssignment } from "../harness/assignment.js";
 import { harnessApi, loadServerStrings, quietAbort } from "../harness/data.js";
@@ -37,10 +38,11 @@ export default {
     root.append(h("div", { "aria-label": tr("config.loading") }, skeleton({ rows: 5 })));
 
     const api = harnessApi(ctx.api);
+    let failure = null; // why the program screens could not be read
     const [S, overview, folders] = await Promise.all([
       loadServerStrings(ctx.api, ctx.i18n.lang, { signal: ctx.signal }),
-      api.overview({ signal: ctx.signal }).catch((error) => (error?.name === "AbortError" ? Promise.reject(error) : null)),
-      api.folders({ signal: ctx.signal }).catch((error) => (error?.name === "AbortError" ? Promise.reject(error) : null)),
+      api.overview({ signal: ctx.signal }).catch((error) => (error?.name === "AbortError" ? Promise.reject(error) : ((failure = error), null))),
+      api.folders({ signal: ctx.signal }).catch((error) => (error?.name === "AbortError" ? Promise.reject(error) : ((failure = error), null))),
     ]);
     if (ctx.signal.aborted) return;
 
@@ -85,7 +87,7 @@ export default {
     async function drawEngine() {
       let data = { overview, folders, S };
       if (!overview || !folders) {
-        engineSlot.replaceChildren(banner({ kind: "info", inline: true, text: tr("hx.unavailable.text") }));
+        engineSlot.replaceChildren(banner({ kind: "info", inline: true, text: isPassing(failure) ? failure.message : tr("hx.unavailable.text") }));
         return;
       }
       if (drawEngine.reloading) {
