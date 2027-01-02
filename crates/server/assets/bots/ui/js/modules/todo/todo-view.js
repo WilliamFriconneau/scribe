@@ -5,6 +5,8 @@
 import { strings } from "./strings.js";
 import { proxyFixture } from "./fixtures.js";
 import { plainSummary } from "../../core/text.js";
+import { todoTree, stepTag, PLAN_PRIORITY } from "../status/model.js";
+import planStrings from "../plan/strings.js";
 import { NATIVE_STATES, nativeCard, parseProxy, columnsOf, filterCards, openCount, holderName, refusalOf, needsExtra, neighbour } from "./model.js";
 
 const enc = encodeURIComponent;
@@ -27,6 +29,9 @@ function savePrefs(prefs) {
 
 export function mountTodo(container, ctx) {
   ctx.i18n.add(strings);
+  ctx.i18n.add(planStrings);
+  ctx.useStyle(new URL("../status/status.css", import.meta.url));
+  ctx.useStyle(new URL("../plan/plan.css", import.meta.url));
   ctx.useStyle(new URL("./todo.css", import.meta.url));
   const { h, icon, button, iconButton, banner, statusPage, skeleton, toast, openDialog, openMenu, field, input, textarea } = ctx.ui;
   const tr = (key, params) => ctx.t(key, params);
@@ -42,6 +47,9 @@ export function mountTodo(container, ctx) {
   const base = `spaces/${enc(space)}`;
   const fixtureName = ctx.route?.query?.fixture || null;
   const prefs = readPrefs();
+  const folderPrefs = prefs.folders && typeof prefs.folders === "object" ? prefs.folders[space] || {} : {};
+  const savedView = ["board", "list", "hierarchy"].includes(folderPrefs.view) ? folderPrefs.view : ["board", "list"].includes(prefs.view) ? prefs.view : "board";
+  const routeView = ctx.route?.query?.view;
   const root = h("div", { class: "module-root todo-root" });
   container.append(root);
   const live = h("div", { class: "sr-only", "aria-live": "assertive", role: "status" });
@@ -51,7 +59,7 @@ export function mountTodo(container, ctx) {
     source: null,
     cards: [],
     proxy: null,
-    view: prefs.view === "list" ? "list" : "board",
+    view: ["board", "list", "hierarchy"].includes(routeView) ? routeView : savedView,
     by: ["milestone", "priority", "state"].includes(prefs.by) ? prefs.by : "milestone",
     dense: prefs.dense === true,
     includeDone: false,
@@ -64,7 +72,13 @@ export function mountTodo(container, ctx) {
   };
   let disposed = false;
   let focusAfter = null;
-  const pref = () => savePrefs({ view: st.view, by: st.by, dense: st.dense });
+  const hier = { openFor: new Set(), drafts: new Map(), errors: new Map(), busy: new Set(), refocus: null };
+  const pref = () => {
+    const all = readPrefs();
+    const folders = all.folders && typeof all.folders === "object" ? { ...all.folders } : {};
+    folders[space] = { ...(folders[space] || {}), view: st.view };
+    savePrefs({ ...all, by: st.by, dense: st.dense, folders });
+  };
   const isGit = () => st.source === "git";
   const writable = () => !isGit() || st.proxy?.writable === true;
   const columnMode = () => (isGit() ? st.by : "native");
@@ -170,6 +184,10 @@ export function mountTodo(container, ctx) {
       root.querySelector(focusAfter)?.focus();
       focusAfter = null;
     }
+    if (hier.refocus) {
+      root.querySelector(`input[data-key="${CSS.escape(hier.refocus)}"]`)?.focus({ preventScroll: true });
+      hier.refocus = null;
+    }
   }
 
   const closeMenusOnly = () => ctx.ui.closeMenu?.();
@@ -208,8 +226,12 @@ export function mountTodo(container, ctx) {
       } else if (!st.proxy.writable) kids.push(banner({ kind: "info", text: tr("todo.readonly"), action: { label: tr("todo.readonly.change"), onClick: () => ctx.router.go({ view: "folder", folder: space, tab: "config" }) } }));
     }
     kids.push(toolbar());
-    if (isGit()) kids.push(columnSwitch());
-    const visible = filterCards(st.cards, { text: st.text, kind: st.kind, includeDone: st.includeDone });
+    if (isGit() && st.view !== "hierarchy") kids.push(columnSwitch());
+    const visible = filterCards(st.cards, { text: st.text, kind: st.kind, includeDone: st.view === "hierarchy" ? true : st.includeDone });
+    if (st.view === "hierarchy") {
+      kids.push(hierarchyView(visible));
+      return kids;
+    }
     const scroll = h("div", { class: "todo-scroll", tabindex: "0", role: "group", "aria-label": tr("todo.board") });
     if (!visible.length) scroll.append(emptyState());
     else scroll.append(st.view === "board" ? board(visible) : list(visible));
@@ -305,7 +327,7 @@ export function mountTodo(container, ctx) {
       if (again) again.setSelectionRange?.(caret, caret);
     });
     return h("div", { class: "todo-toolbar" },
-      h("div", { class: "todo-toolbar-row" }, sourceChip, h("span", { class: "todo-spacer" }), h("div", { class: "todo-views", role: "group", "aria-label": tr("todo.view") }, viewButton("board", "board", tr("todo.view.board")), viewButton("list", "list", tr("todo.view.list"))), filterButton, create),
+      h("div", { class: "todo-toolbar-row" }, sourceChip, h("span", { class: "todo-spacer" }), h("div", { class: "todo-views", role: "group", "aria-label": tr("todo.view") }, viewButton("board", "board", tr("todo.view.board")), viewButton("list", "list", tr("todo.view.list")), viewButton("hierarchy", "tree", tr("todo.view.hierarchy"))), filterButton, create),
       search);
   }
 
@@ -332,6 +354,116 @@ export function mountTodo(container, ctx) {
       render();
     });
     return h("div", { class: "todo-cols-switch" }, h("span", { class: "caption" }, tr("todo.cols")), group);
+  }
+
+  // ---- hierarchy: the single todo as a tree of tasks and sub-tasks -----------------------------
+  function hierarchyView(visible) {
+    const plan = todoTree(visible);
+    const open = plan.phases.filter((step) => !step.finished);
+    const finished = plan.phases.filter((step) => step.finished);
+    const head = h("header", { class: "plan-head" },
+      h("h3", { class: "live-h" }, tr("plan.title")),
+      h("p", { class: "live-dim live-small" }, tr("plan.sub")),
+      plan.phases.length ? h("p", { class: "live-summary num" }, tr("plan.summary", { done: plan.finished, n: plan.phases.length, percent: plan.percent })) : null,
+      plan.percent !== null ? h("div", { class: "live-bar ok", role: "meter", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(plan.percent), "aria-label": tr("plan.summary", { done: plan.finished, n: plan.phases.length, percent: plan.percent }) }, h("i", { style: { width: `${plan.percent}%` } })) : null);
+    const body = plan.phases.length
+      ? [
+        open.length ? h("ul", { class: "plan-list", "aria-label": tr("plan.list") }, ...open.map((step) => hierarchyNode(step))) : null,
+        finished.length ? h("details", { class: "live-finished" }, h("summary", null, tr("plan.finished.show", { n: finished.length })), h("ul", { class: "plan-list", "aria-label": tr("plan.finished", { n: finished.length }) }, ...finished.map((step) => hierarchyNode(step)))) : null,
+      ].filter(Boolean)
+      : [statusPage({ icon: "list", title: tr("plan.empty.title"), text: tr("plan.empty.text"), compact: true })];
+    return h("div", { class: "plan" },
+      head,
+      ...body,
+      h("div", { class: "plan-add" }, h("h4", { class: "sr-only" }, tr("plan.add.step")), hierarchyForm({ key: "step", label: tr("plan.add.step.label"), submitLabel: tr("plan.add.step"), onSubmit: (text) => hierarchyCreate(text, { key: "step" }) })));
+  }
+
+  function hierarchyForm({ key, label, onSubmit, onCancel, submitLabel }) {
+    const box = h("input", { type: "text", class: "entry", "aria-label": label, placeholder: label, maxlength: "240", autocomplete: "off", "data-key": key, value: hier.drafts.get(key) || "" });
+    box.value = hier.drafts.get(key) || "";
+    box.addEventListener("input", () => hier.drafts.set(key, box.value));
+    const submit = () => onSubmit(box.value);
+    box.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        submit();
+      } else if (event.key === "Escape" && onCancel) {
+        event.preventDefault();
+        onCancel();
+      }
+    });
+    return h("form", { class: "plan-form", onsubmit: (event) => { event.preventDefault(); submit(); } },
+      box,
+      button({ label: submitLabel, variant: "suggested", size: "sm", type: "submit", pending: hier.busy.has(key), disabled: hier.busy.has(key) }),
+      onCancel ? button({ label: tr("plan.add.cancel"), variant: "flat", size: "sm", onClick: onCancel }) : null,
+      hier.errors.get(key) ? h("span", { class: "live-err", role: "alert" }, hier.errors.get(key)) : null);
+  }
+
+  async function hierarchyCreate(title, { parent = null, space: parentSpace = null, key }) {
+    const text = title.trim();
+    if (!text) return;
+    hier.busy.add(key);
+    hier.errors.delete(key);
+    render();
+    try {
+      await ctx.api.post(`${base}/tickets`, { title: text, priority: PLAN_PRIORITY, ...(parent ? { parent, space: parentSpace } : {}) }, { signal: ctx.signal });
+      hier.drafts.delete(key);
+      if (parent) hier.openFor.delete(parent);
+      hier.refocus = key === "step" ? "step" : null;
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      hier.errors.set(key, tr("plan.add.failed"));
+    }
+    hier.busy.delete(key);
+    await load({ silent: true });
+  }
+
+  async function hierarchyToggle(item) {
+    const key = `check:${item.id}`;
+    hier.busy.add(key);
+    hier.errors.delete(item.id);
+    render();
+    const to = item.state === "done" ? "open" : "done";
+    try {
+      await ctx.api.post(`spaces/${enc(item.space || space)}/tickets/${enc(item.id)}/transition`, { state: to, expected_version: item.version }, { signal: ctx.signal });
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      hier.errors.set(item.id, error?.code === "close_guard" ? tr("plan.check.blocked") : tr("plan.check.failed"));
+    }
+    hier.busy.delete(key);
+    await load({ silent: true });
+  }
+
+  function hierarchyMark(item) {
+    const done = item.state === "done";
+    const pending = hier.busy.has(`check:${item.id}`);
+    return h("button", { type: "button", class: `plan-check${done ? " done" : ""}`, role: "checkbox", "aria-checked": String(done), "aria-label": tr("plan.check.aria", { title: item.title }), disabled: pending, onclick: () => hierarchyToggle(item) }, done ? icon("check") : "");
+  }
+
+  function hierarchyChip(item) {
+    const chip = stepTag(item);
+    if (!chip) return null;
+    if (chip.kind === "state") return h("span", { class: `live-tag ${chip.state === "in_progress" ? "cur" : "wait"}` }, tr(`plan.state.${chip.state}`));
+    if (chip.kind === "next") return h("span", { class: "live-tag cur" }, tr("plan.next"));
+    return h("span", { class: "live-tag num" }, tr("plan.sub.count", chip));
+  }
+
+  function hierarchyNode(item) {
+    const adding = hier.openFor.has(item.id);
+    const kids = item.children.length
+      ? h("ul", { class: "plan-list nested", "aria-label": tr("plan.subs", { title: item.title }) }, ...item.children.map((child) => hierarchyNode(child)))
+      : null;
+    const addKey = `sub:${item.id}`;
+    const from = item.space && item.space !== space ? h("span", { class: "caption plan-from" }, folderName(item.space)) : null;
+    return h("li", { class: `plan-item${item.state === "done" ? " done" : ""}`, "data-id": item.id },
+      h("div", { class: "plan-row" },
+        hierarchyMark(item),
+        h("span", { class: "plan-title" }, h("span", { class: "wrap" }, plainSummary(item.title)), from),
+        hierarchyChip(item),
+        iconButton({ icon: "plus", label: tr("plan.add.sub.aria", { title: item.title }), ariaExpanded: String(adding), onClick: () => { adding ? hier.openFor.delete(item.id) : hier.openFor.add(item.id); hier.refocus = adding ? null : addKey; render(); } })),
+      hier.errors.get(item.id) ? h("div", { class: "live-err plan-note", role: "alert" }, hier.errors.get(item.id)) : null,
+      kids,
+      adding ? hierarchyForm({ key: addKey, label: tr("plan.add.sub.label", { title: item.title }), submitLabel: tr("plan.add.submit"), onSubmit: (text) => hierarchyCreate(text, { parent: item.id, space: item.space, key: addKey }), onCancel: () => { hier.openFor.delete(item.id); render(); } }) : null);
   }
 
   // ---- cards ----------------------------------------------------------------------------------

@@ -1,6 +1,10 @@
 # Todo tab: sources and the git proxy contract
 
-The Todo tab of a folder shows one source, chosen per folder in Config.
+The Todo tab of a folder shows one source, chosen per folder in Config. A folder has one todo:
+the board, list and hierarchy views show the same items, and the chosen view is remembered per
+folder. The hierarchy view is a tree of tasks and sub-tasks; a task from a subfolder appears once
+with its folder name. The status roadmap and the old `#/f/<folder>/plan` links open the same list
+(the hierarchy view for the old link).
 
 | Source | Where the data comes from | Status |
 |---|---|---|

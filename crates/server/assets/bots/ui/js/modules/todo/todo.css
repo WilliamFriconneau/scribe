@@ -2,10 +2,11 @@
 /* Todo tab. Tokens only. A pill radius is never used around text that can wrap. */
 .todo-root { display: flex; flex-direction: column; position: relative; overflow: hidden; min-height: 0; height: 100%; }
 .todo-root > .banner { flex: none; }
+.todo-root > .plan { flex: 1; min-height: 0; height: auto; }
 .todo-toolbar { flex: none; display: grid; gap: var(--g1); padding: var(--g1) var(--g2) var(--g1); }
-.todo-toolbar-row { display: flex; align-items: center; gap: var(--g1); min-width: 0; }
+.todo-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); min-width: 0; }
 .todo-spacer { flex: 1; min-width: 0; }
-.todo-source { max-width: 60%; text-decoration: none; color: var(--ink); }
+.todo-source { max-width: 60%; text-decoration: none; color: var(--ink); white-space: nowrap; }
 a.todo-source:hover { background: var(--press); }
 .todo-views { display: flex; gap: 2px; }
 .todo-views .btn[aria-pressed="true"] { background: var(--select); color: var(--accent); }

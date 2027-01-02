@@ -255,8 +255,8 @@ try {
     ok(/Propositions des bots/.test(text) && /repères lumineux/.test(text) && /lierre/.test(text), "suggestions of the plan bot");
     ok(!/Une tâche posée à la main/.test(await page.locator(".live-sugs").innerText()), "a ticket made by a person is not a suggestion");
     ok(/Feuille de route/.test(text) && (await page.locator(".live-sec", { hasText: "Feuille de route" }).locator(".live-finished").count()) === 1 && !(await page.locator(".live-finished").evaluate((el) => el.open)), "roadmap section, finished phases folded");
-    ok(await page.getByRole("link", { name: "Ouvrir le plan" }).count() === 1, "the compact plan links to the Plan tab");
-    ok(/^Voir (l’étape terminée|les \d+ étapes terminées)$/.test((await page.locator(".live-sec", { hasText: "Feuille de route" }).locator(".live-finished summary").innerText()).trim()), "the folded phases are offered as something to open");
+    ok(await page.getByRole("link", { name: "Ouvrir la todo" }).count() === 1, "the compact plan links to the Todo hierarchy view");
+    ok(/^Voir (la tâche terminée|les \d+ tâches terminées)$/.test((await page.locator(".live-sec", { hasText: "Feuille de route" }).locator(".live-finished summary").innerText()).trim()), "the folded phases are offered as something to open");
     ok(await page.locator(".live-phase.current").count() === 1 && /fabrication/.test(await page.locator(".live-phase.current").innerText()), "the current phase is the one being worked on");
     ok(await page.locator(".live-phase .live-tag.wait").count() === 1, "the phase that waits for the owner is tagged");
     ok(/Une maquette complète/.test(text), "the final goal is shown");
@@ -344,10 +344,10 @@ try {
     ok(await page.locator(".plan-item .plan-list.nested").count() >= 3, "sub-tasks are nested lists under their step");
     ok(await page.locator(".plan-item.done").count() >= 3, "done items stay in the plan");
     ok(await page.locator('.plan-check[aria-checked="true"]').count() >= 3, "a done item is a checked checkbox");
-    ok(!/Une tâche posée à la main|repères lumineux/.test(text), "tickets that are not plan items are not listed");
+    ok(/Une tâche posée à la main/.test(text) && /repères lumineux/.test(text), "every task of the single todo is listed, whatever its priority");
     // add a step
-    await page.getByRole("textbox", { name: "Nouvelle étape" }).fill("Phase 5 : bilan");
-    await page.getByRole("button", { name: "Ajouter une étape" }).click();
+    await page.getByRole("textbox", { name: "Nouvelle tâche" }).fill("Phase 5 : bilan");
+    await page.getByRole("button", { name: "Ajouter une tâche" }).click();
     await page.locator(".plan-item", { hasText: "Phase 5 : bilan" }).waitFor();
     // add a sub-task to it, then one under that sub-task (three levels)
     await page.getByRole("button", { name: "Ajouter une sous-tâche à : Phase 5 : bilan" }).click();
@@ -375,7 +375,7 @@ try {
     const stored = (await api("spaces/studio/tickets?include_done=1")).body.tickets;
     const step = stored.find((t) => t.title === "Phase 5 : bilan");
     const sub = stored.find((t) => t.title === "Rédiger le compte rendu");
-    ok(step && step.priority > 0 && sub && sub.parent === step.id && sub.priority > 0, "a plan item is a ticket on the shared todo, a sub-task has its parent link");
+    ok(step && step.priority > 0 && sub && sub.parent === step.id && sub.priority > 0, "a hierarchy item is a ticket on the shared todo, a sub-task has its parent link");
     // the plan bot reads it in its instructions (the shared todo of the domain)
     const laws = (await api("spaces/studio/laws")).body;
     ok(/Phase 5 : bilan/.test(laws.text || "") && /Rédiger le compte rendu/.test(laws.text || ""), "the instructions of the bot contain the plan items");
@@ -429,7 +429,7 @@ try {
     await page.locator(".live-road-project").first().waitFor();
     const projectRows = await road.locator(".live-road-project").allInnerTexts();
     ok(projectRows.length === 2 && projectRows.some((text) => /Conception/.test(text) && /50 % réalisé/.test(text)) && projectRows.some((text) => /Fabrication/.test(text) && /100 % réalisé/.test(text)), `progress per project: ${projectRows.join(" | ")}`);
-    ok(/1 sur 2 étapes/.test(await road.innerText()) && /75 % réalisé/.test(await road.innerText()), "overall progress stays shown");
+    ok(/1 sur 2 tâches/.test(await road.innerText()) && /75 % réalisé/.test(await road.innerText()), "overall progress stays shown");
     ok(/Conception|Fabrication/.test(await page.locator(".live-work").innerText()), "the task list labels its tasks with the project");
     await road.locator(".live-finished summary").click();
     await road.evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -493,7 +493,7 @@ try {
     await page.waitForTimeout(500);
     const text = await page.locator(".inspector").innerText();
     ok(!/Bots au travail|Propositions des bots|attend votre accord/.test(text), "no section without data");
-    ok(/Aucune étape dans le plan/.test(text), "a manager always shows its plan section, empty here");
+    ok(/Aucune tâche dans la todo/.test(text), "a manager always shows its todo section, empty here");
     await shot(page, "1440-light-status-empty");
     await context.close();
   }

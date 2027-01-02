@@ -368,11 +368,13 @@ export function stepTag(item) {
 }
 
 /**
- * The plan of a manager: the native tickets that carry a priority (they are on the shared todo of the domain, so every bot of the
- * domain reads them in its instructions) as a tree. One object for the Plan tab, the compact view of the status panel and the prompt.
- * `PLAN_PRIORITY` is the priority given to an item made from the panel.
+ * The single todo of a folder as a tree: every counted native ticket, whatever its priority, for the Todo hierarchy
+ * view. `PLAN_PRIORITY` is the priority given to an item made from the hierarchy view, so it stays on the shared todo
+ * of the domain that every bot reads in its instructions. The compact view of the status panel shows the same tree
+ * filtered on those priority items, because unflagged suggestions and hand-made tasks are listed elsewhere.
  */
 export const PLAN_PRIORITY = 1;
+export const todoTree = (tickets) => roadmap(counted(tickets));
 export const planOf = (tickets) => roadmap(counted(tickets).filter((ticket) => ticket.priority > 0));
 
 /** The text of the open goal that this folder's tickets belong to (its plan ticket is among them, or it names a folder below), else null. */
