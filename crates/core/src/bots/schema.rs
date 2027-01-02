@@ -387,6 +387,8 @@ mod tests {
     #[test]
     fn rolling_back_version_seven_removes_only_its_columns() {
         let conn = db();
+        // The rollback of version 7 is the one of a database that stopped at version 7.
+        conn.execute("UPDATE bots_schema_version SET version = 7", []).unwrap();
         conn.execute("INSERT INTO bots (account, space, created_at, updated_at) VALUES ('a', 's', 1, 1)", []).unwrap();
         conn.execute("INSERT INTO bot_settings (account, space, provider, mode, roles, updated_at) VALUES ('a', 's', 'pi-go', 'plan', '[\"dev\"]', 2)", []).unwrap();
         migrate_down_v7(&conn).unwrap();
