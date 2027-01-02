@@ -11,6 +11,9 @@ const LONG_TITLE = `${"A title that goes on and on without ever stopping ".repea
 const LONG_REASON = `${"Blocked until the supplier answers and the review is done. ".repeat(8)}`.slice(0, 400);
 const NOW = Math.floor(Date.now() / 1000);
 
+const dayFromNow = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+const MILESTONES = [{ title: "v2.1", due_on: dayFromNow(5) }, { title: "v2.2", due_on: dayFromNow(19) }, "Later"];
+
 function issues() {
   const milestones = ["v2.1", "v2.2", "Later", null];
   const priorities = ["P1", "P2", "P3", null];
@@ -35,7 +38,7 @@ function issues() {
 }
 
 export function proxyFixture(name) {
-  const base = { source: { kind: "github", repo: "example-org/example-repo", url: "https://github.com/example-org/example-repo", access: "read" }, milestones: ["v2.1", "v2.2", "Later"], connection: { state: "ok", last_read_at: NOW - 120 }, tickets: issues() };
+  const base = { source: { kind: "github", repo: "example-org/example-repo", url: "https://github.com/example-org/example-repo", access: "read" }, milestones: MILESTONES, connection: { state: "ok", last_read_at: NOW - 120 }, tickets: issues() };
   if (name === "rw") return { ...base, source: { ...base.source, access: "read_write" } };
   if (name === "ro") return base;
   if (name === "failing") return { ...base, connection: { state: "failing", last_read_at: NOW - 2 * 86400, message: "The connection answered 401." } };

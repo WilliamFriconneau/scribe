@@ -17,8 +17,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::error::Result;
 
 /// Version written by [`migrate_up`].
-/// Version 6 is the autonomy engine (tables only); version 7 adds the settings columns of the organisation.
-pub const SCHEMA_VERSION: i64 = 7;
+/// Version 6 is the autonomy engine (tables only); version 7 adds the settings columns of the organisation;
+/// version 8 adds the start and due dates of tickets.
+pub const SCHEMA_VERSION: i64 = 8;
 
 const UP: &str = r#"
 CREATE TABLE IF NOT EXISTS bots_schema_version (version INTEGER NOT NULL);
@@ -106,6 +107,8 @@ CREATE TABLE IF NOT EXISTS ticket_meta (
     question TEXT,
     parent_id TEXT,
     waits_on TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(waits_on)),
+    start_date TEXT CHECK (start_date IS NULL OR length(start_date) = 10),
+    due_date TEXT CHECK (due_date IS NULL OR length(due_date) = 10),
     created_by TEXT
 );
 CREATE INDEX IF NOT EXISTS ticket_meta_by_parent ON ticket_meta (account, parent_id);
@@ -177,6 +180,7 @@ pub fn migrate_up(conn: &Connection) -> Result<()> {
         conn.execute_batch(super::autonomy::UP)?;
         // One function per version: each step is additive and idempotent.
         migrate_v7_settings_columns(conn)?;
+        migrate_v8_ticket_dates(conn)?;
         let version: Option<i64> = conn
             .query_row("SELECT version FROM bots_schema_version LIMIT 1", [], |row| row.get(0))
             .optional()?;
@@ -224,6 +228,23 @@ fn migrate_v7_settings_columns(conn: &Connection) -> Result<()> {
     for (name, ddl) in V7_COLUMNS {
         if !has_column(conn, "bot_settings", name)? {
             conn.execute_batch(&format!("ALTER TABLE bot_settings ADD COLUMN {ddl}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Version 8 adds two nullable columns to `ticket_meta`: the optional period of a ticket
+/// (`start_date`, `due_date`, each `YYYY-MM-DD`). Existing rows keep NULL and a binary of version 7
+/// still reads and writes the table. Additive and idempotent.
+const V8_COLUMNS: [(&str, &str); 2] = [
+    ("start_date", "start_date TEXT CHECK (start_date IS NULL OR length(start_date) = 10)"),
+    ("due_date", "due_date TEXT CHECK (due_date IS NULL OR length(due_date) = 10)"),
+];
+
+fn migrate_v8_ticket_dates(conn: &Connection) -> Result<()> {
+    for (name, ddl) in V8_COLUMNS {
+        if !has_column(conn, "ticket_meta", name)? {
+            conn.execute_batch(&format!("ALTER TABLE ticket_meta ADD COLUMN {ddl}"))?;
         }
     }
     Ok(())
@@ -366,6 +387,8 @@ mod tests {
     #[test]
     fn rolling_back_version_seven_removes_only_its_columns() {
         let conn = db();
+        // The rollback of version 7 is the one of a database that stopped at version 7.
+        conn.execute("UPDATE bots_schema_version SET version = 7", []).unwrap();
         conn.execute("INSERT INTO bots (account, space, created_at, updated_at) VALUES ('a', 's', 1, 1)", []).unwrap();
         conn.execute("INSERT INTO bot_settings (account, space, provider, mode, roles, updated_at) VALUES ('a', 's', 'pi-go', 'plan', '[\"dev\"]', 2)", []).unwrap();
         migrate_down_v7(&conn).unwrap();

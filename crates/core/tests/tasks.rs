@@ -228,7 +228,7 @@ fn every_ticket_change_is_in_the_log() {
     let second = make(&store, "Second");
     assert_eq!(differences(&mut store), []);
 
-    store.ticket_update(ACCOUNT, &scope, &first.id, Some("Renamed"), None, Some(2), None, &person, 101).unwrap();
+    store.ticket_update(ACCOUNT, &scope, &first.id, Some("Renamed"), None, Some(2), arcula_core::tickets::Dates::default(), None, &person, 101).unwrap();
     let claimed = store.ticket_claim(ACCOUNT, &scope, &first.id, &bot, None, 102).unwrap();
     store.ticket_release(ACCOUNT, &scope, &first.id, &bot, Some(claimed.version), 103).unwrap();
     let waits = Extras { waiting_on: std::slice::from_ref(&second.id), ..Default::default() };

@@ -9,7 +9,7 @@
 //! re-checks it inside the transaction that changes a ticket. A ticket outside the scope
 //! and a ticket that does not exist look the same to the caller; the first is journaled.
 
-use arcula_core::tickets::{Actor, Blocker, Extras, Ticket, TicketError, TicketState};
+use arcula_core::tickets::{Actor, Blocker, Dates, Extras, Ticket, TicketError, TicketState};
 use arcula_core::Store;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -128,6 +128,8 @@ pub fn ticket_json(ticket: &Ticket) -> Value {
         "result": ticket.result,
         "author": ticket.author,
         "priority": ticket.priority,
+        "start_date": ticket.start_date,
+        "due_date": ticket.due_date,
         "created_at": ticket.created_at,
         "updated_at": ticket.updated_at,
     })
@@ -157,6 +159,36 @@ pub fn widget_patch(ticket: &Ticket) -> Value {
         }
     }
     patch
+}
+
+/// Date fields of a ticket call, as the person sends them: absent leaves the date as it is,
+/// `null` or an empty string clears it, a string is checked by the core.
+#[derive(Clone, Debug, Default)]
+pub struct DateArgs {
+    pub start: Option<Option<String>>,
+    pub due: Option<Option<String>>,
+}
+
+fn one_date(field: &'static str, value: &Option<Value>) -> Result<Option<Option<String>>, Failure> {
+    match value {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::String(text)) => Ok(Some(Some(text.clone()))),
+        Some(_) => Err(Failure::invalid(field, format!("{field} must be a date written YYYY-MM-DD or null."))),
+    }
+}
+
+impl DateArgs {
+    pub fn from_values(start: &Option<Value>, due: &Option<Value>) -> Result<Self, Failure> {
+        Ok(DateArgs { start: one_date("start_date", start)?, due: one_date("due_date", due)? })
+    }
+
+    pub fn dates(&self) -> Dates<'_> {
+        Dates {
+            start: self.start.as_ref().map(|value| value.as_deref()),
+            due: self.due.as_ref().map(|value| value.as_deref()),
+        }
+    }
 }
 
 /// Who acts, from which space, on which memory.
@@ -211,15 +243,27 @@ impl Ctx<'_> {
     /// folder must be in the perimeter of the caller (its own folder, one below it or the direct
     /// parent folder), and the creator is recorded as the author.
     pub fn create_with(&self, space: Option<&str>, title: &str, body: &str, parent: Option<&str>, priority: i64) -> Result<Ticket, Failure> {
+        self.create_dated(space, title, body, parent, priority, Dates::default())
+    }
+
+    pub fn create_dated(
+        &self,
+        space: Option<&str>,
+        title: &str,
+        body: &str,
+        parent: Option<&str>,
+        priority: i64,
+        dates: Dates<'_>,
+    ) -> Result<Ticket, Failure> {
         let scope = self.scope()?;
         let space = space.unwrap_or(self.root);
-        let result = self.store.ticket_create_with(self.account, &scope, space, title, body, parent, priority, &self.actor, self.now());
+        let result = self.store.ticket_create_dated(self.account, &scope, space, title, body, parent, priority, dates, &self.actor, self.now());
         self.checked(space, result)
     }
 
-    pub fn update(&self, id: &str, title: Option<&str>, body: Option<&str>, priority: Option<i64>, expected: Option<i64>) -> Result<Ticket, Failure> {
+    pub fn update(&self, id: &str, title: Option<&str>, body: Option<&str>, priority: Option<i64>, dates: Dates<'_>, expected: Option<i64>) -> Result<Ticket, Failure> {
         let scope = self.scope()?;
-        let result = self.store.ticket_update(self.account, &scope, id, title, body, priority, expected, &self.actor, self.now());
+        let result = self.store.ticket_update(self.account, &scope, id, title, body, priority, dates, expected, &self.actor, self.now());
         self.checked(id, result)
     }
 
@@ -314,6 +358,9 @@ pub struct CreateArgs {
     parent: Option<String>,
     /// 0 to 9; above 0 the ticket is on the shared todo of the domain.
     priority: Option<i64>,
+    /// Optional period: `YYYY-MM-DD`, or null.
+    start_date: Option<Value>,
+    due_date: Option<Value>,
     /// Tickets this one waits on: it is created `waiting` on them.
     depends_on: Option<Vec<String>>,
 }
@@ -325,6 +372,8 @@ pub struct UpdateArgs {
     title: Option<String>,
     body: Option<String>,
     priority: Option<i64>,
+    start_date: Option<Value>,
+    due_date: Option<Value>,
     expected_version: Option<i64>,
 }
 
@@ -388,8 +437,8 @@ pub const TOOL_NAMES: [&str; 8] = [
 /// One line per tool, for the tool list of the memory process.
 pub const TOOL_HELP: &[(&str, &str)] = &[
     ("ticket_list", "List the tickets of your folder and the folders below it. Arguments: space?, include_done?."),
-    ("ticket_create", "Create a ticket in your folder or one below it. Arguments: title, body?, space?, parent?, priority? (0-9; above 0 it is on the shared todo of the domain), depends_on? (ticket ids). You are recorded as its author. For another folder, file the request with handoff."),
-    ("ticket_update", "Change the title, body or priority of a ticket. Arguments: ticket, title?, body?, priority?, expected_version?."),
+    ("ticket_create", "Create a ticket in your folder or one below it. Arguments: title, body?, space?, parent?, priority? (0-9; above 0 it is on the shared todo of the domain), start_date?, due_date? (YYYY-MM-DD), depends_on? (ticket ids). You are recorded as its author. For another folder, file the request with handoff."),
+    ("ticket_update", "Change the title, body, priority or period of a ticket. Arguments: ticket, title?, body?, priority?, start_date?, due_date? (YYYY-MM-DD or null to clear), expected_version?."),
     ("ticket_get", "Read one ticket with its comments. Arguments: ticket."),
     ("ticket_comment", "Comment on a ticket. Arguments: ticket, text, expected_version?."),
     ("ticket_transition", "Move a ticket to another state (open, in_progress, waiting, needs_you, needs_review, done; close as a duplicate with done and a result). Arguments: ticket, state, expected_version, question?, waiting_on?, result?."),
@@ -425,7 +474,7 @@ impl Tool {
     /// Runs the tool. The answer is bounded: a list holds a line per ticket.
     pub fn run(self, ctx: &Ctx<'_>) -> Result<(Value, Option<String>), Failure> {
         let short = |t: &Ticket| {
-            json!({ "id": t.id, "space": t.space, "title": t.title, "state": t.state.as_str(), "version": t.version, "priority": t.priority, "author": t.author })
+            json!({ "id": t.id, "space": t.space, "title": t.title, "state": t.state.as_str(), "version": t.version, "priority": t.priority, "start_date": t.start_date, "due_date": t.due_date, "author": t.author })
         };
         match self {
             Tool::List(a) => {
@@ -433,14 +482,16 @@ impl Tool {
                 Ok((json!({ "tickets": tickets.iter().map(short).collect::<Vec<_>>() }), None))
             }
             Tool::Create(a) => {
-                let mut t = ctx.create_with(a.space.as_deref(), &a.title, a.body.as_deref().unwrap_or(""), a.parent.as_deref(), a.priority.unwrap_or(0))?;
+                let dates = DateArgs::from_values(&a.start_date, &a.due_date)?;
+                let mut t = ctx.create_dated(a.space.as_deref(), &a.title, a.body.as_deref().unwrap_or(""), a.parent.as_deref(), a.priority.unwrap_or(0), dates.dates())?;
                 if let Some(deps) = a.depends_on.filter(|deps| !deps.is_empty()) {
                     t = ctx.transition(&t.id, "waiting", t.version, &Extras { waiting_on: &deps, ..Extras::default() })?;
                 }
                 Ok((json!({ "ticket": short(&t) }), Some(t.id)))
             }
             Tool::Update(a) => {
-                let t = ctx.update(&a.ticket, a.title.as_deref(), a.body.as_deref(), a.priority, a.expected_version)?;
+                let dates = DateArgs::from_values(&a.start_date, &a.due_date)?;
+                let t = ctx.update(&a.ticket, a.title.as_deref(), a.body.as_deref(), a.priority, dates.dates(), a.expected_version)?;
                 Ok((json!({ "ticket": short(&t) }), Some(t.id)))
             }
             Tool::Get(a) => {
@@ -479,10 +530,11 @@ mod tests {
 
     #[test]
     fn tool_calls_are_typed_and_unknown_fields_are_refused() {
-        assert!(Tool::parse("ticket_create", &json!({ "title": "x" })).is_ok());
+        assert!(Tool::parse("ticket_create", &json!({ "title": "x", "start_date": "2027-01-04", "due_date": null })).is_ok());
         assert!(Tool::parse("ticket_list", &Value::Null).is_ok());
         assert!(Tool::parse("ticket_create", &json!({ "title": "x", "state": "done" })).is_err());
         assert!(Tool::parse("ticket_create", &json!({})).is_err());
+        assert!(Tool::parse("ticket_update", &json!({ "ticket": "a", "due_date": "2027-01-20" })).is_ok());
         assert!(Tool::parse("ticket_transition", &json!({ "ticket": "a", "state": "done" })).is_err());
         assert!(Tool::parse("ticket_delete", &json!({})).is_err());
         for name in TOOL_NAMES {

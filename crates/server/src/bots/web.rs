@@ -265,7 +265,7 @@ pub fn router(app: &App, runtime: Runtime) -> Router<App> {
         .route("/api/bots/v1/spaces/{id}/former", get(api::former))
         .route("/api/bots/v1/spaces/{id}/terminal", post(api::terminal))
         .route("/api/bots/v1/spaces/{id}/tickets", get(tickets::list).post(tickets::create))
-        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}", get(tickets::get))
+        .route("/api/bots/v1/spaces/{id}/tickets/{ticket}", get(tickets::get).patch(tickets::update))
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/comments", post(tickets::comment))
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/transition", post(tickets::transition))
         .route("/api/bots/v1/spaces/{id}/tickets/{ticket}/claim", post(tickets::claim))
