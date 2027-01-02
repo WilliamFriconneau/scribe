@@ -13,6 +13,10 @@ using Scribe. The GitHub release note links to this file instead of copying it.
 - Next memory core: it now reads data tables, their rows and files as well as folders and notes. Nothing changes in the app yet.
 - Checks: a blocking check (`scripts/check-bot-writes.py`) runs a folder bot turn against a throwaway instance, reads the created note back and fails when a bound folder does not receive the memory write tools.
 
+## 2.2.25
+
+- Todo and Plan are one list per folder: the Todo tab has board, list and hierarchy views, the chosen view is kept per folder, a parent folder lists its subfolders’ tasks with their folder path, and the status roadmap reads the same planned tasks. The separate Plan tab is gone; old plan links open the hierarchy view. (#334)
+
 ## 2.2.24
 
 - Laws and truths are one concept, `law`, with one Laws list per folder: own laws first, then inherited laws collapsed and grouped by source folder, with a count of own and inherited laws. A child folder inherits the laws of its parent folders, and a parent folder also shows the laws of its subfolders. Existing truth rows migrate additively and once to laws with the same text, source, order and history; `truth` written through the API is accepted and mapped to `law`. A child folder can mark an inherited law as not applying, with a reason. Items at the top level of the Assistants root apply everywhere. (#276)

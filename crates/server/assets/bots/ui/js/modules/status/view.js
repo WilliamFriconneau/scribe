@@ -233,12 +233,12 @@ export async function mountStatus(container, ctx) {
       ui.button({ label: L("live.sug.discard"), size: "sm", ariaLabel: L("live.sug.discard.aria", { title: item.title }), pending: busy.has(item.id), disabled: busy.has(item.id), onClick: () => discard(item) })))));
   }
 
-  /** The compact plan: current and waiting phase, percent, final goal. Reads the same object as the Plan tab. */
+  /** The compact plan: current and waiting phase, percent, final goal. Reads the same object as the Todo hierarchy view. */
   function roadmapSection() {
     const map = planOf(data.tickets);
     const team = data.layout === "team";
     if (!map.phases.length && !team) return null;
-    const open = ctx.router.href({ view: "folder", folder: folder.id, tab: "plan" });
+    const open = ctx.router.href({ view: "folder", folder: folder.id, tab: "todo", query: { view: "hierarchy" } });
     if (!map.phases.length) return section("road", L("live.road.title"), h("p", { class: "live-dim" }, L("live.road.empty")), h("a", { class: "live-link", href: open }, L("live.road.open")));
     const goal = finalGoal(data.goals, counted(data.tickets), labels);
     const finished = map.phases.filter((phase) => phase.finished);

@@ -440,6 +440,17 @@ try {
     ok((await page.locator(".todo-row").count()) >= 7, "list view");
     await shot(page, "todo-list-light");
     await axe(page, "todo list");
+    // hierarchy view: one todo, subfolder items shown once with their folder path, choice remembered per folder
+    await page.getByRole("button", { name: "Hiérarchie" }).click();
+    await page.locator(".plan .plan-item").first().waitFor();
+    ok((await page.locator(".plan .plan-item").count()) >= 7, "hierarchy view lists every task of the folder and its subfolder");
+    ok((await page.locator(".plan-from", { hasText: "Subfolder of tasks" }).count()) === 1, "a subfolder task shows its folder path once");
+    await shot(page, "todo-hierarchy-light");
+    await page.reload();
+    await page.locator(".plan .plan-item").first().waitFor();
+    ok((await page.getByRole("button", { name: "Hiérarchie" }).getAttribute("aria-pressed")) === "true", "the hierarchy view is remembered for this folder");
+    await openTab(page, "#/f/tasks-sub/todo");
+    ok((await page.locator(".plan").count()) === 0 && (await page.locator(".todo-board, .todo-list").count()) >= 1, "another folder keeps its own chosen view");
     // create
     ok(await page.getByRole("button", { name: "Nouvelle tâche" }).count() === 1, "an empty todo offers one button to add a task");
     await page.getByRole("button", { name: "Nouvelle tâche" }).click();

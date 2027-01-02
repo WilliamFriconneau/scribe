@@ -3,11 +3,12 @@
 //   #/                      home (on a phone: the folder tree)
 //   #/f/<folder>            the folder chat (desktop: the panel keeps its last tab)
 //   #/f/<folder>/<tab>      one of the seven panel tabs, or "chat"; more segments go to the tab
+//   #/f/<folder>/plan       old Plan link: the Todo tab on its hierarchy view
 //   #/f/<folder>/todo/12?x=1  `rest` = ["12"], `query` = { x: "1" }
 //   #/connections, #/files, #/settings, #/approvals, #/tree, #/veilleur   global pages (more segments go to the page)
 // A fragment that does not start with `#/` (for example the local sign-in token) is home.
 
-export const TABS = ["status", "plan", "memory", "files", "todo", "laws", "config"];
+export const TABS = ["status", "memory", "files", "todo", "laws", "config"];
 export const PAGES = ["connections", "files", "settings", "approvals", "tree", "veilleur", "onboarding", "roles"];
 
 const decode = (part) => {
@@ -27,6 +28,7 @@ export function parseHash(hash = "") {
   const [head, second, third, ...rest] = segments;
   if (!head) return { view: "home", query, rest: [] };
   if (head === "f" && second) {
+    if (third === "plan") return { view: "folder", folder: second, tab: "todo", rest: [], query: { ...query, view: "hierarchy" } };
     const tab = third && (third === "chat" || TABS.includes(third)) ? third : "chat";
     const tail = third && tab === third ? rest : [third, ...rest].filter(Boolean);
     return { view: "folder", folder: second, tab, rest: tail, query };

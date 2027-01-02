@@ -202,9 +202,9 @@ try {
     await hashIs(page, "#/f/household/config");
     await page.keyboard.press("Home");
     await hashIs(page, "#/f/household/status");
-    ok((await page.locator(".itabs [role=tab]:visible").count()) === 7, "seven tabs");
+    ok((await page.locator(".itabs [role=tab]:visible").count()) === 6, "six tabs");
     const names = await page.locator(".itabs [role=tab]").evaluateAll((els) => els.map((el) => el.textContent.trim().replace(/\s+/g, " ")));
-    ok(names.join("|") === "État|Plan|Mémoire|Fichiers|Todo|Lois|Config", `tab names in French: ${names.join("|")}`);
+    ok(names.join("|") === "État|Mémoire|Fichiers|Todo|Lois|Config", `tab names in French: ${names.join("|")}`);
 
     // one panel width: keyboard resize on the splitter, kept on every tab and after a reload
     const splitter = page.locator('[role=separator]');
@@ -274,7 +274,7 @@ try {
     await page.locator('.itabs [data-tab="memory"]').waitFor();
     ok((await page.evaluate(() => document.documentElement.lang)) === "en", "the page language follows the switch");
     const english = await page.locator(".itabs [role=tab]").evaluateAll((els) => els.map((el) => el.textContent.trim().replace(/\s+/g, " ")));
-    ok(english.join("|") === "Status|Plan|Memory|Files|Todo|Laws|Config", `English tab names: ${english.join("|")}`);
+    ok(english.join("|") === "Status|Memory|Files|Todo|Laws|Config", `English tab names: ${english.join("|")}`);
     await page.reload();
     ok((await page.locator(".side-label").textContent()).trim() === "Folders", "the language is kept after a reload");
     await page.goto(`${url}/#/settings`);
@@ -386,7 +386,7 @@ try {
     await api(`spaces/${space}/laws/items`, { kind: "law", text: "Check the greenhouse temperature before opening the windows, and write it down." });
     for (let at = 1; at <= 4; at += 1) await tool("remember", { space, text: `Watering schedule of the greenhouse ${at}\nThe seedlings are watered every evening in the warm months.`, tags: ["watering", "greenhouse", "season"] });
 
-    const PAGES = [...["status", "plan", "memory", "todo", "laws", "config"].map((tab) => `#/f/${space}/${tab}`), "#/tree", "#/settings", "#/connections", "#/roles", "#/veilleur", "#/onboarding/3"];
+    const PAGES = [...["status", "memory", "todo", "laws", "config"].map((tab) => `#/f/${space}/${tab}`), "#/tree", "#/settings", "#/connections", "#/roles", "#/veilleur", "#/onboarding/3"];
     for (const [width, height, size] of [[1440, 900, 16], [1440, 900, 24], [390, 844, 24]]) {
       const phone = width < 700;
       const context = await browser.newContext({ viewport: { width, height }, locale: "en-US", ...(phone ? { hasTouch: true, isMobile: true } : {}) });

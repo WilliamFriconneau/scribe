@@ -30,6 +30,9 @@ export function nativeCard(ticket) {
     comments: ticket.comments_count ?? (ticket.comments || []).length,
     openChildren: ticket.open_children || 0,
     space: ticket.space || null,
+    parent: ticket.parent || null,
+    priority: ticket.priority ?? 0,
+    result: ticket.result || null,
     updatedAt: ticket.updated_at || 0,
     raw: ticket,
   };
