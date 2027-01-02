@@ -168,7 +168,10 @@ def scenario(server, admin, health, limited):
     step("pin", admin, "pin", {"id": current})
     step("tags_set", admin, "tags_set", {"id": current, "tags": ["contract", "etat"]})
     step("confirm", admin, "confirm", {"id": current})
-    step("move", admin, "move", {"ids": [current], "to_space": "shed"})
+    moved = step("move", admin, "move", {"ids": [current], "to_space": "shed"})
+    assert moved["moved"] == [current] and moved["to_space"] == "shed", moved
+    moved_read = step("move read", admin, "read", {"id": current})
+    assert moved_read["id"] == current and moved_read["space"] == "shed", moved_read
     step("retire", admin, "retire", {"id": current, "reason": "done"})
     step("restore", admin, "restore", {"id": current})
     step("retire unknown", admin, "retire", {"id": "0" * 32, "reason": "none"}, error="note_not_found")
@@ -208,6 +211,18 @@ def scenario(server, admin, health, limited):
     step("restore after retire twice", admin, "restore", {"id": newer})
     step("limited key pin outside", limited, "pin", {"id": newer}, error="note_not_found")
     step("limited key retire outside", limited, "retire", {"id": newer, "reason": "x"}, error="note_not_found")
+
+    # Moves of active, same-folder, retired, replaced and unknown notes.
+    same = step("move same folder remember", admin, "remember", {"space": "garden", "text": "Move same\nbody"})["fact"]["id"]
+    step("move same folder", admin, "move", {"ids": [same], "to_space": "garden"})
+    retired_note = step("move retired remember", admin, "remember", {"space": "garden", "text": "Move retired\nbody"})["fact"]["id"]
+    step("move retired retire", admin, "retire", {"id": retired_note, "reason": "done"})
+    step("move retired note", admin, "move", {"ids": [retired_note], "to_space": "shed"}, error="note_not_active")
+    replaced_note = step("move replaced remember", admin, "remember", {"space": "garden", "text": "Move replaced\nfirst"})["fact"]["id"]
+    step("move replaced supersede", admin, "supersede", {"id": replaced_note, "text": "Move replaced\nsecond", "reason": "newer"})
+    step("move replaced note", admin, "move", {"ids": [replaced_note], "to_space": "shed"}, error="note_replaced")
+    step("move unknown note", admin, "move", {"ids": ["0" * 32], "to_space": "shed"}, error="note_not_found")
+    step("move unknown space", admin, "move", {"ids": [same], "to_space": "nowhere"}, error="space_not_found")
 
     # New notes and new versions, with rows written beside them.
     log = step("writes base_create", admin, "base_create", {"space": "garden", "name": "Log", "columns": [

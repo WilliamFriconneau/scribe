@@ -1683,40 +1683,52 @@ fn run(app: &App, auth: &KeyAuth, name: &str, args: &Value) -> Result<Value, Fai
                     continue;
                 }
                 require_write_space(auth, &note.space)?;
+                if has_live_successor(&state, &account, &note.id) {
+                    return fail("note_replaced", note.id.clone());
+                }
+                if !matches!(note.status, NoteStatus::Active | NoteStatus::Confirmed) {
+                    return fail("note_not_active", note.id.clone());
+                }
                 let warnings = guard_text(app, &state, auth, &[target.as_str()], &note.body, allow)?;
                 to_move.push((note, warnings));
             }
-            let mut batch = Vec::new();
-            let mut moved = Vec::new();
-            let mut warned = Vec::new();
-            for (note, warnings) in &to_move {
-                // The same identifier is created in the target space with its versions, then
-                // retracted where it was.
-                for version in &note.history {
-                    let mut payload = payload_of(note);
-                    payload.title = version.title.clone();
-                    payload.body = version.body.clone();
-                    payload.tags = version.tags.clone();
-                    batch.push(event_for(&account, &target, EventKind::NoteUpdated, version.at, auth.writer_name(), &payload)?);
-                }
-                let mut payload = payload_of(note);
-                payload.pinned = note.pinned;
-                let kind = if note.history.is_empty() { EventKind::NoteCreated } else { EventKind::NoteUpdated };
-                batch.push(event_for(&account, &target, kind, note.updated_at, auth.writer_name(), &payload)?);
-                batch.push(event_for(
-                    &account,
-                    &note.space,
-                    EventKind::NoteRetracted,
-                    now,
-                    auth.writer_name(),
-                    &NotePayload { note_id: Some(note.id.clone()), ..Default::default() },
-                )?);
-                moved.push(note.id.clone());
-                if !warnings.is_empty() {
-                    warned.push(json!({ "id": note.id, "warnings": warnings }));
-                }
+            if to_move.is_empty() {
+                return Ok(json!({ "moved": [], "to_space": target }));
             }
-            store.append_batch(batch).map_err(internal)?;
+            let commands: Vec<Command> = to_move
+                .iter()
+                .map(|(note, _)| Command::MoveNote {
+                    folder: note.space.clone(),
+                    note: note.id.clone(),
+                    to: target.clone(),
+                })
+                .collect();
+            Memory::write(&mut store, &account, auth.writer_name(), &commands).map_err(|error| {
+                let refused = match &error {
+                    arcula_core::Error::Refused(
+                        Refusal::UnknownNote(id) | Refusal::NoteNotActive(id) | Refusal::NoteReplaced(id),
+                    ) => Some(id.clone()),
+                    _ => None,
+                };
+                match refused {
+                    Some(id) => {
+                        let space = to_move
+                            .iter()
+                            .find(|(note, _)| note.id == id)
+                            .map(|(note, _)| note.space.as_str())
+                            .unwrap_or("");
+                        let live = note_is_live(&store, &account, space, &id);
+                        note_refused(name, &id, live, error)
+                    }
+                    None => write_refused(error),
+                }
+            })?;
+            let moved: Vec<String> = to_move.iter().map(|(note, _)| note.id.clone()).collect();
+            let warned: Vec<Value> = to_move
+                .iter()
+                .filter(|(_, warnings)| !warnings.is_empty())
+                .map(|(note, warnings)| json!({ "id": note.id, "warnings": warnings }))
+                .collect();
             if warned.is_empty() {
                 Ok(json!({ "moved": moved, "to_space": target }))
             } else {
@@ -1928,6 +1940,8 @@ mod note_refusal_tests {
         assert_eq!(refused("tags_set", false, replaced()), "note_replaced");
         assert_eq!(refused("restore", false, replaced()), "note_replaced");
         assert_eq!(refused("tags_set", false, Refusal::NoteNotActive("n1".into())), "note_not_active");
+        assert_eq!(refused("move", true, replaced()), "note_replaced");
+        assert_eq!(refused("move", false, Refusal::NoteNotActive("n1".into())), "note_not_active");
         assert_eq!(refused("restore", true, Refusal::NoteNotRetracted("n1".into())), "note_not_retired");
         assert_eq!(refused("confirm", true, Refusal::NotStateNote("n1".into())), "not_a_state_note");
     }

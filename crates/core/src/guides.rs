@@ -112,7 +112,7 @@ pub const ERROR_SPECS: &[ErrorSpec] = &[
         message: "Note inactive (retired or replaced). See /aide.",
         guide: &[
             "See the history with history.",
-            "Restore with restore if needed.",
+            "Restore it first with restore, then retry.",
         ],
     },
     ErrorSpec {

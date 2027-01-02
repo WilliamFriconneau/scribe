@@ -574,6 +574,153 @@
    ],
    "to_space": "string"
   },
+  "move read": {
+   "age_days": "number",
+   "created_at": "number",
+   "id": "string",
+   "pinned": "boolean",
+   "replaces": "string",
+   "source": "string",
+   "space": "string",
+   "status": "string",
+   "tags": [
+    "string"
+   ],
+   "text": "string",
+   "version": "number"
+  },
+  "move replaced note": {
+   "error": {
+    "code": {
+     "is": "note_replaced"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "move replaced remember": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
+   }
+  },
+  "move replaced supersede": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "replaces": "string",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "superseded"
+   },
+   "replaces": "string"
+  },
+  "move retired note": {
+   "error": {
+    "code": {
+     "is": "note_not_active"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "move retired remember": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
+   }
+  },
+  "move retired retire": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "ok"
+   }
+  },
+  "move same folder": {
+   "moved": [],
+   "to_space": "string"
+  },
+  "move same folder remember": {
+   "fact": {
+    "confirmed": "boolean",
+    "created_at": "number",
+    "id": "string",
+    "pinned": "boolean",
+    "source": "string",
+    "space": "string",
+    "status": "string",
+    "tags": [],
+    "text": "string",
+    "updated_at": "number",
+    "version": "number"
+   },
+   "outcome": {
+    "is": "created"
+   }
+  },
+  "move unknown note": {
+   "error": {
+    "code": {
+     "is": "note_not_found"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
+  "move unknown space": {
+   "error": {
+    "code": {
+     "is": "space_not_found"
+    },
+    "detail": "string",
+    "help_url": "string"
+   }
+  },
   "old memory_retract": {
    "event": "number",
    "retracted": "string"
