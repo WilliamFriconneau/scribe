@@ -51,7 +51,7 @@ The right opens the register and nothing else: no note, no other base.
 | `HKCorrelationTypeIdentifierBloodPressure` | `{systolic, diastolic}` | `mmHg` |
 | `HKCorrelationTypeIdentifierFood` (needs `label`) | `{HKQuantityTypeIdentifierDietary…: {value, unit}}` | none |
 | `HKCategoryTypeIdentifier…` | Apple case name as text (`asleepCore`, `present`), may be absent | none |
-| `HKStateOfMind` | `{kind?, valence?, labels?, associations?}`, at least one | none |
+| `HKStateOfMind` | `{kind, valence, labels?, associations?}`: `kind` is `momentaryEmotion` or `dailyMood`, `valence` is from -1 to 1 | none |
 | `HKWorkoutType` | `{activity, kcal?, distance_m?}` | none |
 
 `end` is required for `HKWorkoutType`, `HKCategoryTypeIdentifierSleepAnalysis` and
@@ -59,6 +59,9 @@ The right opens the register and nothing else: no note, no other base.
 error message gives it); `%` is a fraction from 0 to 1. Symptom types are refused: a symptom goes to
 the symptom table (`health_ingest`, kind `symptom`), which apps already read with `health_symptoms`.
 Only the shape is checked here: Apple Health has the last word, and the app reports it.
+
+A state of mind without both `kind` and `valence` is refused, and the error names what is missing: the
+assistant asks the person for them, or adds nothing.
 
 ## Statuses
 
